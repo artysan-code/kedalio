@@ -29,10 +29,27 @@ utilization() {
     | .rate_limit_info.unifiedWindows[$w].utilization // empty' | tail -n 1
 }
 
+# Why the probe failed, on one line and without a secret: the error result's text, else the last line that is not JSON
+# (a sign-in error goes to stderr), else the timeout or the empty output. Masked before it is cut, so no token is
+# left half shown; the environment is never printed.
+probe_reason() {
+  local reason
+  reason=$(jq -rR 'fromjson? | select(.type == "result" and .is_error == true)
+    | (.result // .error // .terminal_reason // empty) | tostring' <<<"$probe" | tail -n 1)
+  [ -n "$reason" ] || reason=$(jq -rR 'select((try fromjson catch null) == null) | select(length > 0)' <<<"$probe" | tail -n 1)
+  if [ -z "$reason" ]; then
+    if [ "$1" = 124 ]; then reason="timed out after 120 s"; else reason="no output (exit $1)"; fi
+  fi
+  printf '%s' "$reason" | tr '\r\n\t' '   ' |
+    sed -E 's/sk-ant-[A-Za-z0-9_-]+/***/g; s/kdl_[A-Za-z0-9_-]+/***/g; s/[A-Za-z0-9+\/=_-]{32,}/***/g' | cut -c1-300
+}
+
+# `|| probe_rc=$?` keeps a failed run from stopping the script and keeps timeout's status (124 = timed out).
+probe_rc=0
 probe=$(timeout 120 claude -p "Answer: ok" --model "$model" --output-format stream-json --verbose \
-  --tools "" --strict-mcp-config --permission-mode dontAsk 2>&1 || true)
+  --tools "" --strict-mcp-config --permission-mode dontAsk 2>&1) || probe_rc=$?
 if ! jq -eR 'fromjson? | select(.type == "result") | .is_error == false' <<<"$probe" >/dev/null; then
-  echo "upkeep: the probe run failed (signed in to Claude? CLAUDE_CODE_OAUTH_TOKEN set?)" >&2
+  echo "upkeep: the probe run failed: $(probe_reason "$probe_rc") (signed in to Claude? CLAUDE_CODE_OAUTH_TOKEN set?)" >&2
   exit 1
 fi
 u5=$(utilization five_hour <<<"$probe")
