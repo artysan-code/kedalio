@@ -9,7 +9,8 @@
 // copy is still encrypted; start kedalio-core on the folder (it comes up locked) and POST the recovery code to /unlock.
 // The copy's tag is checked before it is kept: the recovery code comes in KEDALIO_RECOVERY_CODE. -list shows what the store
 // has, newest last; -name picks a copy and the newest is the default. A copy older than the newest verified one needs
-// -allow-older, a copy with no tag needs -allow-unsigned.
+// -allow-older, a copy with no tag needs -allow-unsigned. -from <folder> reads the copies and tags from a local backup
+// folder instead (no store settings or keys, the same checks); it excludes -endpoint, -bucket, -region and -prefix.
 package main
 
 import (
@@ -36,38 +37,61 @@ func env(name, def string) string {
 }
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "kedalio-restore:", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+func run(args []string) error {
+	fs := flag.NewFlagSet("kedalio-restore", flag.ContinueOnError)
 	c := &offsite.Client{}
-	flag.StringVar(&c.Endpoint, "endpoint", env("ENDPOINT", ""), "the store's address (https://<account>.r2.cloudflarestorage.com)")
-	flag.StringVar(&c.Bucket, "bucket", env("BUCKET", ""), "the bucket")
-	flag.StringVar(&c.Region, "region", env("REGION", "auto"), "the store's region (auto for Cloudflare R2)")
-	flag.StringVar(&c.Prefix, "prefix", env("PREFIX", offsite.DefaultPrefix), "the folder in the bucket the core writes to")
-	to := flag.String("to", "", "the new data folder; it must have no core.db")
-	name := flag.String("name", "", "the copy to fetch (core-<time>.db); the newest when empty")
-	allowUnsigned := flag.Bool("allow-unsigned", false, "accept a copy that has no tag (made before copies were signed); it is not checked")
-	allowOlder := flag.Bool("allow-older", false, "accept a copy older than the newest one the store holds a valid tag for (a possible rollback)")
-	list := flag.Bool("list", false, "list the copies in the store and stop")
-	flag.Parse()
+	fs.StringVar(&c.Endpoint, "endpoint", env("ENDPOINT", ""), "the store's address (https://<account>.r2.cloudflarestorage.com)")
+	fs.StringVar(&c.Bucket, "bucket", env("BUCKET", ""), "the bucket")
+	fs.StringVar(&c.Region, "region", env("REGION", "auto"), "the store's region (auto for Cloudflare R2)")
+	fs.StringVar(&c.Prefix, "prefix", env("PREFIX", offsite.DefaultPrefix), "the folder in the bucket the core writes to")
+	to := fs.String("to", "", "the new data folder; it must have no core.db")
+	name := fs.String("name", "", "the copy to fetch (core-<time>.db); the newest when empty")
+	allowUnsigned := fs.Bool("allow-unsigned", false, "accept a copy that has no tag (made before copies were signed); it is not checked")
+	allowOlder := fs.Bool("allow-older", false, "accept a copy older than the newest one the store holds a valid tag for (a possible rollback)")
+	list := fs.Bool("list", false, "list the copies in the store and stop")
+	from := fs.String("from", "", "restore from this local folder of encrypted copies (core-*.db and their .tag) instead of the store; needs no store settings or keys")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 	c.Prefix = db.NormalizeS3Prefix(c.Prefix)
 
-	access, secret := os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")
-	if c.Endpoint == "" || c.Bucket == "" || access == "" || secret == "" {
-		return errors.New("-endpoint, -bucket and the environment BACKUP_S3_ACCESS_KEY and BACKUP_S3_SECRET_KEY are needed")
+	// only a flag given on the command line conflicts: the KEDALIO_CORE_BACKUP_S3_* settings may sit in the environment
+	// of a machine that restores from a folder
+	var src offsite.Source = c
+	fromGiven, explicit := false, false
+	fs.Visit(func(f *flag.Flag) {
+		fromGiven = fromGiven || f.Name == "from"
+		explicit = explicit || f.Name == "endpoint" || f.Name == "bucket" || f.Name == "region" || f.Name == "prefix"
+	})
+	// an empty -from is most likely an unset shell variable: falling back to the store would be a surprise
+	if fromGiven && *from == "" {
+		return errors.New("-from is empty: give the backup folder")
 	}
-	c.Credentials = func(context.Context) (string, string, error) { return access, secret, nil }
+	if fromGiven {
+		if explicit {
+			return errors.New("-from reads a local folder: it cannot be combined with -endpoint, -bucket, -region or -prefix")
+		}
+		src = offsite.DirSource{Dir: *from}
+	} else {
+		access, secret := os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")
+		if c.Endpoint == "" || c.Bucket == "" || access == "" || secret == "" {
+			return errors.New("-from, or -endpoint, -bucket and the environment BACKUP_S3_ACCESS_KEY and BACKUP_S3_SECRET_KEY, are needed")
+		}
+		c.Credentials = func(context.Context) (string, string, error) { return access, secret, nil }
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
 	if *list {
-		objects, err := c.List(ctx)
+		objects, err := src.List(ctx)
 		if err != nil {
 			return err
 		}
@@ -89,7 +113,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	got, err := offsite.Restore(ctx, c, *name, *to, offsite.RestoreOptions{
+	got, err := offsite.Restore(ctx, src, *name, *to, offsite.RestoreOptions{
 		Key: key, AllowUnsigned: *allowUnsigned, AllowOlder: *allowOlder,
 		Warn: func(msg string) { fmt.Fprintln(os.Stderr, "kedalio-restore: warning:", msg) },
 	})
