@@ -259,6 +259,7 @@ func run() error {
 	o.Offsite.AccessKey, o.Offsite.SecretKey = os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")
 	o.Token = os.Getenv("KEDALIO_CORE_TOKEN")
 	o.UpkeepToken = os.Getenv("KEDALIO_UPKEEP_TOKEN")
+	o.EmbedAPIKey = os.Getenv("KEDALIO_EMBED_API_KEY")
 	if err := checkToken(o.Token); err != nil {
 		return err
 	}

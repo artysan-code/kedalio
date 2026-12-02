@@ -38,6 +38,8 @@ func withDefaultTimeout(ctx context.Context, d time.Duration) (context.Context, 
 type EmbedConfig struct {
 	URL   string
 	Model string
+	// APIKey is sent as a Bearer token when set. It comes from the environment only and is never in an error.
+	APIKey string
 }
 
 // errBadAnswer is a model that answered, but not with something usable: a status other than 2xx, a body that is not
@@ -65,7 +67,7 @@ func (o openAI) Embed(ctx context.Context, input []string) ([][]float32, error) 
 			Embedding []float32 `json:"embedding"`
 		} `json:"data"`
 	}
-	if err := postJSON(ctx, o.cfg.URL+"/v1/embeddings", map[string]any{"model": o.cfg.Model, "input": input}, &out, "embedding model"); err != nil {
+	if err := postJSON(ctx, o.cfg.URL+"/v1/embeddings", o.cfg.APIKey, map[string]any{"model": o.cfg.Model, "input": input}, &out, "embedding model"); err != nil {
 		return nil, err
 	}
 	if len(out.Data) != len(input) {
@@ -162,8 +164,30 @@ func (b laneBackground) Embed(ctx context.Context, input []string) ([][]float32,
 	return out, nil
 }
 
+// keyedClient is for requests that carry a key: it does not follow a redirect, which could take the key to another
+// host. The 3xx answer is then the usual HTTP status error.
+var keyedClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// redacted says text in place of the error's own, which held a key; errors.Is and As still reach the error itself, whose
+// own text is never shown.
+type redacted struct {
+	err  error
+	text string
+}
+
+func (r redacted) Error() string { return r.text }
+func (r redacted) Unwrap() error { return r.err }
+
 // postJSON posts body as JSON and decodes the answer into out. A status other than 2xx is an error named after what.
-func postJSON(ctx context.Context, url string, body, out any, what string) error {
+// With a key it is sent as a Bearer token, and an error never holds it, even one that quotes the address.
+func postJSON(ctx context.Context, url, key string, body, out any, what string) (err error) {
+	if key != "" {
+		defer func() {
+			if err != nil {
+				err = redacted{err, strings.ReplaceAll(err.Error(), key, "[redacted]")}
+			}
+		}()
+	}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -173,7 +197,14 @@ func postJSON(ctx context.Context, url string, body, out any, what string) error
 		return err
 	}
 	req.Header.Set("content-type", "application/json")
-	res, err := http.DefaultClient.Do(req)
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	client := http.DefaultClient
+	if key != "" {
+		client = keyedClient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}

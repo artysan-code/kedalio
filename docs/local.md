@@ -107,7 +107,8 @@ gets SIGINT or SIGTERM; the database is then closed cleanly.
 
 - Search indexing of what you write is part of each write, not a job.
 - Embeddings run in the background only with `-embed-url` and `-embed-model` (an OpenAI-compatible server, for
-  example a local one); without them search is by words alone.
+  example a local one); without them search is by words alone. A server that wants a key gets it from the environment
+  variable `KEDALIO_EMBED_API_KEY` (no flag), sent as a Bearer token (at least 8 characters, and only to an `https` address or a loopback or compose-internal one).
 - Backups run only with `-backup-dir <folder>`: an encrypted copy there when the last is older than `-backup-every`
   (a day), the newest `-backup-keep` kept. Put the folder on another disk. There are no offsite (S3) flags in stdio
   mode; copy the folder yourself, or run a server for that.

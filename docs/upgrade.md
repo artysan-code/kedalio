@@ -6,11 +6,20 @@ and anything that breaks something is marked there.
 
 The database moves forward by itself: the first start of a newer core migrates it. A migration never drops, renames or
 retypes anything, so a newer core always opens an older database. The reverse does not hold (see "Database is newer"
-below), which is why you take a backup first.
+below), which is why a copy is taken first.
+
+When a start, or a command such as `tokens` or `clients`, has a migration to apply to an existing database, it first
+writes one encrypted, checked copy of it (the same kind as the daily ones) and logs `backup before migration` with the
+file name. It goes to `-backup-dir` (`KEDALIO_CORE_BACKUP_DIR` for a command); with none set, to `before-migration/` in
+the data folder, which keeps the newest 3. If the copy cannot be made nothing is migrated and the core does not start,
+so the older version still opens the untouched database; the error names the folder: fix it, or unset the backup
+folder so the copy goes to `before-migration/`. A new database gets no copy, and neither does a start with nothing to
+migrate. In `-backup-dir` the copy is the newest file and rotates like a periodic one: it is uploaded offsite at the
+first start, and with `-backup-keep 1` the next periodic copy replaces it.
 
 ## Before you upgrade
 
-1. Make sure a backup is recent. With `-backup-dir` the core makes one every day; to be sure, copy the data folder with
+1. The core copies the database itself before it migrates it, but make sure a backup is recent anyway. With `-backup-dir` the core makes one every day; to be sure, copy the data folder with
    the core stopped (`core.db` and `kek`, plus a `core.db-wal` or `core.db-shm` if one is left), or copy the newest
    `core-<time>.db` from the backup folder together with `kek`. How to restore one: [README](../README.md#backups-and-restore).
 2. Read the CHANGELOG from your version to the new one.

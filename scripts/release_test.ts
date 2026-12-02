@@ -1,5 +1,12 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { compareVersions, lastRelease, localDate, prepareChangelog, setPluginVersions } from "./release.ts";
+import {
+  compareVersions,
+  lastRelease,
+  localDate,
+  prepareChangelog,
+  setPluginVersions,
+  setServerVersions,
+} from "./release.ts";
 
 const changelog = `# Changelog
 
@@ -72,4 +79,26 @@ Deno.test("sets every version and keeps the rest of the file as it is", () => {
 
 Deno.test("refuses a plugin file with no version", () => {
   assertThrows(() => setPluginVersions(`{"name":"x"}`, "1.1.0"), Error, "no version");
+});
+
+const serverJson = `{
+  "name": "io.github.alice/kedalio",
+  "version": "1.0.2",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/alice/kedalio-core:1.0.2",
+      "runtimeArguments": [{ "type": "named", "name": "--volume", "value": "kedalio-data:/data" }]
+    }
+  ]
+}
+`;
+
+Deno.test("sets server.json's version and the image tag, nothing else", () => {
+  assertEquals(setServerVersions(serverJson, "1.1.0"), serverJson.replaceAll("1.0.2", "1.1.0"));
+});
+
+Deno.test("refuses a server.json with no version or no image tag", () => {
+  assertThrows(() => setServerVersions(`{"packages":[{"identifier":"x/y:1.0.0"}]}`, "1.1.0"), Error, "version");
+  assertThrows(() => setServerVersions(`{\n  "version": "1.0.0",\n  "packages": []\n}`, "1.1.0"), Error, "identifier");
 });
