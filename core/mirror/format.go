@@ -78,8 +78,9 @@ type Projects struct {
 
 // PageFile maps a page path (as the memory stores it, ending in .md) to its path in the export folder. It refuses
 // what could write outside the folder or be read differently on another system: an absolute path, "." or ".."
-// segments, empty segments, backslashes, a drive letter, control characters, a name that is not .md, and the two
-// reserved root names.
+// segments, empty segments, backslashes, a drive letter or a colon in a segment, control characters, a name that is
+// not .md, and the two reserved root names. Windows device names (nul, con, com1…) are not handled: such a page
+// exports on Linux and macOS and may not be written on Windows.
 func PageFile(page string) (string, error) {
 	bad := func(why string) (string, error) {
 		return "", fmt.Errorf("page path %q is not safe to export: %s", page, why)
@@ -105,6 +106,8 @@ func PageFile(page string) (string, error) {
 			return bad("empty segment")
 		case s == "." || s == "..":
 			return bad("dot segment")
+		case strings.ContainsRune(s, ':'):
+			return bad("colon in a segment")
 		case strings.HasSuffix(s, ".") || strings.HasSuffix(s, " "):
 			return bad("segment ends in a dot or a space")
 		}

@@ -197,6 +197,79 @@ func TestExportRefusesAFolderThatIsNotEmptyAndTouchesNothing(t *testing.T) {
 	}
 }
 
+func TestExportMakesAnExistingEmptyFolderOwnerOnly(t *testing.T) {
+	d := fixture(t)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := mirror.Export(context.Background(), d, dir, "dev", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("mode %v, %v", info.Mode().Perm(), err)
+	}
+}
+
+func TestExportDoesNotFollowASymlinkPlantedAfterTheCheck(t *testing.T) {
+	d := fixture(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	outside := t.TempDir()
+	mirror.SetAfterPrepare(func(dir string) {
+		if err := os.Symlink(outside, filepath.Join(dir, "notes")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	defer mirror.SetAfterPrepare(nil)
+	if err := mirror.Export(context.Background(), d, dir, "dev", time.Now()); err == nil {
+		t.Fatal("export followed or ignored the planted link")
+	}
+	if got := tree(t, outside); len(got) != 0 {
+		t.Errorf("something was written outside: %v", keys(got))
+	}
+}
+
+func TestExportCleanupKeepsAFilePlantedAfterTheCheck(t *testing.T) {
+	d := fixture(t)
+	dir := t.TempDir()
+	mirror.SetAfterPrepare(func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, "projects.json"), []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	defer mirror.SetAfterPrepare(nil)
+	if err := mirror.Export(context.Background(), d, dir, "dev", time.Now()); err == nil {
+		t.Fatal("export replaced a file that was there")
+	}
+	got := tree(t, dir)
+	if len(got) != 1 || got["projects.json"] != "mine" {
+		t.Errorf("after the failure: %v", keys(got))
+	}
+}
+
+func TestExportRefusesPagesThatDifferOnlyInCase(t *testing.T) {
+	d := fixture(t)
+	if _, err := memory.New(d, nil).Write(context.Background(), "notes/Alpha.md", "# Other\n", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "out")
+	err := mirror.Export(context.Background(), d, dir, "dev", time.Now())
+	if err == nil || !strings.Contains(err.Error(), "notes/Alpha.md") || !strings.Contains(err.Error(), "notes/alpha.md") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the folder it made was left behind")
+	}
+}
+
+func TestPageFileRefusesAColon(t *testing.T) {
+	for _, p := range []string{"notes/a:b.md", "notes/x:/y.md", "a:b.md"} {
+		if _, err := mirror.PageFile(p); err == nil {
+			t.Errorf("%q accepted", p)
+		}
+	}
+}
+
 func TestExportIntoAnEmptyFolderWorks(t *testing.T) {
 	d := fixture(t)
 	if err := mirror.Export(context.Background(), d, t.TempDir(), "dev", time.Now()); err != nil {

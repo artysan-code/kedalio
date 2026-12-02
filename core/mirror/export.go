@@ -21,7 +21,7 @@ import (
 //
 // Left out on purpose: the documents of source collections (they are in the search index, not pages) and their hub
 // pages (kind `source`, which would point at documents the copy does not hold), and revisions (history is the backups'
-// business). The tables projects.Migrate makes must exist.
+// business). Page paths that differ only in case abort the export. The tables projects.Migrate makes must exist.
 //
 // If it fails after it began, it removes what it wrote; a folder that was there before is left as it was found.
 func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time.Time) (err error) {
@@ -29,25 +29,50 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 	if err != nil {
 		return err
 	}
+	// Every write goes through the root, so a folder swapped for a symbolic link after the emptiness check cannot
+	// lead a write out of dir.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if afterPrepare != nil {
+		afterPrepare(dir)
+	}
+	// only what this run created, appended after the create succeeded: cleanup never removes a file that was there
 	var written []string
 	defer func() {
 		if err == nil {
 			return
 		}
-		if created {
-			_ = os.RemoveAll(dir)
-			return
-		}
 		for _, f := range written {
-			_ = os.Remove(f)
+			_ = root.Remove(f)
 		}
 		// empty subfolders made on the way; Remove refuses a folder that holds anything
 		for _, f := range written {
-			for p := filepath.Dir(f); p != dir && strings.HasPrefix(p, dir); p = filepath.Dir(p) {
-				_ = os.Remove(p)
+			for p := path.Dir(f); p != "."; p = path.Dir(p) {
+				_ = root.Remove(p)
 			}
 		}
+		if created {
+			_ = os.Remove(dir)
+		}
 	}()
+	write := func(file string, data []byte) error {
+		if err := root.MkdirAll(path.Dir(file), 0o700); err != nil {
+			return err
+		}
+		f, err := root.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return err
+		}
+		written = append(written, file)
+		if _, err := f.Write(data); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	}
 
 	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -65,6 +90,7 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 		return err
 	}
 	var views []View
+	seen := map[string]string{}
 	for rows.Next() {
 		var page, body string
 		if err := rows.Scan(&page, &body); err != nil {
@@ -76,13 +102,13 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 			rows.Close()
 			return err
 		}
-		full := filepath.Join(dir, filepath.FromSlash(file))
-		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+		folded := strings.ToLower(file)
+		if other, ok := seen[folded]; ok {
 			rows.Close()
-			return err
+			return fmt.Errorf("pages %q and %q differ only in case: a folder that ignores case cannot hold both", other, file)
 		}
-		written = append(written, full)
-		if err := writeNew(full, []byte(body)); err != nil {
+		seen[folded] = file
+		if err := write(file, []byte(body)); err != nil {
 			rows.Close()
 			return err
 		}
@@ -108,15 +134,19 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 		return err
 	}
 	b = append(b, '\n')
-	full := filepath.Join(dir, ProjectsName)
-	written = append(written, full)
-	if err := writeNew(full, b); err != nil {
+	if err := write(ProjectsName, b); err != nil {
 		return err
 	}
 	m.Files = append(m.Files, HashBytes(ProjectsName, b))
 
-	written = append(written, filepath.Join(dir, ManifestName))
-	return WriteManifest(dir, m)
+	if err := WriteManifest(dir, m); err != nil {
+		// the manifest is ours unless it was there already (the create is exclusive)
+		if !errors.Is(err, os.ErrExist) {
+			written = append(written, ManifestName)
+		}
+		return err
+	}
+	return nil
 }
 
 // readProjects reads what projects.json holds besides the views: every project that has a place or a setting, with
@@ -217,17 +247,12 @@ func prepareDir(dir string) (created bool, err error) {
 	if len(entries) > 0 {
 		return false, fmt.Errorf("%s is not empty: an export goes into a new or empty folder", dir)
 	}
+	// a folder that was there may have been made with a loose mode; chmod fails on one the caller does not own
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return false, fmt.Errorf("%s: cannot make it owner-only: %w", dir, err)
+	}
 	return false, nil
 }
 
-func writeNew(full string, data []byte) error {
-	f, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
-}
+// afterPrepare is a test hook: it runs between the emptiness check and the first write.
+var afterPrepare func(dir string)
