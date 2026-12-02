@@ -13,16 +13,16 @@ Check column: **verified** means the snippet's format was read against the clien
 2026-12-02; **not verified** means it could not be checked and is written from memory, so look at the client's own
 documentation if it fails. None of these clients was run against Kedalio for this page: no "tested" claim is made.
 
-| Client                | Local (stdio)                     | Remote (HTTPS)                    | Format check |
-| --------------------- | --------------------------------- | --------------------------------- | ------------ |
-| Claude Code           | `claude mcp add`, `.mcp.json`     | `claude mcp add --transport http` | verified     |
-| Claude Desktop        | `claude_desktop_config.json`      | custom connector (claude.ai)      | see linked docs |
-| claude.ai             | no                                | custom connector, OAuth           | see linked docs |
-| Cursor                | `.cursor/mcp.json`                | `url` in `mcp.json`               | not verified |
-| VS Code (Copilot)     | `mcp.json`, `type: "stdio"`       | `mcp.json`, `type: "http"`        | verified     |
-| Codex CLI             | `[mcp_servers.x]` in config.toml  | `url` in config.toml              | verified     |
-| Gemini CLI            | `mcpServers` in settings.json     | `httpUrl` in settings.json        | verified     |
-| ChatGPT               | no                                | custom app/plugin, OAuth          | verified     |
+| Client            | Local (stdio)                    | Remote (HTTPS)                    | Format check    |
+| ----------------- | -------------------------------- | --------------------------------- | --------------- |
+| Claude Code       | `claude mcp add`, `.mcp.json`    | `claude mcp add --transport http` | verified        |
+| Claude Desktop    | `claude_desktop_config.json`     | custom connector (claude.ai)      | see linked docs |
+| claude.ai         | no                               | custom connector, OAuth           | see linked docs |
+| Cursor            | `.cursor/mcp.json`               | `url` in `mcp.json`               | not verified    |
+| VS Code (Copilot) | `mcp.json`, `type: "stdio"`      | `mcp.json`, `type: "http"`        | verified        |
+| Codex CLI         | `[mcp_servers.x]` in config.toml | `url` in config.toml              | verified        |
+| Gemini CLI        | `mcpServers` in settings.json    | `httpUrl` in settings.json        | verified        |
+| ChatGPT           | no                               | custom app/plugin, OAuth          | verified        |
 
 In every snippet `kedalio-core` may be a full path (`/home/alice/.local/bin/kedalio-core`), and
 `https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
