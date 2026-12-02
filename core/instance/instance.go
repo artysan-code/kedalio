@@ -45,6 +45,8 @@ type OffsiteOptions struct {
 // Options are the instance's settings: kedalio-core fills them from flags and the environment.
 type Options struct {
 	Data, Token string
+	// Version is the build's version, shown on /health to the owner's token only.
+	Version string
 	// UpkeepToken is the second bearer token, the upkeep agent's: kedalio-core reads it from KEDALIO_UPKEEP_TOKEN, never
 	// from a flag. Empty: there is none.
 	UpkeepToken               string
@@ -132,6 +134,9 @@ func (o Options) Unlock(ctx context.Context, code string) (*Instance, error) {
 // open opens the database with the key derived from raw, brings the tables up to date and builds the handler. code is
 // the recovery code when the key came from it.
 func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance, err error) {
+	if err := checkEmbedKey(o.EmbedAPIKey); err != nil {
+		return nil, err
+	}
 	dbKey, err := vault.DatabaseKey(raw)
 	if err != nil {
 		return nil, err
@@ -288,7 +293,6 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	if o.BackupDir != "" {
 		if o.Offsite.Endpoint != "" {
 			off = o.newUploader()
-			inst.Handler = withBackupHealth(inst.Handler, off, o.BackupEvery, o.Token)
 		} else {
 			slog.Warn("no -backup-s3-endpoint: the copies stay on this server's disk, which a lost disk takes with them")
 		}
@@ -300,6 +304,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	} else {
 		slog.Warn("no -backup-dir: nothing copies the database off this disk")
 	}
+	inst.Handler = withOwnerHealth(inst.Handler, off, o.BackupEvery, o.Token, o.Version)
 	for _, f := range later {
 		inst.wg.Add(1)
 		go func() {
@@ -319,12 +324,13 @@ func (o Options) newUploader() *offsite.Uploader {
 	}}
 }
 
-// withBackupHealth adds the offsite copy's state to /health, which is how the owner sees that copies stopped leaving the
-// server: "status" stays ok (a container that is up must not be restarted for a store that is down).
+// withOwnerHealth adds the version, and the offsite copy's state when there is a store (off is nil otherwise), to /health
+// for the owner's bearer token: it is how the owner sees that copies stopped leaving the server. "status" stays ok (a
+// container that is up must not be restarted for a store that is down).
 //
-// The detail (how old the newest copy is, since when it fails) is for the owner: a caller without the owner's bearer
-// token, which is anyone on the internet, gets the plain «ok» the container's health check needs.
-func withBackupHealth(next http.Handler, off *offsite.Uploader, every time.Duration, token string) http.Handler {
+// The detail (the version, how old the newest copy is, since when it fails) is for the owner: a caller without the owner's
+// bearer token, which is anyone on the internet, gets the plain «ok» the container's health check needs.
+func withOwnerHealth(next http.Handler, off *offsite.Uploader, every time.Duration, token, version string) http.Handler {
 	want := sha256.Sum256([]byte(token))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" {
@@ -337,7 +343,11 @@ func withBackupHealth(next http.Handler, off *offsite.Uploader, every time.Durat
 			next.ServeHTTP(w, r)
 			return
 		}
-		body := offsiteHealth(off.State(), every, time.Now())
+		body := map[string]string{"status": "ok"}
+		if off != nil {
+			body = offsiteHealth(off.State(), every, time.Now())
+		}
+		body["version"] = version
 		w.Header().Set("content-type", "application/json")
 		_ = json.NewEncoder(w).Encode(body)
 	})

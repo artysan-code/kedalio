@@ -211,6 +211,7 @@ func checkToken(t string) error {
 
 func run() error {
 	var o instance.Options
+	o.Version = version
 	var badEnv error
 	flag.StringVar(&o.Data, "data", env("DATA", "data"), "folder of the database (core.db) and the instance key (kek)")
 	listen := flag.String("listen", env("LISTEN", "127.0.0.1:8787"), "address to listen on")

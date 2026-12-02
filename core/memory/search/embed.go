@@ -164,6 +164,10 @@ func (b laneBackground) Embed(ctx context.Context, input []string) ([][]float32,
 	return out, nil
 }
 
+// keyedClient is for requests that carry a key: it does not follow a redirect, which could take the key to another
+// host. The 3xx answer is then the usual HTTP status error.
+var keyedClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 // redacted says text in place of the error's own, which held a key; errors.Is and As still reach the error itself, whose
 // own text is never shown.
 type redacted struct {
@@ -196,7 +200,11 @@ func postJSON(ctx context.Context, url, key string, body, out any, what string) 
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	res, err := http.DefaultClient.Do(req)
+	client := http.DefaultClient
+	if key != "" {
+		client = keyedClient
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}

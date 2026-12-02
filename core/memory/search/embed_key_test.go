@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -31,23 +32,35 @@ func TestEmbedSendsTheAPIKeyAsBearerOnlyWhenSet(t *testing.T) {
 	}
 }
 
+func TestKeyedEmbedDoesNotFollowARedirect(t *testing.T) {
+	var elsewhere atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { elsewhere.Add(1) }))
+	defer target.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/v1/embeddings", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	_, err := NewOpenAIEmbedder(EmbedConfig{URL: srv.URL, Model: "m", APIKey: "xxxx-yyyy-xxxx-yyyy"}).Embed(context.Background(), []string{"q"})
+	if !errors.Is(err, errBadAnswer) || !strings.Contains(err.Error(), "HTTP 307") {
+		t.Errorf("err = %v, want the HTTP 307 error", err)
+	}
+	if elsewhere.Load() != 0 {
+		t.Error("the redirect was followed with the key")
+	}
+}
+
 func TestEmbedErrorNeverHoldsTheAPIKey(t *testing.T) {
 	const key = "xxxx-yyyy-xxxx-yyyy"
-	// an endpoint that refuses, and one that cannot be reached whose address holds the key, as a proxy's might
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "bad key "+r.Header.Get("Authorization"), http.StatusUnauthorized)
-	}))
-	defer bad.Close()
+	// an unreachable endpoint whose address holds the key, as a proxy's might: the transport error quotes the address,
+	// so this is where redaction does its work (a status error never carries the answer's body)
 	gone := httptest.NewServer(http.NotFoundHandler())
 	url := gone.URL + "/" + key
 	gone.Close()
-	for _, u := range []string{bad.URL, url} {
-		_, err := NewOpenAIEmbedder(EmbedConfig{URL: u, Model: "m", APIKey: key}).Embed(context.Background(), []string{"q"})
-		if err == nil {
-			t.Fatalf("%s: no error", u)
-		}
-		if strings.Contains(err.Error(), key) {
-			t.Errorf("error holds the key: %v", err)
-		}
+	_, err := NewOpenAIEmbedder(EmbedConfig{URL: url, Model: "m", APIKey: key}).Embed(context.Background(), []string{"q"})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "[redacted]") {
+		t.Errorf("error = %v, want the key replaced by [redacted]", err)
 	}
 }

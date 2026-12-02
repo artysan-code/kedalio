@@ -1,11 +1,23 @@
 package instance
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestShortEmbeddingsKeyIsRefusedAtStartWithoutShowingIt(t *testing.T) {
+	const key = "abc1234" // 7 characters: the mask would blank ordinary text
+	_, err := Options{Data: t.TempDir(), Token: "t", Language: "English", BackupEvery: time.Hour, BackupKeep: 3, EmbedAPIKey: key}.Start(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "KEDALIO_EMBED_API_KEY") {
+		t.Fatalf("err = %v, want a refusal naming KEDALIO_EMBED_API_KEY", err)
+	}
+	if strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "7") {
+		t.Errorf("the error shows the key or its length: %v", err)
+	}
+}
 
 func TestMemoryWriteHoldingTheEmbeddingsKeyIsRefused(t *testing.T) {
 	const key = "aaaa-bbbb-aaaa-bbbb"
