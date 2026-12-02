@@ -58,7 +58,10 @@ func newOpsRigAt(t *testing.T, now time.Time) *rig {
 	}
 	store := memory.New(d, ix)
 	store.Areas = memory.AreasEN
-	srv, err := New(Config{Memory: store, Search: ix, Tasks: tasks.NewBook(store, d, "owner", time.UTC, "owner"),
+	// the book reads the clock too: with the real day the due dates drift from the fixture's and the brief grows
+	book := tasks.NewBook(store, d, "owner", time.UTC, "owner")
+	book.Now = func() time.Time { return now }
+	srv, err := New(Config{Memory: store, Search: ix, Tasks: book,
 		Token: testToken, Zone: time.UTC, Owner: "Alice", Language: "English", Now: now,
 		Ops: &Ops{Projects: projects.New(d)}})
 	if err != nil {
