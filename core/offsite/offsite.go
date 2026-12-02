@@ -160,7 +160,7 @@ const maxTag = 64 << 10
 // database already, a download whose size is not the store's, and a copy whose tag does not verify (altered, cut, renamed
 // or of another instance). A copy older than the newest verified tag in the store is a rollback and is refused too. The
 // two waivers are the owner's to give: an unsigned copy (opts.AllowUnsigned) and an older one (opts.AllowOlder).
-func Restore(ctx context.Context, c *Client, name, dataDir string, opts RestoreOptions) (string, error) {
+func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOptions) (string, error) {
 	target := filepath.Join(dataDir, "core.db")
 	if _, err := os.Stat(target); err == nil {
 		return "", fmt.Errorf("%s exists already: restore into an empty data folder", target)
@@ -193,7 +193,12 @@ func Restore(ctx context.Context, c *Client, name, dataDir string, opts RestoreO
 		return "", err
 	}
 	partial := target + ".partial"
-	f, err := os.OpenFile(partial, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	// a leftover of an interrupted run is removed (os.Remove takes a symlink itself, never what it points at), then the
+	// file is created with O_EXCL, which also refuses a link planted in between: the restore never writes through one
+	if err := os.Remove(partial); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err
 	}
@@ -219,7 +224,7 @@ func Restore(ctx context.Context, c *Client, name, dataDir string, opts RestoreO
 }
 
 // fetchTag is the tag stored for a copy, nil when the store has none.
-func fetchTag(ctx context.Context, c *Client, name string, tags map[string]bool) (*db.Tag, error) {
+func fetchTag(ctx context.Context, c Source, name string, tags map[string]bool) (*db.Tag, error) {
 	if !tags[name] {
 		return nil, nil
 	}
@@ -240,7 +245,7 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-func verify(ctx context.Context, c *Client, name, path string, objects []Object, tags map[string]bool, opts RestoreOptions, warn func(string)) error {
+func verify(ctx context.Context, c Source, name, path string, objects []Object, tags map[string]bool, opts RestoreOptions, warn func(string)) error {
 	tag, err := fetchTag(ctx, c, name, tags)
 	if err != nil {
 		return fmt.Errorf("refusing %s: %w", name, err)

@@ -114,7 +114,7 @@ address, and make sure the core is reachable only through the proxy.
   `-allow-unsigned`. Both flags mean you vouch that the backup is the one you expect.
 - The download fails when the store sends more than it listed. Run it again; if it repeats, the store or the path to it
   is not trustworthy.
-- `/health` with the bearer token shows `offsite_backup`: `waiting` (none sent yet), `ok`, `stale` (the last
+- `/health` with the bearer token shows the Kedalio `version` and, with an offsite store, `offsite_backup`: `waiting` (none sent yet), `ok`, `stale` (the last
   upload is older than it should be) or `failing` (the store refuses the uploads): look in the log for the store's error.
 
 ## Sign-in and clients
