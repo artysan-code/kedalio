@@ -8,6 +8,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 ### Added
 
 - `KEDALIO_EMBED_API_KEY` (environment only) is the key for an embeddings server that wants one, sent as a Bearer token; it is never shown in an error or an answer, and a memory write that holds it is refused.
+- `docs/clients.md`: how to connect Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally (stdio) or remotely (HTTPS with OAuth or a bearer token), with each snippet marked verified or not against the client's documentation.
+- `kedalio-restore -from <folder>` restores from a local backup folder (the `-backup-dir` copies and their tags) with the same checks as the store restore: tag, rollback, `-allow-older`, `-allow-unsigned`; no store settings or keys, only `KEDALIO_RECOVERY_CODE`.
 - `/health` shows the Kedalio `version` to a request with the owner's bearer token, whether or not an offsite store is set; anyone else still gets `{"status":"ok"}`.
 - `projects_link` fixes a wrong link: `move` gives a folder or repository to another project, `detach` removes it, `rename` renames a whole project (places, settings, tasks and pages); a nested folder may now be a project of its own, `link` and `create` forget «not a project», and a bare `create` name under `work/` or `personal/` is refused with the path to use.
 - Named bearer tokens for headless agents: `kedalio-core tokens create <name> -policy cloud | list | revoke <name>`, limited to the cloud policy, written under their own name, revocable one by one, with or without `-public-url`.

@@ -21,3 +21,27 @@ func TestRecoveryKeyTellsMissingFromMalformed(t *testing.T) {
 		t.Fatalf("a valid code: %v", err)
 	}
 }
+
+func TestFromCannotBeCombinedWithTheStoreFlags(t *testing.T) {
+	for _, extra := range [][]string{{"-endpoint", "https://example.com"}, {"-bucket", "b"}} {
+		args := append([]string{"-from", t.TempDir(), "-to", t.TempDir()}, extra...)
+		if err := run(args); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+			t.Fatalf("%v: %v", extra, err)
+		}
+	}
+}
+
+func TestFromNeedsNoStoreKeysButStillTheRecoveryCode(t *testing.T) {
+	t.Setenv("KEDALIO_RECOVERY_CODE", "")
+	err := run([]string{"-from", t.TempDir(), "-to", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "KEDALIO_RECOVERY_CODE") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestAnEmptyFromIsAnErrorNotAFallbackToTheStore(t *testing.T) {
+	err := run([]string{"-from", "", "-to", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "-from is empty") {
+		t.Fatalf("%v", err)
+	}
+}

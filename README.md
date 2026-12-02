@@ -191,7 +191,7 @@ With `-backup-dir` the core keeps encrypted backups of the database (every 24 ho
 Compose file sets it to `/data/backups`, on the same volume, so it protects against a mistake but not a lost disk). With
 `-backup-s3-endpoint` each backup also goes to an S3-compatible store (Cloudflare R2, Backblaze B2, MinIO, AWS S3).
 Beside each backup sits a tag: its hash, size, time and the instance's fingerprint under an HMAC derived from the
-instance key. Only `kedalio-restore`, which reads from the S3-compatible store, checks it (see below): a changed,
+instance key. Only `kedalio-restore`, from the S3-compatible store or a local backup folder (`-from`), checks it (see below): a changed,
 truncated, renamed or foreign backup is detected there. `kedalio-core` does not check tags when it starts. `/health` always answers `status: ok` (or
 `locked`); its `version` field and its `offsite_backup` field (`waiting`, `ok`, `stale` or `failing`) is shown only to a caller with the owner's bearer
 token.
@@ -222,9 +222,17 @@ The protections and their limits: [architecture.md](docs/architecture.md#backup-
 
 ### Restore from a local backup folder
 
-A backup in `-backup-dir` is a file `core-<time>.db` (with a `core-<time>.db.tag` beside it). Copying it back by hand
-is not verified: nothing checks the tag (only `kedalio-restore` does, and it reads from the S3-compatible store, with
-`-endpoint` and `-bucket`). Stop the core, make a new
+A backup in `-backup-dir` is a file `core-<time>.db` (with a `core-<time>.db.tag` beside it). To have the tag checked,
+restore it with `kedalio-restore -from <the folder>`: it needs no store settings or keys, only the recovery code in
+`KEDALIO_RECOVERY_CODE`, and applies the same checks as the store restore (`-list`, `-name`, `-allow-older` and
+`-allow-unsigned` work the same; `-from` cannot be combined with `-endpoint`, `-bucket`, `-region` or `-prefix`):
+
+```sh
+KEDALIO_RECOVERY_CODE=... kedalio-restore -from /path/to/backups -to ~/kedalio-restored
+kedalio-core -data ~/kedalio-restored     # comes up locked: POST the recovery code to /unlock, as above
+```
+
+Copying a backup back by hand is not verified: nothing checks the tag. Stop the core, make a new
 data folder, copy the backup into it as `core.db`, and copy the instance key `kek` from the old data folder next to it.
 No `/unlock` is needed, because the key is there:
 
@@ -303,6 +311,7 @@ vulnerability privately: [SECURITY.md](SECURITY.md).
 
 - [docs/install.md](docs/install.md): the guide an agent follows to install Kedalio.
 - [docs/local.md](docs/local.md): on your own computer, with no server.
+- [docs/clients.md](docs/clients.md): connecting Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally or remotely.
 - [docs/claude-ai-connector.md](docs/claude-ai-connector.md): a public address, tunnels and claude.ai.
 - [docs/upgrade.md](docs/upgrade.md) and [docs/troubleshooting.md](docs/troubleshooting.md).
 - [docs/architecture.md](docs/architecture.md) and [docs/adr/](docs/adr/README.md): how it fits and why.

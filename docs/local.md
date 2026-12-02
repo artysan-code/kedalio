@@ -130,8 +130,9 @@ folder on a network drive: SQLite's locking does not hold there.
 With `-backup-dir`, the backups are files `core-<time>.db`. To restore one, close every client, make a new folder, copy
 the backup into it as `core.db` and the `kek` file of the old folder beside it, and start on that folder
 (`-data <folder>`). The `/unlock` step is for a server only: a folder with `core.db` and no `kek` does not open in
-stdio mode (see below). Copying a file from `-backup-dir` is not verified: only `kedalio-restore` checks a backup's tag, and it reads from an
-S3-compatible store (it needs `-endpoint` and `-bucket`). Details and the restore from an S3 store: [README](../README.md#backups-and-restore).
+stdio mode (see below). Copying a file from `-backup-dir` is not verified: only `kedalio-restore` checks a backup's tag, and
+`kedalio-restore -from <the backup folder> -to <new folder>` does it without any store (it needs the recovery code in
+`KEDALIO_RECOVERY_CODE`; the folder it makes starts locked and is opened with `/unlock`). Details and the restore from an S3 store: [README](../README.md#backups-and-restore).
 
 ## Moving to a server later
 
