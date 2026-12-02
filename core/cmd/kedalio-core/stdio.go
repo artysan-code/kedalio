@@ -41,6 +41,7 @@ func defaultDataDir(goos, home, configDir, xdgDataHome string) (string, error) {
 // sign-in. stdout carries the protocol and nothing else: logs and the first-run notice go to stderr.
 func runStdio(ctx context.Context, args []string) error {
 	var o instance.Options
+	o.Version = version
 	var badEnv error
 	o.Stdio = true
 	fs := flag.NewFlagSet("stdio", flag.ContinueOnError)

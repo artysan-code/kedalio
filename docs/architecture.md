@@ -113,7 +113,8 @@ code the database and its backups cannot be read.
 `BACKUP_S3_ACCESS_KEY` and `BACKUP_S3_SECRET_KEY`.
 
 `/health` always answers `status` as `ok`, or `locked` while the core waits for the recovery code. With the owner's
-token it also shows `offsite_backup`, one of:
+token it also shows `version`, the Kedalio version of the running core (never to anyone else), and, with an offsite store,
+`offsite_backup`, one of:
 
 - `waiting`: no copy has reached the store yet;
 - `ok`: a recent copy is on the store;

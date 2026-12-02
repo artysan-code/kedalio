@@ -81,7 +81,7 @@ git clone https://github.com/artysan-code/kedalio.git && cd kedalio
 echo "KEDALIO_CORE_TOKEN=$(openssl rand -hex 32)" > .env   # the bearer token: at least 32 characters, never committed
 docker compose up -d
 docker compose exec core cat /data/core/first-run.txt     # see "First run" below
-curl -s "http://127.0.0.1:${KEDALIO_PORT:-8787}/health"   # {"status":"ok"}
+curl -s "http://127.0.0.1:${KEDALIO_PORT:-8787}/health"   # {"status":"ok"}; the owner's bearer token also gets "version"
 ```
 
 [compose.yaml](compose.yaml) pulls `ghcr.io/artysan-code/kedalio-core:latest`, keeps the data in a named volume and
@@ -193,7 +193,7 @@ Compose file sets it to `/data/backups`, on the same volume, so it protects agai
 Beside each backup sits a tag: its hash, size, time and the instance's fingerprint under an HMAC derived from the
 instance key. Only `kedalio-restore`, from the S3-compatible store or a local backup folder (`-from`), checks it (see below): a changed,
 truncated, renamed or foreign backup is detected there. `kedalio-core` does not check tags when it starts. `/health` always answers `status: ok` (or
-`locked`); its `offsite_backup` field (`waiting`, `ok`, `stale` or `failing`) is shown only to a caller with the owner's bearer
+`locked`); its `version` field and its `offsite_backup` field (`waiting`, `ok`, `stale` or `failing`) is shown only to a caller with the owner's bearer
 token.
 
 ### Restore from the store, on a new machine
