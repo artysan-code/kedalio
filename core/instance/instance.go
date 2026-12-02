@@ -57,9 +57,11 @@ type Options struct {
 	Label                 string
 	Owner, Language, Zone string
 	EmbedURL, EmbedModel  string
-	BackupDir             string
-	BackupEvery           time.Duration
-	BackupKeep            int
+	// EmbedAPIKey is the embeddings server's key, from the environment only; memory refuses to keep it.
+	EmbedAPIKey string
+	BackupDir   string
+	BackupEvery time.Duration
+	BackupKeep  int
 	// Stdio: the core is served over stdin and stdout to the one client that started it (see Instance.Serve), as the
 	// owner: no HTTP, no token, no passkey.
 	Stdio bool
@@ -132,6 +134,9 @@ func (o Options) Unlock(ctx context.Context, code string) (*Instance, error) {
 // open opens the database with the key derived from raw, brings the tables up to date and builds the handler. code is
 // the recovery code when the key came from it.
 func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance, err error) {
+	if err := checkEmbedKey(o.EmbedAPIKey); err != nil {
+		return nil, err
+	}
 	dbKey, err := vault.DatabaseKey(raw)
 	if err != nil {
 		return nil, err
@@ -248,7 +253,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	cfg := mcp.Config{
 		UpkeepToken: o.UpkeepToken, Upkeep: &mcp.Upkeep{DB: sqldb},
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
-		Mask: v.Mask,
+		Mask: maskWith(v.Mask, o.EmbedAPIKey),
 		// 20 wrong tokens at once, then one each 3 s per address: a guess of a 32-character token is hopeless either way,
 		// this is about not being a free oracle and not letting the hash work be a load
 		AuthFailures: identity.NewBuckets(20, 3*time.Second),
@@ -259,7 +264,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	// running would go on against it until the context ends
 	var later []func()
 	if o.EmbedURL != "" && o.EmbedModel != "" {
-		query, background := search.Lanes(search.NewOpenAIEmbedder(search.EmbedConfig{URL: o.EmbedURL, Model: o.EmbedModel}))
+		query, background := search.Lanes(search.NewOpenAIEmbedder(search.EmbedConfig{URL: o.EmbedURL, Model: o.EmbedModel, APIKey: o.EmbedAPIKey}))
 		cfg.Embedder = query
 		later = append(later, func() { EmbedInBackground(ctx, index, store, background) })
 	}

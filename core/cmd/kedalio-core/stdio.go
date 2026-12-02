@@ -53,6 +53,7 @@ func runStdio(ctx context.Context, args []string) error {
 	fs.StringVar(&o.Zone, "timezone", zone, "the time zone (IANA name); empty: the computer's")
 	fs.StringVar(&o.EmbedURL, "embed-url", env("EMBED_URL", ""), "base URL of an OpenAI-compatible embeddings server; empty: search by words alone")
 	fs.StringVar(&o.EmbedModel, "embed-model", env("EMBED_MODEL", ""), "the embedding model")
+	o.EmbedAPIKey = os.Getenv("KEDALIO_EMBED_API_KEY") // the environment only, never a flag
 	fs.StringVar(&o.BackupDir, "backup-dir", env("BACKUP_DIR", ""), "folder for the encrypted copies of the database, ideally another disk; empty: no backups")
 	fs.DurationVar(&o.BackupEvery, "backup-every", envDuration("BACKUP_EVERY", 24*time.Hour, &badEnv), "how often a copy is made")
 	fs.IntVar(&o.BackupKeep, "backup-keep", envInt("BACKUP_KEEP", db.DefaultKeep, &badEnv), "how many copies the folder keeps (the oldest go first)")
