@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Added
 
+- `kedalio-core export -out <folder>` writes a plain-text copy: every page (tasks, diary and inbox included) as a Markdown file, `projects.json` (projects with their places and settings, ignored folders, saved views) and a manifest with a sha256 per file, into a new or empty folder, files readable by you only. Source collections' documents and revisions are not in it, and it is not a restore source.
 - `projects_link` fixes a wrong link: `move` gives a folder or repository to another project, `detach` removes it, `rename` renames a whole project (places, settings, tasks and pages); a nested folder may now be a project of its own, `link` and `create` forget «not a project», and a bare `create` name under `work/` or `personal/` is refused with the path to use.
 - Named bearer tokens for headless agents: `kedalio-core tokens create <name> -policy cloud | list | revoke <name>`, limited to the cloud policy, written under their own name, revocable one by one, with or without `-public-url`.
 

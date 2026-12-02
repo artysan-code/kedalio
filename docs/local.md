@@ -132,6 +132,14 @@ the backup into it as `core.db` and the `kek` file of the old folder beside it, 
 stdio mode (see below). Copying a file from `-backup-dir` is not verified: only `kedalio-restore` checks a backup's tag, and it reads from an
 S3-compatible store (it needs `-endpoint` and `-bucket`). Details and the restore from an S3 store: [README](../README.md#backups-and-restore).
 
+## A plain-text copy
+
+`kedalio-core export -data <folder> -out <new-folder>` writes every page as a Markdown file (tasks, diary and inbox
+included), `projects.json` and `kedalio-export.json`, a manifest with a sha256 per file. It may run while a client is
+open, reads one moment of the data, and refuses a folder that is not new or empty. The files are readable by you only
+and are plain text, so keep the copy as you keep the data. It is not a backup to restore from: documents of source
+collections and revisions are not in it.
+
 ## Moving to a server later
 
 Close every client, then copy the whole folder (`core.db` and `kek`, plus a `core.db-wal` or `-shm` if one is left) to

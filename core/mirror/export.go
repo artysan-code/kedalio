@@ -1,0 +1,233 @@
+package mirror
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Export writes the plain-text copy of an open database into dir: every live page as a file, projects.json, and the
+// manifest last, so that a folder with a manifest is a folder that was written to the end. dir must not exist or be
+// empty; it is made 0700 and every file 0600 (the pages are the owner's, not the umask's). Everything is read in one
+// read transaction, so the files are one moment of the instance even while the core runs.
+//
+// Left out on purpose: the documents of source collections (they are in the search index, not pages) and their hub
+// pages (kind `source`, which would point at documents the copy does not hold), and revisions (history is the backups'
+// business). The tables projects.Migrate makes must exist.
+//
+// If it fails after it began, it removes what it wrote; a folder that was there before is left as it was found.
+func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time.Time) (err error) {
+	created, err := prepareDir(dir)
+	if err != nil {
+		return err
+	}
+	var written []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		if created {
+			_ = os.RemoveAll(dir)
+			return
+		}
+		for _, f := range written {
+			_ = os.Remove(f)
+		}
+		// empty subfolders made on the way; Remove refuses a folder that holds anything
+		for _, f := range written {
+			for p := filepath.Dir(f); p != dir && strings.HasPrefix(p, dir); p = filepath.Dir(p) {
+				_ = os.Remove(p)
+			}
+		}
+	}()
+
+	tx, err := d.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	m := Manifest{KedalioVersion: kedalioVersion, Created: now.UTC().Truncate(time.Second)}
+	if err := tx.QueryRowContext(ctx, "select v from memory_meta where k = 'language'").Scan(&m.Language); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+
+	rows, err := tx.QueryContext(ctx, "select path, body from docs where deleted = 0 and coalesce(kind, '') != 'source' order by path")
+	if err != nil {
+		return err
+	}
+	var views []View
+	for rows.Next() {
+		var page, body string
+		if err := rows.Scan(&page, &body); err != nil {
+			rows.Close()
+			return err
+		}
+		file, err := PageFile(page)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		full := filepath.Join(dir, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			rows.Close()
+			return err
+		}
+		written = append(written, full)
+		if err := writeNew(full, []byte(body)); err != nil {
+			rows.Close()
+			return err
+		}
+		m.Files = append(m.Files, HashBytes(file, []byte(body)))
+		if rest, ok := strings.CutPrefix(page, "views/"); ok && strings.HasSuffix(rest, ".md") {
+			views = append(views, View{Name: strings.TrimSuffix(rest, ".md"), Page: page})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+
+	pj, err := readProjects(ctx, tx)
+	if err != nil {
+		return err
+	}
+	pj.Views = views
+	pj.FormatVersion = FormatVersion
+	b, err := json.MarshalIndent(pj, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	full := filepath.Join(dir, ProjectsName)
+	written = append(written, full)
+	if err := writeNew(full, b); err != nil {
+		return err
+	}
+	m.Files = append(m.Files, HashBytes(ProjectsName, b))
+
+	written = append(written, filepath.Join(dir, ManifestName))
+	return WriteManifest(dir, m)
+}
+
+// readProjects reads what projects.json holds besides the views: every project that has a place or a setting, with
+// them, in a fixed order so that two exports of one database are the same bytes.
+func readProjects(ctx context.Context, tx *sql.Tx) (Projects, error) {
+	byPath := map[string]*Project{}
+	get := func(p string) *Project {
+		if byPath[p] == nil {
+			byPath[p] = &Project{Path: p}
+		}
+		return byPath[p]
+	}
+	rows, err := tx.QueryContext(ctx, "select path, kind, value, branch from project_places order by path, kind, value")
+	if err != nil {
+		return Projects{}, err
+	}
+	for rows.Next() {
+		var p string
+		var pl Place
+		if err := rows.Scan(&p, &pl.Kind, &pl.Value, &pl.Branch); err != nil {
+			rows.Close()
+			return Projects{}, err
+		}
+		get(p).Places = append(get(p).Places, pl)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Projects{}, err
+	}
+	rows.Close()
+
+	rows, err = tx.QueryContext(ctx, "select path, name, value from project_settings order by path, name")
+	if err != nil {
+		return Projects{}, err
+	}
+	for rows.Next() {
+		var p, name, value string
+		if err := rows.Scan(&p, &name, &value); err != nil {
+			rows.Close()
+			return Projects{}, err
+		}
+		pr := get(p)
+		if pr.Settings == nil {
+			pr.Settings = map[string]json.RawMessage{}
+		}
+		raw := json.RawMessage(value)
+		if !json.Valid(raw) {
+			raw, _ = json.Marshal(value)
+		}
+		pr.Settings[name] = raw
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Projects{}, err
+	}
+	rows.Close()
+
+	out := Projects{Projects: []Project{}}
+	for _, p := range byPath {
+		out.Projects = append(out.Projects, *p)
+	}
+	sort.Slice(out.Projects, func(i, j int) bool { return out.Projects[i].Path < out.Projects[j].Path })
+
+	rows, err = tx.QueryContext(ctx, "select dir from folder_ignores order by dir")
+	if err != nil {
+		return Projects{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var dir string
+		if err := rows.Scan(&dir); err != nil {
+			return Projects{}, err
+		}
+		out.Ignored = append(out.Ignored, dir)
+	}
+	return out, rows.Err()
+}
+
+// prepareDir makes dir (0700) if it is not there, accepts an empty one, and refuses anything else. created says
+// whether this call made it.
+func prepareDir(dir string) (created bool, err error) {
+	if dir == "" || path.Clean(filepath.ToSlash(dir)) == "." {
+		return false, errors.New("export folder: give a folder with -out")
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return true, os.MkdirAll(dir, 0o700)
+	case err != nil:
+		return false, err
+	case !info.IsDir():
+		return false, fmt.Errorf("%s is not a folder", dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	if len(entries) > 0 {
+		return false, fmt.Errorf("%s is not empty: an export goes into a new or empty folder", dir)
+	}
+	return false, nil
+}
+
+func writeNew(full string, data []byte) error {
+	f, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

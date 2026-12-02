@@ -14,6 +14,9 @@
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.
 //
+// `kedalio-core export [-data dir] -out <folder>` writes every page as a Markdown file with projects.json and a manifest
+// (sha256 per file) into a new or empty folder; it may run while the core does.
+//
 // With -public-url the core is also an OAuth authorization server for MCP clients such as claude.ai: the owner signs in
 // with a passkey, and the first start with no passkey prints the one-time link that makes it. The static token keeps
 // working beside it.
@@ -127,6 +130,14 @@ func main() {
 	// `kedalio-core revisions redact …` takes secrets out of stored revisions in place and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "revisions" {
 		if err := runRevisions(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// `kedalio-core export -out <folder>` writes every page as a Markdown file and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "export" {
+		if err := runExport(context.Background(), os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
