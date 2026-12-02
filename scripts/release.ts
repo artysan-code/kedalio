@@ -56,7 +56,7 @@ export function setPluginVersions(json: string, version: string): string {
  * the formatting untouched; the MCP registry refuses a release whose image tag does not exist.
  */
 export function setServerVersions(json: string, version: string): string {
-  const top = /^(  "version"\s*:\s*")[^"]*(")/m;
+  const top = /^( {2}"version"\s*:\s*")[^"]*(")/m;
   if (!top.test(json)) throw new Error("server.json has no top-level version to set");
   const image = /("identifier"\s*:\s*"[^"]*:)[^":]*(")/g;
   if (!image.test(json)) throw new Error("server.json has no package identifier with an image tag to set");
