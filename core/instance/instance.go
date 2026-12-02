@@ -153,6 +153,17 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 	}()
 
+	// Before any package migrates: an existing database is copied once, if any step is pending. Without -backup-dir the
+	// copy goes beside the data (same disk, but a step that goes wrong is what it is for, and nothing rotates it away).
+	copyDir := o.BackupDir
+	if copyDir == "" {
+		copyDir = filepath.Join(o.Data, "before-migration")
+	}
+	if err := db.CopyBeforeMigrating(ctx, sqldb, copyDir, dbKey, func(file string) {
+		slog.Info("backup before migration", "file", file, "dir", copyDir)
+	}); err != nil {
+		return nil, err
+	}
 	if err := vault.Migrate(ctx, sqldb); err != nil {
 		return nil, err
 	}

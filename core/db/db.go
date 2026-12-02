@@ -150,6 +150,11 @@ func Migrate(ctx context.Context, db *sql.DB, name string, steps []string) error
 	if have > len(steps) {
 		return fmt.Errorf("%s: %w (schema %d, this binary knows %d)", name, ErrNewerDatabase, have, len(steps))
 	}
+	if have < len(steps) {
+		if err := beforeStep(ctx, db); err != nil {
+			return err
+		}
+	}
 	for v := have; v < len(steps); v++ {
 		tx, err := db.BeginTx(ctx, nil)
 		if err != nil {
