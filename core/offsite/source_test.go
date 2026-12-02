@@ -96,3 +96,19 @@ func TestDirSourceStopsAtTheListedSize(t *testing.T) {
 		t.Fatal("a longer file was read whole")
 	}
 }
+
+func TestARestoreDoesNotWriteThroughAPlantedPartialSymlink(t *testing.T) {
+	dir := backupDir(t)
+	to := t.TempDir()
+	victim := filepath.Join(t.TempDir(), "victim")
+	os.WriteFile(victim, []byte("keep"), 0o600)
+	if err := os.Symlink(victim, filepath.Join(to, "core.db.partial")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(context.Background(), DirSource{dir}, "", to, RestoreOptions{Key: tagKey}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Fatalf("the restore wrote through the link: %q", b)
+	}
+}

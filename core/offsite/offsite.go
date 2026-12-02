@@ -193,7 +193,12 @@ func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOp
 		return "", err
 	}
 	partial := target + ".partial"
-	f, err := os.OpenFile(partial, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	// a leftover of an interrupted run is removed (os.Remove takes a symlink itself, never what it points at), then the
+	// file is created with O_EXCL, which also refuses a link planted in between: the restore never writes through one
+	if err := os.Remove(partial); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return "", err
 	}

@@ -64,11 +64,16 @@ func run(args []string) error {
 	// only a flag given on the command line conflicts: the KEDALIO_CORE_BACKUP_S3_* settings may sit in the environment
 	// of a machine that restores from a folder
 	var src offsite.Source = c
-	if *from != "" {
-		explicit := false
-		fs.Visit(func(f *flag.Flag) {
-			explicit = explicit || f.Name == "endpoint" || f.Name == "bucket" || f.Name == "region" || f.Name == "prefix"
-		})
+	fromGiven, explicit := false, false
+	fs.Visit(func(f *flag.Flag) {
+		fromGiven = fromGiven || f.Name == "from"
+		explicit = explicit || f.Name == "endpoint" || f.Name == "bucket" || f.Name == "region" || f.Name == "prefix"
+	})
+	// an empty -from is most likely an unset shell variable: falling back to the store would be a surprise
+	if fromGiven && *from == "" {
+		return errors.New("-from is empty: give the backup folder")
+	}
+	if fromGiven {
 		if explicit {
 			return errors.New("-from reads a local folder: it cannot be combined with -endpoint, -bucket, -region or -prefix")
 		}

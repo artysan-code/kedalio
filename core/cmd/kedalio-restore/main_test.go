@@ -38,3 +38,10 @@ func TestFromNeedsNoStoreKeysButStillTheRecoveryCode(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestAnEmptyFromIsAnErrorNotAFallbackToTheStore(t *testing.T) {
+	err := run([]string{"-from", "", "-to", t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "-from is empty") {
+		t.Fatalf("%v", err)
+	}
+}
