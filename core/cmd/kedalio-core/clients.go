@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"io"
 	"os"
 	"path/filepath"
@@ -90,5 +91,16 @@ func openData(data string) (*sql.DB, error) {
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("%s has no database (core.db): wrong -data, or a restore not finished", data)
 	}
-	return db.OpenEncrypted(path, key)
+	d, err := db.OpenEncrypted(path, key)
+	if err != nil {
+		return nil, err
+	}
+	// a command may be the first to migrate after an upgrade: the same copy as the core makes, to the same folder
+	if err := db.ArmCopyBeforeMigrating(context.Background(), d, data, env("BACKUP_DIR", ""), key, func(file string) {
+		slog.Info("backup before migration", "file", file)
+	}); err != nil {
+		d.Close()
+		return nil, err
+	}
+	return d, nil
 }

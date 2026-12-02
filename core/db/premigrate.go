@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ type guard struct {
 	dir  string
 	key  []byte
 	logf func(file string)
+	keep int // the copies to keep in dir after a good one; 0: dir belongs to the owner's rotation
 }
 
 var guards sync.Map // *sql.DB -> *guard
@@ -44,6 +46,29 @@ func CopyBeforeMigrating(ctx context.Context, d *sql.DB, dir string, key []byte,
 	return nil
 }
 
+// FallbackCopyDir and FallbackKeep: without a backup folder the copy goes beside the data and nothing else rotates it.
+const (
+	FallbackCopyDirName = "before-migration"
+	FallbackKeep        = 3
+)
+
+// ArmCopyBeforeMigrating is CopyBeforeMigrating for a core or a command on the data folder: the copy goes to backupDir
+// (the owner's folder, rotated by the backup loop), or without one to before-migration/ in data, which is rotated here
+// to the newest FallbackKeep once a copy is made.
+func ArmCopyBeforeMigrating(ctx context.Context, d *sql.DB, data, backupDir string, key []byte, logf func(file string)) error {
+	dir, keep := backupDir, 0
+	if dir == "" {
+		dir, keep = filepath.Join(data, FallbackCopyDirName), FallbackKeep
+	}
+	if err := CopyBeforeMigrating(ctx, d, dir, key, logf); err != nil {
+		return err
+	}
+	if v, ok := guards.Load(d); ok {
+		v.(*guard).keep = keep
+	}
+	return nil
+}
+
 // beforeStep runs the copy if d has a guard that has not run yet.
 func beforeStep(ctx context.Context, d *sql.DB) error {
 	v, ok := guards.Load(d)
@@ -58,9 +83,15 @@ func beforeStep(ctx context.Context, d *sql.DB) error {
 	}
 	path, err := Backup(ctx, d, g.dir, g.key, time.Now())
 	if err != nil {
-		return fmt.Errorf("copy of the database before the migration: %w (nothing was migrated; an older Kedalio still opens the database)", err)
+		return fmt.Errorf("copy of the database before the migration, into %s: %w (nothing was migrated and an older Kedalio still opens the database; fix that folder, or unset the backup folder so the copy goes to %s/ in the data folder)", g.dir, err, FallbackCopyDirName)
 	}
 	g.done = true
+	guards.Delete(d)
+	if g.keep > 0 {
+		if err := Rotate(g.dir, g.keep); err != nil {
+			slog.Warn("rotating the copies made before migrations", "dir", g.dir, "err", err)
+		}
+	}
 	if g.logf != nil {
 		g.logf(filepath.Base(path))
 	}
