@@ -29,10 +29,3 @@ updates:
       interval: weekly
     commit-message:
       prefix: "build"
-  - package-ecosystem: docker-compose
-    directory: /deploy/coolify
-    target-branch: development
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "build"
