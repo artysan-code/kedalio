@@ -227,13 +227,15 @@ type SessionStart struct {
 	Project string `json:"project,omitempty"` // the project, when known
 }
 
-// ProjectsLink answers the folder question session_start asks (it says `folder: {ask}`).
+// ProjectsLink answers the folder question session_start asks (it says `folder: {ask}`), and fixes a wrong link. Only Op
+// is always needed; the others depend on it: link and create need Dir and Project or Name, ignore needs Dir, move needs
+// Project and Dir and/or Repo, detach needs Dir and/or Repo, rename needs Project and Name.
 type ProjectsLink struct {
-	Op      string `json:"op"`                // link, create or ignore
-	Dir     string `json:"dir"`               // the session's folder, an absolute path
-	Project string `json:"project,omitempty"` // link: the project's path
-	Name    string `json:"name,omitempty"`    // create: the new project's path, lower case, a/b/c
-	Repo    string `json:"repo,omitempty"`    // the folder's git remote; it becomes the project's repository
+	Op      string `json:"op"`                // link, create, ignore, move, detach or rename
+	Dir     string `json:"dir,omitempty"`     // a folder, an absolute path: the session's, or for move and detach the place
+	Project string `json:"project,omitempty"` // link: the project's path; move: the destination; rename: the project to rename
+	Name    string `json:"name,omitempty"`    // create: the new project's path, lower case, a/b/c; rename: the new path
+	Repo    string `json:"repo,omitempty"`    // a git remote: link and create make it the repository; move and detach take that place
 	Branch  string `json:"branch,omitempty"`  // the repository's default branch
 }
 

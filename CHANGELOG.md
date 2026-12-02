@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Added
 
+- `projects_link` fixes a wrong link: `move` gives a folder or repository to another project, `detach` removes it, `rename` renames a whole project (places, settings, tasks and pages); a nested folder may now be a project of its own, `link` and `create` forget «not a project», and a bare `create` name under `work/` or `personal/` is refused with the path to use.
 - Named bearer tokens for headless agents: `kedalio-core tokens create <name> -policy cloud | list | revoke <name>`, limited to the cloud policy, written under their own name, revocable one by one, with or without `-public-url`.
 
 ### Changed

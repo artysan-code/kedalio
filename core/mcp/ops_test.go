@@ -153,7 +153,9 @@ func TestProjectsLinkIgnoreRefusalsAndInbox(t *testing.T) {
 	}
 	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a", "name": "work/a"})
 	for name, args := range map[string]map[string]any{
-		"another project's folder": {"op": "create", "dir": "/h/work/a/sub", "name": "work/b"},
+		"another project's folder": {"op": "create", "dir": "/h/work/a", "name": "work/b"},
+		"a bare name in a root":    {"op": "create", "dir": "/h/work/c", "name": "c"},
+		"an ignore on a place":     {"op": "ignore", "dir": "/h/work/a"},
 		"a project that is not":    {"op": "link", "dir": "/h/work/c", "project": "work/nope"},
 		"no path":                  {"op": "link", "dir": "/h/work/c"},
 		"a bad path":               {"op": "create", "dir": "/h/work/c", "name": "Not A Path!"},

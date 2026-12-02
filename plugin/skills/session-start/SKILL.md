@@ -18,6 +18,8 @@ unrelated to a folder.
    Then call `projects_link` with `op` = `link`, `create` or `ignore`, the `dir`, and for `link` the `project`, for
    `create` the `name`. Pass `repo` (the remote) and `branch` (the default branch) when the folder has them. Do not ask
    again for a folder the user ignored.
+   A wrong link is fixed with the same tool: `op=move` (`dir` and/or `repo`, `project`) gives a place to another
+   project, `op=detach` removes a place, `op=rename` (`project`, `name`) renames a whole project with its tasks and pages.
 4. Report in at most five lines: when the project was last worked on, what is next, the tasks due or overdue. Nothing
    else; no tool output pasted.
 5. Continue with what the user asked. A task or decision the user states later is saved at once (`tasks_save`,

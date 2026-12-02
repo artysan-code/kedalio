@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"kedalio/core/db"
@@ -127,5 +128,157 @@ func TestIgnoredFoldersAndRepoRefusal(t *testing.T) {
 	}
 	if err := s.SetBranch(ctx, "nope", "main"); err == nil {
 		t.Error("a branch needs a repository")
+	}
+}
+
+func places(t *testing.T, s *Store) []string {
+	t.Helper()
+	ps, err := s.Places(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Path+" "+p.Kind+" "+p.Value)
+	}
+	return out
+}
+
+func TestUnignoreForgetsTheFolderOnly(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.Ignore(ctx, "/h/a")
+	_ = s.Ignore(ctx, "/h/b")
+	if err := s.Unignore(ctx, "/h/a/"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := s.Ignored(ctx, "/h/a"); ok {
+		t.Error("a is still ignored")
+	}
+	if ok, _ := s.Ignored(ctx, "/h/b"); !ok {
+		t.Error("b lost its ignore")
+	}
+}
+
+func TestMovePlacesTakesTheExactPlaceAndRefusesWhatIsNone(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/work/a", "")
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/work/a/sub", "")
+	_ = s.AddPlace(ctx, "work/a", KindRepo, "git.example.com/x/a", "main")
+	_ = s.Ignore(ctx, "/h/work/a/sub")
+
+	from, moved, err := s.MovePlaces(ctx, "/h/work/a/sub/", "", "work/b")
+	if err != nil || from != "work/a" || len(moved) != 1 || moved[0].Value != "/h/work/a/sub" {
+		t.Fatalf("from %q moved %v err %v", from, moved, err)
+	}
+	want := []string{"work/a folder /h/work/a", "work/a repo git.example.com/x/a", "work/b folder /h/work/a/sub"}
+	if got := places(t, s); !slices.Equal(got, want) {
+		t.Errorf("places %v", got)
+	}
+	if ok, _ := s.Ignored(ctx, "/h/work/a/sub"); ok {
+		t.Error("a moved folder keeps its ignore")
+	}
+	if _, _, err := s.MovePlaces(ctx, "/h/work/a/sub/deeper", "", "work/b"); err == nil {
+		t.Error("a folder that only lies under a place is no place")
+	}
+	if _, _, err := s.MovePlaces(ctx, "", "https://git.example.com/x/a.git", "work/b"); err != nil {
+		t.Errorf("the repository is found by its remote: %v", err)
+	}
+	if _, _, err := s.MovePlaces(ctx, "", "", "work/b"); err == nil {
+		t.Error("neither dir nor repo")
+	}
+}
+
+func TestMovePlacesRefusesPlacesOfTwoProjects(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/work/a", "")
+	_ = s.AddPlace(ctx, "work/c", KindRepo, "git.example.com/x/c", "")
+	if _, _, err := s.MovePlaces(ctx, "/h/work/a", "git.example.com/x/c", "work/b"); err == nil {
+		t.Error("two projects, one call")
+	}
+	if got := places(t, s); len(got) != 2 || got[0] != "work/a folder /h/work/a" {
+		t.Errorf("nothing moves on a refusal: %v", got)
+	}
+}
+
+func TestDetachDeletesTheExactPlaces(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/work/a", "")
+	_ = s.AddPlace(ctx, "work/a", KindRepo, "git.example.com/x/a", "")
+	gone, err := s.Detach(ctx, "/h/work/a", "git@git.example.com:x/a.git")
+	if err != nil || len(gone) != 2 {
+		t.Fatalf("gone %v err %v", gone, err)
+	}
+	if got := places(t, s); len(got) != 0 {
+		t.Errorf("left %v", got)
+	}
+	if _, err := s.Detach(ctx, "/h/work/a", ""); err == nil {
+		t.Error("detaching what is no place")
+	}
+}
+
+func TestRenameMovesPlacesAndSettingsInOneStep(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/work/a", "")
+	_ = s.AddPlace(ctx, "work/a", KindRepo, "git.example.com/x/a", "main")
+	_ = s.AddPlace(ctx, "work/a/sub", KindFolder, "/h/work/a/sub", "")
+	_ = s.SetSetting(ctx, "work/a", "base", []byte(`"main"`))
+	_ = s.SetSetting(ctx, "work/a/sub", "base", []byte(`"dev"`))
+	_ = s.Ignore(ctx, "/h/work/a")
+
+	np, ns, err := s.CheckRename(ctx, "work/a", "work/b")
+	if err != nil || np != 2 || ns != 1 {
+		t.Fatalf("check %d %d %v", np, ns, err)
+	}
+	np, ns, err = s.Rename(ctx, "work/a", "work/b")
+	if err != nil || np != 2 || ns != 1 {
+		t.Fatalf("rename %d %d %v", np, ns, err)
+	}
+	want := []string{"work/a/sub folder /h/work/a/sub", "work/b folder /h/work/a", "work/b repo git.example.com/x/a"}
+	if got := places(t, s); !slices.Equal(got, want) {
+		t.Errorf("places %v", got)
+	}
+	if v, _ := s.SettingOf(ctx, "work/b", "base"); string(v.Value) != `"main"` || v.Origin != "own" {
+		t.Errorf("setting %v", v)
+	}
+	if v, _ := s.SettingOf(ctx, "work/a/sub", "base"); string(v.Value) != `"dev"` {
+		t.Errorf("a sub-project keeps its own: %v", v)
+	}
+	if ok, _ := s.Ignored(ctx, "/h/work/a"); ok {
+		t.Error("a moved folder keeps its ignore")
+	}
+	// run again: nothing is left at the old path
+	if np, ns, err = s.Rename(ctx, "work/a", "work/b"); err != nil || np != 0 || ns != 0 {
+		t.Errorf("again %d %d %v", np, ns, err)
+	}
+}
+
+func TestCheckRenameNamesTheConflict(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindRepo, "git.example.com/x/a", "")
+	_ = s.AddPlace(ctx, "work/b", KindRepo, "git.example.com/x/b", "")
+	if _, _, err := s.CheckRename(ctx, "work/a", "work/b"); err == nil || !strings.Contains(err.Error(), "repository") {
+		t.Errorf("two repositories: %v", err)
+	}
+	if _, _, err := s.CheckRename(ctx, "work/a", "work/a"); err == nil {
+		t.Error("same path")
+	}
+	s = newStore(t)
+	_ = s.AddPlace(ctx, "work/a", KindFolder, "/h/a", "")
+	_ = s.SetSetting(ctx, "work/a", "base", []byte(`"x"`))
+	_ = s.SetSetting(ctx, "work/b", "base", []byte(`"y"`))
+	if _, _, err := s.CheckRename(ctx, "work/a", "work/b"); err == nil || !strings.Contains(err.Error(), "base") {
+		t.Errorf("a setting both have: %v", err)
+	}
+	if _, ns, err := s.Rename(ctx, "work/a", "work/b"); err == nil || ns != 0 {
+		t.Errorf("rename checks too: %d %v", ns, err)
+	}
+	if got := places(t, s); len(got) != 1 || got[0] != "work/a folder /h/a" {
+		t.Errorf("nothing changed on a refusal: %v", got)
 	}
 }

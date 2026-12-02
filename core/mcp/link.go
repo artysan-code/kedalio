@@ -3,28 +3,33 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
+	"strings"
 
 	"kedalio/core/projects"
+	"kedalio/core/tasks"
 	"kedalio/protocol"
 )
 
 // projects_link: the answer to the folder question session_start asks with
 // `folder: {ask}`. The session asks the owner in the conversation and calls this to link the folder to a project, make a
-// new one, or mark the folder «not a project».
+// new one, or mark the folder «not a project». The same tool fixes a wrong link: move a place to another project, detach
+// it, or rename a whole project.
 
 var branchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 
 func (s *Server) projectsLinkTool() *tool {
 	return &tool{
 		name: protocol.ToolProjectsLink, kind: write,
-		description: "Answer session_start's folder question once the owner chose. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set.",
-		schema: object([]string{"op", "dir"},
-			choice("op", []string{"link", "create", "ignore"}, "link: in an existing project; create: a new one; ignore: not a project"),
-			str("dir", "absolute path"),
-			str("project", "link: as session_start proposed"),
-			str("name", "create: lower case a/b/c"),
-			str("repo", "git remote; becomes the repository"),
+		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach and rename answer what they changed.",
+		schema: object([]string{"op"},
+			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename"},
+				"link: in an existing project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: a whole project (places, settings, tasks, pages)"),
+			str("dir", "absolute path; link, create, ignore; move, detach: the folder place"),
+			str("project", "link, move: the project; rename: the one to rename"),
+			str("name", "create: lower case a/b/c; rename: the new path"),
+			str("repo", "git remote; link, create: becomes the repository; move, detach: the repository place"),
 			str("branch", "default branch")),
 		run: func(ctx context.Context, raw []byte) (any, error) {
 			a, err := decode[protocol.ProjectsLink](raw)
@@ -36,12 +41,56 @@ func (s *Server) projectsLinkTool() *tool {
 	}
 }
 
+// placeRefusal turns a refusal of the projects store into one the tool answers, any other error stays the core's own.
+// The hint is the caller's: the fix is not the same for a move, a detach and a rename.
+func placeRefusal(field string, err error, hint string) error {
+	var r *projects.RefusedError
+	if errors.As(err, &r) {
+		return refusal(field, r.Msg, hint)
+	}
+	return err
+}
+
+// projectPath cleans and checks a project path the caller gave.
+func projectPath(field, given string) (string, error) {
+	path := projects.CleanPath(given)
+	if !projects.Name.MatchString(path) || len(path) > 120 {
+		return "", refusal(field, "project is a path: lower case, a/b/c", "choose the project again")
+	}
+	return path, nil
+}
+
 func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, error) {
 	ps := s.cfg.Ops.Projects
+	switch a.Op {
+	case "rename":
+		return s.renameProject(ctx, a)
+	case "move":
+		return s.movePlaces(ctx, a)
+	case "detach":
+		if err := needs("op detach", field{"dir or repo", a.Dir == "" && a.Repo == ""}); err != nil {
+			return nil, err
+		}
+		gone, err := ps.Detach(ctx, a.Dir, a.Repo)
+		if err != nil {
+			return nil, placeRefusal("dir", err, "it is no place: nothing to detach, check with session_start")
+		}
+		out := []map[string]string{}
+		for _, p := range gone {
+			out = append(out, map[string]string{"kind": p.Kind, "value": p.Value, "project": p.Path})
+		}
+		return map[string]any{"detached": out}, nil
+	}
 	if a.Dir == "" {
 		return nil, refusal("dir", "empty", "give the folder's absolute path")
 	}
 	if a.Op == "ignore" {
+		// «not a project» for a folder that is a place would leave both true, and the place wins in session_start
+		if holder, err := ps.PlaceOf(ctx, a.Dir); err != nil {
+			return nil, err
+		} else if holder != "" {
+			return nil, refusal("dir", "the folder is a place of "+holder, "remove it first with op=detach")
+		}
 		if err := ps.Ignore(ctx, a.Dir); err != nil {
 			return nil, err
 		}
@@ -54,32 +103,42 @@ func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, 
 	if given == "" {
 		return nil, refusal(name, "missing", a.Op+" needs the project's path")
 	}
-	path := projects.CleanPath(given)
-	if !projects.Name.MatchString(path) || len(path) > 120 {
-		return nil, refusal(name, "project is a path: lower case, a/b/c", "choose the project again")
+	path, err := projectPath(name, given)
+	if err != nil {
+		return nil, err
 	}
 	known, err := s.knownProjects(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// a folder that is a project's already is not moved by a tool call; the same project is a no-op that still answers
-	claimed, err := ps.ClaimedBy(ctx, a.Dir)
+	// a nested folder may be a project of its own; only a folder that already is another project's place is not moved
+	// by a tool call. The same project is a no-op that still answers.
+	claimed, err := ps.PlaceOf(ctx, a.Dir)
 	if err != nil {
 		return nil, err
 	}
 	if claimed != "" && claimed != path {
-		return nil, refusal("dir", "the folder is a place of "+claimed+" already", "link it to "+claimed+", or remove that place first")
+		return nil, refusal("dir", "the folder is a place of "+claimed+" already", "link it to "+claimed+", move it with op=move, or remove that place with op=detach")
 	}
 	created := false
 	switch a.Op {
 	case "create":
 		created = !known[path]
+		// a bare name under work/ or personal/ files the project outside the owner's tree
+		if !strings.Contains(path, "/") {
+			if p := projects.Propose(a.Dir, "", known, nil); p != nil && p.Why == "path" {
+				return nil, refusal(name, "a project in a work/ or personal/ folder is filed under it", "use name="+p.Path)
+			}
+		}
 	default:
 		if !known[path] {
 			return nil, refusal(name, "no project "+path+": answer create to make it", "choose the project again")
 		}
 	}
 	if err := ps.AddPlace(ctx, path, "folder", projects.SameDir(a.Dir), ""); err != nil {
+		return nil, err
+	}
+	if err := ps.Unignore(ctx, a.Dir); err != nil {
 		return nil, err
 	}
 	repo := "none"
@@ -109,6 +168,159 @@ func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, 
 	var list []any
 	if json.Unmarshal(envs.Value, &list) != nil || len(list) == 0 {
 		out["needs"] = []string{"environments"}
+	}
+	return out, nil
+}
+
+// movePlaces gives a folder place and/or a repository place to another, known project.
+func (s *Server) movePlaces(ctx context.Context, a protocol.ProjectsLink) (any, error) {
+	if err := needs("op move", f("project", a.Project), field{"dir or repo", a.Dir == "" && a.Repo == ""}); err != nil {
+		return nil, err
+	}
+	to, err := projectPath("project", a.Project)
+	if err != nil {
+		return nil, err
+	}
+	known, err := s.knownProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !known[to] {
+		return nil, refusal("project", "no project "+to, "link or create it first, or use op=rename")
+	}
+	from, moved, err := s.cfg.Ops.Projects.MovePlaces(ctx, a.Dir, a.Repo, to)
+	if err != nil {
+		return nil, placeRefusal("dir", err, "check the project's places with session_start, or use op=link")
+	}
+	list := []map[string]string{}
+	for _, p := range moved {
+		list = append(list, map[string]string{"kind": p.Kind, "value": p.Value})
+	}
+	return map[string]any{"project": to, "from": from, "moved": list}, nil
+}
+
+// projectPages are the pages under a project's folder that belong to it: not those in a sub-project's folder (a folder
+// below it that has its own card), which stay with the sub-project.
+func (s *Server) projectPages(ctx context.Context, path string) ([]string, error) {
+	prefix := s.areas.Projects + "/" + path + "/"
+	infos, err := s.cfg.Memory.List(ctx, prefix, memoryListAll)
+	if err != nil {
+		return nil, err
+	}
+	subs := map[string]bool{}
+	for _, p := range infos {
+		if dir, ok := strings.CutSuffix(strings.TrimPrefix(p.Path, prefix), "/card.md"); ok && dir != "" {
+			subs[dir] = true
+		}
+	}
+	var out []string
+	for _, p := range infos {
+		rel := strings.TrimPrefix(p.Path, prefix)
+		own := true
+		for i, c := range rel {
+			if c == '/' && subs[rel[:i]] {
+				own = false
+				break
+			}
+		}
+		if own {
+			out = append(out, p.Path)
+		}
+	}
+	return out, nil
+}
+
+// renameProject renames a whole project: its places and settings in one transaction, then its tasks and its pages one
+// by one. Nothing is changed before the two paths are checked; what fails afterwards is named, and a second call moves it.
+func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (any, error) {
+	if err := needs("op rename", f("project", a.Project), f("name", a.Name)); err != nil {
+		return nil, err
+	}
+	from, err := projectPath("project", a.Project)
+	if err != nil {
+		return nil, err
+	}
+	to, err := projectPath("name", a.Name)
+	if err != nil {
+		return nil, err
+	}
+	ps := s.cfg.Ops.Projects
+	// pages of `to` would count as pages of `from` (or the other way) and land under to/b/...
+	if strings.HasPrefix(to, from+"/") || strings.HasPrefix(from, to+"/") {
+		return nil, refusal("name", from+" and "+to+" are one inside the other", "rename to a path that is not inside the project, or not its parent")
+	}
+	if _, _, err := ps.CheckRename(ctx, from, to); err != nil {
+		return nil, placeRefusal("name", err, "do what the reason names, then call rename again")
+	}
+	pages, err := s.projectPages(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	fromPrefix, toPrefix := s.areas.Projects+"/"+from+"/", s.areas.Projects+"/"+to+"/"
+	var clash []string
+	for _, p := range pages {
+		dest := toPrefix + strings.TrimPrefix(p, fromPrefix)
+		if ex, err := s.cfg.Memory.Get(ctx, dest); err != nil {
+			return nil, err
+		} else if ex != nil {
+			clash = append(clash, dest)
+		}
+	}
+	if len(clash) > 0 {
+		return nil, refusal("name", "these pages exist already: "+strings.Join(clash, ", "), "merge or move them away first")
+	}
+	var mine []tasks.Task
+	all, err := s.cfg.Tasks.Query(ctx, tasks.Filter{Project: from})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range all {
+		// the filter takes the sub-projects too; those keep their path
+		if t.Project == from {
+			mine = append(mine, t)
+		}
+	}
+	places, settings, err := ps.Rename(ctx, from, to)
+	if err != nil {
+		return nil, placeRefusal("name", err, "do what the reason names, then call rename again")
+	}
+	if places+settings+len(mine)+len(pages) == 0 {
+		return nil, refusal("project", "no project "+from, "check the path with session_start")
+	}
+	var notMoved, logNotWritten []string
+	movedTasks, movedPages := 0, 0
+	for _, t := range mine {
+		// tasks_save with only a project reads it as where to look for the task, so the change goes through the book
+		if _, err := s.cfg.Tasks.UpdateWith(ctx, t.ID, func(tasks.Task) (tasks.Input, error) {
+			return tasks.Input{Project: tasks.S(to)}, nil
+		}, ""); err != nil {
+			notMoved = append(notMoved, "task "+t.ID+" ("+err.Error()+")")
+			continue
+		}
+		// the task is moved from here on: a failed log line is reported apart, a rerun would not find the task at `from`
+		movedTasks++
+		if _, err := s.cfg.Tasks.Save(ctx, protocol.TasksSave{ID: t.ID, Project: &to, Log: "project renamed from " + from}); err != nil {
+			logNotWritten = append(logNotWritten, t.ID)
+		}
+	}
+	for _, p := range pages {
+		res, err := s.movePage(ctx, protocol.MemoryWrite{From: p, To: toPrefix + strings.TrimPrefix(p, fromPrefix)})
+		if r, ok := res.(refused); ok && err == nil {
+			err = errors.New(strings.Join(r.Errors, "; "))
+		}
+		if err != nil {
+			notMoved = append(notMoved, "page "+p+" ("+err.Error()+")")
+			continue
+		}
+		movedPages++
+	}
+	out := map[string]any{"project": to, "from": from, "places": places, "settings": settings, "tasks": movedTasks, "pages": movedPages}
+	if len(logNotWritten) > 0 {
+		out["log_not_written"] = logNotWritten
+	}
+	if len(notMoved) > 0 {
+		out["not_moved"] = notMoved
+		out["hint"] = "call rename again"
 	}
 	return out, nil
 }
