@@ -5,6 +5,7 @@
 #   3. docker compose exec core cat /data/core/first-run.txt         (copy the recovery code out, then delete it)
 #
 # From a clone, to build the image instead of pulling it: docker compose up --build -d
+# The nightly memory upkeep is off unless asked for: docs/upkeep.md (profile `upkeep`, never started by `up`).
 # KEDALIO_IMAGE picks another image (a tag, or your own build); KEDALIO_PORT another port on this machine.
 services:
   core:
@@ -20,6 +21,8 @@ services:
       # other remote clients. Empty: the bearer token only.
       # (uncomment it behind a reverse proxy or tunnel; an empty value is the same as none)
       # - KEDALIO_CORE_PUBLIC_URL=${KEDALIO_CORE_PUBLIC_URL:-}
+      # the nightly upkeep's own token (at least 32 characters), shared with the `upkeep` service below; empty: none
+      - KEDALIO_UPKEEP_TOKEN=${KEDALIO_UPKEEP_TOKEN:-}
       # language and time zone are fixed when the database is made (English, and TZ, when empty)
       - KEDALIO_CORE_LANGUAGE=${KEDALIO_CORE_LANGUAGE:-}
       - TZ=${TZ:-UTC}
@@ -59,5 +62,27 @@ services:
       start_period: 20s
       retries: 3
 
+  # The nightly upkeep (docs/upkeep.md): Claude Code with no tools of its own, talking only to the core's MCP on this
+  # network. Only in profile `upkeep`, so `docker compose up` does not build or start it. It does not idle here: a
+  # timer on this machine runs it once a night (`docker compose run --rm upkeep /upkeep/run.sh`), and it exits.
+  # The release's compose.yaml has no deploy/ folder beside it, so the image is built from the repository; from a
+  # clone, set KEDALIO_UPKEEP_CONTEXT=deploy/upkeep. The sign-in to Claude is kept in the upkeep-home volume (or
+  # CLAUDE_CODE_OAUTH_TOKEN in .env).
+  upkeep:
+    profiles: ["upkeep"]
+    build:
+      context: ${KEDALIO_UPKEEP_CONTEXT:-https://github.com/artysan-code/kedalio.git#release:deploy/upkeep}
+    depends_on:
+      - core
+    environment:
+      - KEDALIO_URL=http://core:8787
+      - KEDALIO_UPKEEP_TOKEN=${KEDALIO_UPKEEP_TOKEN:-} # run.sh stops, saying so, when it is empty
+      - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+    cpus: 1
+    mem_limit: 1g
+    volumes:
+      - upkeep-home:/home/node
+
 volumes:
   core-data:
+  upkeep-home:

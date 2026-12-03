@@ -1,0 +1,103 @@
+# The nightly memory upkeep
+
+Optional, off by default. Once a night a small Claude Code run tidies the memory: it files inbox entries on the right
+pages, splits pages that grew too long, summarizes long task logs and merges duplicates. The core already does the
+upkeep that needs no model ([architecture.md](architecture.md#upkeep)); this is the part that needs one.
+
+## What it reads and what leaves your machine
+
+The run is `claude -p` on **your Claude subscription** ([deploy/upkeep/run.sh](../deploy/upkeep/run.sh)). Everything it
+reads is sent to Anthropic as the prompt: do not turn it on if that is not acceptable for your memory.
+
+- It reaches the core only through the MCP endpoint (`/mcp`) over the compose network, with its own token
+  (`KEDALIO_UPKEEP_TOKEN`), and everything it writes is recorded under the author `upkeep`.
+- It reads what the job in hand needs: the worklist (what is due), the inbox entries, the pages it is asked to place,
+  merge or split (and `memory_recall` results for their subject), long task logs. Not the whole memory.
+- Claude Code runs with no tools of its own (`--tools ""`, `--strict-mcp-config`): no shell, no files, no web. It can
+  only call the core.
+- The prompt it follows is [deploy/upkeep/nightly.md](../deploy/upkeep/nightly.md): read it, it is short.
+
+## What it can and cannot write
+
+Enforced in the core (`core/mcp/policy.go`), not only asked of the model:
+
+- The upkeep token may call the reading tools, `memory_write`, `memory_delete` of pages and `memory_upkeep`.
+- It may not restore anything, and may not write task pages (`tasks/t-….md`, which belong to the tasks tools), but it may
+  edit a task's `log.md` to put a summary above its entries. It cannot edit or rewrite the inbox or diary days (they are
+  only added to); the inbox is emptied only through `memory_upkeep`, once the entry stands on another page.
+- No sentence is lost: every sentence a page loses must stand, word for word, on the page itself or on the pages named
+  in `kept_in` (never the page being changed), or the write is refused.
+- It cannot be used as a login: the token is not an OAuth token and opens no other door.
+
+A bad run can still put a sentence on the wrong page. The backups ([README](../README.md)) are the safety net.
+
+## Costs and limits
+
+- Model `haiku`; one run costs about 0.01 USD of subscription usage. No per-token billing applies on a subscription,
+  but the usage counts against your plan's windows.
+- Pace check: a one-turn probe reads the subscription's five-hour and weekly windows first, and the night is skipped
+  when either is busy (defaults 50 % and 80 %: `UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`).
+- Per run: `--max-budget-usd` (default 1, `UPKEEP_BUDGET_USD`) and a 700 s cap; at most 5 runs a night
+  (`UPKEEP_RUNS`), each doing one job, and none starts if it could not finish inside 2400 s (`UPKEEP_WINDOW`). A failed
+  run stops the night.
+- Set these in `compose.yaml` under the `upkeep` service's `environment`, or in `.env` with a line added there.
+
+## Install
+
+On the server, with Docker Compose (the same machine as the core):
+
+```sh
+curl -fsSL https://kedalio.com/get.sh | sh -s -- --server https://kedalio.example.com --with-upkeep
+```
+
+`--with-upkeep` only prepares: it writes a second random token to `.env` (never printed) and builds and starts
+nothing. For an installation you already have, add `KEDALIO_UPKEEP_TOKEN=<64 hex characters>` to `.env` yourself
+(`openssl rand -hex 32`, at least 32 characters) and take `compose.yaml` from the current release; the core needs
+`KEDALIO_UPKEEP_TOKEN` in its environment, which the new `compose.yaml` does.
+
+Then, in the folder with `compose.yaml`:
+
+```sh
+docker compose up -d                                  # the core, now with the upkeep token
+docker compose --profile upkeep build upkeep          # builds the image from deploy/upkeep
+docker compose run --rm -it upkeep claude             # the one-time sign-in, see below
+docker compose run --rm upkeep /upkeep/run.sh         # a first run by hand
+```
+
+`docker compose up` never starts the upkeep: it is in the profile `upkeep`. The image is built from the repository
+(the release's `compose.yaml` has no `deploy/` folder beside it): from the `release` branch, or from the tag when
+`--version` was given. From a clone, put `KEDALIO_UPKEEP_CONTEXT=deploy/upkeep` in `.env`.
+
+### The one-time Claude Code login
+
+Either:
+
+- `docker compose run --rm -it upkeep claude`, then `/login` with your subscription. The login is kept in the volume
+  `upkeep-home` and survives rebuilds; or
+- on a computer where Claude Code is signed in, `claude setup-token`, and put the result in `.env` as
+  `CLAUDE_CODE_OAUTH_TOKEN=...` (a secret: a file only you can read, never in `compose.yaml`, a command line or git).
+
+If the first run says the probe failed, the login is what is missing.
+
+### Schedule it
+
+The container does not idle and has no scheduler of its own: a timer on the host starts it, once a night. A cron line
+(`crontab -e`; adjust the folder; the time is the host's):
+
+```
+30 3 * * * cd "$HOME/kedalio" && docker compose run --rm -T upkeep /upkeep/run.sh >>"$HOME/kedalio/upkeep.log" 2>&1
+```
+
+`-T` because cron has no terminal. The log holds one line per run (turns, cost) or the reason for a skipped or failed
+night; it holds no token. A systemd timer works the same way.
+
+## Turn it off
+
+- Stop the schedule: remove the cron line.
+- Remove what it uses: `docker compose rm -f upkeep`, the `upkeep-home` volume (the login; its full name
+  starts with the compose project's name, find it with `docker volume ls`, and do not use `docker compose down -v`,
+  which also removes the core's data), and the
+  `KEDALIO_UPKEEP_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` lines from `.env`; then `docker compose up -d` again, and the
+  core stops accepting the upkeep token. Revoke the `setup-token` login from your Claude account if you made one.
+
+What it already wrote stays: it is ordinary memory, recorded under the author `upkeep`.

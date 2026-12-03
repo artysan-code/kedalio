@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "kedalio-local",
-      "description": "Kedalio on this computer: memory and tasks over stdio, no token and no port.",
+      "description": "Kedalio on this computer: memory and tasks over stdio, no token and no port. Installs a SessionStart hook that only adds a reminder to run the session-start skill; turn it off with disableAllHooks or by disabling the plugin.",
       "version": "1.1.0",
       "source": "./plugin",
       "strict": false,
@@ -86,7 +86,7 @@
     },
     {
       "name": "kedalio-server",
-      "description": "Kedalio on a server: clients connect by approving a short code (OAuth), a passkey is optional, no token on this computer.",
+      "description": "Kedalio on a server: clients connect by approving a short code (OAuth), a passkey is optional, no token on this computer. Installs a SessionStart hook that only adds a reminder to run the session-start skill; turn it off with disableAllHooks or by disabling the plugin.",
       "version": "1.1.0",
       "source": "./plugin",
       "strict": false,

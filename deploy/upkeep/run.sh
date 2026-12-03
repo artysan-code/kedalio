@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The nightly upkeep: one `claude -p` run on the owner's subscription that does one job of `memory_upkeep`.
-# It runs in the `upkeep` container (Dockerfile here, service in deploy/coolify/core.yaml), started by a scheduled
-# task. It needs KEDALIO_URL (the core's base URL), KEDALIO_UPKEEP_TOKEN and a Claude sign-in (CLAUDE_CODE_OAUTH_TOKEN,
+# It runs in the `upkeep` container (Dockerfile here, service in deploy/coolify/core.yaml or compose.yaml), started
+# by a Coolify scheduled task or a host cron line. It needs KEDALIO_URL (the core's base URL), KEDALIO_UPKEEP_TOKEN and a Claude sign-in (CLAUDE_CODE_OAUTH_TOKEN,
 # or a signed-in Claude Code) in the environment, never on the command line; jq and timeout on the PATH. Claude Code
 # gets none of its own tools (`--tools ""`): it can only call the core.
 #

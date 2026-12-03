@@ -120,7 +120,10 @@ itself. [Run it locally (Claude Code / Claude Desktop, no server)](docs/local.md
 
 ### Claude Code, with the plugin
 
-The plugin gives Claude Code the connection and the skills that teach it when to recall, save and close tasks. It is
+The plugin gives Claude Code the connection and the skills that teach it when to recall, save and close tasks. It also
+installs a `SessionStart` hook: a short shell script that adds one line to Claude's context ("follow the
+`session-start` skill at your first reply in a folder"), with no network and no secrets. Turn it off with
+`"disableAllHooks": true` in your Claude Code settings, or disable the plugin (`claude plugin disable`). It is
 in the marketplace `kedalio` of this repository, in two flavours; install one.
 
 ```sh
@@ -315,6 +318,7 @@ vulnerability privately: [SECURITY.md](SECURITY.md).
 ## More documentation
 
 - [docs/install.md](docs/install.md): the guide an agent follows to install Kedalio.
+- [docs/upkeep.md](docs/upkeep.md): the optional nightly memory upkeep (what it sends to Anthropic, how to install and turn it off).
 - [docs/local.md](docs/local.md): on your own computer, with no server.
 - [docs/clients.md](docs/clients.md): connecting Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally or remotely.
 - [docs/claude-ai-connector.md](docs/claude-ai-connector.md): a public address, tunnels and claude.ai.

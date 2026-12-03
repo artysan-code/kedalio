@@ -47,8 +47,9 @@ The core does the upkeep that needs no model; a nightly `claude -p` job does the
   `end` of a run (one at a time, open at most two hours; `session_start` shows the last), `dismiss` for a rejected
   candidate, `inbox_placed` to take inbox entries out once they live on other pages.
 - The job uses its own token, `KEDALIO_UPKEEP_TOKEN` (at least 32 characters), and writes as `upkeep`. That author may
-  call only the reading tools, `memory_write`, `memory_delete` of pages and `memory_upkeep`, may not restore, and may
-  not touch task pages, the inbox or diary days directly. Every sentence a page loses must stand on the page itself or
+  call only the reading tools, `memory_write`, `memory_delete` of pages and `memory_upkeep`, may not restore, may
+  not write task pages (a task's `log.md` it may edit, to sum a long one up), and cannot edit or rewrite the inbox or
+  diary days. Every sentence a page loses must stand on the page itself or
   on the pages named in `kept_in` (never the page being changed), or the write is refused.
 - Marking diary days as summed up by a week page is behind a switch, off until measured on the recall eval.
 

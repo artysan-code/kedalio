@@ -8,6 +8,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 ### Added
 
 - `projects_link` with `op=list` lists the projects (path, folders, repository, open tasks); `tasks_brief` takes `project` (only that project and below) and `day` (the debrief seen from another day); a call with no arguments answers as before.
+- The Claude Code plugin installs a SessionStart hook that only adds a reminder to follow the session-start skill; it uses no network and no secret, and `disableAllHooks` or disabling the plugin turns it off.
+- The nightly upkeep can be installed with the compose setup: `get.sh --server URL --with-upkeep` writes its own token into `.env`, and `compose.yaml` has an `upkeep` service under the `upkeep` profile, run by a host cron line. [docs/upkeep.md](docs/upkeep.md) says what it reads, what it may write and what it costs.
 
 ### Changed
 

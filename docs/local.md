@@ -31,6 +31,12 @@ claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.loca
 `core_path` is the full path of the binary and `language` is `English` or `Italian`; it counts only when the database
 is made. `claude mcp list` then shows `plugin:kedalio-local:kedalio` as `Connected`.
 
+The plugin also installs a `SessionStart` hook (`plugin/hooks/`). At startup, resume, clear and compact it runs a
+short shell script that prints one message into Claude's context: at the first reply in a working folder, follow the
+`session-start` skill and call `session_start`. It reads nothing, uses no network and holds no secret. To turn it
+off, set `"disableAllHooks": true` in your Claude Code settings (this stops every hook, not only this one) or run
+`claude plugin disable kedalio-local@kedalio` (this also stops the skills and the connection).
+
 The plugin asks for these options, all but `core_path` and `language` optional; change them later in `/config` or by
 installing again with `--config`:
 

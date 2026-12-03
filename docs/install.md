@@ -321,3 +321,4 @@ Finish with a short summary for the person:
 - [local.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/local.md): local use in depth, and moving between a computer and a server.
 - [upgrade.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/upgrade.md) and [troubleshooting.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/troubleshooting.md).
 - [architecture.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/architecture.md): the pieces and the security model.
+- [upkeep.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/upkeep.md): the optional nightly memory upkeep (what it reads, sends to Anthropic, writes; install, off).

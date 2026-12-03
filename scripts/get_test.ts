@@ -24,7 +24,8 @@ async function exists(path: string): Promise<boolean> {
 }
 
 const compose =
-  "services:\n  core:\n    environment:\n      # - KEDALIO_CORE_PUBLIC_URL=${KEDALIO_CORE_PUBLIC_URL:-}\n";
+  "services:\n  core:\n    environment:\n      # - KEDALIO_CORE_PUBLIC_URL=${KEDALIO_CORE_PUBLIC_URL:-}\n" +
+  '  upkeep:\n    profiles: ["upkeep"]\n';
 const linux = { KEDALIO_TEST_UNAME_S: "Linux", KEDALIO_TEST_UNAME_M: "x86_64" };
 
 interface Fixture {
@@ -310,6 +311,48 @@ Deno.test("a truncated get.sh piped to sh installs nothing and fails", async () 
     const out = await child.output();
     assert(!out.success);
     assert(!await exists(`${f.bin}/kedalio-core`));
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh --server --with-upkeep adds a second private token to .env and prints no secret", async () => {
+  const f = await fixture();
+  try {
+    const r = await f.get(["--server", "https://kedalio.example.com", "--with-upkeep", "--version", "v1.2.3"]);
+    assertEquals(r.code, 0, r.out);
+    const env = await Deno.readTextFile(`${f.home}/kedalio/.env`);
+    const core = /^KEDALIO_CORE_TOKEN=([0-9a-f]{64})$/m.exec(env)?.[1];
+    const upkeep = /^KEDALIO_UPKEEP_TOKEN=([0-9a-f]{64})$/m.exec(env)?.[1];
+    assert(core && upkeep && core !== upkeep, "two different tokens");
+    assert(!r.out.includes(upkeep) && !r.out.includes(core), "no token is printed");
+    assertStringIncludes(
+      env,
+      "KEDALIO_UPKEEP_CONTEXT=https://github.com/artysan-code/kedalio.git#v1.2.3:deploy/upkeep\n",
+    );
+    assertStringIncludes(r.out, "docs/upkeep.md");
+    assertEquals((await Deno.stat(`${f.home}/kedalio/.env`)).mode! & 0o777, 0o600);
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh --with-upkeep without --server is refused, and a release with no upkeep service changes nothing", async () => {
+  const f = await fixture();
+  try {
+    const alone = await f.get(["--with-upkeep"]);
+    assert(alone.code !== 0);
+    assertStringIncludes(alone.out, "--server");
+    await Deno.writeTextFile(
+      `${f.release}/compose.yaml`,
+      "services:\n  core:\n    environment:\n      # - KEDALIO_CORE_PUBLIC_URL=\n",
+    );
+    const sum = await sha256(`${f.release}/compose.yaml`);
+    await Deno.writeTextFile(`${f.release}/SHA256SUMS`, `${sum}  compose.yaml\n`);
+    const old = await f.get(["--server", "https://kedalio.example.com", "--with-upkeep"]);
+    assert(old.code !== 0);
+    assertStringIncludes(old.out, "no upkeep service");
+    assert(!await exists(`${f.home}/kedalio/.env`));
   } finally {
     await f.close();
   }

@@ -16,12 +16,15 @@
 #   --server URL             meant for the server itself (needs docker compose): in ~/kedalio it downloads the
 #                            release's compose.yaml, turns on the public URL and writes .env with a new random token.
 #                            It starts nothing unless --start is given, and it never prints the token.
+#   --with-upkeep            with --server: also prepares the nightly memory upkeep (docs/upkeep.md): a second random token
+#                            in .env, shared by the core and the `upkeep` service. It builds and starts nothing, and it
+#                            prints what to do next (the Claude sign-in and the nightly timer are yours to do).
 #   --uninstall              removes the two binaries; the data folder is kept.
 #
 # A plain re-run replaces the two binaries (that is the upgrade path). It never touches an existing data folder and
 # never reads first-run.txt; --server never overwrites an existing .env or compose.yaml.
 #
-# Options: --server URL, --start, --no-plugin, --version V, --uninstall, --help.
+# Options: --server URL, --start, --with-upkeep, --no-plugin, --version V, --uninstall, --help.
 # Environment: KEDALIO_VERSION (same as --version), KEDALIO_BASE_URL (where the release files are; default the latest
 # GitHub release), KEDALIO_BIN_DIR (default ~/.local/bin), KEDALIO_DIR (server folder, default ~/kedalio),
 # KEDALIO_LANGUAGE (English or Italian) and KEDALIO_PLUGIN (yes or no) answer the plugin questions when there is no
@@ -48,6 +51,7 @@ Usage: sh get.sh [options]
   --server URL      set up a server in ~/kedalio (run it on the server; needs docker compose);
                     URL is the public https address, for example https://kedalio.example.com
   --start           with --server: also run `docker compose up -d`
+  --with-upkeep     with --server: also prepare the nightly memory upkeep (a second token in .env; starts nothing)
   --no-plugin       do not offer the Claude Code plugin
   --version V       install release V (same as KEDALIO_VERSION), for example v1.0.0
   --uninstall       remove the two binaries (the data folder is kept)
@@ -60,6 +64,7 @@ EOF
 
   server=""
   start=0
+  upkeep=0
   plugin=1
   uninstall=0
   version="${KEDALIO_VERSION:-}"
@@ -76,6 +81,7 @@ EOF
         shift
         ;;
       --start) start=1 ;;
+      --with-upkeep) upkeep=1 ;;
       --no-plugin) plugin=0 ;;
       --version)
         [ $# -ge 2 ] || die "--version needs a value, for example v1.0.0"
@@ -115,6 +121,10 @@ EOF
     done
     say "The data folder is kept, with your memory and the recovery file: $data_hint"
     exit 0
+  fi
+
+  if [ "$upkeep" = 1 ] && [ -z "$server" ]; then
+    die "--with-upkeep goes with --server: the upkeep runs next to a core in docker compose"
   fi
 
   command -v curl >/dev/null 2>&1 || die "curl is needed"
@@ -178,6 +188,10 @@ EOF
     verify compose.yaml
     grep -q '# - KEDALIO_CORE_PUBLIC_URL=' "$tmp/compose.yaml" || die "the release's compose.yaml has no KEDALIO_CORE_PUBLIC_URL line to enable"
 
+    if [ "$upkeep" = 1 ]; then
+      grep -q 'profiles: \["upkeep"\]' "$tmp/compose.yaml" || die "the release's compose.yaml has no upkeep service; nothing was changed"
+    fi
+
     # the token never goes to the screen, a variable that is exported or an argument
     if command -v openssl >/dev/null 2>&1; then
       token=$(openssl rand -hex 32)
@@ -185,12 +199,29 @@ EOF
       token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
     fi
     [ "${#token}" = 64 ] || die "could not make a random token"
+    upkeep_token=""
+    if [ "$upkeep" = 1 ]; then
+      if command -v openssl >/dev/null 2>&1; then
+        upkeep_token=$(openssl rand -hex 32)
+      else
+        upkeep_token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+      fi
+      [ "${#upkeep_token}" = 64 ] || die "could not make a random token"
+    fi
 
     mkdir -p "$dir"
     umask 077
     sed 's|# - KEDALIO_CORE_PUBLIC_URL=|- KEDALIO_CORE_PUBLIC_URL=|' "$tmp/compose.yaml" >"$dir/compose.yaml"
     printf 'KEDALIO_CORE_TOKEN=%s\nKEDALIO_CORE_PUBLIC_URL=%s\n' "$token" "$server" >"$dir/.env"
     token=""
+    if [ "$upkeep" = 1 ]; then
+      printf 'KEDALIO_UPKEEP_TOKEN=%s\n' "$upkeep_token" >>"$dir/.env"
+      upkeep_token=""
+      # the service's image is built from the repository (the release has no deploy/ folder): pin it to the release
+      if [ -n "$version" ]; then
+        printf 'KEDALIO_UPKEEP_CONTEXT=https://github.com/%s.git#%s:deploy/upkeep\n' "$REPO" "$version" >>"$dir/.env"
+      fi
+    fi
     chmod 600 "$dir/.env"
 
     say "Wrote $dir/compose.yaml (public URL on) and $dir/.env (new token, readable only by you)."
@@ -201,6 +232,15 @@ EOF
       say "Start it with:"
       say "  cd \"$dir\" && docker compose up -d"
       say "Then check it: curl -fsS $server/health"
+    fi
+    if [ "$upkeep" = 1 ]; then
+      say ""
+      say "The upkeep is prepared, not running: .env has its token. It sends memory pages to Anthropic, read docs/upkeep.md"
+      say "(https://github.com/$REPO/blob/HEAD/docs/upkeep.md) first. Then, in $dir:"
+      say "  1. docker compose up -d                             (the core, now with the upkeep token)"
+      say "  2. docker compose --profile upkeep build upkeep"
+      say "  3. docker compose run --rm -it upkeep claude         (sign in once: the login stays in a volume)"
+      say "  4. docker compose run --rm upkeep /upkeep/run.sh      (a first run by hand), then a nightly timer: docs/upkeep.md"
     fi
     say "The port stays on 127.0.0.1: put your proxy or tunnel with TLS in front of it."
     say ""
