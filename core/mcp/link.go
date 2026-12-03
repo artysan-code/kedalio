@@ -23,7 +23,7 @@ var branchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 func (s *Server) projectsLinkTool() *tool {
 	return &tool{
 		name: protocol.ToolProjectsLink, kind: write,
-		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach and rename answer what they changed. list: {projects: [{path, folders, repo?, open_tasks?}]}.",
+		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach, rename answer what changed. list: {projects: [{path, folders, repo?, branch?, open_tasks?}]}.",
 		schema: object([]string{"op"},
 			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename", "list"},
 				"link: in an existing project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: a whole project (places, settings, tasks, pages); list: the projects"),
@@ -201,6 +201,10 @@ func (s *Server) listProjects(ctx context.Context, a protocol.ProjectsLink) (any
 	for _, t := range all {
 		if t.Status != tasks.Done && t.Status != tasks.Dropped {
 			open[t.Project]++
+			// work on a project with no card and no place is still a project the owner has
+			if t.Project != "" {
+				known[t.Project] = true
+			}
 		}
 	}
 	var paths []string

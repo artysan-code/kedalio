@@ -16,9 +16,12 @@ func TestProjectsLinkListAnswersPlacesRepoAndOpenTasks(t *testing.T) {
 	done := mustCall(t, s, "tasks_save", map[string]any{"title": "closed", "project": "work/a"})
 	mustCall(t, s, "tasks_save", map[string]any{"id": done["id"], "status": "done"})
 
+	// a project known only by its open tasks is listed too
+	mustCall(t, s, "tasks_save", map[string]any{"title": "loose", "project": "work/c"})
+
 	got := mustCall(t, s, "projects_link", map[string]any{"op": "list"})
 	list, _ := got["projects"].([]any)
-	if len(list) != 2 {
+	if len(list) != 3 {
 		t.Fatalf("projects = %v", got)
 	}
 	a := list[0].(map[string]any)
@@ -30,6 +33,10 @@ func TestProjectsLinkListAnswersPlacesRepoAndOpenTasks(t *testing.T) {
 	}
 	if b := list[1].(map[string]any); b["path"] != "work/b" || b["repo"] != nil || b["open_tasks"] != nil {
 		t.Errorf("work/b = %v", b)
+	}
+
+	if c := list[2].(map[string]any); c["path"] != "work/c" || c["open_tasks"] != float64(1) {
+		t.Errorf("work/c = %v", c)
 	}
 
 	// a project path narrows the list to it and what is below it

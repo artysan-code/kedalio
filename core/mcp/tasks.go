@@ -27,8 +27,8 @@ func (s *Server) taskTools() []*tool {
 			name: protocol.ToolTasksBrief, kind: read, upFront: true,
 			description: "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
 			schema: object(nil,
-				str("project", "only it and below"),
-				str("day", "YYYY-MM-DD")),
+				str("project", "it and below"),
+				str("day", "YYYY-MM-DD; stalled: now")),
 			run: func(ctx context.Context, raw []byte) (any, error) {
 				a, err := decode[protocol.TasksBrief](raw)
 				if err != nil {

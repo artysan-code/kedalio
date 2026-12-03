@@ -167,7 +167,8 @@ func InProject(project, of string) bool {
 }
 
 // BriefFor is BriefOf narrowed to a project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or
-// today for now): another day is read from its start, so nothing of it counts as missed.
+// today for now): another day is read from its start, so nothing of it counts as missed. The stalled ones stay the
+// present's: they are a state of the book now, not of a day.
 func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer, error) {
 	all, err := b.List(ctx)
 	if err != nil {
