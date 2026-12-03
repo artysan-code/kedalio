@@ -9,6 +9,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 - `CHANGELOG.md` is an asset of every release (listed in `SHA256SUMS`), and the upgrade skill reads it to say what changes before it upgrades.
 
+### Fixed
+
+- `projects_link` with `op=list` and the `project` and `day` arguments of `tasks_brief`, announced in 1.2.0, were missing from that release; they are back.
+
 ## 1.2.0 (2026-12-03)
 
 ### Added
