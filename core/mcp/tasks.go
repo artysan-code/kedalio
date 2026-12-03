@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"kedalio/core/tasks"
 	"kedalio/protocol"
 )
 
@@ -25,8 +26,24 @@ func (s *Server) taskTools() []*tool {
 		{
 			name: protocol.ToolTasksBrief, kind: read, upFront: true,
 			description: "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
-			schema:      object(nil),
-			run:         func(ctx context.Context, _ []byte) (any, error) { return s.cfg.Tasks.BriefOf(ctx) },
+			schema: object(nil,
+				str("project", "it and below"),
+				str("day", "YYYY-MM-DD; stalled: now")),
+			run: func(ctx context.Context, raw []byte) (any, error) {
+				a, err := decode[protocol.TasksBrief](raw)
+				if err != nil {
+					return nil, err
+				}
+				if a.Project != "" {
+					if a.Project, err = projectPath("project", a.Project); err != nil {
+						return nil, err
+					}
+				}
+				if a.Day != "" && !tasks.ValidDay(a.Day) {
+					return nil, refusal("day", "not a day", "give YYYY-MM-DD")
+				}
+				return s.cfg.Tasks.BriefFor(ctx, a.Project, a.Day)
+			},
 		},
 		{
 			name: protocol.ToolTasksList, kind: read, upFront: true,

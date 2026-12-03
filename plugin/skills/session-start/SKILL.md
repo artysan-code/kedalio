@@ -20,6 +20,10 @@ unrelated to a folder.
    again for a folder the user ignored.
    A wrong link is fixed with the same tool: `op=move` (`dir` and/or `repo`, `project`) gives a place to another
    project, `op=detach` removes a place, `op=rename` (`project`, `name`) renames a whole project with its tasks and pages.
+   `op=list` (optionally `project`, to narrow it) answers every project with its folders, repository and open-task
+   count: use it to find the exact path before a move, detach or rename. `tasks_brief` takes `project` (only that
+   project and below) and `day` (YYYY-MM-DD, seen from that day) when the user asks for one project's or another
+   day's plan.
 4. Report in at most five lines: when the project was last worked on, what is next, the tasks due or overdue. Nothing
    else; no tool output pasted.
 5. Continue with what the user asked. A task or decision the user states later is saved at once (`tasks_save`,

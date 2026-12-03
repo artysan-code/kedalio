@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Added
+
+- `projects_link` with `op=list` lists the projects (path, folders, repository, open tasks); `tasks_brief` takes `project` (only that project and below) and `day` (the debrief seen from another day); a call with no arguments answers as before.
+
 ### Changed
 
 - Built with Go 1.27.4 (security and patch release); SQLite driver 0.38.2.
