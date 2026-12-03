@@ -47,8 +47,9 @@ installing again with `--config`:
 The plugin gives these to the core as environment variables (`KEDALIO_CORE_DATA`, `KEDALIO_CORE_EMBED_URL`,
 `KEDALIO_CORE_BACKUP_DIR`, ...), never as arguments, so the embeddings key (`KEDALIO_EMBED_API_KEY`) does not show in a
 process list; the core treats an empty variable as not set. The offsite (S3) backup is not offered here: stdio mode has
-no such flags (see below). `claude mcp list` then shows `plugin:kedalio-local:kedalio` as `Connected`. Without the plugin, add the
-connection alone:
+no such flags (see below).
+
+Without the plugin, add the connection alone:
 
 ```sh
 claude mcp add kedalio -- kedalio-core stdio
