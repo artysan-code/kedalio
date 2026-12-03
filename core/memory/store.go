@@ -393,6 +393,13 @@ func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string
 	if err != nil {
 		return err
 	}
+	if c != "" && u != "" && c > u {
+		return fmt.Errorf("%s: created %s is after updated %s", p, c, u)
+	}
+	// stored dates have one fixed width, so they compare as text
+	if limit := s.now().UTC().Add(24 * time.Hour).Format("2006-01-02T15:04:05.000Z"); c > limit || u > limit {
+		return fmt.Errorf("%s: a date is more than a day in the future", p)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

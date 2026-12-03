@@ -502,6 +502,43 @@ func TestImportRoundTripKeepsCreatedUpdatedAndAuthor(t *testing.T) {
 	}
 }
 
+func TestImportRerunStampsPagesAnInterruptedImportLeftDatedByTheImport(t *testing.T) {
+	src := seedInstance(t)
+	d, err := openData(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("update docs set created = '2025-03-04T05:06:07.123Z', updated = '2026-01-02T03:04:05.678Z', by = 'bob' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	first := exportTo(t, src)
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	if err := runImport(context.Background(), []string{"-data", dst, first}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	// what an import killed between the write and the stamp leaves
+	dd, err := openData(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dd.Exec("update docs set created = '2026-12-03T00:00:00.000Z', updated = '2026-12-03T00:00:00.000Z', by = 'owner' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dd.Exec("update revisions set at = '2026-12-03T00:00:00.000Z', by = 'owner' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	dd.Close()
+	if err := runImport(context.Background(), []string{"-data", dst, first}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	c, u, by := stampsOf(t, dst, "notes/alpha.md")
+	if c != "2025-03-04T05:06:07.123Z" || u != "2026-01-02T03:04:05.678Z" || by != "bob" {
+		t.Errorf("stamps after the re-run: %s %s %s", c, u, by)
+	}
+}
+
 func TestImportReadsAFormat1ExportAndDatesPagesByTheImport(t *testing.T) {
 	src := seedInstance(t)
 	dir := exportTo(t, src)

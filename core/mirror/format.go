@@ -53,18 +53,38 @@ type ManifestFile struct {
 	By      string `json:"by,omitempty"`
 }
 
+// MaxSkew is how far ahead of the import's clock a page's date may be: a little for clocks that disagree, not a date
+// that would put the page first in every list for good.
+const MaxSkew = 24 * time.Hour
+
+// checkFuture refuses a date later than now plus MaxSkew.
+func (f ManifestFile) checkFuture(now time.Time) error {
+	for _, v := range []string{f.Created, f.Updated} {
+		if t, err := time.Parse(time.RFC3339Nano, v); err == nil && t.After(now.Add(MaxSkew)) {
+			return fmt.Errorf("%s: %s has a date %s that is in the future (this import runs at %s)", ManifestName, f.Path, v, now.UTC().Format(time.RFC3339))
+		}
+	}
+	return nil
+}
+
 // maxBy is the longest author name an export entry may hold.
 const maxBy = 200
 
 // checkMeta refuses a date that is not RFC 3339 and an author that is long or holds a control character.
 func (f ManifestFile) checkMeta() error {
-	for _, v := range []string{f.Created, f.Updated} {
+	var ts [2]time.Time
+	for i, v := range []string{f.Created, f.Updated} {
 		if v == "" {
 			continue
 		}
-		if _, err := time.Parse(time.RFC3339Nano, v); err != nil {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
 			return fmt.Errorf("%s: %s has a date %q that is not RFC 3339", ManifestName, f.Path, v)
 		}
+		ts[i] = t
+	}
+	if !ts[0].IsZero() && !ts[1].IsZero() && ts[0].After(ts[1]) {
+		return fmt.Errorf("%s: %s was created (%s) after it was updated (%s)", ManifestName, f.Path, f.Created, f.Updated)
 	}
 	if len(f.By) > maxBy {
 		return fmt.Errorf("%s: %s has an author above %d bytes", ManifestName, f.Path, maxBy)

@@ -106,6 +106,9 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 	rep := Report{Language: m.Language, Refused: map[string][]string{}}
 	meta := map[string]ManifestFile{}
 	for _, f := range m.Files {
+		if err := f.checkFuture(now); err != nil {
+			return Report{}, err
+		}
 		meta[f.Path] = f
 	}
 	names := make([]string, 0, len(pages))
@@ -152,17 +155,27 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 			return rep, fmt.Errorf("%s: %w", p, err)
 		case len(reasons) > 0:
 			rep.Refused[p] = reasons
-		case st == Same:
-			rep.Same = append(rep.Same, p)
 		case st == Differs:
 			rep.Skipped = append(rep.Skipped, p+": a page with other content is there already")
 		default:
+			// a page that is there with the same text may be one an interrupted import wrote and never stamped:
+			// stamping changes nothing when the values already are the export's
 			if f := meta[p]; sink.Stamp != nil && (f.Created != "" || f.Updated != "" || f.By != "") {
-				if err := sink.Stamp(ctx, p, f.Created, f.Updated, f.By); err != nil {
+				by := f.By
+				// the first start's saved views are told by author «kedalio» (planImportLanguage): an export
+				// cannot make a page one of them
+				if by == "kedalio" && strings.HasPrefix(p, "views/") {
+					by = ""
+				}
+				if err := sink.Stamp(ctx, p, f.Created, f.Updated, by); err != nil {
 					return rep, fmt.Errorf("%s: %w", p, err)
 				}
 			}
-			rep.Written = append(rep.Written, p)
+			if st == Same {
+				rep.Same = append(rep.Same, p)
+			} else {
+				rep.Written = append(rep.Written, p)
+			}
 		}
 	}
 	if len(rep.Refused) > 0 {
