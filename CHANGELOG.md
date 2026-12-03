@@ -5,6 +5,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+## 1.2.1 (2026-12-03)
+
 ### Added
 
 - `CHANGELOG.md` is an asset of every release (listed in `SHA256SUMS`), and the upgrade skill reads it to say what changes before it upgrades.
