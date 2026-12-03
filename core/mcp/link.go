@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"kedalio/core/projects"
@@ -22,12 +23,12 @@ var branchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 func (s *Server) projectsLinkTool() *tool {
 	return &tool{
 		name: protocol.ToolProjectsLink, kind: write,
-		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach and rename answer what they changed.",
+		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach and rename answer what they changed. list: {projects: [{path, folders, repo?, open_tasks?}]}.",
 		schema: object([]string{"op"},
-			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename"},
-				"link: in an existing project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: a whole project (places, settings, tasks, pages)"),
+			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename", "list"},
+				"link: in an existing project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: a whole project (places, settings, tasks, pages); list: the projects"),
 			str("dir", "absolute path; link, create, ignore; move, detach: the folder place"),
-			str("project", "link, move: the project; rename: the one to rename"),
+			str("project", "link, move: the project; rename: the one to rename; list: only it and below"),
 			str("name", "create: lower case a/b/c; rename: the new path"),
 			str("repo", "git remote; link, create: becomes the repository; move, detach: the repository place"),
 			str("branch", "default branch")),
@@ -63,6 +64,8 @@ func projectPath(field, given string) (string, error) {
 func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, error) {
 	ps := s.cfg.Ops.Projects
 	switch a.Op {
+	case "list":
+		return s.listProjects(ctx, a)
 	case "rename":
 		return s.renameProject(ctx, a)
 	case "move":
@@ -170,6 +173,64 @@ func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, 
 		out["needs"] = []string{"environments"}
 	}
 	return out, nil
+}
+
+// listProjects answers every known project with its folders, repository and open tasks, or only the one a.Project names
+// and what is below it. It is how a client learns the paths that move, detach and rename take.
+func (s *Server) listProjects(ctx context.Context, a protocol.ProjectsLink) (any, error) {
+	only := ""
+	if a.Project != "" {
+		var err error
+		if only, err = projectPath("project", a.Project); err != nil {
+			return nil, err
+		}
+	}
+	known, err := s.knownProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	places, err := s.cfg.Ops.Projects.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.cfg.Tasks.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	open := map[string]int{}
+	for _, t := range all {
+		if t.Status != tasks.Done && t.Status != tasks.Dropped {
+			open[t.Project]++
+		}
+	}
+	var paths []string
+	for p := range known {
+		if only == "" || tasks.InProject(only, p) {
+			paths = append(paths, p)
+		}
+	}
+	slices.Sort(paths)
+	out := []map[string]any{}
+	for _, p := range paths {
+		e := map[string]any{"path": p, "folders": []string{}}
+		for _, pl := range places {
+			switch {
+			case pl.Path != p:
+			case pl.Kind == projects.KindFolder:
+				e["folders"] = append(e["folders"].([]string), pl.Value)
+			case pl.Kind == projects.KindRepo:
+				e["repo"] = pl.Value
+				if pl.Branch != "" {
+					e["branch"] = pl.Branch
+				}
+			}
+		}
+		if n := open[p]; n > 0 {
+			e["open_tasks"] = n
+		}
+		out = append(out, e)
+	}
+	return map[string]any{"projects": out}, nil
 }
 
 // movePlaces gives a folder place and/or a repository place to another, known project.

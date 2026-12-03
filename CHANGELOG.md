@@ -5,6 +5,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+- `projects_link` with `op=list` lists the projects (path, folders, repository, open tasks); `tasks_brief` takes `project` (only that project and below) and `day` (the debrief seen from another day); a call with no arguments answers as before.
+
 ## 1.1.0 (2026-12-03)
 
 ### Added
