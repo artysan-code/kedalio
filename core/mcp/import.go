@@ -53,6 +53,9 @@ func (s *Server) ImportJudge(ctx context.Context, path, body string) ([]string, 
 		default:
 			reasons = tasks.CheckTaskPage(path, body)
 		}
+		if s.pathSecret(path) {
+			reasons = append(reasons, pathSecretReason)
+		}
 		return append(reasons, s.secretReasons(body)...), nil
 	}
 	v, err := s.check(ctx, path, body, "", true, true)
@@ -92,6 +95,11 @@ func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
 	}
 	for i := range pj.Projects {
 		pr := &pj.Projects[i]
+		// before any message that names the project: a refusal never echoes what it refuses
+		if s.pathSecret(pr.Path) {
+			no("project %d: %s", i+1, pathSecretShort)
+			continue
+		}
 		if !projects.Name.MatchString(pr.Path) {
 			no("project %q: not a project path (lower case segments of a-z, 0-9, dot, dash, underscore)", pr.Path)
 			continue
@@ -139,11 +147,15 @@ func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
 			pr.Settings[name] = clean
 		}
 	}
-	for _, dir := range pj.Ignored {
+	for i, dir := range pj.Ignored {
+		what := fmt.Sprintf("ignored folder %d", i+1)
 		if projects.SameDir(dir) == "" {
-			no("ignored folder %q: empty", dir)
+			no("%s: empty", what)
 		}
-		secret("ignored folder "+dir, dir)
+		if s.pathSecret(dir) {
+			no("%s: %s", what, pathSecretShort)
+		}
+		secret(what, dir)
 	}
 	return reasons
 }

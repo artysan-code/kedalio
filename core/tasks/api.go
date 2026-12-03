@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"kedalio/core/clip"
 	"kedalio/protocol"
@@ -159,54 +158,19 @@ func (b *Book) briefLines(ts []Task) []string {
 const briefCap = 10
 
 // BriefOf is the debrief: overdue, today by time, tomorrow, what waits, what agents do, the stalled ones.
-func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) { return b.BriefFor(ctx, "", "") }
-
-// InProject reports whether a task's project is project or below it.
-func InProject(project, of string) bool {
-	return of == project || strings.HasPrefix(of, project+"/")
-}
-
-// BriefFor is BriefOf narrowed to a project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or
-// today for now): another day is read from its start, so nothing of it counts as missed. The stalled ones stay the
-// present's: they are a state of the book now, not of a day.
-func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer, error) {
+func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) {
 	all, err := b.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if project != "" {
-		kept := []Task{}
-		for _, t := range all {
-			if InProject(project, t.Project) {
-				kept = append(kept, t)
-			}
-		}
-		all = kept
-	}
-	now, clock := b.now(), b.Clock()
-	if day != "" && day != clock.Today {
-		if !ValidDay(day) {
-			return nil, fmt.Errorf("day is a day, YYYY-MM-DD")
-		}
-		start, _ := time.ParseInLocation("2006-01-02", day, b.Zone)
-		now, clock = start, Clock{Today: day, Now: "00:00", Weekday: start.Weekday().String()}
-	}
+	now := b.now()
 	d := Brief(all, now, b.Me, b.Zone)
-	stalled, err := b.StalledNow(ctx, b.now())
+	stalled, err := b.StalledNow(ctx, now)
 	if err != nil {
 		return nil, err
 	}
-	if project != "" {
-		kept := []StalledTask{}
-		for _, s := range stalled {
-			if InProject(project, s.Project) {
-				kept = append(kept, s)
-			}
-		}
-		stalled = kept
-	}
 	a := &BriefAnswer{
-		Clock: clock, Moment: d.Moment,
+		Clock: b.Clock(), Moment: d.Moment,
 		Overdue: b.briefLines(d.Overdue), Missed: b.briefLines(d.Missed), LaterToday: b.briefLines(d.Today),
 		Tomorrow: b.briefLines(d.Tomorrow), NextDays: b.briefLines(d.Upcoming),
 		NoDate: b.briefLines(d.Undated[:min(briefCap, len(d.Undated))]), NoDateTotal: len(d.Undated),

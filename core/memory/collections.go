@@ -23,6 +23,9 @@ type Collections struct {
 	Fetch *docs.Fetcher
 	// Slug gives a name the form the memory keeps in a path (lower case, no accents, dashes); required.
 	Slug func(path string) string
+	// Screen says whether a text must not be kept (a secret); nil keeps all. It is asked of what a document holds once
+	// it is read out of its file or page, before it is stored or sent anywhere.
+	Screen func(text string) bool
 }
 
 // RefusedError is a collection call the caller has to change (a missing name, a taken path, an unknown id, a document
@@ -304,6 +307,17 @@ func (c *Collections) AddDocument(ctx context.Context, by, collection string, in
 			return Added{}, err
 		}
 		return Added{}, &RefusedError{err.Error()}
+	}
+	if c.Screen != nil {
+		texts := []string{p.Title, p.Origin}
+		for _, sec := range p.Sections {
+			texts = append(texts, sec.Text, sec.URL)
+		}
+		for _, t := range texts {
+			if c.Screen(t) {
+				return Added{}, refusedf("the document holds what looks like a secret (a password, a token, credentials in an address): never in the memory")
+			}
+		}
 	}
 	r, err := c.Index.AddDocument(ctx, search.NewDocument{
 		Collection: collection, Kind: p.Kind, Title: p.Title, Origin: p.Origin, Sections: p.Sections, Original: p.Original,

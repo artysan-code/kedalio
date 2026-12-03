@@ -159,3 +159,35 @@ func TestRefusedOrFailedAnswersOnlyTheCallersMistakesAsRefusals(t *testing.T) {
 		t.Errorf("a store failure = %v %v", out, err)
 	}
 }
+
+// A document is stored, indexed and may be sent to an embeddings server: a secret in its text, name, title or address
+// is refused before any of that.
+func TestAddDocumentRefusesASecret(t *testing.T) {
+	r := newRig(t, swordfishMask)
+	s := r.session(t)
+	id := mustCall(t, s, "memory_sources", map[string]any{"op": "save", "name": "Cloud"})["id"].(string)
+	for name, args := range map[string]map[string]any{
+		"aws key in text":    {"file_name": "a.md", "text": "# Keys\n\nThe key is " + awsFake + "."},
+		"token in text":      {"file_name": "a.md", "text": "# Keys\n\nUse " + ghpFake + "."},
+		"pair in text":       {"file_name": "a.md", "text": "# Env\n\nDB_PASS" + "WORD=Hx7k" + "Q29zLmP4"},
+		"value in text":      {"file_name": "a.md", "text": "# Env\n\nThe word is swordfish."},
+		"token in file name": {"file_name": ghpFake + ".md", "text": "# Keys\n\nNothing."},
+		"token in title":     {"file_name": "a.md", "text": "# Keys\n\nNothing.", "title": ghpFake},
+		"token in url":       {"url": "https://example.com/doc?token=" + ghpFake},
+		"password in url":    {"url": "https://alice:pw123@example.com/doc"},
+	} {
+		args["op"], args["collection"] = "add_document", id
+		out, _ := call(t, s, "memory_sources", args)
+		if out["refused"] != true || !strings.Contains(problemOf(out), "looks like a secret") {
+			t.Errorf("%s: %v", name, out)
+		}
+		if strings.Contains(problemOf(out), "AKIA") || strings.Contains(problemOf(out), "ghp_") {
+			t.Errorf("%s: the refusal quotes the secret: %v", name, out)
+		}
+	}
+	if got, _ := mustCall(t, s, "memory_list", map[string]any{"what": "documents", "collection": id})["documents"].([]any); len(got) != 0 {
+		t.Errorf("a refused document was stored: %v", got)
+	}
+	mustCall(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": id, "file_name": "tea.md",
+		"title": "Tea", "text": "# Tea\n\nThe password is kept in the router's panel."})
+}

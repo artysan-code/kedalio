@@ -88,6 +88,17 @@ func (s *Server) maxWords(area string) int {
 // secret reports whether the mask would change a text: it looks like a secret, which is never kept.
 func (s *Server) secret(text string) bool { return s.cfg.Mask != nil && s.cfg.Mask(text) != text }
 
+// pathSecretReason is why a path is refused; a page on such a path can still be moved or deleted.
+const pathSecretShort = "its path contains what looks like a secret: never in the memory"
+const pathSecretReason = pathSecretShort + ". Use a path without it; a page that has " +
+	"one now can be moved to a clean path (memory_write op move) or deleted"
+
+// pathSecret reports whether a page path holds a secret: a token in its real shape, or a value the mask was given. A path
+// is a name, so the loose token shapes the mask uses for text do not count: notes/sk-learn-notes.md is a note.
+func (s *Server) pathSecret(path string) bool {
+	return vault.TokenLike(path) || s.secret(vault.WithoutShapes(path))
+}
+
 // newSecretPairs is the names of the credential-like name = value pairs (vault.SecretPairs) a text holds that was did
 // not. Only the new ones: a page that already holds one, which the health scan lists for the owner, stays editable.
 func newSecretPairs(was, text string) []string {
@@ -337,6 +348,10 @@ func (s *Server) kindFor(ctx context.Context, path, body string) (memory.Kind, s
 // brings it (newSecretPairs).
 func (s *Server) check(ctx context.Context, path, body, was string, creating, distinct bool) (verdict, error) {
 	v := verdict{errors: s.shapeErrors(path, was, body)}
+	// the path is listed, indexed and shown to every client, as the body is
+	if s.pathSecret(path) {
+		v.errors = append(v.errors, pathSecretReason)
+	}
 	if names := newSecretPairs(was, body); len(names) > 0 {
 		v.errors = append(v.errors, "it contains what looks like a credential ("+strings.Join(names, ", ")+
 			" with a value): never in the memory; say where it is kept instead (the service's panel, the secrets file)")

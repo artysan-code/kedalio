@@ -5,7 +5,9 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
-- `projects_link` with `op=list` lists the projects (path, folders, repository, open tasks); `tasks_brief` takes `project` (only that project and below) and `day` (the debrief seen from another day); a call with no arguments answers as before.
+### Fixed
+
+- The secret check now covers more than a page body. A page path with a token in its real shape (or a value the mask holds) is refused on write, edit, move and remember, and in an import (also for tasks and views, project paths and ignored folders); a page already on such a path can still be moved or deleted, and names like `sk-learn-notes` stay allowed. Sources: a collection's name, description and version, and a document's text, file name, title, image description and address are refused, and so is a document whose extracted text (a base64 file, a fetched page) holds a secret, before it is stored or sent to an embeddings server.
 
 ## 1.1.0 (2026-12-03)
 
