@@ -142,6 +142,15 @@ open, reads one moment of the data, and refuses a folder that is not new or empt
 and are plain text, so keep the copy as you keep the data. It is not a backup to restore from: documents of source
 collections and revisions are not in it.
 
+`kedalio-core import -data <folder> <export-folder>` is the inverse. Stop the core on that data first (the command holds
+the database exclusively and refuses while a core runs), and start it once before (a new instance needs its key file). The
+export is checked against its manifest before anything is read: a changed, missing or extra file, or a format this version
+does not know, refuses the whole import. The database takes the export's language. Every page then passes the rules a memory
+write applies (no secrets, the title and length rules, the diary's names); if any page is refused, nothing is written. A page
+that exists with other text is left as it is and listed, and the command ends with an error: there is no overwrite. One that
+exists with the same text is nothing to do. Places, settings and ignored folders of `projects.json` are added the same way.
+Page dates are not in an export, so an imported page is dated by the import.
+
 ## Moving to a server later
 
 Close every client, then copy the whole folder (`core.db` and `kek`, plus a `core.db-wal` or `-shm` if one is left) to

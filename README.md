@@ -256,10 +256,12 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core clients [-data dir] list | revoke <client-id>`,
 `kedalio-core approve [-data dir] [-deny] [-yes] <code> | -list | -deny-all`,
 `kedalio-core passkeys [-data dir] list | remove <id>` (removing one also signs every browser out) and
-`kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and
+`kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+`,
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
-text: keep it as you keep the data).
+text: keep it as you keep the data) and
+`kedalio-core import [-data dir] <folder>` (the inverse: an export goes into the database of a stopped core; it checks the
+manifest first, applies the rules a memory write applies, never replaces a page, and exits non-zero when it skipped one).
 
 | Flag or variable                                                  | What it does                                                                                                                                                                                                                                                                          |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Added
 
+- `kedalio-core import [-data dir] <folder>` brings an export back: it checks the manifest first, takes the export's language, applies the rules a memory write applies (nothing is written if a page is refused), adds pages, projects, settings and saved views, never replaces a page (a page that exists with other text is listed and the exit code is 1), and refuses while the core runs on the same data.
 - `kedalio-core export -out <folder>` writes a plain-text copy: every page (tasks, diary and inbox included) as a Markdown file, `projects.json` (projects with their places and settings, ignored folders, saved views) and a manifest with a sha256 per file, into a new or empty folder, files readable by you only. Source collections' documents and revisions are not in it, and it is not a restore source.
 - Before it migrates an existing database, the core writes one encrypted, checked copy of it (to `-backup-dir`, or `before-migration/` in the data folder without one) and logs `backup before migration`; if the copy fails, it does not migrate and does not start.
 - `KEDALIO_EMBED_API_KEY` (environment only) is the key for an embeddings server that wants one, sent as a Bearer token; it is never shown in an error or an answer, and a memory write that holds it is refused.
