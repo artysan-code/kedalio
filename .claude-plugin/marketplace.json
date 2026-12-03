@@ -22,12 +22,65 @@
           "title": "Language",
           "description": "English or Italian; used only when the database is created",
           "default": "English"
+        },
+        "data_dir": {
+          "type": "directory",
+          "title": "Data folder",
+          "description": "Folder of the database and its key file; empty: the platform default (see docs/local.md)",
+          "default": ""
+        },
+        "embed_url": {
+          "type": "string",
+          "title": "Embeddings URL",
+          "description": "Base URL of an OpenAI-compatible embeddings server, for example http://localhost:11434/v1; empty: search by words alone",
+          "default": ""
+        },
+        "embed_model": {
+          "type": "string",
+          "title": "Embeddings model",
+          "description": "The embedding model the server above serves; needed together with the URL",
+          "default": ""
+        },
+        "embed_api_key": {
+          "type": "string",
+          "title": "Embeddings API key",
+          "description": "Only for a server that wants one; sent as a Bearer token, kept in the system credential store, passed to the core by environment",
+          "sensitive": true,
+          "default": ""
+        },
+        "backup_dir": {
+          "type": "directory",
+          "title": "Backup folder",
+          "description": "Folder for encrypted copies of the database, ideally on another disk; empty: no backups",
+          "default": ""
+        },
+        "backup_every": {
+          "type": "string",
+          "title": "Backup interval",
+          "description": "How often a copy is made, for example 24h or 30m (at least 1m); used only with a backup folder",
+          "default": "24h"
+        },
+        "backup_keep": {
+          "type": "number",
+          "title": "Backups kept",
+          "description": "How many copies the backup folder keeps, the oldest go first (at least 1); used only with a backup folder",
+          "default": 14,
+          "min": 1
         }
       },
       "mcpServers": {
         "kedalio": {
           "command": "${user_config.core_path}",
-          "args": ["stdio", "-language", "${user_config.language}"]
+          "args": ["stdio", "-language", "${user_config.language}"],
+          "env": {
+            "KEDALIO_CORE_DATA": "${user_config.data_dir}",
+            "KEDALIO_CORE_EMBED_URL": "${user_config.embed_url}",
+            "KEDALIO_CORE_EMBED_MODEL": "${user_config.embed_model}",
+            "KEDALIO_EMBED_API_KEY": "${user_config.embed_api_key}",
+            "KEDALIO_CORE_BACKUP_DIR": "${user_config.backup_dir}",
+            "KEDALIO_CORE_BACKUP_EVERY": "${user_config.backup_every}",
+            "KEDALIO_CORE_BACKUP_KEEP": "${user_config.backup_keep}"
+          }
         }
       }
     },

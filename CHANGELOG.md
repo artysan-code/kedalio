@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Added
 
+- The local plugin `kedalio-local` asks for more options: data folder, embeddings server (URL, model and an API key kept as a secret), backup folder, interval and number of copies. They reach the core as environment variables, never as arguments; left empty they change nothing.
 - `kedalio-core export -out <folder>` writes a plain-text copy: every page (tasks, diary and inbox included) as a Markdown file, `projects.json` (projects with their places and settings, ignored folders, saved views) and a manifest with a sha256 per file, into a new or empty folder, files readable by you only. Source collections' documents and revisions are not in it, and it is not a restore source.
 - Before it migrates an existing database, the core writes one encrypted, checked copy of it (to `-backup-dir`, or `before-migration/` in the data folder without one) and logs `backup before migration`; if the copy fails, it does not migrate and does not start.
 - `KEDALIO_EMBED_API_KEY` (environment only) is the key for an embeddings server that wants one, sent as a Bearer token; it is never shown in an error or an answer, and a memory write that holds it is refused.
