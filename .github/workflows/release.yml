@@ -1,6 +1,6 @@
 # A release: a push of a tag v<X.Y.Z> (v<X.Y.Z>-<pre> is a prerelease) tests the tag, builds the user-facing binaries
 # for linux, macOS and windows on amd64 and arm64, and publishes them as a GitHub Release with a SHA256SUMS file, the
-# compose.yaml with the image pinned to the tag, get.sh (the one-line installer) and docs/install.md when the tag has
+# compose.yaml with the image pinned to the tag, get.sh (the one-line installer), CHANGELOG.md and docs/install.md when the tag has
 # it. Asset names carry no version (kedalio-<os>-<arch>), so a «latest/download» link stays the same from release to release.
 # image.yml builds the container image from the same tag.
 #
@@ -133,6 +133,8 @@ jobs:
           [[ -f docs/install.md ]] && cp docs/install.md dist/install.md
           # the one-line installer, read by people before they run it, so the release carries the exact file
           cp get.sh dist/get.sh
+          # the upgrade skill reads what changed between the user's version and this one
+          cp CHANGELOG.md dist/CHANGELOG.md
           (cd dist && sha256sum -- * >SHA256SUMS)
       # The attestation comes before the release: if it fails, no public release exists. It covers every file listed in
       # SHA256SUMS (which does not list itself).

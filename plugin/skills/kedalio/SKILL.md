@@ -39,6 +39,10 @@ request from another address and a passkey are refused, and the user runs
 
 ## Upgrade
 
+Before upgrading, read https://kedalio.com/changelog.md (or `CHANGELOG.md` among the assets of the release) and tell
+the user what changes between their version and the new one. Say the breaking entries first (a new major version, or a
+line that says to act). Then upgrade:
+
 - Local: compare `kedalio-core -version` with the latest release; download the new binary from the release, verify it
   against `SHA256SUMS`, replace the old one. The data folder is never touched.
 - Server: pull the new image and restart (`docker compose pull && docker compose up -d` in the server's folder), then
