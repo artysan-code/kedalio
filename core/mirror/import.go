@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -27,7 +26,17 @@ const (
 type Sink struct {
 	Check func(ctx context.Context, page, body string) (State, []string, error)
 	Write func(ctx context.Context, page, body string) (State, []string, error)
+	// CheckProjects judges projects.json with the rules of the tools that write those entries (projects_link,
+	// settings_set), returns the reasons it is refused, and replaces the entries it normalises (a repository address, a
+	// setting's value) with what those tools would have stored. Nil: nothing is checked.
+	CheckProjects func(pj *Projects) []string
+	// Prepare runs once, after every check has passed and before the first write: what must change in the database for
+	// the pages to be written (the language) and must not change if the import is refused. Nil: nothing.
+	Prepare func(ctx context.Context) error
 }
+
+// ProjectsRefusal is the key of a Report's Refused for projects.json.
+const ProjectsRefusal = ProjectsName
 
 // Report is what an import did, page by page.
 type Report struct {
@@ -60,7 +69,7 @@ func ReadFolder(dir string) (Manifest, map[string]string, Projects, error) {
 	var pj Projects
 	havePJ := false
 	for _, f := range m.Files {
-		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f.Path)))
+		b, err := ReadCapped(filepath.Join(dir, filepath.FromSlash(f.Path)), min(f.Size, MaxFileSize))
 		if err != nil {
 			return Manifest{}, nil, Projects{}, err
 		}
@@ -98,15 +107,36 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 	}
 	sort.Strings(names)
 
+	// the memory keys a page without regard to case, so two pages that differ only in it are one page: refuse them
+	// instead of letting the second be taken for «a page with other content»
+	byFold := map[string]string{}
+	for _, p := range names {
+		if first, ok := byFold[strings.ToLower(p)]; ok {
+			rep.Refused[p] = append(rep.Refused[p], "differs only in case from "+first+": the memory would take them for one page")
+			continue
+		}
+		byFold[strings.ToLower(p)] = p
+	}
+	// every check, of pages, projects and settings, before the first write: a refusal writes nothing
 	for _, p := range names {
 		if _, reasons, err := sink.Check(ctx, p, pages[p]); err != nil {
 			return rep, fmt.Errorf("%s: %w", p, err)
 		} else if len(reasons) > 0 {
-			rep.Refused[p] = reasons
+			rep.Refused[p] = append(rep.Refused[p], reasons...)
+		}
+	}
+	if sink.CheckProjects != nil {
+		if reasons := sink.CheckProjects(&pj); len(reasons) > 0 {
+			rep.Refused[ProjectsRefusal] = reasons
 		}
 	}
 	if len(rep.Refused) > 0 {
 		return rep, nil
+	}
+	if sink.Prepare != nil {
+		if err := sink.Prepare(ctx); err != nil {
+			return rep, err
+		}
 	}
 	for _, p := range names {
 		st, reasons, err := sink.Write(ctx, p, pages[p])

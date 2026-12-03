@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -22,6 +23,11 @@ import (
 
 // FormatVersion is the version of the layout below; a reader refuses a higher one.
 const FormatVersion = 1
+
+// MaxFileSize is the most one file of an export may hold, a page or projects.json, and the manifest itself. An export
+// folder is untrusted input and is read whole into memory, so a size the manifest names (or a file really has) above
+// this is refused before anything is read.
+const MaxFileSize = 32 << 20
 
 // File names at the root of an export; neither can collide with a page, which always ends in .md.
 const (
@@ -163,7 +169,7 @@ func WriteManifest(dir string, m Manifest) error {
 // the right form. It does not look at the other files; VerifyDir does.
 func ReadManifest(dir string) (Manifest, error) {
 	var m Manifest
-	b, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	b, err := ReadCapped(filepath.Join(dir, ManifestName), MaxFileSize)
 	if err != nil {
 		return m, err
 	}
@@ -190,8 +196,29 @@ func ReadManifest(dir string) (Manifest, error) {
 		if f.Size < 0 {
 			return Manifest{}, fmt.Errorf("%s: %s has a negative size", ManifestName, f.Path)
 		}
+		if f.Size > MaxFileSize {
+			return Manifest{}, fmt.Errorf("%s: %s is %d bytes, above the %d an export file may hold", ManifestName, f.Path, f.Size, MaxFileSize)
+		}
 	}
 	return m, nil
+}
+
+// ReadCapped reads a file of at most max bytes and refuses a longer one, without reading more than max+1 bytes: a file
+// that grew after it was measured cannot fill the memory.
+func ReadCapped(file string, max int64) ([]byte, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("%s is longer than %d bytes", filepath.Base(file), max)
+	}
+	return b, nil
 }
 
 // VerifyDir compares the folder with its manifest and returns every difference at once, joined: a listed file that
@@ -212,7 +239,11 @@ func VerifyDir(dir string, m Manifest) error {
 			errs = append(errs, fmt.Errorf("%s: not a regular file", f.Path))
 			continue
 		}
-		data, err := os.ReadFile(full)
+		if info.Size() > MaxFileSize || info.Size() != f.Size {
+			errs = append(errs, fmt.Errorf("%s: content differs from the manifest (sha256; size %d, listed %d)", f.Path, info.Size(), f.Size))
+			continue
+		}
+		data, err := ReadCapped(full, f.Size)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
 			continue

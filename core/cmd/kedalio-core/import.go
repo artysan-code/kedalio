@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -84,7 +85,7 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	store := memory.New(d, index)
-	language, err := settleImportLanguage(ctx, d, store, manifest.Language)
+	language, seeded, switching, err := planImportLanguage(ctx, d, manifest.Language)
 	if err != nil {
 		return err
 	}
@@ -116,8 +117,21 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	}
 	sink := mirror.Sink{
 		Check: func(ctx context.Context, page, body string) (mirror.State, []string, error) {
+			// a seeded view is removed when the language is switched, so the export's page of that path is new
+			if slices.Contains(seeded, page) {
+				r, err := srv.ImportJudge(ctx, page, body)
+				return mirror.New, r, err
+			}
 			st, r, err := srv.ImportCheck(ctx, page, body)
 			return mirror.State(st), r, err
+		},
+		CheckProjects: srv.ImportCheckProjects,
+		// the language is switched only when everything has been checked: a refused import leaves the database as it was
+		Prepare: func(ctx context.Context) error {
+			if !switching {
+				return nil
+			}
+			return applyImportLanguage(ctx, d, store, language, seeded)
 		},
 		Write: func(ctx context.Context, page, body string) (mirror.State, []string, error) {
 			st, r, err := srv.ImportPage(ctx, page, body)
@@ -150,50 +164,49 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-// settleImportLanguage makes the database's language the export's, which the area names of its pages are in. A
-// database that holds only what the first start wrote (the saved views, by «kedalio» and never edited) is switched: those
-// views are removed so that the export's own, in its language, take their place. One that holds other pages keeps its
-// language, and an export of another one is refused. An export that names no language leaves it as it is.
-func settleImportLanguage(ctx context.Context, d *sql.DB, store *memory.Store, want string) (string, error) {
+// planImportLanguage decides the database's language for an import, which is the export's (the area names of its pages
+// are in it), and which seeded views the switch removes, without changing anything. A database that holds only what
+// the first start wrote (the saved views, by «kedalio» and never edited) can be switched: those views are removed so
+// that the export's own, in its language, take their place. One that holds other pages keeps its language, and an
+// export of another one is refused. An export that names no language leaves it as it is. applyImportLanguage does it.
+func planImportLanguage(ctx context.Context, d *sql.DB, want string) (language string, seeded []string, switching bool, err error) {
 	var have string
 	if err := d.QueryRowContext(ctx, "select v from memory_meta where k = 'language'").Scan(&have); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", err
+		return "", nil, false, err
 	}
 	if want == "" || want == have {
-		return have, nil
+		return have, nil, false, nil
 	}
 	var others int
 	if err := d.QueryRowContext(ctx, "select count(*) from docs where deleted = 0 and not (path like 'views/%' and by = 'kedalio' and rev = 1)").Scan(&others); err != nil {
-		return "", err
+		return "", nil, false, err
 	}
 	if others > 0 {
-		return "", fmt.Errorf("the export is in %s and this database in %s, which already holds pages: import into a new instance (or one started with -language %s)", want, have, want)
+		return "", nil, false, fmt.Errorf("the export is in %s and this database in %s, which already holds pages: import into a new instance (or one started with -language %s)", want, have, want)
 	}
 	rows, err := d.QueryContext(ctx, "select path from docs where deleted = 0 and path like 'views/%'")
 	if err != nil {
-		return "", err
+		return "", nil, false, err
 	}
-	var seeded []string
+	defer rows.Close()
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
-			rows.Close()
-			return "", err
+			return "", nil, false, err
 		}
 		seeded = append(seeded, p)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
+	return want, seeded, true, rows.Err()
+}
+
+// applyImportLanguage switches the database to the language planImportLanguage chose and removes the seeded views.
+func applyImportLanguage(ctx context.Context, d *sql.DB, store *memory.Store, language string, seeded []string) error {
 	// removed as a revision, so the search index and the links follow; the export's page of the same path revives it
 	for _, p := range seeded {
 		if err := store.Remove(ctx, p, "kedalio"); err != nil {
-			return "", err
+			return err
 		}
 	}
-	if _, err := d.ExecContext(ctx, "insert into memory_meta (k, v) values ('language', ?) on conflict (k) do update set v = excluded.v", want); err != nil {
-		return "", err
-	}
-	return want, nil
+	_, err := d.ExecContext(ctx, "insert into memory_meta (k, v) values ('language', ?) on conflict (k) do update set v = excluded.v", language)
+	return err
 }

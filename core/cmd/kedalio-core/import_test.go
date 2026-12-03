@@ -40,10 +40,10 @@ func seedInstance(t *testing.T) string {
 	if err := ps.AddPlace(ctx, "work/site", "folder", "/home/alice/site", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := ps.AddPlace(ctx, "work/site", "repo", "example.com/alice/site", "main"); err != nil {
+	if err := ps.AddPlace(ctx, "work/site", "repo", "https://example.com/alice/site", "main"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ps.SetSetting(ctx, "work/site", "lang", json.RawMessage(`"go"`)); err != nil {
+	if err := ps.SetSetting(ctx, "work/site", "session", json.RawMessage(`{"mode":"work"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if err := ps.Ignore(ctx, "/home/alice/scratch"); err != nil {
@@ -64,12 +64,18 @@ func exportTo(t *testing.T, data string) string {
 // hand makes an export folder from page texts, as a person with an editor could.
 func hand(t *testing.T, pages map[string]string, language string) string {
 	t.Helper()
+	return handWith(t, pages, language, mirror.Projects{FormatVersion: mirror.FormatVersion, Projects: []mirror.Project{}})
+}
+
+// handWith is hand with the content of projects.json given.
+func handWith(t *testing.T, pages map[string]string, language string, projectsFile mirror.Projects) string {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "copy")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	m := mirror.Manifest{KedalioVersion: "test", Language: language, Created: time.Now()}
-	pj, _ := json.Marshal(mirror.Projects{FormatVersion: mirror.FormatVersion, Projects: []mirror.Project{}})
+	pj, _ := json.Marshal(projectsFile)
 	files := map[string]string{mirror.ProjectsName: string(pj)}
 	for p, b := range pages {
 		files[p] = b
@@ -298,5 +304,162 @@ func TestImportUsage(t *testing.T) {
 		if err := runImport(context.Background(), args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "usage") {
 			t.Errorf("%v: %v", args, err)
 		}
+	}
+}
+
+// refusedImport runs an import that must be refused and returns what it printed; nothing may have been written.
+func refusedImport(t *testing.T, dst, dir string) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := runImport(context.Background(), []string{"-data", dst, dir}, &out); err == nil {
+		t.Fatalf("import was not refused:\n%s", out.String())
+	}
+	return out.String()
+}
+
+func countRows(t *testing.T, data, query string) int {
+	t.Helper()
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var n int
+	if err := d.QueryRow(query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestImportRefusesProjectsTheToolsWouldRefuseAndWritesNothing(t *testing.T) {
+	good := mirror.Project{Path: "work/site", Places: []mirror.Place{{Kind: "folder", Value: "/home/alice/site"}}}
+	cases := map[string]mirror.Project{
+		"project path": {Path: "../../Etc Passwd"},
+		"repo http":    {Path: "work/a", Places: []mirror.Place{{Kind: "repo", Value: "http://example.com/alice/a"}}},
+		"repo junk":    {Path: "work/a", Places: []mirror.Place{{Kind: "repo", Value: "not a repo"}}},
+		"branch":       {Path: "work/a", Places: []mirror.Place{{Kind: "repo", Value: "https://example.com/alice/a", Branch: "x; rm -rf"}}},
+		"place kind":   {Path: "work/a", Places: []mirror.Place{{Kind: "url", Value: "x"}}},
+		"empty folder": {Path: "work/a", Places: []mirror.Place{{Kind: "folder", Value: " / "[:0]}}},
+		"unknown key":  {Path: "work/a", Settings: map[string]json.RawMessage{"agent": json.RawMessage(`"x"`)}},
+		"session":      {Path: "work/a", Settings: map[string]json.RawMessage{"session": json.RawMessage(`{"mode":"root"}`)}},
+		"environments": {Path: "work/a", Settings: map[string]json.RawMessage{"environments": json.RawMessage(`[{"name":"x","kind":"staging"}]`)}},
+		"secret":       {Path: "work/a", Settings: map[string]json.RawMessage{"session": json.RawMessage(`{"start":["export password = hunter2hunter2"]}`)}},
+	}
+	for name, bad := range cases {
+		t.Run(name, func(t *testing.T) {
+			dst := t.TempDir()
+			started(t, testOptions(dst))
+			dir := handWith(t, map[string]string{"notes/fine.md": "# Fine\n\nA harmless note.\n"}, "English",
+				mirror.Projects{FormatVersion: mirror.FormatVersion, Projects: []mirror.Project{good, bad}, Ignored: []string{"/home/alice/scratch"}})
+			out := refusedImport(t, dst, dir)
+			if !strings.Contains(out, "refused projects.json") {
+				t.Fatalf("output:\n%s", out)
+			}
+			if pageBody(t, dst, "notes/fine.md") != nil {
+				t.Fatal("a page was written by a refused import")
+			}
+			for _, q := range []string{"select count(*) from project_places", "select count(*) from project_settings", "select count(*) from folder_ignores"} {
+				if n := countRows(t, dst, q); n != 0 {
+					t.Fatalf("%s: %d rows written by a refused import", q, n)
+				}
+			}
+		})
+	}
+}
+
+func TestImportRefusesTaskAndViewPagesTheBookWouldNotRead(t *testing.T) {
+	cases := map[string]map[string]string{
+		"no front matter": {"tasks/t-abc.md": "# Just a note\n\nbody\n"},
+		"id of another":   {"tasks/t-abc.md": "---\nkind: task\nid: t-other\ntitle: \"X\"\nstatus: todo\n---\n# X\n"},
+		"bad status":      {"tasks/t-abc.md": "---\nkind: task\nid: t-abc\ntitle: \"X\"\nstatus: sleeping\n---\n# X\n"},
+		"odd task path":   {"tasks/whatever.md": "---\nkind: task\nid: t-abc\ntitle: \"X\"\nstatus: todo\n---\n# X\n"},
+		"bad view":        {"views/mine.md": "---\ntitle: Mine\nstatus: sleeping\n---\n"},
+		"bad view name":   {"views/My View.md": "---\ntitle: x\n---\n"},
+	}
+	for name, pages := range cases {
+		t.Run(name, func(t *testing.T) {
+			dst := t.TempDir()
+			started(t, testOptions(dst))
+			pages["notes/fine.md"] = "# Fine\n\nA harmless note.\n"
+			out := refusedImport(t, dst, hand(t, pages, "English"))
+			if !strings.Contains(out, "refused ") {
+				t.Fatalf("output:\n%s", out)
+			}
+			if pageBody(t, dst, "notes/fine.md") != nil {
+				t.Fatal("a page was written by a refused import")
+			}
+		})
+	}
+}
+
+func TestRefusedImportLeavesTheLanguageAndTheSeededViewsAlone(t *testing.T) {
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	views := "select count(*) from docs where deleted = 0 and path like 'views/%'"
+	before := countRows(t, dst, views)
+	if before == 0 {
+		t.Skip("this start seeds no views")
+	}
+	dir := hand(t, map[string]string{
+		"notes/uno.md":    "# Uno\n\nUna nota.\n",
+		"notes/secret.md": "# Secret\n\nThe login.\n\npassword = hunter2hunter2\n",
+	}, "Italian")
+	refusedImport(t, dst, dir)
+	d, err := openData(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lang string
+	if err := d.QueryRow("select v from memory_meta where k = 'language'").Scan(&lang); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if lang != "English" {
+		t.Fatalf("a refused import switched the language to %q", lang)
+	}
+	if after := countRows(t, dst, views); after != before {
+		t.Fatalf("a refused import removed seeded views: %d, then %d", before, after)
+	}
+}
+
+func TestImportRefusesTwoPagesThatDifferOnlyInCase(t *testing.T) {
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	dir := hand(t, map[string]string{
+		"notes/Alpha.md": "# Alpha\n\nOne.\n",
+		"notes/alpha.md": "# Alpha\n\nTwo, other text.\n",
+	}, "English")
+	out := refusedImport(t, dst, dir)
+	if !strings.Contains(out, "only in case") {
+		t.Fatalf("output:\n%s", out)
+	}
+	if pageBody(t, dst, "notes/Alpha.md") != nil || pageBody(t, dst, "notes/alpha.md") != nil {
+		t.Fatal("a page was written by a refused import")
+	}
+}
+
+func TestImportRefusesAFileAboveTheCapBeforeReadingIt(t *testing.T) {
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	dir := hand(t, map[string]string{"notes/big.md": "# Big\n\nsmall at first.\n"}, "English")
+	// the file grows past the cap (sparse, so cheap) while the manifest still lists the small one
+	if err := os.Truncate(filepath.Join(dir, "notes", "big.md"), mirror.MaxFileSize+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(context.Background(), []string{"-data", dst, dir}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "differs") {
+		t.Fatalf("grown file: %v", err)
+	}
+	// a manifest that lists a size above the cap is refused at its own reading
+	m, err := mirror.ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Files[0].Size = mirror.MaxFileSize + 1
+	b, _ := json.Marshal(m)
+	if err := os.WriteFile(filepath.Join(dir, mirror.ManifestName), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runImport(context.Background(), []string{"-data", dst, dir}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "above") {
+		t.Fatalf("listed size: %v", err)
 	}
 }

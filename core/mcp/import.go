@@ -2,8 +2,12 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 
+	"kedalio/core/mirror"
+	"kedalio/core/projects"
 	"kedalio/core/tasks"
 )
 
@@ -20,9 +24,39 @@ const (
 )
 
 // bookOwned is a page the tasks tools write, not memory_write: a task, and a saved view. They carry the task book's own
-// front matter, so the rules about a note's title and lede do not apply; what any write must pass is the secret check.
+// front matter, so the rules about a note's title and lede do not apply; they are judged by the task book's reading.
 func bookOwned(path string) bool {
 	return (isTaskPath(path) && !tasks.IsLogPath(path)) || strings.HasPrefix(path, "views/")
+}
+
+// secretReasons is what the memory's write says about a text that holds a secret or a credential.
+func (s *Server) secretReasons(body string) []string {
+	var reasons []string
+	if s.newSecret("", body) {
+		reasons = append(reasons, "it contains what looks like a secret: never in the memory")
+	}
+	if names := newSecretPairs("", body); len(names) > 0 {
+		reasons = append(reasons, "it contains what looks like a credential ("+strings.Join(names, ", ")+" with a value)")
+	}
+	return reasons
+}
+
+// ImportJudge judges a page of an export as memory_write op write would, as if no page of that path were there, and
+// writes nothing. The pages the tasks tools own (a task, a saved view) are judged by the task book's own reading of
+// them, not by the note rules, and a task or view that does not read is refused, as it would not work once written.
+func (s *Server) ImportJudge(ctx context.Context, path, body string) ([]string, error) {
+	if bookOwned(path) {
+		var reasons []string
+		switch {
+		case strings.HasPrefix(path, "views/"):
+			reasons = tasks.CheckViewPage(path, body)
+		default:
+			reasons = tasks.CheckTaskPage(path, body)
+		}
+		return append(reasons, s.secretReasons(body)...), nil
+	}
+	v, err := s.check(ctx, path, body, "", true, true)
+	return v.errors, err
 }
 
 // ImportCheck judges a page of an export as memory_write op write would judge it, without writing it: the path's own
@@ -40,18 +74,78 @@ func (s *Server) ImportCheck(ctx context.Context, path, body string) (ImportStat
 		}
 		return ImportDiffers, nil, nil
 	}
-	if bookOwned(path) {
-		var reasons []string
-		if s.newSecret("", body) {
-			reasons = append(reasons, "it contains what looks like a secret: never in the memory")
+	reasons, err := s.ImportJudge(ctx, path, body)
+	return ImportNew, reasons, err
+}
+
+// ImportCheckProjects judges the entries of an export's projects.json with the rules of the tools that write them: a
+// project path as projects_link has it, a repository place as an https address and a branch name, a folder place as
+// SameDir, only the settings settings_set knows, each with the value it accepts, and no secret in any text. It
+// replaces the entries it normalises with what those tools store, and returns the reasons the file is refused.
+func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
+	var reasons []string
+	no := func(format string, a ...any) { reasons = append(reasons, fmt.Sprintf(format, a...)) }
+	secret := func(what, text string) {
+		for _, r := range s.secretReasons(text) {
+			no("%s: %s", what, r)
 		}
-		if names := newSecretPairs("", body); len(names) > 0 {
-			reasons = append(reasons, "it contains what looks like a credential ("+strings.Join(names, ", ")+" with a value)")
-		}
-		return ImportNew, reasons, nil
 	}
-	v, err := s.check(ctx, path, body, "", true, true)
-	return ImportNew, v.errors, err
+	for i := range pj.Projects {
+		pr := &pj.Projects[i]
+		if !projects.Name.MatchString(pr.Path) {
+			no("project %q: not a project path (lower case segments of a-z, 0-9, dot, dash, underscore)", pr.Path)
+			continue
+		}
+		for j := range pr.Places {
+			pl := &pr.Places[j]
+			what := fmt.Sprintf("place %s of %s", pl.Kind, pr.Path)
+			secret(what, pl.Value+"\n"+pl.Branch)
+			switch pl.Kind {
+			case projects.KindFolder:
+				if pl.Value = projects.SameDir(pl.Value); pl.Value == "" || pl.Branch != "" {
+					no("%s: a folder place has a folder and no branch", what)
+				}
+			case projects.KindRepo:
+				addr := projects.RepoAddress(pl.Value)
+				if addr == "" || !strings.HasPrefix(strings.TrimSpace(pl.Value), "https://") {
+					no("%s: not an https repository address", what)
+				}
+				pl.Value = addr
+				if pl.Branch != "" && !branchRe.MatchString(pl.Branch) {
+					no("%s: not a branch name", what)
+				}
+			default:
+				no("%s: a place is a folder or a repo", what)
+			}
+		}
+		for name, raw := range pr.Settings {
+			what := fmt.Sprintf("setting %s of %s", name, pr.Path)
+			secret(what, string(raw))
+			var clean json.RawMessage
+			var err error
+			switch name {
+			case "session":
+				clean, err = cleanSessionPrefs(raw)
+			case "environments":
+				clean, err = cleanEnvironments(raw)
+			default:
+				no("%s: no such setting (session and environments are the ones a project has)", what)
+				continue
+			}
+			if err != nil {
+				no("%s: %s", what, err)
+				continue
+			}
+			pr.Settings[name] = clean
+		}
+	}
+	for _, dir := range pj.Ignored {
+		if projects.SameDir(dir) == "" {
+			no("ignored folder %q: empty", dir)
+		}
+		secret("ignored folder "+dir, dir)
+	}
+	return reasons
 }
 
 // ImportPage writes a page of an export if ImportCheck finds it new and without reasons against it. It returns the
