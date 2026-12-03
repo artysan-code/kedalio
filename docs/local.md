@@ -168,7 +168,11 @@ does not know, refuses the whole import. The database takes the export's languag
 write applies (no secrets, the title and length rules, the diary's names); if any page is refused, nothing is written. A page
 that exists with other text is left as it is and listed, and the command ends with an error: there is no overwrite. One that
 exists with the same text is nothing to do. Places, settings and ignored folders of `projects.json` are added the same way.
-Page dates are not in an export, so an imported page is dated by the import.
+An export (format 2) keeps each page's created and updated dates and its author in the manifest, and an import writes
+them back; an export made by 1.1.0 (format 1) has none, and its pages are dated by the import. Not in an export, and so
+not brought back: revisions (a page starts again at its first one) and the documents of source collections. The import
+is not atomic: all checks run before the first write, but a failure after that (a full disk, a killed process) leaves the
+pages already written in place. Run it again: pages that are there with the same text are nothing to do.
 
 ## Moving to a server later
 

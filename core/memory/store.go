@@ -367,6 +367,52 @@ func (s *Store) Write(ctx context.Context, path, body, by string) (*Doc, error) 
 	return s.write(ctx, path, body, by, -1, OpWrite)
 }
 
+// SetStamps gives a live page the created and updated dates and the author an export held for it (an import writes the
+// page first, which dates it now). An empty value is left as it is; a date is RFC 3339 and is stored the way stamp does.
+// The page's current revision row follows, so the history does not contradict the page. Nothing else changes.
+func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string) error {
+	p, err := CleanPath(path)
+	if err != nil {
+		return err
+	}
+	norm := func(v string) (string, error) {
+		if v == "" {
+			return "", nil
+		}
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return "", fmt.Errorf("date %q is not RFC 3339", v)
+		}
+		return t.UTC().Format("2006-01-02T15:04:05.000Z"), nil
+	}
+	c, err := norm(created)
+	if err != nil {
+		return err
+	}
+	u, err := norm(updated)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `update docs set created = coalesce(nullif(?, ''), created), updated = coalesce(nullif(?, ''), updated),
+		by = coalesce(nullif(?, ''), by) where path = ? and deleted = 0`, c, u, by, p)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("%s: no such page", p)
+	}
+	if _, err := tx.ExecContext(ctx, `update revisions set at = coalesce(nullif(?, ''), at), by = coalesce(nullif(?, ''), by)
+		where path = ? and rev = (select rev from docs where path = ?)`, u, by, p, p); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // WriteAt is Write refusing (ErrChanged) to overwrite a page newer than base, the revision the writer read (0 for a
 // page the writer saw absent).
 func (s *Store) WriteAt(ctx context.Context, path, body, by string, base int) (*Doc, error) {

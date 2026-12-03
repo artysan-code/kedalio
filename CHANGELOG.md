@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Changed
+
+- `kedalio-core export` now keeps each page's created and updated dates and its author in the manifest (format version 2), and `kedalio-core import` writes them back instead of dating pages by the import; an export made by 1.1.0 still imports, with import-time dates. Revisions and source documents are still not in an export, and an import is not atomic (a failure after the first write leaves the pages already written; run it again).
+
 ## 1.1.0 (2026-12-03)
 
 ### Added
