@@ -5,6 +5,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+## 1.1.0 (2026-12-03)
+
 ### Added
 
 - `kedalio-core import [-data dir] <folder>` brings an export back: it checks the manifest first, takes the export's language, applies the rules a memory write applies (nothing is written if a page is refused), adds pages, projects, settings and saved views, never replaces a page (a page that exists with other text is listed and the exit code is 1), and refuses while the core runs on the same data.
