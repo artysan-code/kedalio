@@ -8,6 +8,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 ### Fixed
 
 - A new task never takes the id of an existing one: a collision of the random part draws again (up to 8 times) instead of overwriting the task.
+- The image's health check probes every second while the container starts (`--start-interval=1s`, Docker Engine 25+), so a proxy that waits for a healthy container routes to a new one in seconds, not after the first 30 s interval.
 
 ## 1.2.1 (2026-12-03)
 

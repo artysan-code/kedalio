@@ -36,7 +36,9 @@ ENV KEDALIO_CORE_DATA=/data/core KEDALIO_CORE_LISTEN=0.0.0.0:8787
 VOLUME /data
 EXPOSE 8787
 USER kedalio
-# /health answers {"status":"ok"}, or {"status":"locked"} (still 200) while it waits for the recovery code
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+# /health answers {"status":"ok"}, or {"status":"locked"} (still 200) while it waits for the recovery code.
+# The proxy routes to a container only once it is healthy: --start-interval probes every second while it starts, so a
+# deploy is not down for the first 30 s interval (Docker Engine 25+; an older engine ignores it and keeps 30 s).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=1s \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8787/health"]
 ENTRYPOINT ["kedalio-core"]
