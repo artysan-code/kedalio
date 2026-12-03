@@ -142,12 +142,6 @@ type MemorySources struct {
 	ImageDescription string `json:"image_description,omitempty"`
 }
 
-// TasksBrief: the debrief, of the whole book and today unless narrowed.
-type TasksBrief struct {
-	Project string `json:"project,omitempty"` // only this project and what is below it
-	Day     string `json:"day,omitempty"`     // seen from this day, YYYY-MM-DD; default today
-}
-
 // TasksList: open tasks unless Status or Group says otherwise, by the filters given.
 type TasksList struct {
 	Status     string `json:"status,omitempty"` // all, todo, doing, waiting, done, dropped
@@ -237,7 +231,7 @@ type SessionStart struct {
 // is always needed; the others depend on it: link and create need Dir and Project or Name, ignore needs Dir, move needs
 // Project and Dir and/or Repo, detach needs Dir and/or Repo, rename needs Project and Name.
 type ProjectsLink struct {
-	Op      string `json:"op"`                // link, create, ignore, move, detach, rename or list (Project narrows it)
+	Op      string `json:"op"`                // link, create, ignore, move, detach or rename
 	Dir     string `json:"dir,omitempty"`     // a folder, an absolute path: the session's, or for move and detach the place
 	Project string `json:"project,omitempty"` // link: the project's path; move: the destination; rename: the project to rename
 	Name    string `json:"name,omitempty"`    // create: the new project's path, lower case, a/b/c; rename: the new path

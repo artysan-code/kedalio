@@ -14,6 +14,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 - Built with Go 1.27.4 (security and patch release); SQLite driver 0.38.2.
 - `kedalio-core export` now keeps each page's created and updated dates and its author in the manifest (format version 2), and `kedalio-core import` writes them back instead of dating pages by the import; an export made by 1.1.0 still imports, with import-time dates. Revisions and source documents are still not in an export, and an import is not atomic (a failure after the first write leaves the pages already written; run it again).
 
+### Fixed
+
+- The secret check now covers more than a page body. A page path with a token in its real shape (or a value the mask holds) is refused on write, edit, move and remember, and in an import (also for tasks and views, project paths and ignored folders); a page already on such a path can still be moved or deleted, and names like `sk-learn-notes` stay allowed. Sources: a collection's name, description and version, and a document's text, file name, title, image description and address are refused, and so is a document whose extracted text (a base64 file, a fetched page) holds a secret, before it is stored or sent to an embeddings server.
+
 ## 1.1.0 (2026-12-03)
 
 ### Added

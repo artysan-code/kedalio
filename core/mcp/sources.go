@@ -128,6 +128,9 @@ func (s *Server) sources(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if field := s.sourceSecret(a); field != "" {
+		return refuse([]string{field + sourceSecretReason}), nil
+	}
 	if a.Op == "save" {
 		if a.ID == "" && a.Name == "" {
 			return nil, needs("op save", field{"id or name", true})
@@ -163,6 +166,39 @@ func (s *Server) sources(ctx context.Context, raw []byte) (any, error) {
 		Original *originalOut `json:"original"`
 		Change   string       `json:"change"`
 	}{added.ID, added.Title, added.Origin, string(added.Kind), added.Chunks, originalJSON(added.Original), string(added.Change)}, nil
+}
+
+// textSecret reports whether a text holds a secret or a credential, as a page body is judged.
+func (s *Server) textSecret(text string) bool {
+	return s.newSecret("", text) || len(newSecretPairs("", text)) > 0
+}
+
+const sourceSecretReason = " contains what looks like a secret (a password, a token, credentials in an address): never in the memory"
+
+// sourceSecret is the first part of a source call (a collection's name, description and version; a document's text,
+// file name, title, image description and address) that looks like a secret, "" if none: refused before the call
+// reaches the store or an embeddings server. An address may carry a token in its query. What is read out of a file or
+// a page is checked later, by Collections.Screen, once it is extracted.
+func (s *Server) sourceSecret(a protocol.MemorySources) string {
+	text, version := "", ""
+	if a.Text != nil {
+		text = *a.Text
+	}
+	if a.Version != nil {
+		version = *a.Version
+	}
+	for _, p := range []struct{ name, v string }{{"text", text}, {"file_name", a.FileName}, {"title", a.Title},
+		{"url", a.URL}, {"image_description", a.ImageDescription}, {"name", a.Name}, {"description", a.Description},
+		{"version", version}} {
+		if s.textSecret(p.v) {
+			return p.name
+		}
+	}
+	// a collection's name is the path of its hub page
+	if s.pathSecret(a.Name) {
+		return "name"
+	}
+	return ""
 }
 
 // refusedOrFailed answers a refusal the caller can act on as one, and any other error (a database that failed) as an
