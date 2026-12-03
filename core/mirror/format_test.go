@@ -127,6 +127,8 @@ func TestReadManifestRefusesWhatItCannotTrust(t *testing.T) {
 		"upper sha":     `{"format_version":1,"files":[{"path":"x.md","size":1,"sha256":"` + strings.ToUpper(good) + `"}]}`,
 		"duplicate":     `{"format_version":1,"files":[{"path":"x.md","size":1,"sha256":"` + good + `"},{"path":"x.md","size":1,"sha256":"` + good + `"}]}`,
 		"not json":      `nope`,
+		"bad date":      `{"format_version":2,"files":[{"path":"x.md","size":1,"sha256":"` + good + `","created":"yesterday"}]}`,
+		"control by":    `{"format_version":2,"files":[{"path":"x.md","size":1,"sha256":"` + good + `","by":"a\u0007b"}]}`,
 	}
 	for name, body := range cases {
 		dir := t.TempDir()

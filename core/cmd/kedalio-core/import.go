@@ -133,6 +133,7 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 			}
 			return applyImportLanguage(ctx, d, store, language, seeded)
 		},
+		Stamp: store.SetStamps,
 		Write: func(ctx context.Context, page, body string) (mirror.State, []string, error) {
 			st, r, err := srv.ImportPage(ctx, page, body)
 			return mirror.State(st), r, err

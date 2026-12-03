@@ -85,15 +85,15 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 		return err
 	}
 
-	rows, err := tx.QueryContext(ctx, "select path, body from docs where deleted = 0 and coalesce(kind, '') != 'source' order by path")
+	rows, err := tx.QueryContext(ctx, "select path, body, created, updated, by from docs where deleted = 0 and coalesce(kind, '') != 'source' order by path")
 	if err != nil {
 		return err
 	}
 	var views []View
 	seen := map[string]string{}
 	for rows.Next() {
-		var page, body string
-		if err := rows.Scan(&page, &body); err != nil {
+		var page, body, created, updated, by string
+		if err := rows.Scan(&page, &body, &created, &updated, &by); err != nil {
 			rows.Close()
 			return err
 		}
@@ -112,7 +112,9 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 			rows.Close()
 			return err
 		}
-		m.Files = append(m.Files, HashBytes(file, []byte(body)))
+		mf := HashBytes(file, []byte(body))
+		mf.Created, mf.Updated, mf.By = created, updated, by
+		m.Files = append(m.Files, mf)
 		if rest, ok := strings.CutPrefix(page, "views/"); ok && strings.HasSuffix(rest, ".md") {
 			views = append(views, View{Name: strings.TrimSuffix(rest, ".md"), Page: page})
 		}
@@ -128,7 +130,7 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 		return err
 	}
 	pj.Views = views
-	pj.FormatVersion = FormatVersion
+	pj.FormatVersion = ProjectsFormatVersion
 	b, err := json.MarshalIndent(pj, "", "  ")
 	if err != nil {
 		return err

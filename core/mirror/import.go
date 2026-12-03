@@ -33,6 +33,9 @@ type Sink struct {
 	// Prepare runs once, after every check has passed and before the first write: what must change in the database for
 	// the pages to be written (the language) and must not change if the import is refused. Nil: nothing.
 	Prepare func(ctx context.Context) error
+	// Stamp sets the dates and the author of a page this import has just written to the ones the export holds. Called
+	// only for a page whose manifest entry has them (a format 1 export has none: the page keeps the import's).
+	Stamp func(ctx context.Context, page, created, updated, by string) error
 }
 
 // ProjectsRefusal is the key of a Report's Refused for projects.json.
@@ -77,8 +80,8 @@ func ReadFolder(dir string) (Manifest, map[string]string, Projects, error) {
 			if err := json.Unmarshal(b, &pj); err != nil {
 				return Manifest{}, nil, Projects{}, fmt.Errorf("%s: %w", ProjectsName, err)
 			}
-			if pj.FormatVersion < 1 || pj.FormatVersion > FormatVersion {
-				return Manifest{}, nil, Projects{}, fmt.Errorf("%s: format version %d is not one this program reads (up to %d)", ProjectsName, pj.FormatVersion, FormatVersion)
+			if pj.FormatVersion < 1 || pj.FormatVersion > ProjectsFormatVersion {
+				return Manifest{}, nil, Projects{}, fmt.Errorf("%s: format version %d is not one this program reads (up to %d)", ProjectsName, pj.FormatVersion, ProjectsFormatVersion)
 			}
 			havePJ = true
 			continue
@@ -101,6 +104,13 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 		return Report{}, err
 	}
 	rep := Report{Language: m.Language, Refused: map[string][]string{}}
+	meta := map[string]ManifestFile{}
+	for _, f := range m.Files {
+		if err := f.checkFuture(now); err != nil {
+			return Report{}, err
+		}
+		meta[f.Path] = f
+	}
 	names := make([]string, 0, len(pages))
 	for p := range pages {
 		names = append(names, p)
@@ -145,12 +155,27 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 			return rep, fmt.Errorf("%s: %w", p, err)
 		case len(reasons) > 0:
 			rep.Refused[p] = reasons
-		case st == Same:
-			rep.Same = append(rep.Same, p)
 		case st == Differs:
 			rep.Skipped = append(rep.Skipped, p+": a page with other content is there already")
 		default:
-			rep.Written = append(rep.Written, p)
+			// a page that is there with the same text may be one an interrupted import wrote and never stamped:
+			// stamping changes nothing when the values already are the export's
+			if f := meta[p]; sink.Stamp != nil && (f.Created != "" || f.Updated != "" || f.By != "") {
+				by := f.By
+				// the first start's saved views are told by author «kedalio» (planImportLanguage): an export
+				// cannot make a page one of them
+				if by == "kedalio" && strings.HasPrefix(p, "views/") {
+					by = ""
+				}
+				if err := sink.Stamp(ctx, p, f.Created, f.Updated, by); err != nil {
+					return rep, fmt.Errorf("%s: %w", p, err)
+				}
+			}
+			if st == Same {
+				rep.Same = append(rep.Same, p)
+			} else {
+				rep.Written = append(rep.Written, p)
+			}
 		}
 	}
 	if len(rep.Refused) > 0 {

@@ -64,7 +64,7 @@ func exportTo(t *testing.T, data string) string {
 // hand makes an export folder from page texts, as a person with an editor could.
 func hand(t *testing.T, pages map[string]string, language string) string {
 	t.Helper()
-	return handWith(t, pages, language, mirror.Projects{FormatVersion: mirror.FormatVersion, Projects: []mirror.Project{}})
+	return handWith(t, pages, language, mirror.Projects{FormatVersion: mirror.ProjectsFormatVersion, Projects: []mirror.Project{}})
 }
 
 // handWith is hand with the content of projects.json given.
@@ -268,7 +268,7 @@ func TestImportRefusesATamperedOrUnknownFolderBeforeTouchingTheDatabase(t *testi
 	newer := exportTo(t, src)
 	mp := filepath.Join(newer, mirror.ManifestName)
 	b, _ := os.ReadFile(mp)
-	if err := os.WriteFile(mp, bytes.Replace(b, []byte(`"format_version": 1`), []byte(`"format_version": 99`), 1), 0o600); err != nil {
+	if err := os.WriteFile(mp, bytes.Replace(b, []byte(`"format_version": 2`), []byte(`"format_version": 99`), 1), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := runImport(context.Background(), []string{"-data", dst, newer}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "format version") {
@@ -350,7 +350,7 @@ func TestImportRefusesProjectsTheToolsWouldRefuseAndWritesNothing(t *testing.T) 
 			dst := t.TempDir()
 			started(t, testOptions(dst))
 			dir := handWith(t, map[string]string{"notes/fine.md": "# Fine\n\nA harmless note.\n"}, "English",
-				mirror.Projects{FormatVersion: mirror.FormatVersion, Projects: []mirror.Project{good, bad}, Ignored: []string{"/home/alice/scratch"}})
+				mirror.Projects{FormatVersion: mirror.ProjectsFormatVersion, Projects: []mirror.Project{good, bad}, Ignored: []string{"/home/alice/scratch"}})
 			out := refusedImport(t, dst, dir)
 			if !strings.Contains(out, "refused projects.json") {
 				t.Fatalf("output:\n%s", out)
@@ -461,5 +461,121 @@ func TestImportRefusesAFileAboveTheCapBeforeReadingIt(t *testing.T) {
 	}
 	if err := runImport(context.Background(), []string{"-data", dst, dir}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "above") {
 		t.Fatalf("listed size: %v", err)
+	}
+}
+
+// stampsOf reads a page's created, updated and author straight from the database.
+func stampsOf(t *testing.T, data, page string) (created, updated, by string) {
+	t.Helper()
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.QueryRow("select created, updated, by from docs where path = ?", page).Scan(&created, &updated, &by); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+func TestImportRoundTripKeepsCreatedUpdatedAndAuthor(t *testing.T) {
+	src := seedInstance(t)
+	d, err := openData(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("update docs set created = '2025-03-04T05:06:07.123Z', updated = '2026-01-02T03:04:05.678Z', by = 'bob' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	first := exportTo(t, src)
+
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	var out bytes.Buffer
+	if err := runImport(context.Background(), []string{"-data", dst, first}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	c, u, by := stampsOf(t, dst, "notes/alpha.md")
+	if c != "2025-03-04T05:06:07.123Z" || u != "2026-01-02T03:04:05.678Z" || by != "bob" {
+		t.Errorf("stamps after the round trip: %s %s %s", c, u, by)
+	}
+}
+
+func TestImportRerunStampsPagesAnInterruptedImportLeftDatedByTheImport(t *testing.T) {
+	src := seedInstance(t)
+	d, err := openData(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("update docs set created = '2025-03-04T05:06:07.123Z', updated = '2026-01-02T03:04:05.678Z', by = 'bob' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	first := exportTo(t, src)
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	if err := runImport(context.Background(), []string{"-data", dst, first}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	// what an import killed between the write and the stamp leaves
+	dd, err := openData(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dd.Exec("update docs set created = '2026-12-03T00:00:00.000Z', updated = '2026-12-03T00:00:00.000Z', by = 'owner' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dd.Exec("update revisions set at = '2026-12-03T00:00:00.000Z', by = 'owner' where path = 'notes/alpha.md'"); err != nil {
+		t.Fatal(err)
+	}
+	dd.Close()
+	if err := runImport(context.Background(), []string{"-data", dst, first}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	c, u, by := stampsOf(t, dst, "notes/alpha.md")
+	if c != "2025-03-04T05:06:07.123Z" || u != "2026-01-02T03:04:05.678Z" || by != "bob" {
+		t.Errorf("stamps after the re-run: %s %s %s", c, u, by)
+	}
+}
+
+func TestImportReadsAFormat1ExportAndDatesPagesByTheImport(t *testing.T) {
+	src := seedInstance(t)
+	dir := exportTo(t, src)
+	// make it what version 1 wrote: no dates or author in the manifest
+	mp := filepath.Join(dir, mirror.ManifestName)
+	b, err := os.ReadFile(mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m mirror.Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	for i := range m.Files {
+		m.Files[i].Created, m.Files[i].Updated, m.Files[i].By = "", "", ""
+	}
+	m.FormatVersion = 1
+	b, err = json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mp, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	var out bytes.Buffer
+	if err := runImport(context.Background(), []string{"-data", dst, dir}, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if pageBody(t, dst, "notes/alpha.md") == nil {
+		t.Fatal("the page was not imported")
+	}
+	c, _, _ := stampsOf(t, dst, "notes/alpha.md")
+	at, err := time.Parse(time.RFC3339Nano, c)
+	if err != nil || time.Since(at) > time.Minute {
+		t.Errorf("created %q is not the import's time", c)
 	}
 }

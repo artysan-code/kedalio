@@ -21,8 +21,12 @@ import (
 	"time"
 )
 
-// FormatVersion is the version of the layout below; a reader refuses a higher one.
-const FormatVersion = 1
+// FormatVersion is the version of the manifest; a reader refuses a higher one. 2 added each page's created, updated and
+// by to its manifest entry; a version 1 manifest, which has none, still reads and its pages are dated by the import.
+const FormatVersion = 2
+
+// ProjectsFormatVersion is the version of projects.json, whose layout version 2 of the manifest did not change.
+const ProjectsFormatVersion = 1
 
 // MaxFileSize is the most one file of an export may hold, a page or projects.json, and the manifest itself. An export
 // folder is untrusted input and is read whole into memory, so a size the manifest names (or a file really has) above
@@ -36,10 +40,61 @@ const (
 )
 
 // ManifestFile is one file of the export: its path relative to the folder (slash separated), size and sha256 (hex).
+//
+// For a page, Created, Updated (RFC 3339, as the memory keeps them) and By are what the memory holds for it. They are
+// in the manifest, not in the page text, so that a page stays the text its author wrote. Empty for projects.json and
+// in a format 1 export.
 type ManifestFile struct {
-	Path   string `json:"path"`
-	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
+	Path    string `json:"path"`
+	Size    int64  `json:"size"`
+	SHA256  string `json:"sha256"`
+	Created string `json:"created,omitempty"`
+	Updated string `json:"updated,omitempty"`
+	By      string `json:"by,omitempty"`
+}
+
+// MaxSkew is how far ahead of the import's clock a page's date may be: a little for clocks that disagree, not a date
+// that would put the page first in every list for good.
+const MaxSkew = 24 * time.Hour
+
+// checkFuture refuses a date later than now plus MaxSkew.
+func (f ManifestFile) checkFuture(now time.Time) error {
+	for _, v := range []string{f.Created, f.Updated} {
+		if t, err := time.Parse(time.RFC3339Nano, v); err == nil && t.After(now.Add(MaxSkew)) {
+			return fmt.Errorf("%s: %s has a date %s that is in the future (this import runs at %s)", ManifestName, f.Path, v, now.UTC().Format(time.RFC3339))
+		}
+	}
+	return nil
+}
+
+// maxBy is the longest author name an export entry may hold.
+const maxBy = 200
+
+// checkMeta refuses a date that is not RFC 3339 and an author that is long or holds a control character.
+func (f ManifestFile) checkMeta() error {
+	var ts [2]time.Time
+	for i, v := range []string{f.Created, f.Updated} {
+		if v == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return fmt.Errorf("%s: %s has a date %q that is not RFC 3339", ManifestName, f.Path, v)
+		}
+		ts[i] = t
+	}
+	if !ts[0].IsZero() && !ts[1].IsZero() && ts[0].After(ts[1]) {
+		return fmt.Errorf("%s: %s was created (%s) after it was updated (%s)", ManifestName, f.Path, f.Created, f.Updated)
+	}
+	if len(f.By) > maxBy {
+		return fmt.Errorf("%s: %s has an author above %d bytes", ManifestName, f.Path, maxBy)
+	}
+	for _, r := range f.By {
+		if r < 32 || r == 127 {
+			return fmt.Errorf("%s: %s has an author with a control character", ManifestName, f.Path)
+		}
+	}
+	return nil
 }
 
 // Manifest is kedalio-export.json. It lists every file except itself; projects.json is listed like a page.
@@ -185,6 +240,9 @@ func ReadManifest(dir string) (Manifest, error) {
 			if _, err := FilePage(f.Path); err != nil {
 				return Manifest{}, err
 			}
+		}
+		if err := f.checkMeta(); err != nil {
+			return Manifest{}, err
 		}
 		if seen[f.Path] {
 			return Manifest{}, fmt.Errorf("%s: %s is listed twice", ManifestName, f.Path)
