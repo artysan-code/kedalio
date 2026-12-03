@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Fixed
+
+- A new task never takes the id of an existing one: a collision of the random part draws again (up to 8 times) instead of overwriting the task.
+
 ## 1.2.1 (2026-12-03)
 
 ### Added

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -246,6 +247,9 @@ type Book struct {
 
 	// Every change reads, checks and writes under this lock: two requests to one account cannot interleave.
 	mu sync.Mutex
+
+	// randRead fills the random part of a new id; crypto/rand when nil (tests force a collision).
+	randRead func([]byte)
 }
 
 // NewBook returns the tasks of an account over a store and the database it lives in, and makes the store keep the
@@ -283,8 +287,30 @@ func (b *Book) now() time.Time {
 
 func (b *Book) newID(now time.Time) string {
 	var r [3]byte
-	_, _ = rand.Read(r[:])
+	if b.randRead != nil {
+		b.randRead(r[:])
+	} else {
+		_, _ = rand.Read(r[:])
+	}
 	return "t-" + strings.ReplaceAll(DayOf(now, b.Zone), "-", "") + "-" + hex.EncodeToString(r[:])
+}
+
+// maxIDTries bounds the draws for a free id: 24 random bits collide now and then, never eight times running.
+const maxIDTries = 8
+
+// freshID is an id no task has yet. The caller holds b.mu, so no other add can take it between the check and the write.
+func (b *Book) freshID(ctx context.Context, now time.Time) (string, error) {
+	for range maxIDTries {
+		id := b.newID(now)
+		doc, err := b.Store.Get(ctx, "tasks/"+id+".md")
+		if err != nil {
+			return "", err
+		}
+		if doc == nil {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("no free task id after %d tries", maxIDTries)
 }
 
 // projectResolver finds the page of each project a relation names, built once for a batch: a project's slug
@@ -645,7 +671,11 @@ func (b *Book) Add(ctx context.Context, in Input) (Task, error) {
 
 func (b *Book) add(ctx context.Context, in Input) (Task, error) {
 	now := b.now()
-	base := Task{ID: b.newID(now), Status: Todo, Created: stamp(now), Updated: stamp(now)}
+	id, err := b.freshID(ctx, now)
+	if err != nil {
+		return Task{}, err
+	}
+	base := Task{ID: id, Status: Todo, Created: stamp(now), Updated: stamp(now)}
 	t, err := ApplyInput(base, in, now, b.Me)
 	if err != nil {
 		return Task{}, err
