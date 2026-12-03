@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Changed
+
+- Built with Go 1.27.4 (security and patch release); SQLite driver 0.38.2.
+
 ## 1.1.0 (2026-12-03)
 
 ### Added

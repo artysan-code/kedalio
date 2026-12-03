@@ -1,13 +1,13 @@
 module kedalio
 
-go 1.27.3
+go 1.27.4
 
 tool honnef.co/go/tools/cmd/staticcheck
 
 require (
-	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
+	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/ncruces/go-sqlite3 v0.38.1
+	github.com/ncruces/go-sqlite3 v0.38.2
 )
 
 require (
