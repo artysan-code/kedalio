@@ -19,7 +19,7 @@ func goldenList(t *testing.T, s *sdk.ClientSession) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := json.MarshalIndent(res.Tools, "", " ")
+	b, err := json.MarshalIndent(res.Tools, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
