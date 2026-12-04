@@ -26,11 +26,23 @@ services:
       # language and time zone are fixed when the database is made (English, and TZ, when empty)
       - KEDALIO_CORE_LANGUAGE=${KEDALIO_CORE_LANGUAGE:-}
       - TZ=${TZ:-UTC}
+      # the owner's name, for the instructions clients are given, and a word clients see beside the address (to tell
+      # this core from another); both empty by default
+      # - KEDALIO_CORE_OWNER=${KEDALIO_CORE_OWNER:-}
+      # - KEDALIO_CORE_LABEL=${KEDALIO_CORE_LABEL:-}
+      # embeddings for search by meaning: an OpenAI-compatible server and its model; empty: search by words alone. The
+      # key is a secret: put KEDALIO_EMBED_API_KEY in .env, never in this file.
+      # - KEDALIO_CORE_EMBED_URL=${KEDALIO_CORE_EMBED_URL:-}
+      # - KEDALIO_CORE_EMBED_MODEL=${KEDALIO_CORE_EMBED_MODEL:-}
+      # - KEDALIO_EMBED_API_KEY=${KEDALIO_EMBED_API_KEY:-}
       # behind a reverse proxy or tunnel: the header that carries the client's address, and the proxies' addresses
       # - KEDALIO_CORE_CLIENT_IP_HEADER=${KEDALIO_CORE_CLIENT_IP_HEADER:-}
       # - KEDALIO_CORE_TRUSTED_PROXIES=${KEDALIO_CORE_TRUSTED_PROXIES:-}
       # encrypted copies of the database, on the same volume (they guard against a mistake, not a lost disk)
       - KEDALIO_CORE_BACKUP_DIR=/data/backups
+      # how often a copy is made (a Go duration, default 24h) and how many the folder keeps (default 14)
+      # - KEDALIO_CORE_BACKUP_EVERY=24h
+      # - KEDALIO_CORE_BACKUP_KEEP=14
       # a second copy off this machine, in an S3-compatible store (Cloudflare R2, Backblaze B2, MinIO...). Uncomment all
       # and fill in; the values below are placeholders. The two keys are secrets: put them in .env, never in this file.
       # - KEDALIO_CORE_BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
@@ -78,6 +90,13 @@ services:
       - KEDALIO_URL=http://core:8787
       - KEDALIO_UPKEEP_TOKEN=${KEDALIO_UPKEEP_TOKEN:-} # run.sh stops, saying so, when it is empty
       - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+      # the limits of deploy/upkeep/run.sh; empty is the script's own default (docs/upkeep.md)
+      - UPKEEP_MAX_5H=${UPKEEP_MAX_5H:-}
+      - UPKEEP_MAX_7D=${UPKEEP_MAX_7D:-}
+      - UPKEEP_BUDGET_USD=${UPKEEP_BUDGET_USD:-}
+      - UPKEEP_MODEL=${UPKEEP_MODEL:-}
+      - UPKEEP_RUNS=${UPKEEP_RUNS:-}
+      - UPKEEP_WINDOW=${UPKEEP_WINDOW:-}
     cpus: 1
     mem_limit: 1g
     volumes:

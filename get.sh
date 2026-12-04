@@ -141,6 +141,7 @@ EOF
   esac
 
   # fetch NAME: download $base/NAME into $tmp/NAME
+  # shellcheck disable=SC2086 # $proto is two options on purpose: it must split into words
   fetch() {
     code=$(curl -sSL $proto -o "$tmp/$1" -w '%{http_code}' "$base/$1") || die "could not download $base/$1"
     case "$code" in
@@ -218,8 +219,18 @@ EOF
       printf 'KEDALIO_UPKEEP_TOKEN=%s\n' "$upkeep_token" >>"$dir/.env"
       upkeep_token=""
       # the service's image is built from the repository (the release has no deploy/ folder): pin it to the release
-      if [ -n "$version" ]; then
-        printf 'KEDALIO_UPKEEP_CONTEXT=https://github.com/%s.git#%s:deploy/upkeep\n' "$REPO" "$version" >>"$dir/.env"
+      # without --version the release is the one whose compose.yaml was just downloaded: it names its tag in the image line
+      pin="$version"
+      if [ -z "$pin" ]; then
+        pin=$(sed -n 's|.*kedalio-core:\([^}:]*\)}.*|\1|p' "$tmp/compose.yaml" | head -n 1)
+        # the image tag is the version without its "v" (1.3.0), the git tag has it (v1.3.0)
+        case "$pin" in
+        [0-9]*) pin="v$pin" ;;
+        *) pin="" ;;
+        esac
+      fi
+      if [ -n "$pin" ]; then
+        printf 'KEDALIO_UPKEEP_CONTEXT=https://github.com/%s.git#%s:deploy/upkeep\n' "$REPO" "$pin" >>"$dir/.env"
       fi
     fi
     chmod 600 "$dir/.env"

@@ -55,3 +55,18 @@ Deno.test("upkeep probe: empty output says so", async () => {
   assertEquals(code, 1);
   assertStringIncludes(err, "no output (exit 3)");
 });
+
+// A limit documented as an .env setting only reaches run.sh when the service passes it on: every UPKEEP_* the script
+// reads must be in the `upkeep` service's environment, in compose.yaml and in the Coolify file.
+Deno.test("upkeep: every UPKEEP_* variable run.sh reads is passed by the compose files", async () => {
+  const read = (await Deno.readTextFile(script)).match(/\$\{(UPKEEP_[A-Z0-9_]+)[:}-]/g) ?? [];
+  const names = [...new Set(read.map((m) => m.slice(2).replace(/[:}-]$/, "")))];
+  assert(names.length >= 6, `found only ${names.join(", ")}`);
+  for (const file of ["../compose.yaml", "../deploy/coolify/core.yaml"]) {
+    const yaml = await Deno.readTextFile(new URL(file, import.meta.url).pathname);
+    const service = yaml.split(/^ {2}upkeep:\n/m)[1]?.split(/^\S/m)[0] ?? "";
+    for (const name of names) {
+      assert(new RegExp(`^\\s*- ${name}=`, "m").test(service), `${file}: service upkeep does not pass ${name}`);
+    }
+  }
+});

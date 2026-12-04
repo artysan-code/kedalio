@@ -85,11 +85,11 @@ The container does not idle and has no scheduler of its own: a timer on the host
 (`crontab -e`; adjust the folder; the time is the host's):
 
 ```
-30 3 * * * cd "$HOME/kedalio" && docker compose run --rm -T upkeep /upkeep/run.sh >>"$HOME/kedalio/upkeep.log" 2>&1
+30 3 * * * cd "$HOME/kedalio" && /usr/bin/docker compose run --rm -T upkeep /upkeep/run.sh >>"$HOME/kedalio/upkeep.log" 2>&1
 ```
 
 `-T` because cron has no terminal. The log holds one line per run (turns, cost) or the reason for a skipped or failed
-night; it holds no token. A systemd timer works the same way.
+night; it holds no token. Nothing rotates `upkeep.log`: add it to logrotate (or empty it now and then). A systemd timer works the same way.
 
 ## Turn it off
 

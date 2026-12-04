@@ -39,6 +39,14 @@ curl -s "http://127.0.0.1:${KEDALIO_PORT:-8787}/health"
 If you follow `latest` (the default of a clone's `compose.yaml`), the same two commands pull the newest release. To
 build from a clone instead, update it and run `docker compose up --build -d`.
 
+If you run the nightly upkeep ([upkeep.md](upkeep.md)), rebuild its image too, so it matches the new release (it is not
+pulled, it is built). `get.sh` pins its build to the release it installed: first change the tag in the
+`KEDALIO_UPKEEP_CONTEXT` line of `.env` (`...kedalio.git#v1.3.0:deploy/upkeep`) to the new release, then:
+
+```sh
+docker compose --profile upkeep build --pull upkeep
+```
+
 The data lives in the `core-data` volume, so it survives the new container. Never run `docker compose down -v`: it
 deletes the volume.
 

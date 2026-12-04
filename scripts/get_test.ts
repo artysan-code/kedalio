@@ -337,6 +337,34 @@ Deno.test("get.sh --server --with-upkeep adds a second private token to .env and
   }
 });
 
+Deno.test("get.sh --with-upkeep without --version pins the upkeep to the release's git tag, and not to latest", async () => {
+  const f = await fixture();
+  try {
+    const pinned = async (tag: string) => {
+      await Deno.writeTextFile(
+        `${f.release}/compose.yaml`,
+        `services:\n  core:\n    image: \${KEDALIO_IMAGE:-ghcr.io/artysan-code/kedalio-core:${tag}}\n` +
+          "    environment:\n      # - KEDALIO_CORE_PUBLIC_URL=${KEDALIO_CORE_PUBLIC_URL:-}\n" +
+          '  upkeep:\n    profiles: ["upkeep"]\n',
+      );
+      const sum = await sha256(`${f.release}/compose.yaml`);
+      await Deno.writeTextFile(`${f.release}/SHA256SUMS`, `${sum}  compose.yaml\n`);
+      await Deno.remove(`${f.home}/kedalio`, { recursive: true }).catch(() => {});
+      const r = await f.get(["--server", "https://kedalio.example.com", "--with-upkeep"]);
+      assertEquals(r.code, 0, r.out);
+      return await Deno.readTextFile(`${f.home}/kedalio/.env`);
+    };
+    // the image tag has no "v", the git tag does: the build context must name the git tag
+    assertStringIncludes(
+      await pinned("1.2.3"),
+      "KEDALIO_UPKEEP_CONTEXT=https://github.com/artysan-code/kedalio.git#v1.2.3:deploy/upkeep\n",
+    );
+    assert(!(await pinned("latest")).includes("KEDALIO_UPKEEP_CONTEXT"), "latest pins nothing");
+  } finally {
+    await f.close();
+  }
+});
+
 Deno.test("get.sh --with-upkeep without --server is refused, and a release with no upkeep service changes nothing", async () => {
   const f = await fixture();
   try {

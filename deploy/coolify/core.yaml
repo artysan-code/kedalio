@@ -101,6 +101,13 @@ services:
       - KEDALIO_URL=http://core:8787
       - KEDALIO_UPKEEP_TOKEN=${SERVICE_PASSWORD_64_UPKEEPTOKEN}
       - CLAUDE_CODE_OAUTH_TOKEN=${CLAUDE_CODE_OAUTH_TOKEN:-}
+      # the limits of deploy/upkeep/run.sh; empty is the script's own default (docs/upkeep.md)
+      - UPKEEP_MAX_5H=${UPKEEP_MAX_5H:-}
+      - UPKEEP_MAX_7D=${UPKEEP_MAX_7D:-}
+      - UPKEEP_BUDGET_USD=${UPKEEP_BUDGET_USD:-}
+      - UPKEEP_MODEL=${UPKEEP_MODEL:-}
+      - UPKEEP_RUNS=${UPKEEP_RUNS:-}
+      - UPKEEP_WINDOW=${UPKEEP_WINDOW:-}
     cpus: 1
     mem_limit: 1g
     volumes:

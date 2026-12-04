@@ -5,6 +5,11 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Fixed
+
+- The `UPKEEP_*` limits (`UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`, `UPKEEP_BUDGET_USD`, `UPKEEP_MODEL`, `UPKEEP_RUNS`, `UPKEEP_WINDOW`) set in `.env` now reach the upkeep container; before, `compose.yaml` did not pass them on.
+- `get.sh --with-upkeep` without `--version` pins the upkeep image's build to the release it installs, not to the moving `release` branch.
+
 ## 1.3.0 (2026-12-04)
 
 ### Added
