@@ -59,6 +59,9 @@ cd core && go run ./cmd/kedalio-recall-eval \
 | `-mode`              | `recall`, `search` or `both` (default)                                                        |
 | `-now`               | RFC 3339; pins recall's clock (default: not pinned)                                           |
 | `-budget`, `-limit`  | recall's token budget (2000), search's limit (10)                                             |
+| `-weights`           | override recall's weights, `Name=value,...` (see below)                                       |
+| `-sweep`             | weight by weight report (see below)                                                           |
+| `-testdata`          | the fictional memory in place of `-data` (see below)                                          |
 | `-json`              | write the full result: totals per mode, ranks per question, the meaning lane's notes          |
 | `-embed-model`       | the model the stored chunks were embedded with (required with `-vectors` and `-make-vectors`) |
 | `-zone`, `-language` | override what the copy stores (a database that stores none is read as English, `Europe/Rome`) |
@@ -68,6 +71,27 @@ error, never on a miss.
 
 The embedding model name must be the one the copy's chunks carry: chunks embedded by another model count as not
 embedded and the meaning lane is dropped, as in production.
+
+## The fictional memory, and the weights
+
+`core/recalleval/testdata` is a made-up memory for alice (64 pages, one markdown file per page whose path under
+`memory/` is the page's path) and `questions.json` (41 questions: plain, paraphrased, multi-hop, with `not`
+distractors). `go test ./...` asks it with words only and fails when recall falls under the floors in
+`core/cmd/kedalio-recall-eval/testdata_test.go` (the measured values are in that comment). To look at it by hand:
+
+```sh
+cd core && go run ./cmd/kedalio-recall-eval -testdata recalleval/testdata -json out.json
+cd core && go run ./cmd/kedalio-recall-eval -testdata recalleval/testdata -weights Damping=0.3,Seeds=20
+cd core && go run ./cmd/kedalio-recall-eval -testdata recalleval/testdata -sweep
+```
+
+`-weights` takes the names of the fields of `memory.RecallWeights`; the rest keep their defaults. `-testdata` takes a folder with
+`memory/<page path>.md` and `questions.json`, builds the memory from it and pins the clock; words only. `-sweep` runs recall (only
+recall mode: search does not read the weights) again with each weight at x0, x0.5 and x1.5 and prints a row per weight and value with the change of hit rate, MRR, rank-1 share and noise against the
+baseline, and `changed`: the answers whose ranks or noise differ. The last line names the weights that moved no answer
+on this question set. `-weights` and `-sweep` work the same with `-data` (a real memory). The weights are
+`memory.RecallWeights`, set through `memory.RecallOptions.Weights` (nil: the defaults); the connector's tool arguments
+do not change.
 
 ## Owner-only steps: a real memory
 

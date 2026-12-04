@@ -30,6 +30,8 @@ type Config struct {
 	// Search is the index recall and memory_recall mode search read.
 	Search *search.Index
 	Tasks  *tasks.Book
+	// RecallWeights replace recall's defaults; nil: the defaults. Set only by the recall evaluation.
+	RecallWeights *memory.RecallWeights
 	// Embedder adds meaning to search and to remember; nil: words alone.
 	Embedder search.Embedder
 	// Fetcher gets the URLs documents are added from; nil is the guarded one, which never reaches a private address.

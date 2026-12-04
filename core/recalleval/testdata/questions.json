@@ -1,0 +1,79 @@
+{
+  "questions": [
+    { "q": "who is Alice's accountant", "expect": ["people/bob-keller.md"] },
+    { "q": "Northwind Traders contract", "expect": ["clients/northwind-traders.md"] },
+    { "q": "tomato blight symptoms", "expect": ["notes/tomato-blight.md"] },
+    { "q": "what is the invoice tool written in", "expect": ["projects/invoice-tool.md"] },
+    { "q": "SQLite write-ahead log", "expect": ["notes/sqlite-wal.md"] },
+    { "q": "coast bike trip", "expect": ["projects/bike-trip-2026.md"] },
+    { "q": "how do I feed the sourdough starter", "expect": ["notes/sourdough-starter.md"] },
+    { "q": "hazelnut allergy", "expect": ["notes/hazelnut-allergy.md"] },
+    { "q": "who do I ride with on Saturdays", "expect": ["people/frank-lopez.md"] },
+    { "q": "how often should the chain be oiled", "expect": ["notes/bike-maintenance.md"] },
+    {
+      "q": "what to say when a client pays late",
+      "expect": ["notes/invoice-reminders.md"],
+      "not": ["notes/invoice-template.md"]
+    },
+    { "q": "where may I put plants on the balcony", "expect": ["people/erin-schmidt.md"] },
+    { "q": "how do I charge clients for a job", "expect": ["notes/pricing-model.md"] },
+    { "q": "how can I recover my photos if the disk dies", "expect": ["notes/backup-strategy.md"] },
+    { "q": "shoulder stretching exercises", "expect": ["people/grace-tanaka.md"] },
+    { "q": "who is the sister that runs the reading group", "expect": ["people/irene-rossi.md"] },
+    {
+      "q": "who wrote the CSV export of the tool that makes PDF invoices",
+      "expect": ["people/dave-okafor.md", "projects/invoice-tool.md"]
+    },
+    { "q": "contact person for the shop redesign at the kitchenware seller", "expect": ["people/carol-nguyen.md"] },
+    {
+      "q": "what did the warehouse client decide about offline storage",
+      "expect": ["clients/harbor-logistics.md", "notes/sqlite-wal.md"]
+    },
+    { "q": "where is the book club app hosted", "expect": ["projects/home-server.md", "projects/book-club-app.md"] },
+    { "q": "who advised on the tax deadline", "expect": ["people/bob-keller.md", "projects/tax-2025.md"] },
+    {
+      "q": "advice about charging for the discovery phase",
+      "expect": ["people/henry-baker.md", "diary/2026-10-14.md"]
+    },
+    { "q": "what happened on the Saturday ride in October", "expect": ["diary/2026-10-11.md"] },
+    { "q": "when was the backup restore tested", "expect": ["diary/2026-10-21.md"] },
+    { "q": "router password policy", "expect": ["notes/password-hygiene.md", "notes/home-network.md"] },
+    { "q": "Karen Adler warehouse scanner", "expect": ["people/karen-adler.md"], "not": ["people/karen-adler-jr.md"] },
+    {
+      "q": "website redesign plan",
+      "expect": ["projects/website-redesign.md"],
+      "not": ["projects/website-redesign-old.md"]
+    },
+    { "q": "why was the replatform dropped", "expect": ["projects/website-redesign-old.md"], "mode": "recall" },
+    {
+      "q": "invoice layout and footer",
+      "expect": ["notes/invoice-template.md"],
+      "not": ["notes/invoice-reminders.md"]
+    },
+    {
+      "q": "Northwind demo with Carol",
+      "expect": ["notes/meeting-notes-northwind.md", "diary/2026-10-07.md"],
+      "not": ["clients/orchard-co.md"]
+    },
+    { "q": "Orchard apple juice lead", "expect": ["clients/orchard-co.md"] },
+    {
+      "q": "who was the intern at the school",
+      "expect": ["people/karen-adler-jr.md"],
+      "not": ["people/karen-adler.md"]
+    },
+    { "q": "Lumen Bakery subscription", "expect": ["clients/lumen-bakery.md"] },
+    { "q": "what did we decide about the style guide", "expect": ["notes/meeting-notes-northwind.md"] },
+    { "q": "goals for this year", "expect": ["me/goals-2026.md"] },
+    { "q": "what do I do on Fridays", "expect": ["me/routines.md"] },
+    { "q": "how many people read the newsletter", "expect": ["projects/newsletter.md"] },
+    { "q": "kitchen tap and worktop", "expect": ["projects/kitchen-renovation.md", "people/jack-miller.md"] },
+    {
+      "q": "Postgres or SQLite for a single-user tool",
+      "expect": ["notes/postgres-vs-sqlite.md"],
+      "not": ["notes/sqlite-wal.md"]
+    },
+    { "q": "note taking method with one idea per note", "expect": ["notes/zettelkasten.md"] },
+    { "q": "what do I pack for the trip", "expect": ["notes/travel-checklist.md"] },
+    { "q": "tomato blight", "expect": ["notes/tomato-blight.md"], "mode": "search" }
+  ]
+}

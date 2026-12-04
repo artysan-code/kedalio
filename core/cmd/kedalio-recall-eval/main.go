@@ -50,13 +50,17 @@ func main() {
 type config struct {
 	data, questions, vectors, mode, now, jsonOut string
 	embedURL, embedModel, zone, language         string
+	testdata, weights                            string
 	budget, limit                                int
-	makeVectors                                  bool
+	makeVectors, sweep                           bool
 }
 
 func run(args []string, out io.Writer) error {
 	var c config
 	fs := flag.NewFlagSet("kedalio-recall-eval", flag.ContinueOnError)
+	fs.StringVar(&c.testdata, "testdata", "", "a folder with memory/<page path>.md and questions.json (core/recalleval/testdata): the memory is built from it, no -data, words only, clock pinned")
+	fs.StringVar(&c.weights, "weights", "", "recall weights to override, Name=value,Name=value (names: the fields of memory.RecallWeights)")
+	fs.BoolVar(&c.sweep, "sweep", false, "weight by weight: run recall with each weight at x0, x0.5 and x1.5 and print the metric deltas against the baseline (recall mode only)")
 	fs.StringVar(&c.data, "data", "", "a folder with core.db and kek (a restored copy, never the live folder: it is copied, not opened)")
 	fs.StringVar(&c.questions, "questions", "", "questions file: {questions:[{q, expect, not?, mode?}]}")
 	fs.StringVar(&c.vectors, "vectors", "", "JSON map query -> vector, the only source of meaning; none: words only")
@@ -74,8 +78,17 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
+	if c.testdata != "" {
+		if c.questions == "" {
+			c.questions = filepath.Join(c.testdata, "questions.json")
+		}
+		if c.now == "" {
+			c.now = "2026-11-05T00:00:00Z"
+		}
+	}
 	if c.questions == "" {
-		return errors.New("usage: kedalio-recall-eval -data <folder> -questions <file> [-vectors <file>] [-mode recall|search|both] [-now <time>] [-json <file>]\n" +
+		return errors.New("usage: kedalio-recall-eval -data <folder> -questions <file> [-vectors <file>] [-mode recall|search|both] [-now <time>] [-weights Name=value,...] [-sweep] [-json <file>]\n" +
+			"       kedalio-recall-eval -testdata <folder> [-weights ...] [-sweep]\n" +
 			"       kedalio-recall-eval -make-vectors -questions <file> -vectors <file> -embed-url <url> [-embed-model <name>]")
 	}
 	raw, err := os.ReadFile(c.questions)
@@ -92,8 +105,19 @@ func run(args []string, out io.Writer) error {
 	if !slices.Contains([]string{"recall", "search", "both"}, c.mode) {
 		return fmt.Errorf("-mode is recall, search or both, not %q", c.mode)
 	}
-	if c.data == "" {
+	if c.data == "" && c.testdata == "" {
 		return errors.New("-data is the folder with core.db and kek")
+	}
+	set, err := memory.ParseWeights(c.weights)
+	if err != nil {
+		return fmt.Errorf("-weights: %w", err)
+	}
+	base, err := memory.DefaultRecallWeights.With(set)
+	if err != nil {
+		return fmt.Errorf("-weights: %w", err)
+	}
+	if c.sweep {
+		c.mode = recalleval.ModeRecall // search does not read the weights
 	}
 	var now time.Time
 	if c.now != "" {
@@ -116,7 +140,14 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	h, closeDB, err := openCopy(ctx, c, tmp, now, vecs)
+	if c.testdata != "" {
+		if c.data, err = buildFixture(ctx, filepath.Join(c.testdata, "memory"), filepath.Join(tmp, "fixture")); err != nil {
+			return err
+		}
+	}
+	// the handler reads the weights through this pointer, so a sweep changes them between runs without reopening
+	w8 := base
+	h, closeDB, err := openCopy(ctx, c, tmp, now, vecs, &w8)
 	if err != nil {
 		return err
 	}
@@ -130,15 +161,16 @@ func run(args []string, out io.Writer) error {
 	if res.NowPinned {
 		res.Now = now.UTC().Format(time.RFC3339)
 	}
+	res.Weights = set
+	res.Questions = askAll(h, qs, c)
 	var outcomes []recalleval.Outcome
-	for _, q := range qs {
-		for _, mode := range recalleval.Modes(q, c.mode) {
-			r := ask(h, q, mode, c)
-			res.Questions = append(res.Questions, r)
-			outcomes = append(outcomes, r.Outcome)
-		}
+	for _, r := range res.Questions {
+		outcomes = append(outcomes, r.Outcome)
 	}
 	res.Totals = recalleval.ByMode(outcomes)
+	if c.sweep {
+		res.Sweep = sweep(base, &w8, func() []Asked { return askAll(h, qs, c) }, res.Questions)
+	}
 	if vecs != nil {
 		res.MissingVectors = vecs.missing()
 	}
@@ -170,6 +202,10 @@ type Result struct {
 	Limit     int    `json:"limit"`
 	// Totals are per mode.
 	Totals map[string]recalleval.Totals `json:"totals"`
+	// Weights are the overrides of -weights; none: recall's defaults.
+	Weights map[string]float64 `json:"weights,omitempty"`
+	// Sweep is the weight-by-weight report (-sweep).
+	Sweep []SweepRow `json:"sweep,omitempty"`
 	// MissingVectors are the query texts the search asked the vectors file for and it lacked (a question of time is
 	// searched without its time words): meaning was left out for them.
 	MissingVectors []string `json:"missing_vectors,omitempty"`
@@ -200,6 +236,12 @@ func (r Result) summary(w io.Writer) {
 		fmt.Fprintf(w, "%s: %d questions, %d errors, hit rate %.1f%%, MRR %.3f, rank-1 %.1f%%, noise %d\n",
 			m, t.Count, t.Errors, t.HitRate*100, t.MRR, t.Rank1Share*100, t.Noise)
 	}
+	if len(r.Weights) > 0 {
+		fmt.Fprintf(w, "weights overridden: %s\n", formatWeights(r.Weights))
+	}
+	if len(r.Sweep) > 0 {
+		sweepSummary(w, r.Sweep)
+	}
 	if len(r.MissingVectors) > 0 {
 		fmt.Fprintf(w, "no vector for %d asked text(s), meaning left out for them: %s\n",
 			len(r.MissingVectors), strings.Join(r.MissingVectors, " | "))
@@ -209,7 +251,7 @@ func (r Result) summary(w io.Writer) {
 // openCopy copies the data folder's database and key into tmp and opens that copy the way core/instance does, without
 // its background work: no embedding lane, no neighbour refresh, no backups, no OAuth. The key and the recovery code
 // are never printed. The returned handler is the connector's.
-func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *vectorSet) (http.Handler, func(), error) {
+func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *vectorSet, weights *memory.RecallWeights) (http.Handler, func(), error) {
 	for _, name := range []string{"core.db", "core.db-wal", "core.db-shm", "kek"} {
 		err := copyFile(filepath.Join(c.data, name), filepath.Join(tmp, name))
 		if err != nil && !(errors.Is(err, os.ErrNotExist) && strings.HasPrefix(name, "core.db-")) {
@@ -283,7 +325,7 @@ func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *ve
 	}
 	cfg := mcp.Config{
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
-		Mask: v.Mask, Token: hex.EncodeToString(token), Language: language, Zone: loc, Now: now,
+		Mask: v.Mask, Token: hex.EncodeToString(token), Language: language, Zone: loc, Now: now, RecallWeights: weights,
 	}
 	if vecs != nil {
 		cfg.Embedder = vecs

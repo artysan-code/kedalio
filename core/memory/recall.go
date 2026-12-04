@@ -1267,6 +1267,8 @@ type RecallOptions struct {
 	// TaskGroups says, per task page, the group it is in ("active", "closed"…): the active ones seed the core and the
 	// closed ones weigh little. Nil: no task has a group.
 	TaskGroups func(ctx context.Context) (map[string]string, error)
+	// Weights replace DefaultRecallWeights; nil: the defaults. Only the evaluation sets it.
+	Weights *RecallWeights
 }
 
 // nameCandidates are the page names a query may be: the whole of it when it reads like a name, then the runs of two or
@@ -1292,6 +1294,9 @@ var linkText = regexp.MustCompile(`\[\[[^\]]*\]\]`)
 func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (RecallAnswer, error) {
 	rc := s.recaller(ctx)
 	w := DefaultRecallWeights
+	if opts.Weights != nil {
+		w = *opts.Weights
+	}
 	budget := max(300, min(cmp.Or(opts.Budget, 2000), 12000))
 	q := strings.TrimSpace(query)
 	now := opts.Now

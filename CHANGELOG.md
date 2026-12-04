@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Changed
 
+- Development: `kedalio-recall-eval` reads a made-up memory (`-testdata`), overrides recall's weights (`-weights`) and reports weight by weight which ones move an answer (`-sweep`); `go test` checks recall against that memory.
 - A refused card write is fixable on the first retry: a stale `base_rev` answers with the current rev and the current card text, and a card over 150 words says its word count, how many words to cut and the words per section.
 - `memory_list` health looks at live pages only and no longer answers `secret_revisions`; old revisions that look secret are listed by `kedalio-core revisions scan` (path and revision, never the value).
 

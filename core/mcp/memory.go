@@ -206,7 +206,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	}
 	ans, err := s.cfg.Memory.Recall(ctx, a.Query, memory.RecallOptions{
 		Index: s.cfg.Search, Budget: a.Budget, Embedder: s.cfg.Embedder,
-		TaskGroups: s.cfg.Tasks.TaskGroups, Now: s.cfg.Now,
+		TaskGroups: s.cfg.Tasks.TaskGroups, Now: s.cfg.Now, Weights: s.cfg.RecallWeights,
 	})
 	if err != nil {
 		return nil, err
