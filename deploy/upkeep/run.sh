@@ -2,7 +2,7 @@
 # The nightly upkeep: one `claude -p` run on the owner's subscription that does one job of `memory_upkeep`.
 # It runs in the `upkeep` container (Dockerfile here, service in deploy/coolify/core.yaml or compose.yaml), started
 # by a Coolify scheduled task or a host cron line. It needs KEDALIO_URL (the core's base URL), KEDALIO_UPKEEP_TOKEN and a Claude sign-in (CLAUDE_CODE_OAUTH_TOKEN,
-# or a signed-in Claude Code) in the environment, never on the command line; jq and timeout on the PATH. Claude Code
+# or a signed-in Claude Code) in the environment, never on the command line; jq, timeout and node on the PATH. Claude Code
 # gets none of its own tools (`--tools ""`): it can only call the core.
 #
 # The subscription's pace is only visible inside a run (the stream-json `rate_limit_event`), so a one-turn probe reads
@@ -22,6 +22,31 @@ margin=60
 
 : "${KEDALIO_URL:?KEDALIO_URL is not set}"
 : "${KEDALIO_UPKEEP_TOKEN:?KEDALIO_UPKEEP_TOKEN is not set}"
+
+# The core is checked first, with the runs' own URL and token: a run that cannot reach it gets none of its tools, and
+# the model then reports an empty worklist, which would read as a good night. Node is the image's (no curl there); the
+# token goes through the environment, never the command line.
+core_rc=0
+core=$(node -e '
+  fetch(process.env.KEDALIO_URL.replace(/\/+$/, "") + "/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + process.env.KEDALIO_UPKEEP_TOKEN,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {
+      protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "kedalio-upkeep", version: "1" } } }),
+    signal: AbortSignal.timeout(15000),
+  }).then(
+    (r) => { console.log("HTTP " + r.status); process.exit(r.ok ? 0 : 1); },
+    (e) => { console.log(String((e.cause && (e.cause.code || e.cause.message)) || e.message)); process.exit(1); },
+  );' 2>&1) || core_rc=$?
+if [ "$core_rc" != 0 ]; then
+  reason=$(printf '%s' "$core" | tail -n 1 | tr -c '[:alnum:] ._-' ' ' | cut -c1-80)
+  echo "upkeep: cannot reach the core at ${KEDALIO_URL} with the upkeep token: ${reason:-exit $core_rc} (KEDALIO_UPKEEP_TOKEN the core's? the core up?)" >&2
+  exit 1
+fi
 
 # One window's utilization (0–1) from a stream-json run; empty when the event or the window is missing.
 utilization() {

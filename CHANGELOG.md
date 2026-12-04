@@ -9,6 +9,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 - The `UPKEEP_*` limits (`UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`, `UPKEEP_BUDGET_USD`, `UPKEEP_MODEL`, `UPKEEP_RUNS`, `UPKEEP_WINDOW`) set in `.env` now reach the upkeep container; before, `compose.yaml` did not pass them on.
 - `get.sh --with-upkeep` without `--version` pins the upkeep image's build to the release it installs, not to the moving `release` branch.
+- The nightly upkeep checks the core with its token first and fails, saying so, when the core is down or refuses the token; before, the runs went on without the core's tools and the night was logged as a success.
 
 ## 1.3.0 (2026-12-04)
 

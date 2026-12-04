@@ -35,8 +35,11 @@ A bad run can still put a sentence on the wrong page. The backups ([README](../R
 
 - Model `haiku`; one run costs about 0.01 USD of subscription usage. No per-token billing applies on a subscription,
   but the usage counts against your plan's windows.
+- Core check: before anything else the script calls the core with the upkeep token, and the night fails, saying so,
+  when the core is down or refuses the token (a run without the core's tools would otherwise look like a quiet night).
 - Pace check: a one-turn probe reads the subscription's five-hour and weekly windows first, and the night is skipped
-  when either is busy (defaults 50 % and 80 %: `UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`).
+  when either is busy (defaults 50 % and 80 %: `UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`). A window the probe does not report
+  is not counted: the five-hour one is often missing, so `UPKEEP_MAX_7D` is the limit that always applies.
 - Per run: `--max-budget-usd` (default 1, `UPKEEP_BUDGET_USD`) and a 700 s cap; at most 5 runs a night
   (`UPKEEP_RUNS`), each doing one job, and none starts if it could not finish inside 2400 s (`UPKEEP_WINDOW`). A failed
   run stops the night.
@@ -77,7 +80,8 @@ Either:
 - on a computer where Claude Code is signed in, `claude setup-token`, and put the result in `.env` as
   `CLAUDE_CODE_OAUTH_TOKEN=...` (a secret: a file only you can read, never in `compose.yaml`, a command line or git).
 
-If the first run says the probe failed, the login is what is missing.
+If the first run says the probe failed, the login is what is missing; if it says it cannot reach the core,
+`KEDALIO_UPKEEP_TOKEN` is not the one the core was started with (restart the core after changing it), or the core is down.
 
 ### Schedule it
 
