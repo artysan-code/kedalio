@@ -46,14 +46,9 @@ const (
 	maxKeys, maxKeyLen = 50, 200
 )
 
-// upkeepMay are the tools the upkeep token can call: the worklist, reading, and the writing the no-lost-sentence check
-// governs. The token is on a machine that runs a model over the memory, so the rest (the tasks' writes, the sources,
-// the settings, the links) is out of its reach.
-var upkeepMay = map[string]bool{
-	protocol.ToolMemoryUpkeep: true, protocol.ToolMemoryRecall: true, protocol.ToolMemoryRead: true,
-	protocol.ToolMemoryList: true, protocol.ToolMemoryWrite: true, protocol.ToolMemoryDelete: true,
-	protocol.ToolTasksGet: true, protocol.ToolTasksList: true, protocol.ToolSessionStart: true,
-}
+// The tools the upkeep token can call (upkeepMay, derived from tool.upkeep in scope.go): the worklist, reading, and the
+// writing the no-lost-sentence check governs. The token is on a machine that runs a model over the memory, so the rest
+// (the tasks' writes, the sources, the settings, the links) is out of its reach.
 
 const upkeepMayList = "memory_upkeep, memory_recall, memory_read, memory_list, memory_write, memory_delete, tasks_get, tasks_list, session_start"
 
@@ -68,7 +63,11 @@ var (
 
 func (s *Server) upkeepTool() *tool {
 	return &tool{
-		name: protocol.ToolMemoryUpkeep, kind: write,
+		name: protocol.ToolMemoryUpkeep, kind: write, upkeep: true,
+		// the worklist and the runs only read; the rest opens, closes and dismisses
+		scope: by("op", map[string]level{"worklist": levelRead, "runs": levelRead, "start": levelFull, "end": levelFull,
+			"dismiss": levelFull, "inbox_placed": levelFull},
+			func(a protocol.MemoryUpkeep) string { return a.Op }),
 		description: "Nightly upkeep (upkeep agent; the owner may read worklist and runs). worklist: due per job, or its items with keys. start: open a run (one at a time), answers run id and items. end: close it with status and report. runs: last ten. dismiss: keys of rejected duplicates or conflicts. inbox_placed: drop entries whose text is in kept_in.",
 		schema: object([]string{"op"},
 			choice("op", []string{"worklist", "start", "end", "runs", "dismiss", "inbox_placed"}),

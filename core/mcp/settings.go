@@ -56,7 +56,7 @@ func settingKey(name string) (setting, path string, err error) {
 
 func (s *Server) settingsGetTool() *tool {
 	return &tool{
-		name: protocol.ToolSettingsGet, kind: read,
+		name: protocol.ToolSettingsGet, kind: read, scope: flat(levelRead), cloud: true,
 		description: "Account setting; no `key` lists keys and value shapes. Keys: tasks.stalled, project.<path>.session|environments|repo|base.",
 		schema:      object(nil, str("key")),
 		run: func(ctx context.Context, raw []byte) (any, error) {
@@ -78,7 +78,7 @@ func (s *Server) settingsGetTool() *tool {
 
 func (s *Server) settingsSetTool() *tool {
 	return &tool{
-		name: protocol.ToolSettingsSet, kind: write,
+		name: protocol.ToolSettingsSet, kind: write, scope: flat(levelFull),
 		description: "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read back.",
 		schema: object([]string{"key"},
 			str("key"),

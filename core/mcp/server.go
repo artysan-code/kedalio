@@ -100,8 +100,9 @@ type Server struct {
 	zone  *time.Location
 	tools map[string]*tool
 	sdk   *sdk.Server
-	// cloudSDK is the same server with only the tools a cloud client may call (cloudMay)
-	cloudSDK *sdk.Server
+	// servers are the same server with only the tools a narrowed caller may call, one per composed policy, built once in
+	// New (the cloud policy's is the short list a cloud client has always had)
+	servers map[*policy]*sdk.Server
 	// collections are the collections of documents memory_sources and the memory tools work on.
 	collections *memory.Collections
 }
@@ -133,9 +134,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	impl := &sdk.Implementation{Name: "kedalio-core", Title: s.identity(), Version: cfg.Version}
 	s.sdk = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructions()})
-	// a cloud client is shown only the tools it may call: a shorter tools/list in every one of its threads, and no
+	// a narrowed caller is shown only the tools it may call: a shorter tools/list in every one of its threads, and no
 	// tool it would be refused (the handler refuses them all the same)
-	s.cloudSDK = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructions()})
+	s.servers = map[*policy]*sdk.Server{}
+	for _, p := range composed {
+		s.servers[p] = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsFor(p)})
+	}
 	// a task closed leaves its line in the diary
 	if cfg.Tasks.Diary == nil {
 		cfg.Tasks.Diary = s.diaryLine
@@ -145,8 +149,10 @@ func New(cfg Config) (*Server, error) {
 		for _, t := range group {
 			s.tools[t.name] = t
 			s.add(s.sdk, t)
-			if cloudMay[t.name] {
-				s.add(s.cloudSDK, t)
+			for p, srv := range s.servers {
+				if p.may[t.name] {
+					s.add(srv, t)
+				}
 			}
 		}
 	}
@@ -198,11 +204,14 @@ func (s *Server) instructions() string {
 		"session-end when the work ends. Answer in " + lang + "."
 }
 
+// instructionsFor is what a caller under a policy is told on connecting.
+func (s *Server) instructionsFor(_ *policy) string { return s.instructions() }
+
 // Handler serves /mcp (behind the bearer token) and /health.
 func (s *Server) Handler() http.Handler {
 	mcp := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
-		if isCloud(r.Context()) {
-			return s.cloudSDK
+		if srv := s.servers[s.policyOf(r.Context())]; srv != nil {
+			return srv
 		}
 		return s.sdk
 	}, &sdk.StreamableHTTPOptions{
@@ -288,14 +297,9 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 			return
 		}
 		if named != nil {
-			// the author is marked «token:», so no token's name can read as the upkeep (upkeepAuthor); a cloud policy is
-			// also cloud for everything that reads isCloud (the short tool list, remember, the inbox's mark)
+			// the author is marked «token:», so no token's name can read as the upkeep (upkeepAuthor)
 			ctx := context.WithValue(r.Context(), authorKey{}, namedBy)
-			ctx = context.WithValue(ctx, policyKey{}, named)
-			if named == cloudPolicy {
-				ctx = context.WithValue(ctx, cloudKey{}, true)
-			}
-			r = r.WithContext(ctx)
+			r = r.WithContext(context.WithValue(ctx, policyKey{}, named))
 		} else if isUpkeep && !isOwner {
 			r = r.WithContext(context.WithValue(r.Context(), authorKey{}, upkeepAuthor))
 		} else if s.cfg.Client != nil && !isOwner {
@@ -307,7 +311,7 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 			}
 			ctx := context.WithValue(r.Context(), authorKey{}, "oauth:"+c)
 			if remote {
-				ctx = context.WithValue(ctx, cloudKey{}, true)
+				ctx = context.WithValue(ctx, policyKey{}, cloudPolicy)
 			}
 			r = r.WithContext(ctx)
 		}

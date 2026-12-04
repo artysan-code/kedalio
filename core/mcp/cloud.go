@@ -13,23 +13,9 @@ import (
 // everything, works on the tasks, and leaves in the memory only inbox entries that wait for the owner: the nightly
 // upkeep does not place them (inboxEntry.cloud).
 
-type cloudKey struct{}
-
-// isCloud is whether the request came from a cloud client (set by authorized, from Config.Client).
-func isCloud(ctx context.Context) bool {
-	c, _ := ctx.Value(cloudKey{}).(bool)
-	return c
-}
-
-// cloudMay are the tools a cloud client can call, and the only ones its tools/list shows: everything that reads, the
-// tasks' save, the memory's write (whose ops cloudWrite limits). Deleting, the sources, the upkeep, the links and the
-// settings' writes stay the owner's, on a local client.
-var cloudMay = map[string]bool{
-	protocol.ToolMemoryRecall: true, protocol.ToolMemoryRead: true, protocol.ToolMemoryList: true,
-	protocol.ToolMemoryWrite: true, protocol.ToolTasksBrief: true, protocol.ToolTasksList: true,
-	protocol.ToolTasksGet: true, protocol.ToolTasksSave: true, protocol.ToolSessionStart: true,
-	protocol.ToolSettingsGet: true,
-}
+// The tools a cloud client can call (cloudMay, derived from tool.cloud in scope.go) are the only ones its tools/list
+// shows: everything that reads, the tasks' save, the memory's write (whose ops cloudWrite limits). Deleting, the
+// sources, the upkeep, the links and the settings' writes stay the owner's, on a local client.
 
 const cloudMayList = "memory_recall, memory_read, memory_list, memory_write (remember, and append to the inbox), tasks_brief, tasks_list, tasks_get, tasks_save, session_start, settings_get"
 

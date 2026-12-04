@@ -1,0 +1,691 @@
+[
+ {
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Browse: pages under a folder (newest first), collections, a collection's documents, or health (orphans, broken links, pages that look secret).",
+  "inputSchema": {
+   "properties": {
+    "collection": {
+     "description": "documents: collection id",
+     "type": "string"
+    },
+    "folder": {
+     "type": "string"
+    },
+    "kind": {
+     "enum": [
+      "entity",
+      "concept",
+      "episode",
+      "source"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "maximum": 1000,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "what": {
+     "description": "default pages",
+     "enum": [
+      "pages",
+      "collections",
+      "documents",
+      "health"
+     ],
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "memory_list"
+ },
+ {
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "A page (path) or project card (card): Markdown, rev (base_rev of a write), links both ways. rev: an old version; history: list them. Cut at ~4000 chars with the length; read on with offset, section or max_chars 0. Once per session; for a subject memory_recall is shorter.",
+  "inputSchema": {
+   "properties": {
+    "card": {
+     "description": "project path",
+     "type": "string"
+    },
+    "history": {
+     "type": "boolean"
+    },
+    "links": {
+     "description": "list the pages linking here and related ones, else only counted",
+     "type": "boolean"
+    },
+    "max_chars": {
+     "description": "default 4000; 0 all",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "offset": {
+     "description": "from character",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "path": {
+     "type": "string"
+    },
+    "rev": {
+     "minimum": 1,
+     "type": "integer"
+    },
+    "section": {
+     "description": "part under this heading",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "memory_read"
+ },
+ {
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  },
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "What the memory holds about a subject; recall before assuming. mode search: matching pages and passages.",
+  "inputSchema": {
+   "properties": {
+    "budget": {
+     "description": "default 2000",
+     "maximum": 12000,
+     "minimum": 300,
+     "type": "integer"
+    },
+    "include_tasks": {
+     "description": "search only",
+     "type": "boolean"
+    },
+    "limit": {
+     "description": "search only",
+     "maximum": 50,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "mode": {
+     "enum": [
+      "recall",
+      "search"
+     ],
+     "type": "string"
+    },
+    "query": {
+     "description": "empty: who the owner is, what changed lately",
+     "type": "string"
+    },
+    "version": {
+     "description": "search only: as of this version",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "memory_recall"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Change the memory. write: create or replace a page whole (read first, pass base_rev). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
+  "inputSchema": {
+   "properties": {
+    "about": {
+     "description": "remember: page or name",
+     "type": "string"
+    },
+    "base_rev": {
+     "description": "rev from memory_read, required to replace or write a card; 0 creates",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "body": {
+     "description": "write: whole Markdown. A card: max 150 words: Last time, Next (refs only), Urgent, Memory",
+     "type": "string"
+    },
+    "card": {
+     "description": "project path",
+     "type": "string"
+    },
+    "distinct": {
+     "description": "write: similar title exists, other subject",
+     "type": "boolean"
+    },
+    "find": {
+     "description": "edit: the passage",
+     "type": "string"
+    },
+    "from": {
+     "description": "move: the page",
+     "type": "string"
+    },
+    "kept_in": {
+     "description": "upkeep only: pages the removed text went to",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "op": {
+     "enum": [
+      "write",
+      "edit",
+      "append",
+      "move",
+      "restore",
+      "remember"
+     ],
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "replace": {
+     "description": "edit: its replacement",
+     "type": "string"
+    },
+    "rev": {
+     "description": "restore: the version",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "text": {
+     "description": "append: a line; remember: the fact",
+     "type": "string"
+    },
+    "to": {
+     "description": "move: its new path",
+     "type": "string"
+    },
+    "where": {
+     "description": "default diary",
+     "enum": [
+      "diary",
+      "diario",
+      "inbox"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "op"
+   ],
+   "type": "object"
+  },
+  "name": "memory_write"
+ },
+ {
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  },
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due, urgent ones, unread inbox.",
+  "inputSchema": {
+   "properties": {
+    "dir": {
+     "description": "session folder",
+     "type": "string"
+    },
+    "project": {
+     "description": "the project, when known",
+     "type": "string"
+    },
+    "remote": {
+     "description": "its git remote",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "session_start"
+ },
+ {
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Account setting; no `key` lists keys and value shapes. Keys: tasks.stalled, project.\u003cpath\u003e.session|environments|repo|base.",
+  "inputSchema": {
+   "properties": {
+    "key": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "settings_get"
+ },
+ {
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  },
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
+  "inputSchema": {
+   "properties": {
+    "day": {
+     "description": "YYYY-MM-DD; stalled: now",
+     "type": "string"
+    },
+    "project": {
+     "description": "it and below",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "tasks_brief"
+ },
+ {
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "One task in full: fields, notes, last 3 log lines, progress, relations, open parts. Read once per session (tasks_save answers with what changed). Notes cut at max_chars, says how to read on.",
+  "inputSchema": {
+   "properties": {
+    "id": {
+     "description": "id (t-…) or ref",
+     "type": "string"
+    },
+    "log": {
+     "description": "default 3",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "max_chars": {
+     "description": "notes, default 4000; 0 all",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "offset": {
+     "description": "notes from character",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "project": {
+     "description": "for a ref",
+     "type": "string"
+    },
+    "section": {
+     "description": "notes section by heading",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "type": "object"
+  },
+  "name": "tasks_get"
+ },
+ {
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  },
+  "annotations": {
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": true
+  },
+  "description": "Search tasks, open unless status or group given. Cut at ~6000 chars (says how many are missing); notes/full add more. stalled: stopped moving. view: a saved view; views lists them.",
+  "inputSchema": {
+   "properties": {
+    "about": {
+     "description": "page name",
+     "type": "string"
+    },
+    "assigned_to": {
+     "type": "string"
+    },
+    "blocked_by": {
+     "description": "tasks waiting for this id",
+     "type": "string"
+    },
+    "blocks": {
+     "description": "tasks this id waits for",
+     "type": "string"
+    },
+    "for": {
+     "type": "string"
+    },
+    "from": {
+     "description": "due from, YYYY-MM-DD",
+     "type": "string"
+    },
+    "full": {
+     "type": "boolean"
+    },
+    "group": {
+     "enum": [
+      "open",
+      "active",
+      "paused",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "limit": {
+     "maximum": 500,
+     "minimum": 1,
+     "type": "integer"
+    },
+    "max_chars": {
+     "description": "default 6000; 0 all",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "notes": {
+     "type": "boolean"
+    },
+    "parent": {
+     "type": "string"
+    },
+    "project": {
+     "type": "string"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "related": {
+     "type": "string"
+    },
+    "stage": {
+     "type": "string"
+    },
+    "stalled": {
+     "type": "boolean"
+    },
+    "status": {
+     "enum": [
+      "all",
+      "todo",
+      "doing",
+      "waiting",
+      "done",
+      "dropped"
+     ],
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "to": {
+     "description": "due until",
+     "type": "string"
+    },
+    "view": {
+     "description": "replaces the other filters",
+     "type": "string"
+    },
+    "views": {
+     "description": "list them",
+     "type": "boolean"
+    },
+    "waiting_on": {
+     "type": "string"
+    },
+    "worked_by": {
+     "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "name": "tasks_list"
+ },
+ {
+  "annotations": {
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": false,
+   "readOnlyHint": false
+  },
+  "description": "Add a task (no id, needs title) or change one (id); log, decision, notes edit, steps, attach in the same call; null clears a field. done is refused while steps are open (steps_check or drop); a repeating task moves to its next day.",
+  "inputSchema": {
+   "properties": {
+    "about": {
+     "description": "page names, whole list",
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "assigned_to": {
+     "description": "a person, default the owner",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "attach": {
+     "description": "link, project path or [[page]]",
+     "type": "string"
+    },
+    "attach_label": {
+     "type": "string"
+    },
+    "blocked_by": {
+     "description": "ids or refs, whole list",
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "decision": {
+     "description": "decision line",
+     "type": "string"
+    },
+    "due": {
+     "description": "YYYY-MM-DD; resolve relative days from `today` in session_start or tasks_brief",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "find": {
+     "description": "notes: passage occurring once",
+     "type": "string"
+    },
+    "for": {
+     "description": "human it is for, default the owner",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "id": {
+     "description": "id (t-…) or ref",
+     "type": "string"
+    },
+    "labels": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "log": {
+     "description": "log line",
+     "type": "string"
+    },
+    "notes": {
+     "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replaces it (the steps stay if it has none; change them with steps_*); for a part use find/replace, log, steps_add, attach",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "parent": {
+     "description": "id or ref",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "priority": {
+     "description": "1 high, 2 normal, 3 low",
+     "maximum": 3,
+     "minimum": 1,
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "project": {
+     "description": "folder under $HOME, else a short name",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "ref": {
+     "description": "project's name for it (TASK-495)",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "related": {
+     "items": {
+      "type": "string"
+     },
+     "type": [
+      "array",
+      "null"
+     ]
+    },
+    "repeat": {
+     "description": "iCal subset: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY (MO,1MO), BYMONTHDAY (-1 last), UNTIL; no COUNT. Needs `due`. done unticks steps, clears blocked_by, moves to the next day; closes after UNTIL",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "replace": {
+     "description": "notes: replacement",
+     "type": "string"
+    },
+    "snooze": {
+     "description": "YYYY-MM-DD: not stalled until then",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "stage": {
+     "description": "project flow step, max 40 chars",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "status": {
+     "enum": [
+      "todo",
+      "doing",
+      "waiting",
+      "done",
+      "dropped"
+     ],
+     "type": "string"
+    },
+    "steps_add": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "steps_check": {
+     "description": "indexes",
+     "items": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "steps_promote": {
+     "description": "indexes to make tasks",
+     "items": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "steps_uncheck": {
+     "items": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "time": {
+     "description": "HH:MM",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "title": {
+     "description": "max 80 chars",
+     "type": "string"
+    },
+    "waiting_on": {
+     "description": "name, run:\u003cid\u003e, YYYY-MM-DD or task id",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "worked_by": {
+     "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "name": "tasks_save"
+ }
+]

@@ -37,7 +37,11 @@ type tool struct {
 	// upFront: clients that defer tools load this one at once (`anthropic/alwaysLoad`).
 	upFront bool
 	schema  schema
-	run     func(ctx context.Context, args []byte) (any, error)
+	// scope classifies the tool's calls (scope.go); cloud and upkeep say whether a cloud client and the upkeep token may
+	// call the tool at all. Declared here, beside the schema, so a new tool is decided where it is written.
+	scope         scope
+	cloud, upkeep bool
+	run           func(ctx context.Context, args []byte) (any, error)
 }
 
 // issue is one thing wrong with a call.
@@ -318,6 +322,12 @@ func (s *Server) handler(t *tool) sdk.ToolHandler {
 		}
 		if issues := t.schema.validate(args); len(issues) > 0 {
 			return failure(issues), nil
+		}
+		// the operation is classified the way the executor decodes it, after the schema's checks
+		if p := s.policyOf(ctx); p != nil {
+			if no := p.needsLevel(t, raw); no != nil {
+				return s.refused(no), nil
+			}
 		}
 		out, err := t.run(ctx, raw)
 		if err != nil {

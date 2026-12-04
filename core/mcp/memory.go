@@ -31,6 +31,7 @@ func (s *Server) memoryTools() []*tool {
 	return []*tool{
 		{
 			name: protocol.ToolMemoryRecall, kind: read, upFront: true,
+			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "What the memory holds about a subject; recall before assuming. mode search: matching pages and passages.",
 			schema: object(nil,
 				str("query", "empty: who the owner is, what changed lately"),
@@ -43,6 +44,7 @@ func (s *Server) memoryTools() []*tool {
 		},
 		{
 			name: protocol.ToolMemoryRead, kind: read,
+			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "A page (path) or project card (card): Markdown, rev (base_rev of a write), links both ways. rev: an old version; history: list them. Cut at ~4000 chars with the length; read on with offset, section or max_chars 0. Once per session; for a subject memory_recall is shorter.",
 			schema: object(nil, pathArg, cardArg, integer("rev", 1, 0), boolean("history"),
 				integer("offset", 0, 0, "from character"),
@@ -53,6 +55,7 @@ func (s *Server) memoryTools() []*tool {
 		},
 		{
 			name: protocol.ToolMemoryList, kind: read,
+			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "Browse: pages under a folder (newest first), collections, a collection's documents, or health (orphans, broken links, pages that look secret).",
 			schema: object(nil,
 				choice("what", []string{"pages", "collections", "documents", "health"}, "default pages"),
@@ -63,7 +66,18 @@ func (s *Server) memoryTools() []*tool {
 			run: s.listPages,
 		},
 		{
-			name: protocol.ToolMemoryWrite, kind: write,
+			name: protocol.ToolMemoryWrite, kind: write, cloud: true, upkeep: true,
+			// remember and a line in the inbox wait for the owner, so they are the inbox scope's; every other op, and
+			// an append anywhere but exactly the inbox (the diary, and a value the enum does not know), needs full
+			scope: by("op", map[string]level{"remember": levelInbox, "append": levelInbox, "write": levelFull,
+				"edit": levelFull, "move": levelFull, "restore": levelFull},
+				func(a protocol.MemoryWrite) string { return a.Op },
+				func(a protocol.MemoryWrite) level {
+					if a.Op == "append" && a.Where != "inbox" {
+						return levelFull
+					}
+					return 0
+				}),
 			description: "Change the memory. write: create or replace a page whole (read first, pass base_rev). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
 			schema: object([]string{"op"},
 				choice("op", []string{"write", "edit", "append", "move", "restore", "remember"}),
@@ -83,7 +97,9 @@ func (s *Server) memoryTools() []*tool {
 			run: s.writeMemory,
 		},
 		{
-			name: protocol.ToolMemoryDelete, kind: destroy,
+			name: protocol.ToolMemoryDelete, kind: destroy, upkeep: true,
+			scope: by("what", map[string]level{"page": levelFull, "document": levelFull, "collection": levelFull},
+				func(a protocol.MemoryDelete) string { return a.What }),
 			description: "Remove a page (restorable with memory_write restore), a document or a collection (final: ask the owner first).",
 			schema: object([]string{"what"},
 				choice("what", []string{"page", "document", "collection"}),
@@ -883,7 +899,7 @@ func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
 			return nil, refusal("text", fmt.Sprintf("%d characters: at most 1000", n), "one line; a longer text is a page")
 		}
 		why := ""
-		if isCloud(ctx) {
+		if s.waitsForOwner(ctx) {
 			why = s.cloudWhy(ctx)
 		}
 		r, errs, err := s.appendLine(ctx, a.Where == "inbox", []string{a.Text}, time.Now(), why)

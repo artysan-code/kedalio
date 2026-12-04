@@ -18,22 +18,22 @@ type policy struct {
 	uses string
 	// ownAuthor: the task book records the call's writes under the caller (s.by), not under the book's own author
 	ownAuthor bool
+	// level is the most an operation may need (scope.go); waits: what the caller leaves in the memory waits in the
+	// inbox for the owner, marked as its own (remember, append to the inbox), and the nightly upkeep does not place it
+	level level
+	waits bool
 	// write and task, when set, judge memory_write and tasks_save before they run: nil lets everything through
 	write func(s *Server, ctx context.Context, a protocol.MemoryWrite) error
 	task  func(s *Server, ctx context.Context, q protocol.TasksSave) error
 }
 
-var (
-	upkeepPolicy = &policy{who: "the upkeep token", may: upkeepMay, uses: "the upkeep uses " + upkeepMayList}
-	cloudPolicy  = &policy{who: "a cloud client", may: cloudMay, uses: "a cloud client uses " + cloudMayList, ownAuthor: true,
-		write: (*Server).cloudWrite, task: func(_ *Server, _ context.Context, q protocol.TasksSave) error { return cloudTask(q) }}
-)
+// The policies are composed once, by init (scope.go), from what the tools declare.
+var upkeepPolicy, cloudPolicy *policy
 
 // tokenPolicies are the policies a named token (Config.Named) may be bound to, by the name the operator gives on the
-// command line. The only place that maps a name to a policy.
-// The short tool list (server.go) and remember-into-inbox (remember.go, memory.go) follow isCloud, not policyOf, so a
-// future non-cloud policy must decide those too.
-var tokenPolicies = map[string]*policy{"cloud": cloudPolicy}
+// command line. The only place that maps a name to a policy. The short tool list (Server.servers) and the inbox's mark
+// (policy.waits) follow the policy too.
+var tokenPolicies map[string]*policy
 
 // A «calendar» token (the feed of due tasks, identity.LookupCalendar) is deliberately not here: it is found by Named but
 // maps to no policy, so authorized refuses it with 401 and it never reaches a tool.
@@ -57,10 +57,14 @@ func (s *Server) policyOf(ctx context.Context) *policy {
 		return upkeepPolicy
 	case ctx.Value(policyKey{}) != nil:
 		return ctx.Value(policyKey{}).(*policy)
-	case isCloud(ctx):
-		return cloudPolicy
 	}
 	return nil
+}
+
+// waitsForOwner is whether what the caller leaves in the memory waits in the inbox for the owner.
+func (s *Server) waitsForOwner(ctx context.Context) bool {
+	p := s.policyOf(ctx)
+	return p != nil && p.waits
 }
 
 // allowed is the policy's refusal of a call to a tool, nil when it may make it.

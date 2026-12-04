@@ -103,7 +103,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		return nil, []string{"it looks like a secret (a password, a token): never in the memory"}, nil
 	}
 	now := time.Now()
-	if isCloud(ctx) {
+	if s.waitsForOwner(ctx) {
 		// a cloud client's fact waits in the inbox for the owner, whatever page it names or is near
 		why := s.cloudWhy(ctx)
 		if about = strings.TrimSpace(about); about != "" {

@@ -25,6 +25,7 @@ func (s *Server) taskTools() []*tool {
 	return []*tool{
 		{
 			name: protocol.ToolTasksBrief, kind: read, upFront: true,
+			scope: flat(levelRead), cloud: true,
 			description: "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
 			schema: object(nil,
 				str("project", "it and below"),
@@ -47,6 +48,7 @@ func (s *Server) taskTools() []*tool {
 		},
 		{
 			name: protocol.ToolTasksList, kind: read, upFront: true,
+			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "Search tasks, open unless status or group given. Cut at ~6000 chars (says how many are missing); notes/full add more. stalled: stopped moving. view: a saved view; views lists them.",
 			schema: object(nil,
 				choice("status", append([]string{"all"}, statuses...)),
@@ -87,6 +89,7 @@ func (s *Server) taskTools() []*tool {
 		},
 		{
 			name: protocol.ToolTasksGet, kind: read,
+			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "One task in full: fields, notes, last 3 log lines, progress, relations, open parts. Read once per session (tasks_save answers with what changed). Notes cut at max_chars, says how to read on.",
 			schema: object([]string{"id"},
 				str("id", "id (t-…) or ref"),
@@ -105,6 +108,7 @@ func (s *Server) taskTools() []*tool {
 		},
 		{
 			name: protocol.ToolTasksSave, kind: write,
+			scope: flat(levelFull), cloud: true,
 			description: "Add a task (no id, needs title) or change one (id); log, decision, notes edit, steps, attach in the same call; null clears a field. done is refused while steps are open (steps_check or drop); a repeating task moves to its next day.",
 			schema: object(nil,
 				str("id", "id (t-…) or ref"),

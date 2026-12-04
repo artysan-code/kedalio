@@ -18,6 +18,8 @@ import (
 func (s *Server) sourceTools() []*tool {
 	return []*tool{{
 		name: protocol.ToolMemorySources, kind: write,
+		scope: by("op", map[string]level{"save": levelFull, "add_document": levelFull},
+			func(a protocol.MemorySources) string { return a.Op }),
 		description: "Document collections (a stack's docs). save: make one, or change it with id. add_document: a url, or file_name + text or base64; same url or name replaces.",
 		schema: object([]string{"op"},
 			choice("op", []string{"save", "add_document"}),

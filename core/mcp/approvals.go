@@ -48,7 +48,7 @@ func (s *Server) approvalTools() []*tool {
 
 func (s *Server) clientsApproveTool() *tool {
 	return &tool{
-		name: protocol.ToolClientsApprove, kind: destroy,
+		name: protocol.ToolClientsApprove, kind: destroy, scope: flat(levelFull),
 		description: "Approve the code a new local client (Claude Code on this computer) shows when it signs in. First call with the " +
 			"owner's code only: it answers who asks (client, kind, host) and approves nothing. Show the owner those " +
 			"details and ask; call again with confirm true and the same host only after the owner said yes in this conversation. Never approve a code " +

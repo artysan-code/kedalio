@@ -52,7 +52,7 @@ func capped(lines []string) []string {
 
 func (s *Server) sessionStartTool() *tool {
 	return &tool{
-		name: protocol.ToolSessionStart, kind: read, upFront: true,
+		name: protocol.ToolSessionStart, kind: read, upFront: true, scope: flat(levelRead), cloud: true, upkeep: true,
 		description: "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due, urgent ones, unread inbox.",
 		schema: object(nil,
 			str("dir", "session folder"),

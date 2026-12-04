@@ -23,6 +23,9 @@ var branchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
 func (s *Server) projectsLinkTool() *tool {
 	return &tool{
 		name: protocol.ToolProjectsLink, kind: write,
+		scope: by("op", map[string]level{"list": levelRead, "link": levelFull, "create": levelFull, "ignore": levelFull,
+			"move": levelFull, "detach": levelFull, "rename": levelFull},
+			func(a protocol.ProjectsLink) string { return a.Op }),
 		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.<path>.environments with settings_set. Fix: move, detach, rename answer what changed. list: {projects: [{path, folders, repo?, branch?, open_tasks?}]}.",
 		schema: object([]string{"op"},
 			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename", "list"},
