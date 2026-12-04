@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Added
+
+- A calendar feed of your open tasks with a due day: `kedalio-core tokens create <name> -policy calendar [-detail private|titles] -public-url <url>` prints a `/calendar/<token>.ics` URL once, to subscribe to from a calendar app. By default entries say only "Task due"; `titles` adds the title. See `docs/calendar.md` and the new section of `SECURITY.md` (the calendar provider is a third party).
+
 ### Security
 
 - Connecting a client now asks for your passkey on the consent page, not only a signed-in browser: a stolen session cookie can no longer approve a new client. The passkey confirmation is for that one consent, lasts 60 seconds and works once.

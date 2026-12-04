@@ -36,6 +36,8 @@ create index approvals_client on approvals(client);`,
 	// (`tokens` is the OAuth table above)
 	`create table named_tokens (
   name text primary key, hash text not null unique, policy text not null, created text not null, used text, revoked text);`,
+	// how much of a task a calendar token's feed tells (private or titles); null for every other policy
+	`alter table named_tokens add column detail text;`,
 }
 
 // Migrate brings the identity's tables up to date.

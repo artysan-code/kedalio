@@ -32,6 +32,20 @@ the S3-compatible store of the offsite backup (`-backup-s3-endpoint`, off unless
 document to a collection (private and loopback addresses are refused). `get.sh` and `kedalio-restore` reach the
 release host and the backup store when you run them.
 
+## Calendar feeds
+
+A calendar token (`kedalio-core tokens create <name> -policy calendar`, [docs/calendar.md](docs/calendar.md)) puts the
+owner's due tasks behind a URL that holds the secret, because a calendar app cannot send a header. Know what that means:
+
+- The calendar provider (Google, Apple, whoever the app uses) is a third party. It fetches the URL from its servers,
+  stores the URL and keeps a copy of the content, under its own terms and retention; revoking the token stops new fetches
+  but does not erase what it already holds.
+- The reverse proxy or CDN in front of the core may log the request path, and so the secret. The core itself keeps no
+  access log and never logs the path, nor prints the URL again after `create`.
+- By default (`-detail private`) the feed says only "Task due" and a day; `-detail titles` also sends titles to the
+  provider. Notes, people, projects and links are never in it.
+- A token only opens its feed: `/mcp` refuses it. Anyone who holds the URL can read the feed until you revoke the token.
+
 ## Approval codes and phishing
 
 A new client is authorized when you approve a short code its sign-in page shows. A code is not phishing-resistant, where a

@@ -291,6 +291,14 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		return nil, err
 	}
 	inst.Handler = srv.Handler()
+	if !o.Stdio {
+		tk := identity.NewTokens(sqldb)
+		inst.Handler = calendarFeed(inst.Handler, tk.LookupCalendar,
+			func(ctx context.Context, from, to string) ([]tasks.Due, error) {
+				return tasks.OpenDue(ctx, sqldb, book.Me, from, to)
+			},
+			loc, cfg.ClientIP, time.Now)
+	}
 	inst.srv = srv
 	if idn != nil {
 		inst.Handler = idn.Wrap(inst.Handler)

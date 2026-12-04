@@ -35,6 +35,9 @@ var (
 // future non-cloud policy must decide those too.
 var tokenPolicies = map[string]*policy{"cloud": cloudPolicy}
 
+// A «calendar» token (the feed of due tasks, identity.LookupCalendar) is deliberately not here: it is found by Named but
+// maps to no policy, so authorized refuses it with 401 and it never reaches a tool.
+
 // KnownPolicy is whether name is a policy a named token can be bound to.
 func KnownPolicy(name string) bool { return tokenPolicies[name] != nil }
 

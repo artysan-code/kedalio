@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,11 @@ var reservedNames = map[string]bool{"owner": true, "upkeep": true, "client": tru
 // Create makes a token for name under policy and returns it: this is the only time its text exists, only its hash is
 // kept. A name is never reused, a revoked one included, so an author on a revision always means the same token.
 func (t *Tokens) Create(ctx context.Context, name, policy string) (string, error) {
+	return t.CreateWith(ctx, name, policy, "")
+}
+
+// CreateWith is Create for a policy that has a detail (a calendar token: private or titles); "" keeps it null.
+func (t *Tokens) CreateWith(ctx context.Context, name, policy, detail string) (string, error) {
 	if !tokenName.MatchString(name) {
 		return "", fmt.Errorf("the name %q must be 2 to 32 characters: a lowercase letter, then lowercase letters, digits or -", name)
 	}
@@ -44,8 +50,8 @@ func (t *Tokens) Create(ctx context.Context, name, policy string) (string, error
 		return "", fmt.Errorf("the name %q is reserved", name)
 	}
 	token := TokenPrefix + randomToken(32)
-	_, err := t.db.ExecContext(ctx, "insert into named_tokens (name, hash, policy, created) values (?, ?, ?, ?)",
-		name, hash(token), policy, t.now().UTC().Format(time.RFC3339))
+	_, err := t.db.ExecContext(ctx, "insert into named_tokens (name, hash, policy, created, detail) values (?, ?, ?, ?, ?)",
+		name, hash(token), policy, t.now().UTC().Format(time.RFC3339), sql.NullString{String: detail, Valid: detail != ""})
 	if err != nil {
 		var n int
 		if t.db.QueryRowContext(ctx, "select count(*) from named_tokens where name = ?", name).Scan(&n) == nil && n > 0 {
@@ -58,12 +64,12 @@ func (t *Tokens) Create(ctx context.Context, name, policy string) (string, error
 
 // TokenInfo is what List tells of a token: never the hash.
 type TokenInfo struct {
-	Name, Policy, Created, Used, Revoked string
+	Name, Policy, Detail, Created, Used, Revoked string
 }
 
 // List is every token, the revoked ones too, oldest first.
 func (t *Tokens) List(ctx context.Context) ([]TokenInfo, error) {
-	rows, err := t.db.QueryContext(ctx, "select name, policy, created, used, revoked from named_tokens order by created, name")
+	rows, err := t.db.QueryContext(ctx, "select name, policy, detail, created, used, revoked from named_tokens order by created, name")
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +77,11 @@ func (t *Tokens) List(ctx context.Context) ([]TokenInfo, error) {
 	var out []TokenInfo
 	for rows.Next() {
 		var e TokenInfo
-		var used, revoked sql.NullString
-		if err := rows.Scan(&e.Name, &e.Policy, &e.Created, &used, &revoked); err != nil {
+		var detail, used, revoked sql.NullString
+		if err := rows.Scan(&e.Name, &e.Policy, &detail, &e.Created, &used, &revoked); err != nil {
 			return nil, err
 		}
-		e.Used, e.Revoked = used.String, revoked.String
+		e.Detail, e.Used, e.Revoked = detail.String, used.String, revoked.String
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -109,4 +115,20 @@ func (t *Tokens) Lookup(ctx context.Context, token string) (name, policy string,
 	_, _ = t.db.ExecContext(ctx, "update named_tokens set used = ? where hash = ? and (used is null or used < ?)",
 		now.UTC().Format(time.RFC3339), h, now.Add(-5*time.Minute).UTC().Format(time.RFC3339))
 	return name, policy, true
+}
+
+// LookupCalendar is the detail of a live calendar token. A token of any other policy, a revoked one and an unknown one
+// are all just not ok, so the feed cannot tell them apart.
+func (t *Tokens) LookupCalendar(ctx context.Context, token string) (detail string, ok bool) {
+	if !strings.HasPrefix(token, TokenPrefix) {
+		return "", false
+	}
+	var d, revoked sql.NullString
+	if t.db.QueryRowContext(ctx, "select detail, revoked from named_tokens where hash = ? and policy = 'calendar'", hash(token)).Scan(&d, &revoked) != nil ||
+		revoked.Valid {
+		return "", false
+	}
+	_, _ = t.db.ExecContext(ctx, "update named_tokens set used = ? where hash = ? and (used is null or used < ?)",
+		t.now().UTC().Format(time.RFC3339), hash(token), t.now().Add(-5*time.Minute).UTC().Format(time.RFC3339))
+	return d.String, true
 }

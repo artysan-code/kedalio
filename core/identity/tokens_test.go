@@ -171,7 +171,7 @@ func TestIdentityMigrationToThreeKeepsOAuthRows(t *testing.T) {
 	if err := d.QueryRowContext(ctx, "select count(*) from named_tokens").Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if v != 3 || c != 1 || k != 1 {
+	if v != 4 || c != 1 || k != 1 {
 		t.Errorf("version %d clients %d tokens %d", v, c, k)
 	}
 }
