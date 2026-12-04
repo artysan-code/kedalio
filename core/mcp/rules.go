@@ -370,12 +370,12 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 	}
 	// only among pages of the same kind and the same `is`: a client and its project, or a person and the client they
 	// work for, share a name by nature
-	pages, err := s.cfg.Memory.List(ctx, "", memory.ListOpts{Kind: kind, Limit: 1_000_000})
+	pages, err := s.cfg.Memory.LivePages(ctx)
 	if err != nil {
 		return v, err
 	}
 	for _, p := range pages {
-		if p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(similarity(title, p.Title), similarity(name, nameOf(p.Path))) < duplicate {
+		if (kind != "" && p.Kind != kind) || p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(similarity(title, p.Title), similarity(name, nameOf(p.Path))) < duplicate {
 			continue
 		}
 		other, err := s.cfg.Memory.Get(ctx, p.Path)

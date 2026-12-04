@@ -127,8 +127,10 @@ func TestUpkeepDismissHidesDuplicatesAndConflicts(t *testing.T) {
 func TestUpkeepHubsAreLongPagesLongestFirst(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
-	long := func(n int) string { return "# Hub\n\nA hub page.\n\n" + strings.Repeat("word ", n) + "\n" }
-	for path, n := range map[string]int{"notes/short.md": 50, "notes/mid.md": 450, "notes/big.md": 700} {
+	long := func(n int) string {
+		return "# Hub\n\nA hub page.\n\n## One\n\n" + strings.Repeat("word ", n) + "\n\n## Two\n\nmore\n"
+	}
+	for path, n := range map[string]int{"notes/short.md": 50, "notes/mid.md": 550, "notes/edge.md": 450, "notes/big.md": 700} {
 		if _, err := r.store.Write(ctx, path, long(n), "owner"); err != nil {
 			t.Fatal(err)
 		}
@@ -777,7 +779,7 @@ func TestUpkeepHubsLeaveOutRecordsAndTasks(t *testing.T) {
 	}{{memory.AreasEN, "weeks"}, {memory.AreasIT, "settimane"}} {
 		r, _ := upkeepRigIn(t, false, tc.areas)
 		s := r.session(t)
-		long := "# Page\n\nA page.\n\n" + strings.Repeat("word ", 700) + "\n"
+		long := "# Page\n\nA page.\n\n## One\n\n" + strings.Repeat("word ", 700) + "\n\n## Two\n\nmore\n"
 		d := tc.areas.Diary
 		for _, p := range []string{d + "/2026-10-16.md", d + "/" + tc.week + "/2026-w41.md", tc.areas.Inbox + "/inbox.md", tc.areas.Notes + "/big.md"} {
 			if _, err := r.store.Write(ctx, p, long, "owner"); err != nil {
@@ -842,7 +844,7 @@ func TestUpkeepWorklistTurnsToAnotherJobAfterARun(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
 	mustCall(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
-	if _, err := r.store.Write(ctx, "notes/big.md", "# Hub\n\nA hub page.\n\n"+strings.Repeat("word ", 600)+"\n", "owner"); err != nil {
+	if _, err := r.store.Write(ctx, "notes/big.md", "# Hub\n\nA hub page.\n\n## One\n\n"+strings.Repeat("word ", 600)+"\n\n## Two\n\nmore\n", "owner"); err != nil {
 		t.Fatal(err)
 	}
 	if w := mustCall(t, s, "memory_upkeep", map[string]any{"op": "worklist"}); w["next"] != "inbox" {
@@ -888,7 +890,7 @@ func TestUpkeepRunsAnswersTheLastRunsWithTheirReports(t *testing.T) {
 func TestUpkeepHubsAnswerAtMostHubItems(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
-	body := "# Hub\n\nA hub page.\n\n" + strings.Repeat("word ", 450) + "\n"
+	body := "# Hub\n\nA hub page.\n\n## One\n\n" + strings.Repeat("word ", 550) + "\n\n## Two\n\nmore\n"
 	for i := 0; i < hubItems+2; i++ {
 		if _, err := r.store.Write(ctx, "notes/hub-"+string(rune('a'+i))+".md", body, "owner"); err != nil {
 			t.Fatal(err)
@@ -900,5 +902,34 @@ func TestUpkeepHubsAnswerAtMostHubItems(t *testing.T) {
 	}
 	if items := mustCall(t, s, "memory_upkeep", map[string]any{"op": "worklist", "job": "hubs"})["items"].([]any); len(items) != hubItems {
 		t.Errorf("%d hubs in one answer, want %d", len(items), hubItems)
+	}
+}
+
+// A child the upkeep made when it split a hub must not come back the next night, and neither must a page that has
+// no sections to move: two nights split about forty pages that way.
+func TestUpkeepHubsDoNotOfferChildrenOrPagesWithoutSections(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	s := r.session(t)
+	words := strings.Repeat("word ", 600)
+	pages := map[string]struct{ body, by string }{
+		"notes/hub.md":      {"# Hub\n\nA hub.\n\n## One\n\n" + words + "\n\n## Two\n\nmore\n", "owner"},
+		"notes/one-section": {"# Flat\n\nA page.\n\n## Only\n\n" + words + "\n", "owner"},
+		"notes/child.md":    {"# Child\n\nA child.\n\n## One\n\n" + words + "\n\n## Two\n\nmore\n", "upkeep"},
+	}
+	for path, p := range pages {
+		if !strings.HasSuffix(path, ".md") {
+			path += ".md"
+		}
+		if _, err := r.store.Write(ctx, path, p.body, p.by); err != nil {
+			t.Fatal(path, err)
+		}
+	}
+	// a later edit by the owner does not make a child an ordinary page again
+	if _, err := r.store.Write(ctx, "notes/child.md", pages["notes/child.md"].body+"\nedited\n", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	items := mustCall(t, s, "memory_upkeep", map[string]any{"op": "worklist", "job": "hubs"})["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["path"] != "notes/hub.md" {
+		t.Errorf("hubs = %v, want only notes/hub.md", items)
 	}
 }

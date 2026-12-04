@@ -39,8 +39,9 @@ const (
 	// the most items of a job one answer carries; hubs went from 5 to 15 when 70 were queued and 5 took 80 s of a
 	// run's 700; logs from 6 to 10 with 43 queued
 	conflictItems, inboxItems, duplicateItems, hubItems, logItems, weekItems = 10, 15, 15, 15, 10, 3
-	// hubWords is how long a page may grow before it is offered to be split
-	hubWords = 400
+	// hubWords is how long a page may grow before it is offered to be split. It is above the 400 words the health
+	// check calls long, so a child split off a hub (up to about 400) does not come back the next night.
+	hubWords = 500
 	runCap   = 1 << 30
 	// the most keys or pages one call names, and the longest of them
 	maxKeys, maxKeyLen = 50, 200
@@ -262,6 +263,25 @@ func shortKey(prefix string, parts ...string) string {
 	return prefix + hex.EncodeToString(h[:5])
 }
 
+var hubSectionRe = regexp.MustCompile(`(?m)^## `)
+
+// splittable is whether the upkeep can split a page: it has at least two sections to move, and it was not made by
+// the upkeep itself, which is how a child of an earlier split is told (a later edit does not change who made it).
+func (s *Server) splittable(ctx context.Context, path string) (bool, error) {
+	d, err := s.cfg.Memory.Get(ctx, path)
+	if err != nil || d == nil {
+		return false, err
+	}
+	if len(hubSectionRe.FindAllStringIndex(d.Body, -1)) < 2 {
+		return false, nil
+	}
+	h, err := s.cfg.Memory.History(ctx, path)
+	if err != nil {
+		return false, err
+	}
+	return len(h) == 0 || h[len(h)-1].By != upkeepAuthor, nil
+}
+
 // upkeepAll is every item of a job, in the order they are offered.
 func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, error) {
 	d := s.cfg.Upkeep.DB
@@ -307,6 +327,11 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 		for _, p := range h.TooLong {
 			// an episode or a source is a record, not a page the upkeep may rewrite
 			if p.Kind == memory.KindEpisode || p.Kind == memory.KindSource || p.Kind == memory.KindTask {
+				continue
+			}
+			if ok, err := s.splittable(ctx, p.Page); err != nil {
+				return nil, err
+			} else if !ok {
 				continue
 			}
 			out = append(out, map[string]any{"key": p.Page, "path": p.Page, "words": p.Words})

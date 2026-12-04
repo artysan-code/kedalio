@@ -99,3 +99,23 @@ func TestRevisionsRefusesBadUsageBeforeTouchingAnything(t *testing.T) {
 		t.Errorf("refusals printed %q", out.String())
 	}
 }
+
+func TestRevisionsScanListsTheOlderVersionsThatLookSecretWithoutTheValue(t *testing.T) {
+	dir := t.TempDir()
+	started(t, testOptions(dir))
+	value := seedRevisions(t, dir)
+	var out bytes.Buffer
+	if err := runRevisions(context.Background(), []string{"scan", "-data", dir}, &out); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{"tasks/t-20261002-abc123.md@1: name = value: N8N_HTTP_TOKEN\n", "tasks/t-20261002-abc123.md@2: name = value: N8N_HTTP_TOKEN\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// @3 is the live page: health's, not this scan's
+	if strings.Contains(got, "@3") || strings.Contains(got, value) {
+		t.Errorf("the scan said:\n%s", got)
+	}
+}

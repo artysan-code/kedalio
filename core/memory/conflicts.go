@@ -35,10 +35,13 @@ const (
 )
 
 var (
-	sectionOut = regexp.MustCompile(`(?i)^##\s+(storia|history|relazioni|relations)\s*$`)
-	headingRe  = regexp.MustCompile(`^#{1,6}\s`)
-	listMark   = regexp.MustCompile(`^\s*[-*]\s+`)
-	frontRe    = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
+	// historyHead is the one list of headings that hold what no longer holds (`## Earlier` is where the nightly
+	// prompt moves a replaced line): recall hides them and the conflicts job skips them, so they must agree.
+	historyHead = regexp.MustCompile(`(?i)^##\s+(storia|history|earlier)\s*$`)
+	sectionOut  = regexp.MustCompile(`(?i)^##\s+(storia|history|earlier|relazioni|relations)\s*$`)
+	headingRe   = regexp.MustCompile(`^#{1,6}\s`)
+	listMark    = regexp.MustCompile(`^\s*[-*]\s+`)
+	frontRe     = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	// stamp is what a line may end with, `(2026-10-26)` or `(26/10)`: when it was said, not what.
 	stamp = regexp.MustCompile(`\s*\((?:\d{4}-\d{2}(?:-\d{2})?|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\)\s*$`)
 	// leadStamp is what a line may open with, `2026-11-04 20:54` as an inbox entry placed word for word does: when it

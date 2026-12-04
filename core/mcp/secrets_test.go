@@ -86,8 +86,9 @@ func TestMemoryWritesRefuseANewCredentialPairButAPageThatHoldsOneStaysEditable(t
 	if got := h["secrets"].([]any); len(got) != 1 || got[0] != "notes/old.md" {
 		t.Errorf("secrets = %v", got)
 	}
-	if got := h["secret_revisions"].([]any); len(got) != 1 || got[0] != "notes/old.md@1" {
-		t.Errorf("secret_revisions = %v", got)
+	// the older versions are scanned by `kedalio-core revisions scan`, not on every health call
+	if _, has := h["secret_revisions"]; has {
+		t.Errorf("health scans the old revisions: %v", h["secret_revisions"])
 	}
 	if k := h["secret_kinds"].(map[string]any)["notes/old.md"].([]any); len(k) != 1 || k[0] != "name = value: token" {
 		t.Errorf("secret_kinds = %v", h["secret_kinds"])

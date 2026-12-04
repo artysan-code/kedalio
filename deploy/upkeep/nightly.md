@@ -20,12 +20,12 @@ refused again, leave that item and say so in the report. You cannot touch task p
   dated line. Then `memory_upkeep op: inbox_placed, items: [keys], kept_in: [pages]` for the entries you placed.
 - **conflicts**: each item is a pair of lines on one page that look like the same fact with a different value. Read the
   page. If the newer line replaces the older one, keep the newer in place and move the older line, word for word, under
-  a `## Earlier` section at the end of the same page. If they are not the same fact, `memory_upkeep op: dismiss,
+  a `## Earlier` section at the end of the same page (recall and this job treat `## Storia`, `## History` and `## Earlier` alike as history). If they are not the same fact, `memory_upkeep op: dismiss,
   job: conflicts, items: [key]`. If you cannot tell, leave it.
 - **duplicates**: each item is two pages that may be the same subject. If they are, keep the page with more links (A):
   add B's sentences to A where they fit, word for word, then rewrite B as one line `See [[A]].` with `kept_in: [A]`. If
   they are not the same subject, dismiss the pair.
-- **hubs**: each item is a page over 400 words. Split it: move whole sections, word for word, to child pages named after
+- **hubs**: each item is a page over 500 words with at least two sections. Split it: move whole sections, word for word, to child pages named after
   them, and leave on the hub a short paragraph and a list of links to the children, with `kept_in` naming the children.
 - **logs**: each item is a long task log (`tasks/t-…/log.md`). Add a `## Summary` section above `## Log` with five
   lines at most: what was decided, what was done, what is open. Keep every entry of the log as it is.

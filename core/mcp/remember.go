@@ -116,7 +116,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		}
 		return &remembered{Remembered: r.path, How: "inbox", Line: line, Reason: "a cloud client's facts wait in the inbox for the owner"}, nil, nil
 	}
-	all, err := s.cfg.Memory.List(ctx, "", memory.ListOpts{Limit: 1_000_000})
+	all, err := s.cfg.Memory.LivePages(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

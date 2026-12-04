@@ -808,8 +808,8 @@ func TestSeedableTheInboxNeverAnEpisodeOnlyWhenItsWordsWereFoundAnyOtherPageByEi
 		want  bool
 	}{
 		"inbox":                {"inbox/inbox.md", KindEpisode, true, false},
-		"log found by meaning": {"tasks/t-1/log.md", KindEpisode, false, false},
-		"log found by words":   {"tasks/t-1/log.md", KindEpisode, true, true},
+		"log found by meaning": {"diario/2026-10-21.md", KindEpisode, false, false},
+		"log found by words":   {"diario/2026-10-21.md", KindEpisode, true, true},
 		"diary day by words":   {"diario/2026-10-26.md", KindEpisode, true, true},
 		"concept by meaning":   {"note/car.md", KindConcept, false, true},
 	} {
@@ -1164,4 +1164,47 @@ type funcEmbedder struct {
 func (f funcEmbedder) Model() string { return "fake" }
 func (f funcEmbedder) Embed(c context.Context, in []string) ([][]float32, error) {
 	return f.fn(c, in)
+}
+
+// The nightly prompt moves a replaced line under `## Earlier`: recall and the conflicts job must treat it as history
+// like `## Storia` / `## History`, or the old value is offered as current and flagged as a conflict again.
+func TestEarlierIsAHistorySectionForRecallAndForConflicts(t *testing.T) {
+	b := "# A\n\nCosto 20.\n\n## Earlier\n\n- Costo 10.\n"
+	if got, had := withoutHistory(b); !had || strings.Contains(got, "Costo 10") {
+		t.Errorf("recall shows ## Earlier: %q, %v", got, had)
+	}
+	for _, l := range FactLines(b) {
+		if strings.Contains(l, "Costo 10") {
+			t.Errorf("conflicts reads ## Earlier: %q", l)
+		}
+	}
+}
+
+func TestRecordPagesAreCachedWithTheGraphAndRefreshedByAWrite(t *testing.T) {
+	s, _ := recallStore(t)
+	write(t, s, "diario/2026-10-21.md", "---\nsummarised: diario/settimane/2026-w43\n---\n# 2026-10-21\n")
+	rc := s.recaller(ctx)
+	g, err := rc.graph(DefaultRecallWeights, "2026-10-26")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := rc.recordsFor(g)
+	if err != nil || len(rec) != 1 {
+		t.Fatalf("records = %v, %v", rec, err)
+	}
+	// a row changed behind the store's back is not seen while the graph is the same one: the answer is the cached one
+	if _, err := s.db.Exec("update docs set deleted = 1 where path = 'diario/2026-10-21.md'"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ = rc.recordsFor(g); len(rec) != 1 {
+		t.Errorf("not cached: %v", rec)
+	}
+	write(t, s, "diario/2026-10-22.md", "---\nsummarised: diario/settimane/2026-w43\n---\n# 2026-10-22\n")
+	g2, err := rc.graph(DefaultRecallWeights, "2026-10-26")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ = rc.recordsFor(g2); len(rec) != 1 || rec["diario/2026-10-22.md"] == "" {
+		t.Errorf("a write did not refresh: %v", rec)
+	}
 }

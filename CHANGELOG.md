@@ -5,7 +5,15 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Changed
+
+- `memory_list` health looks at live pages only and no longer answers `secret_revisions`; old revisions that look secret are listed by `kedalio-core revisions scan` (path and revision, never the value).
+
 ### Fixed
+
+- The nightly `hubs` job no longer offers the pages it split off the night before: it offers only pages over 500 words with at least two sections that the upkeep did not create (before, in two nights it split about 40 pages).
+- `## Earlier` is a history section everywhere: recall hides it and the conflicts job skips it, as for `## History` and `## Storia`; before, the lines the nightly prompt moved there showed up in recall and came back as conflicts.
+- Recall and `remember` no longer read every page on each call: the record pages and the list of live page titles are cached and refreshed on a write.
 
 - The `UPKEEP_*` limits (`UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`, `UPKEEP_BUDGET_USD`, `UPKEEP_MODEL`, `UPKEEP_RUNS`, `UPKEEP_WINDOW`) set in `.env` now reach the upkeep container; before, `compose.yaml` did not pass them on.
 - `get.sh --with-upkeep` without `--version` pins the upkeep image's build to the release it installs, not to the moving `release` branch.

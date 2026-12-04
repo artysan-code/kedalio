@@ -15,7 +15,7 @@ import (
 	"kedalio/core/vault"
 )
 
-const revisionsUsage = "usage: kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+"
+const revisionsUsage = "usage: kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+ | kedalio-core revisions scan [-data dir]"
 
 // target is one revision named on the command line: rev 0 is the live page.
 type target struct {
@@ -56,6 +56,9 @@ func parseTargets(args []string) ([]target, error) {
 // name = value pairs see, not a value only the running core's mask knows; the backups made before it keep the old text
 // until they rotate out, and the page's vectors (no text) until its next write: a leaked credential is rotated anyway.
 func runRevisions(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "scan" {
+		return runRevisionsScan(ctx, args[1:], out)
+	}
 	if len(args) == 0 || args[0] != "redact" {
 		return errors.New(revisionsUsage)
 	}
@@ -138,5 +141,44 @@ func runRevisions(ctx context.Context, args []string, out io.Writer) error {
 	if busy != 0 {
 		fmt.Fprintln(out, "checkpoint: busy, the running core finishes it")
 	}
+	return nil
+}
+
+// runRevisionsScan is `kedalio-core revisions scan [-data dir]`: it lists the older versions whose text looks secret
+// (path@rev: why), never a value, for `revisions redact`. memory_list what=health no longer reads the revisions, it
+// would on every call. Like redact it sees the shapes and name = value pairs, not a value only the running core's mask knows.
+func runRevisionsScan(ctx context.Context, args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("revisions scan", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	data := fs.String("data", env("DATA", "data"), "folder of the database (core.db) and the instance key (kek)")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		return fmt.Errorf("%v; %s", err, revisionsUsage)
+	}
+	d, err := openData(*data)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := memory.Migrate(ctx, d); err != nil {
+		return err
+	}
+	older, why, err := memory.New(d, nil).SecretRevisions(ctx, func(text string) []string {
+		kinds := vault.ShapeKinds(text)
+		seen := map[string]bool{}
+		for _, p := range vault.SecretPairs(text) {
+			if !seen[p.Name] {
+				seen[p.Name] = true
+				kinds = append(kinds, "name = value: "+p.Name)
+			}
+		}
+		return kinds
+	})
+	if err != nil {
+		return err
+	}
+	for _, at := range older {
+		fmt.Fprintf(out, "%s: %s\n", at, strings.Join(why[at], ", "))
+	}
+	fmt.Fprintf(out, "total: %d older versions look secret\n", len(older))
 	return nil
 }

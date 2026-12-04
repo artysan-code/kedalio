@@ -273,9 +273,7 @@ func aboutPast(q string, now time.Time) bool {
 	return timeWindow(q, now) != nil || len(past.find(q)) > 0
 }
 
-var historyHead = regexp.MustCompile(`(?i)^##\s+(storia|history)\s*$`)
-
-// withoutHistory is the body without its `## Storia` / `## History` section (up to the next `## ` heading), and
+// withoutHistory is the body without its `## Storia` / `## History` / `## Earlier` section (up to the next `## ` heading), and
 // whether it had one.
 func withoutHistory(body string) (string, bool) {
 	var out []string
@@ -923,6 +921,8 @@ type cachedGraph struct {
 	kinds  map[string]Kind
 	titles map[string]string
 	kids   map[int][]int
+	// the record pages, read with the graph: they change with the same writes
+	records map[string]string
 }
 
 // hitOf is the cache entry of a graph this store handed out, nil for any other.
@@ -973,6 +973,27 @@ func (r *recaller) childrenFor(g *graph, kindOf map[string]Kind) (map[int][]int,
 	}
 	s.graphMu.Unlock()
 	return kids, nil
+}
+
+// recordsFor is recordPages, kept with the graph it belongs to. Callers only read the map.
+func (r *recaller) recordsFor(g *graph) (map[string]string, error) {
+	s := r.s
+	s.graphMu.Lock()
+	if h := s.hitOf(g); h != nil && h.records != nil {
+		defer s.graphMu.Unlock()
+		return h.records, nil
+	}
+	s.graphMu.Unlock()
+	records, err := r.recordPages()
+	if err != nil {
+		return nil, err
+	}
+	s.graphMu.Lock()
+	if h := s.hitOf(g); h != nil {
+		h.records = records
+	}
+	s.graphMu.Unlock()
+	return records, nil
 }
 
 // dbState says which state of the database a cache entry was built from: this process's own writes, and the commits
@@ -1738,7 +1759,7 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 			days[e.path] = e.day
 		}
 	}
-	records, err := rc.recordPages()
+	records, err := rc.recordsFor(g)
 	if err != nil {
 		return RecallAnswer{}, err
 	}

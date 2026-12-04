@@ -274,6 +274,10 @@ type Store struct {
 		ver dbState
 		fn  Resolver
 	}
+	pagesHit struct {
+		ver   dbState
+		pages []Info
+	}
 }
 
 // New returns a Store; idx may be nil, then nothing is indexed for search.
@@ -417,7 +421,11 @@ func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string
 		where path = ? and rev = (select rev from docs where path = ?)`, u, by, p, p); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.graphChanged() // LivePages caches created, updated and by
+	return nil
 }
 
 // WriteAt is Write refusing (ErrChanged) to overwrite a page newer than base, the revision the writer read (0 for a
@@ -629,6 +637,29 @@ func (s *Store) Resolver(ctx context.Context) (Resolver, error) {
 	s.resolverHit.ver, s.resolverHit.fn = ver, fn
 	s.graphMu.Unlock()
 	return fn, nil
+}
+
+// LivePages is every live page outside the tasks (List with no limit), kept until a write changes the pages, as the
+// resolver is: a write, a move or a removal reads it again. Callers only read the slice.
+func (s *Store) LivePages(ctx context.Context) ([]Info, error) {
+	ver := s.graphStamp(ctx)
+	s.graphMu.Lock()
+	hit := s.pagesHit
+	s.graphMu.Unlock()
+	if hit.pages != nil && hit.ver == ver {
+		return hit.pages, nil
+	}
+	pages, err := s.List(ctx, "", ListOpts{Limit: 1_000_000})
+	if err != nil {
+		return nil, err
+	}
+	if pages == nil {
+		pages = []Info{}
+	}
+	s.graphMu.Lock()
+	s.pagesHit.ver, s.pagesHit.pages = ver, pages
+	s.graphMu.Unlock()
+	return pages, nil
 }
 
 func (s *Store) resolver(ctx context.Context) (Resolver, error) {

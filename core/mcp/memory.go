@@ -804,7 +804,7 @@ func (s *Server) health(ctx context.Context) (any, error) {
 	}
 	// the secrets are paths only: the text stays where it is, for the owner to read and decide
 	return map[string]any{"pages": h.Pages, "orphans": h.Orphans, "broken_links": b, "too_long": l,
-		"secrets": h.Secrets, "secret_revisions": h.SecretRevisions, "secret_kinds": h.SecretKinds}, nil
+		"secrets": h.Secrets, "secret_kinds": h.SecretKinds}, nil
 }
 
 // --- write ---
