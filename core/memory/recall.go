@@ -72,7 +72,9 @@ type RecallWeights struct {
 
 // DefaultRecallWeights are today's weights.
 var DefaultRecallWeights = RecallWeights{
-	Damping:        0.5,
+	// 0.4, not HippoRAG's 0.5 (2026-12-04): on the fictional set and on two private sets of the owner's real memory
+	// (with meaning) it moved 4 answers up in each and none down; 0.25 and 0.3 moved one down.
+	Damping:        0.4,
 	WRel:           1,
 	WLink:          0.5,
 	WMeaning:       0.5,

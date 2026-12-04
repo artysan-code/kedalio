@@ -12,7 +12,7 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 41 questions with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 83.7%, MRR 0.652, rank-1 53.7%, noise 2
+//	recall: hit rate 83.7%, MRR 0.683, rank-1 58.5%, noise 2 (Damping 0.4; 0.652 and 53.7% at 0.5)
 //	search: hit rate 87.8%, MRR 0.787, rank-1 70.7%, noise 4
 //
 // The floors sit about five points below. A change that lowers recall under them is a regression, or a trade that
@@ -40,7 +40,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 
 func TestWeightsFlagOverridesAndRefusesAWrongName(t *testing.T) {
 	_, base, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
-	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.5,FullMax=4")
+	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.4,FullMax=4")
 	if same.Totals["recall"] != base.Totals["recall"] || same.Weights["FullMax"] != 4 {
 		t.Errorf("the defaults spelled out changed the totals: %+v vs %+v", same.Totals, base.Totals)
 	}

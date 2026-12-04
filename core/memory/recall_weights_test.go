@@ -17,7 +17,7 @@ func TestWeightsWithOverridesByNameAndLeavesTheRestAlone(t *testing.T) {
 	if !reflect.DeepEqual(w, want) {
 		t.Errorf("got %+v, want %+v", w, want)
 	}
-	if DefaultRecallWeights.Damping != 0.5 {
+	if DefaultRecallWeights.Damping != 0.4 {
 		t.Error("With changed the receiver's source")
 	}
 }
