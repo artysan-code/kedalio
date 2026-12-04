@@ -12,7 +12,7 @@ and pull request. The verdict is the run's, shown on the commit: `gh run list --
 - **Full**: `deno fmt --check`, `deno lint`, `deno check`, shell scripts (`bash -n`, shellcheck), Conventional Commit
   subjects (`scripts/commits.ts`), nothing personal (`scripts/personal.ts`), the repository's skills
   (`scripts/skills.ts`), the tooling's tests (`scripts/test.sh`), Go's format, vet and staticcheck (`scripts/go.sh check`)
-  and tests (`go.sh test`; `go.sh vuln` on `development`), and the secret scan (gitleaks).
+  and tests (`go.sh test`, with `-race` in CI; `go.sh vuln` on `development`, `vuln-strict` weekly in vuln.yml), and the secret scan (gitleaks).
 - `--fast`: the same without the secret scan. `--quick`: only the cheap steps (check, Go's format and vet, subjects,
   personal, skills).
 - Steps run at once, each into its own log (on a working branch in CI, steps whose inputs did not change are skipped:

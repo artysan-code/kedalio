@@ -1,0 +1,35 @@
+# govulncheck, strictly, once a week: the merge gate (scripts/ci.sh) runs it on `development` only and passes when the
+# vulnerability database is out of reach; here any failure, "did not complete" included, fails the run. A new advisory
+# changes the answer with no change of ours, so a schedule finds it. docs/ci.md says what each workflow does.
+name: vuln
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [release, development]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: govulncheck
+        run: bash scripts/go.sh vuln-strict

@@ -12,9 +12,13 @@ both, together with the Go modules.
 | `image.yml`   | called by `ci.yml` on `development`; a push of a tag `v*`    | builds `core/image/Dockerfile` for linux/amd64 and linux/arm64, pushes to `ghcr.io/artysan-code/kedalio-core` |
 | `deploy.yml`  | called by `ci.yml` after the image; manual, on `development` | asks a deployment (Coolify) to redeploy; does nothing (and succeeds) without the two secrets                  |
 | `release.yml` | a push of a tag `v*`                                         | tests the tag, builds the binaries, publishes a GitHub Release                                                |
+| `vuln.yml`    | every Monday; manual                                         | `scripts/go.sh vuln-strict` on `release` and on `development`: govulncheck, any failure fails the run         |
 
-- **ci**: one job on `ubuntu-latest`, Go from `go.mod`, Deno 2.9.7, shellcheck and gitleaks as sha256-checked release
+- **ci**: one job on `ubuntu-latest` (the Go tests run with `-race` there, not on a workstation), Go from `go.mod`, Deno 2.9.7, shellcheck and gitleaks as sha256-checked release
   tarballs. One run per ref, a newer push cancels the older.
+- **vuln**: the merge gate's `go.sh vuln` passes when govulncheck cannot reach its database (and runs on `development`
+  only); this weekly run uses `go.sh vuln-strict`, where that is a failure too, so a vulnerability in code the program
+  calls, or a check that never completes, shows as a red run on each of the two branches.
 - **image**: tags `:development` and `:sha-<short>` for `development`, built as version `<last release>-<commits since>-g<sha>`
   (`git describe`, the `v` stripped, e.g. `1.0.0-2-g27fd5851`, the sha as git abbreviates it; `0.0.0-<sha7>` when no
   release tag is reachable); `:X.Y.Z`, `:X.Y` and `:latest` for a tag `vX.Y.Z` (a prerelease tag, `vX.Y.Z-rc.1`, gets
