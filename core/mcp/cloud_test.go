@@ -285,7 +285,7 @@ func TestCloudMarkSurvivesABlankLineAndTheNextAppend(t *testing.T) {
 	}
 }
 
-// An access token whose client cannot be read (the database busy) gets the cloud policy, never the owner's.
+// An access token whose client cannot be read (the database busy) gets the read scope (decision 7), never the owner's.
 func TestAnOAuthTokenWithAnUnreadableClientIsNotTheOwner(t *testing.T) {
 	r := newRigWith(t, nil, func(c *Config) {
 		c.Verify = func(_ context.Context, tok string) bool { return tok == testCloudToken }
@@ -299,8 +299,9 @@ func TestAnOAuthTokenWithAnUnreadableClientIsNotTheOwner(t *testing.T) {
 	if names := listedTools(t, s); slices.Contains(names, "memory_delete") || slices.Contains(names, "memory_upkeep") {
 		t.Errorf("it lists %v", names)
 	}
-	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/x.md", "body": "# X\n\nA page.\n"}); !denied(out, failed) {
-		t.Errorf("it wrote a page: %v", out)
+	// decision 7: it is read-only now, so memory_write is not even on its list and the SDK answers "unknown tool"
+	if res, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_write", Arguments: map[string]any{"op": "write", "path": "notes/x.md", "body": "# X\n\nA page.\n"}}); err == nil && !res.IsError {
+		t.Errorf("it wrote a page: %v", res.Content)
 	}
 }
 
