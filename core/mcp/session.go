@@ -192,6 +192,13 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if waiting > 0 {
 		out["to_confirm"] = waiting
 	}
+	changed, err := s.upkeepChanged(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if changed != nil {
+		out["upkeep_changed"] = changed
+	}
 	if len(prefs) > 0 {
 		out["prefs"] = prefs
 	}

@@ -57,6 +57,7 @@ const upkeepMayList = "memory_upkeep, memory_recall, memory_read, memory_list, m
 var jobs = []string{"inbox", "conflicts", "duplicates", "hubs", "logs", "weeks"}
 
 var (
+	inboxEntryDay  = regexp.MustCompile(`^- (\d{4}-\d{2}-\d{2}) \d{2}:\d{2}`)
 	inboxEntryHead = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} ?`)
 	listItem       = regexp.MustCompile(`(?m)^\s*[-*]\s+\S`)
 	diaryDay       = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
@@ -369,7 +370,7 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 			// a cloud client's entry is the owner's to place: a model running the upkeep would launder into pages what
 			// a model in someone else's cloud was told by a page or a mail
 			if !e.cloud {
-				out = append(out, map[string]any{"key": e.key, "text": e.text})
+				out = append(out, map[string]any{"key": e.key, "text": e.text, "mark": s.originMark(e)})
 			}
 		}
 	default:
@@ -455,6 +456,33 @@ func (s *Server) markWeek(ctx context.Context, path, body string) {
 	}
 }
 
+// upkeepChanged is session_start's line on the night: how many pages the upkeep changed in the last 24 hours (the
+// window the write cap counts too, so it needs no stored «last session») and at most upkeepPaths of them; nil when none.
+// The inbox and the diary's days are left out: the upkeep only empties or adds to them, which is no change to read.
+func (s *Server) upkeepChanged(ctx context.Context) (any, error) {
+	paths, err := s.cfg.Memory.PathsBy(ctx, upkeepAuthor, time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	var pages []string
+	for _, p := range paths {
+		if !s.isLogDay(p) {
+			pages = append(pages, p)
+		}
+	}
+	if len(pages) == 0 {
+		return nil, nil
+	}
+	n := len(pages)
+	if n > upkeepPaths {
+		pages = pages[:upkeepPaths]
+	}
+	return map[string]any{"pages": n, "paths": pages}, nil
+}
+
+// upkeepPaths is how many changed pages session_start names.
+const upkeepPaths = 5
+
 // upkeepState is what session_start tells of the last upkeep run: when it ended (started, while open), how it ended
 // and its job; null when there has been none or the upkeep is not set up.
 func (s *Server) upkeepState(ctx context.Context) (any, error) {
@@ -508,8 +536,24 @@ type inboxEntry struct {
 	key, text string
 	at        []int    // the line of the page of each of its lines (a blank line may sit inside an entry)
 	lines     []string // the entry as written, from its «- » line to the last continuation
+	day       string   // the day on its head, «2026-12-03»
 	check     string   // what must be kept: its sentences, without the date head and the why
 	cloud     bool     // a cloud client left it (its why line is cloudWhy's): it waits for the owner, not the upkeep
+}
+
+// originMark is what the upkeep writes after a fact it places from the inbox: «(from inbox, 2026-12-03)». The upkeep
+// only places the owner's entries (a cloud client's wait for the owner, so no author is needed), and the day is the
+// entry's own.
+func (s *Server) originMark(e inboxEntry) string {
+	// in the language of the installation's pages, like its area names
+	from := "from inbox"
+	if s.areas == memory.AreasIT {
+		from = "dall'inbox"
+	}
+	if e.day == "" {
+		return "(" + from + ")"
+	}
+	return "(" + from + ", " + e.day + ")"
 }
 
 // inboxEntries reads the inbox page: each entry is a «- » line and the indented lines under it.
@@ -531,6 +575,9 @@ func (s *Server) inboxEntries(ctx context.Context) ([]inboxEntry, *memory.Doc, e
 	for i := range out {
 		e := &out[i]
 		e.key = shortKey("i-", e.lines...)
+		if m := inboxEntryDay.FindStringSubmatch(e.lines[0]); m != nil {
+			e.day = m[1]
+		}
 		var text []string
 		for j, l := range e.lines {
 			if j == 0 {
@@ -577,6 +624,14 @@ func (s *Server) inboxPlaced(ctx context.Context, a protocol.MemoryUpkeep) (any,
 		delete(want, e.key)
 		if e.cloud && s.by(ctx) == upkeepAuthor {
 			return nil, refusal("items", e.key+" came from a cloud client: it waits for the owner", "leave it in the inbox and take it out of items")
+		}
+		// the fact keeps where it came from: once it is on a page nothing says it was an inbox line a model placed, and
+		// the owner reading the page would take it for something they wrote. The mark is the server's to require, not
+		// the prompt's to ask for. It only catches a model that forgot the mark; it is not a boundary: any text that
+		// carries the day's mark passes.
+		if m := s.originMark(e); s.by(ctx) == upkeepAuthor && !slices.ContainsFunc(kept, func(b string) bool { return strings.Contains(b, m) }) {
+			return nil, refusal("kept_in", "the placed text of "+e.key+" does not carry its origin "+m,
+				"add "+m+" at the end of the sentence on the page, then call inbox_placed again")
 		}
 		// every sentence and fragment of the entry, short ones too: «Her pin: 4821.» is a fact
 		if l := upkeep.Missing(e.check, kept); len(l) > 0 {

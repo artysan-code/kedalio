@@ -112,6 +112,7 @@ func HTMLText(page string) (title, text string) {
 	// never read as a heading, and its indentation is kept
 	var code []string
 	body = comment.ReplaceAllString(body, "")
+	body = dropHidden(body)
 	for _, re := range dropped {
 		body = re.ReplaceAllString(body, "")
 	}
@@ -382,4 +383,156 @@ func SheetSections(data []byte) ([]search.Section, error) {
 		out[len(out)-1].Text += fmt.Sprintf("\n\n(only the first %d cells were read; the rest of the file is left out)", maxCells)
 	}
 	return out, nil
+}
+
+var (
+	anyTagParts = regexp.MustCompile(`<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>`)
+	attrToken   = regexp.MustCompile(`([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?`)
+	cssComment  = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	rawText     = map[string]bool{"script": true, "style": true, "textarea": true, "title": true, "xmp": true}
+	zeroSize    = regexp.MustCompile(`(?:^|;)(?:font-size|max-height|max-width|line-height):0(?:px|em|rem|pt|%)?(?:;|$)`)
+	offscreen   = regexp.MustCompile(`(?:^|;)(?:left|right|top|bottom|text-indent|margin-left|margin-top):-\d{3,}`)
+	whiteText   = regexp.MustCompile(`(?:^|;)color:(?:white|#fff|#ffffff|rgb\(255,255,255\))(?:;|$)`)
+	clearText   = regexp.MustCompile(`(?:^|;)color:transparent(?:;|$)`)
+	whiteBack   = regexp.MustCompile(`(?:^|;)background(?:-color)?:(?:white|#fff|#ffffff|rgb\(255,255,255\))(?:;|$)`)
+	voidTag     = map[string]bool{"br": true, "hr": true, "img": true, "input": true, "meta": true, "link": true, "wbr": true,
+		"area": true, "col": true, "source": true, "embed": true, "param": true, "track": true, "base": true}
+)
+
+// hiddenTag says whether the attributes of a tag make what it holds invisible to a reader: the hidden attribute,
+// aria-hidden, or an inline style that hides it, shrinks it to nothing, moves it off the screen or paints it in the
+// colour of its background (the last only where both are written on the same tag). Only the inline style can be read
+// here; a style sheet is not. Attributes are read by name, so a word inside a value (title="a hidden gem") hides nothing.
+// This is a best-effort filter, not a security boundary: class-based hiding and external CSS are not seen, and a page
+// that wants its text read can always find a way the filter does not know.
+func hiddenTag(attrs string) bool {
+	for _, m := range attrToken.FindAllStringSubmatch(attrs, -1) {
+		val := m[2] + m[3] + m[4]
+		switch strings.ToLower(m[1]) {
+		case "hidden":
+			return true
+		case "aria-hidden":
+			if strings.EqualFold(strings.TrimSpace(val), "true") {
+				return true
+			}
+		case "style":
+			if hiddenStyle(val) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hiddenStyle reads one style value the way a browser would before matching: entities decoded, comments removed.
+func hiddenStyle(style string) bool {
+	st := cssComment.ReplaceAllString(html.UnescapeString(style), "")
+	st = strings.ToLower(strings.Join(strings.Fields(st), ""))
+	st = strings.ReplaceAll(st, "!important", "")
+	if strings.Contains(st, "display:none") || strings.Contains(st, "visibility:hidden") ||
+		strings.Contains(st, "visibility:collapse") || zeroSize.MatchString(st) || offscreen.MatchString(st) ||
+		strings.Contains(st, "opacity:0;") || strings.HasSuffix(st, "opacity:0") || strings.Contains(st, "opacity:0.0") {
+		return true
+	}
+	if strings.Contains(st, "overflow:hidden") && (strings.Contains(st, "width:0;") || strings.HasSuffix(st, "width:0") ||
+		strings.Contains(st, "height:0;") || strings.HasSuffix(st, "height:0") || strings.Contains(st, "width:0px") ||
+		strings.Contains(st, "height:0px")) {
+		return true
+	}
+	return clearText.MatchString(st) || whiteText.MatchString(st) && whiteBack.MatchString(st)
+}
+
+// dropHidden removes the elements a page hides from its reader. What a person cannot see is often written for the
+// model that reads the page afterwards (an instruction that tells it to leak or change something), so it never goes
+// into the memory. An element that is never closed hides the rest of the page: a doubt is settled
+// against the text, not for it.
+func dropHidden(page string) string {
+	var out strings.Builder
+	pos := 0
+	for pos < len(page) {
+		loc := anyTagParts.FindStringSubmatchIndex(page[pos:])
+		if loc == nil {
+			break
+		}
+		start, end := pos+loc[0], pos+loc[1]
+		closing, name, attrs := loc[3]-loc[2] > 0, strings.ToLower(page[pos+loc[4]:pos+loc[5]]), page[pos+loc[6]:pos+loc[7]]
+		if closing || !hiddenTag(" "+attrs) {
+			out.WriteString(page[pos:end])
+			pos = end
+			continue
+		}
+		out.WriteString(page[pos:start])
+		pos = end
+		if voidTag[name] || strings.HasSuffix(strings.TrimSpace(attrs), "/") {
+			continue
+		}
+		if siblings, ok := optionalEnd[name]; ok {
+			pos = skipOptionalEnd(page, pos, name, siblings)
+			continue
+		}
+		// skip to the close tag of the same name, counting the ones opened inside
+		depth := 1
+		for depth > 0 {
+			inner := anyTagParts.FindStringSubmatchIndex(page[pos:])
+			if inner == nil {
+				pos = len(page)
+				break
+			}
+			next := strings.ToLower(page[pos+inner[4] : pos+inner[5]])
+			if rawText[next] && inner[3] == inner[2] && next != name {
+				// a raw-text element holds text, not tags: its content is skipped without counting what looks like a tag
+				pos += inner[1]
+				if e := strings.Index(strings.ToLower(page[pos:]), "</"+next); e >= 0 {
+					pos += e
+				} else {
+					pos = len(page)
+				}
+				continue
+			}
+			if next == name {
+				if inner[3]-inner[2] > 0 {
+					depth--
+				} else if !strings.HasSuffix(strings.TrimSpace(page[pos+inner[6]:pos+inner[7]]), "/") {
+					depth++
+				}
+			}
+			pos += inner[1]
+		}
+	}
+	out.WriteString(page[pos:])
+	return out.String()
+}
+
+// optionalEnd is the elements whose end tag HTML lets a page leave out, with the tags that end them when it does.
+var optionalEnd = map[string]map[string]bool{
+	"p": {"p": true}, "li": {"li": true}, "dt": {"dt": true, "dd": true}, "dd": {"dt": true, "dd": true},
+	"option": {"option": true, "optgroup": true}, "tr": {"tr": true}, "td": {"td": true, "th": true, "tr": true},
+	"th": {"td": true, "th": true, "tr": true},
+}
+
+// skipOptionalEnd gives the position after a hidden element whose end tag may be missing. It ends at its own end tag, at
+// the next sibling that implies it (a new p, li, td...) or at the close of its parent, whichever comes first, so a
+// missing tag never hides more than the element's own block. Tags opened inside are counted and skipped.
+func skipOptionalEnd(page string, pos int, name string, ends map[string]bool) int {
+	open := 0
+	for pos < len(page) {
+		m := anyTagParts.FindStringSubmatchIndex(page[pos:])
+		if m == nil {
+			return len(page)
+		}
+		closing, tag := m[3]-m[2] > 0, strings.ToLower(page[pos+m[4]:pos+m[5]])
+		switch {
+		case open == 0 && closing && tag == name:
+			return pos + m[1]
+		case open == 0 && (closing || ends[tag]):
+			return pos + m[0]
+		case voidTag[tag] || (!closing && strings.HasSuffix(strings.TrimSpace(page[pos+m[6]:pos+m[7]]), "/")):
+		case closing:
+			open--
+		default:
+			open++
+		}
+		pos += m[1]
+	}
+	return pos
 }

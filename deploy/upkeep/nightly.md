@@ -18,7 +18,8 @@ write project cards, the owner's page (`me/`) or saved views (`views/`); it make
 
 - **inbox**: each item is an entry of the inbox. Find where it belongs (`memory_recall` on its subject): an existing page
   of that person, project or topic, or a new page when nothing fits. Add the entry's text there, word for word, under a
-  dated line. Then `memory_upkeep op: inbox_placed, items: [keys], kept_in: [pages]` for the entries you placed.
+  dated line, and end the sentence with the item's `mark` (the core refuses `inbox_placed` without it, so the page says where the
+  fact came from). Then `memory_upkeep op: inbox_placed, items: [keys], kept_in: [pages]` for the entries you placed.
 - **conflicts**: each item is a pair of lines on one page that look like the same fact with a different value. Read the
   page. If the newer line replaces the older one, keep the newer in place and move the older line, word for word, under
   a `## Earlier` section at the end of the same page (recall and this job treat `## Storia`, `## History` and `## Earlier` alike as history). If they are not the same fact, `memory_upkeep op: dismiss,

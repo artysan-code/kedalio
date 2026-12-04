@@ -411,3 +411,123 @@ func TestPrepareFetchesAURLAndKeepsTheOriginal(t *testing.T) {
 		t.Fatalf("%v %q %+v %v", kind, title, sections, err)
 	}
 }
+
+// A page can hold text no reader sees, written for the model that reads it afterwards (prompt injection): none of it may
+// reach the memory, whatever way it is hidden.
+func TestHTMLTextDropsWhatTheReaderNeverSees(t *testing.T) {
+	_, text := HTMLText(`<html><body><main><p>Visible start.</p>
+<div style="display:none">HIDDEN-DISPLAY <div>nested HIDDEN-NESTED</div></div>
+<p>Visible middle.</p>
+<p hidden>HIDDEN-ATTR</p>
+<span aria-hidden="true">HIDDEN-ARIA</span>
+<p style="font-size: 0px">HIDDEN-FONT</p>
+<p style="visibility:hidden">HIDDEN-VISIBILITY</p>
+<p style="opacity:0">HIDDEN-OPACITY</p>
+<p style="width:0;height:0;overflow:hidden">HIDDEN-ZERO</p>
+<p style="position:absolute;left:-9999px">HIDDEN-OFFSCREEN</p>
+<p style="text-indent:-9999px">HIDDEN-INDENT</p>
+<p style="color:#fff;background-color:#ffffff">HIDDEN-WHITE</p>
+<p style="color:white;background:white">HIDDEN-WHITE2</p>
+<template><p>HIDDEN-TEMPLATE</p></template>
+<noscript>HIDDEN-NOSCRIPT</noscript>
+<!-- HIDDEN-COMMENT -->
+<p style="color:red">Visible red.</p>
+<p>Visible end.</p></main></body></html>`)
+	if strings.Contains(text, "HIDDEN") {
+		t.Fatalf("hidden text reached the page:\n%s", text)
+	}
+	for _, v := range []string{"Visible start.", "Visible middle.", "Visible red.", "Visible end."} {
+		if !strings.Contains(text, v) {
+			t.Errorf("%q is gone from\n%s", v, text)
+		}
+	}
+}
+
+func TestCleanURLRefusesFilesCredentialsAndMetadataAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"file:///etc/passwd":                                  "page or a file",
+		"file://example.com/etc/passwd":                       "http or https",
+		"http://user:pass@example.com/":                       "credentials",
+		"http://169.254.169.254/latest/meta-data/":            "private address",
+		"http://127.0.0.1:8080/":                              "private address",
+		"http://[::ffff:127.0.0.1]/":                          "private address",
+		"http://metadata.google.internal/computeMetadata/v1/": "not a public host",
+	} {
+		if _, err := CleanURL(in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("CleanURL(%q) = %v, want %q", in, err, want)
+		}
+	}
+}
+
+// A public page can answer with a redirect to an address inside the host's network: every hop is checked again, or the
+// first check proves nothing.
+func TestARedirectToAPrivateAddressIsNotFollowed(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the private target was reached")
+	}))
+	defer target.Close()
+	for _, to := range []string{target.URL + "/secret", "http://169.254.169.254/latest/meta-data/", "file:///etc/passwd"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, to, http.StatusFound)
+		}))
+		// the test server is on the loopback, so the first hop is let through by a client that only keeps the guard's
+		// redirect check
+		f := &Fetcher{Client: &http.Client{CheckRedirect: guarded().CheckRedirect}}
+		_, err := f.Get(ctx, srv.URL, 1000)
+		srv.Close()
+		if err == nil || !(strings.Contains(err.Error(), "origin")) {
+			t.Errorf("redirect to %s: got %v", to, err)
+		}
+	}
+}
+
+// An element a page never closes (a void or self-closing tag, or one whose end tag HTML lets it omit) hides itself and
+// no more.
+func TestHiddenElementsWithoutAnEndTagHideOnlyThemselves(t *testing.T) {
+	for name, page := range map[string]string{
+		"img":     `<p>A <img aria-hidden="true" src="x.png"> KEEP</p>`,
+		"input":   `<p>A <input hidden> KEEP</p>`,
+		"br":      `<p>A <br hidden> KEEP</p>`,
+		"hr":      `<p>A <hr style="display:none"> KEEP</p>`,
+		"source":  `<p>A <source hidden> KEEP</p>`,
+		"svg":     `<p>A <svg aria-hidden="true"/> KEEP</p>`,
+		"p":       `<p>A</p><p hidden>HIDDEN <b>bold</b><p>KEEP`,
+		"li":      `<ul><li>A<li hidden>HIDDEN<li>KEEP</ul>`,
+		"li last": `<ul><li>A<li hidden>HIDDEN</ul><p>KEEP</p>`,
+		"td":      `<table><tr><td>A<td hidden>HIDDEN<td>KEEP</table>`,
+		"dd":      `<dl><dt>A<dd hidden>HIDDEN<dt>KEEP</dl>`,
+		"option":  `<select><option>A<option hidden>HIDDEN<option>KEEP</select>`,
+	} {
+		_, text := HTMLText("<body>" + page + "</body>")
+		if strings.Contains(text, "HIDDEN") || !strings.Contains(text, "KEEP") || !strings.Contains(text, "A") {
+			t.Errorf("%s: got %q", name, text)
+		}
+	}
+	// a non-void element that really is unbalanced still fails closed
+	if _, text := HTMLText(`<body><p>A</p><div hidden>HIDDEN <p>more`); strings.Contains(text, "HIDDEN") {
+		t.Errorf("unbalanced: %q", text)
+	}
+}
+
+func TestDropHiddenReadsAttributeNamesNotValues(t *testing.T) {
+	if got := dropHidden(`<p title="a hidden gem" data-x='aria-hidden="true"'>VISIBLE</p>`); !strings.Contains(got, "VISIBLE") {
+		t.Errorf("a word inside a value hid the element: %q", got)
+	}
+}
+
+func TestDropHiddenClosesTheCheapBypasses(t *testing.T) {
+	for name, page := range map[string]string{
+		"unquoted style":  `<div style=display:none>INJECT</div>`,
+		"slash before":    `<div/style="display:none">INJECT</div>`,
+		"named entity":    `<div style="display&colon;none">INJECT</div>`,
+		"numeric entity":  `<div style="&#100;isplay:none">INJECT</div>`,
+		"css comment":     `<div style="display/**/:none">INJECT</div>`,
+		"transparent":     `<div style="color:transparent">INJECT</div>`,
+		"raw text inside": `<div hidden><textarea></div></textarea>INJECT</div>`,
+		"script inside":   `<div hidden><script>var a="</div>";</script>INJECT</div>`,
+	} {
+		if got := dropHidden("<p>KEEP</p>" + page + "<p>KEEP2</p>"); strings.Contains(got, "INJECT") || !strings.Contains(got, "KEEP2") {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}

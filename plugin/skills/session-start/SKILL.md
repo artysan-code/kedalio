@@ -25,7 +25,7 @@ unrelated to a folder.
    project and below) and `day` (YYYY-MM-DD, seen from that day) when the user asks for one project's or another
    day's plan.
 4. Report in at most five lines: when the project was last worked on, what is next, the tasks due or overdue. Nothing
-   else; no tool output pasted.
+   else; no tool output pasted. An `upkeep_changed` field says how many pages the nightly upkeep changed and names a few: say it in one line, and read those pages if something looks off.
 5. Continue with what the user asked. A task or decision the user states later is saved at once (`tasks_save`,
    `memory_write`), not left to the end.
 

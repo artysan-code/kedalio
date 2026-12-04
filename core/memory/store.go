@@ -579,6 +579,25 @@ func (s *Store) RevisionsBy(ctx context.Context, by string, since time.Time) (in
 	return n, err
 }
 
+// PathsBy lists the pages an author changed at or after since, each once, the latest change first.
+func (s *Store) PathsBy(ctx context.Context, by string, since time.Time) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "select path from revisions where by = ? and at >= ? group by path order by max(at) desc", by,
+		since.UTC().Format("2006-01-02T15:04:05.000Z"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // History returns a page's revisions, newest first.
 func (s *Store) History(ctx context.Context, path string) ([]HistoryEntry, error) {
 	p, err := CleanPath(path)
