@@ -316,26 +316,26 @@ Every flag of `kedalio-core` has an environment twin, `KEDALIO_CORE_` plus its n
 `KEDALIO_CORE_PUBLIC_URL`). Put them in `.env` and in `compose.yaml`, which passes only the ones it lists. A secret is
 set in the environment only, never in a file you commit, a flag or a log.
 
-| Variable | Required | Default | What it does |
-| --- | --- | --- | --- |
-| `KEDALIO_CORE_TOKEN` | yes, for the server | none | The bearer token, at least 32 characters. Secret: environment only. |
-| `KEDALIO_UPKEEP_TOKEN` | no | none | A second token for the nightly upkeep. Secret: environment only. |
-| `KEDALIO_EMBED_API_KEY` | no | none | Key of the embeddings server. Secret: environment only. |
-| `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` | only for S3 backups | none | The store's keys. Secret: environment only. |
-| `KEDALIO_RECOVERY_CODE` | only for `kedalio-restore` | none | Checks a backup's tag. Secret: environment only. |
-| `KEDALIO_CORE_DATA` | no | `data` (`/data/core` in the image) | Folder of `core.db` and the instance key. |
-| `KEDALIO_CORE_LISTEN` | no | `127.0.0.1:8787` (`0.0.0.0:8787` in the image) | Address to listen on. |
-| `KEDALIO_CORE_PUBLIC_URL` | for claude.ai and phones | none | The https address the core is reached at; turns sign-in (OAuth) on. It must not change. |
-| `KEDALIO_CORE_CLIENT_IP_HEADER` | behind a proxy | none | Header the proxy sets with the client's address. |
-| `KEDALIO_CORE_TRUSTED_PROXIES` | behind a proxy | none | Addresses or CIDRs of the proxies in front. |
-| `KEDALIO_CORE_LANGUAGE` | no | English | `English` or `Italian`, fixed when the database is made. |
-| `KEDALIO_CORE_OWNER`, `KEDALIO_CORE_LABEL` | no | none | Your name for the clients' instructions; a word shown beside the address. |
-| `KEDALIO_CORE_EMBED_URL`, `KEDALIO_CORE_EMBED_MODEL` | no | none | An OpenAI-compatible embeddings server and model, for search by meaning. |
-| `KEDALIO_CORE_BACKUP_DIR` | no | none (`/data/backups` in `compose.yaml`) | Folder of the local backups. |
-| `KEDALIO_CORE_BACKUP_EVERY`, `KEDALIO_CORE_BACKUP_KEEP` | no | `24h`, `14` | How often a backup is made and how many are kept. |
-| `KEDALIO_CORE_BACKUP_S3_ENDPOINT`, `KEDALIO_CORE_BACKUP_S3_BUCKET` | for S3 backups | none | The S3-compatible store and its bucket. Needs the backup folder. |
-| `KEDALIO_CORE_BACKUP_S3_REGION`, `..._PREFIX`, `..._KEEP` | no | `auto`, `kedalio-core/`, `30` | Region, folder in the bucket, copies kept there. |
-| `KEDALIO_PORT`, `KEDALIO_IMAGE` | no | `8787`, the latest image | Read by `compose.yaml`, not by the core. |
+| Variable                                                           | Required                   | Default                                        | What it does                                                                            |
+| ------------------------------------------------------------------ | -------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `KEDALIO_CORE_TOKEN`                                               | yes, for the server        | none                                           | The bearer token, at least 32 characters. Secret: environment only.                     |
+| `KEDALIO_UPKEEP_TOKEN`                                             | no                         | none                                           | A second token for the nightly upkeep. Secret: environment only.                        |
+| `KEDALIO_EMBED_API_KEY`                                            | no                         | none                                           | Key of the embeddings server. Secret: environment only.                                 |
+| `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`                     | only for S3 backups        | none                                           | The store's keys. Secret: environment only.                                             |
+| `KEDALIO_RECOVERY_CODE`                                            | only for `kedalio-restore` | none                                           | Checks a backup's tag. Secret: environment only.                                        |
+| `KEDALIO_CORE_DATA`                                                | no                         | `data` (`/data/core` in the image)             | Folder of `core.db` and the instance key.                                               |
+| `KEDALIO_CORE_LISTEN`                                              | no                         | `127.0.0.1:8787` (`0.0.0.0:8787` in the image) | Address to listen on.                                                                   |
+| `KEDALIO_CORE_PUBLIC_URL`                                          | for claude.ai and phones   | none                                           | The https address the core is reached at; turns sign-in (OAuth) on. It must not change. |
+| `KEDALIO_CORE_CLIENT_IP_HEADER`                                    | behind a proxy             | none                                           | Header the proxy sets with the client's address.                                        |
+| `KEDALIO_CORE_TRUSTED_PROXIES`                                     | behind a proxy             | none                                           | Addresses or CIDRs of the proxies in front.                                             |
+| `KEDALIO_CORE_LANGUAGE`                                            | no                         | English                                        | `English` or `Italian`, fixed when the database is made.                                |
+| `KEDALIO_CORE_OWNER`, `KEDALIO_CORE_LABEL`                         | no                         | none                                           | Your name for the clients' instructions; a word shown beside the address.               |
+| `KEDALIO_CORE_EMBED_URL`, `KEDALIO_CORE_EMBED_MODEL`               | no                         | none                                           | An OpenAI-compatible embeddings server and model, for search by meaning.                |
+| `KEDALIO_CORE_BACKUP_DIR`                                          | no                         | none (`/data/backups` in `compose.yaml`)       | Folder of the local backups.                                                            |
+| `KEDALIO_CORE_BACKUP_EVERY`, `KEDALIO_CORE_BACKUP_KEEP`            | no                         | `24h`, `14`                                    | How often a backup is made and how many are kept.                                       |
+| `KEDALIO_CORE_BACKUP_S3_ENDPOINT`, `KEDALIO_CORE_BACKUP_S3_BUCKET` | for S3 backups             | none                                           | The S3-compatible store and its bucket. Needs the backup folder.                        |
+| `KEDALIO_CORE_BACKUP_S3_REGION`, `..._PREFIX`, `..._KEEP`          | no                         | `auto`, `kedalio-core/`, `30`                  | Region, folder in the bucket, copies kept there.                                        |
+| `KEDALIO_PORT`, `KEDALIO_IMAGE`                                    | no                         | `8787`, the latest image                       | Read by `compose.yaml`, not by the core.                                                |
 
 The time zone of a new database is `TZ` in `compose.yaml` (default `UTC`). The README has the full table.
 
