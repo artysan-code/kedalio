@@ -36,24 +36,39 @@ func (p *Passkeys) now() time.Time {
 
 // Challenge is a new one-time challenge for a purpose.
 func (p *Passkeys) challenge(ctx context.Context, purpose string) (string, error) {
+	return p.challengeFor(ctx, purpose, challengeTTL)
+}
+
+// challengeFor is a challenge that lives for ttl.
+func (p *Passkeys) challengeFor(ctx context.Context, purpose string, ttl time.Duration) (string, error) {
 	c := randomToken(32)
 	now := p.now()
 	if _, err := p.db.ExecContext(ctx, "delete from challenges where expires < ?", now.UnixMilli()); err != nil {
 		return "", err
 	}
 	_, err := p.db.ExecContext(ctx, "insert into challenges (challenge, purpose, expires) values (?, ?, ?)",
-		c, purpose, now.Add(challengeTTL).UnixMilli())
+		c, purpose, now.Add(ttl).UnixMilli())
 	return c, err
 }
 
 // consume spends a challenge: true once, when it was made for this purpose and has not expired.
 func (p *Passkeys) consume(ctx context.Context, c, purpose string) bool {
+	return p.consumeIn(ctx, p.db, c, purpose)
+}
+
+// rowQuerier is a database or a transaction: the database holds one connection, so inside a transaction every
+// statement goes through it.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (p *Passkeys) consumeIn(ctx context.Context, q rowQuerier, c, purpose string) bool {
 	if c == "" {
 		return false
 	}
 	var got string
 	var expires int64
-	err := p.db.QueryRowContext(ctx, "delete from challenges where challenge = ? returning purpose, expires", c).
+	err := q.QueryRowContext(ctx, "delete from challenges where challenge = ? returning purpose, expires", c).
 		Scan(&got, &expires)
 	return err == nil && got == purpose && expires >= p.now().UnixMilli()
 }

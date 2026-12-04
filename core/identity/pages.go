@@ -47,6 +47,8 @@ var texts = map[string]map[string]string{
 		"approveDenied":  "The request was refused.",
 		"setupLead":      "To make the passkey, approve this code on the server. It is good for 10 minutes.",
 		"allow":          "Connect",
+		"stepUpNeeded":   "Connecting a client needs your passkey, and it was not given. Go back and try again.",
+		"stepUpHint":     "Your passkey will ask you to confirm.",
 		"deny":           "Cancel",
 		"invalid":        "This link is not valid.",
 		"failed":         "That did not work: {why}",
@@ -79,6 +81,8 @@ var texts = map[string]map[string]string{
 		"approveDenied":  "La richiesta è stata rifiutata.",
 		"setupLead":      "Per creare la passkey, approva questo codice sul server. Vale 10 minuti.",
 		"allow":          "Collega",
+		"stepUpNeeded":   "Per collegare un client serve la tua passkey, e non è stata data. Torna indietro e riprova.",
+		"stepUpHint":     "La passkey ti chiederà di confermare.",
 		"deny":           "Annulla",
 		"invalid":        "Questo link non è valido.",
 		"failed":         "Non è andata: {why}",
@@ -216,9 +220,9 @@ func consentPage(lang, client string, params map[string][]string) string {
 	// the name is whatever the client registered with, so the page also shows where the sign-in will be sent
 	to := map[string]string{"client": client, "to": redirectTarget(params["redirect_uri"])}
 	return page(lang, "consent", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`,
-		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="hint">`+t(lang, "connectTo", to)+`</p><form method="post" action="/oauth/authorize">`+hidden.String()+
-			`<div class="stack"><button name="decision" value="allow" class="pri">`+t(lang, "allow", nil)+
-			`</button><button name="decision" value="deny" class="ghost">`+t(lang, "deny", nil)+`</button></div></form>`, nil)
+		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="hint">`+t(lang, "connectTo", to)+`</p><form id="consent" method="post" action="/oauth/authorize">`+hidden.String()+
+			`<div class="stack"><button id="allow" name="decision" value="allow" class="pri">`+t(lang, "allow", nil)+
+			`</button><p class="hint">`+t(lang, "stepUpHint", nil)+`</p><button name="decision" value="deny" class="ghost">`+t(lang, "deny", nil)+`</button></div></form>`, nil)
 }
 
 // approvalPage is how a client with no session is connected: the page asks for a code and waits for the owner to

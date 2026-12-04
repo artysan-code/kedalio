@@ -5,6 +5,10 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ## Unreleased
 
+### Security
+
+- Connecting a client now asks for your passkey on the consent page, not only a signed-in browser: a stolen session cookie can no longer approve a new client. The passkey confirmation is for that one consent, lasts 60 seconds and works once.
+
 ### Fixed
 
 - A new task never takes the id of an existing one: a collision of the random part draws again (up to 8 times) instead of overwriting the task.

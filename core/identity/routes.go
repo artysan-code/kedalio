@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -106,6 +107,8 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		i.signedIn(w, r)
+	case m == http.MethodPost && p == "/api/auth/step-up/options":
+		i.stepUpOptions(w, r)
 	case m == http.MethodPost && p == "/api/auth/sign-out":
 		i.Auth.EndSession(r.Context(), r)
 		http.SetCookie(w, Cookie("", i.https))
@@ -216,7 +219,7 @@ func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
 func (i *Identity) wait(path, ip string) int {
 	now := time.Now()
 	switch path {
-	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey":
+	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options":
 		return i.forms.Take(ip, now)
 	case "/api/auth/approval/start", "/api/auth/approval/cancel":
 		return i.forms.Take(ip, now)
@@ -246,6 +249,10 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 	}
 	decision := params.Get("decision")
 	params.Del("decision")
+	// the step-up rides with the consent and is never an OAuth parameter
+	nonce, proof := params.Get("step_up_nonce"), params.Get("step_up_assertion")
+	params.Del("step_up_nonce")
+	params.Del("step_up_assertion")
 	client, message, err := i.Auth.CheckAuthorize(r.Context(), params)
 	if err != nil {
 		i.fail(w, err)
@@ -275,7 +282,20 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 	}
 	var to string
 	if decision == "allow" {
-		to, err = i.Auth.IssueCode(r.Context(), params)
+		// the session alone does not connect a client: the owner's passkey signs this very consent
+		var a Assertion
+		if json.Unmarshal([]byte(proof), &a) != nil {
+			a = Assertion{}
+		}
+		act := StepUp{Action: ActionConsent, Client: params.Get("client_id"), Scope: Scope, Nonce: nonce, Session: i.Auth.SessionID(r.Context(), r)}
+		err = i.Passkeys.ApplyStepUp(r.Context(), act, a, func(tx *sql.Tx) (err error) {
+			to, err = i.Auth.issueCode(r.Context(), tx, params)
+			return err
+		})
+		if errors.Is(err, ErrStepUp) {
+			writeHTML(w, http.StatusForbidden, errorPage(lang, t(lang, "stepUpNeeded", nil)))
+			return
+		}
 	} else {
 		to, err = i.Auth.Denied(params)
 	}
@@ -286,6 +306,33 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusFound)
+}
+
+// stepUpOptions is the challenge a step-up is asked with. It needs the session; the act is named by the server's own
+// constants and the nonce is the server's, so the client only says which client it means to connect.
+func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Action   string `json:"action"`
+		ClientID string `json:"client_id"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	sid := i.Auth.SessionID(r.Context(), r)
+	if sid == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first"})
+		return
+	}
+	if body.Action != ActionConsent || body.ClientID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown action"})
+		return
+	}
+	o, nonce, err := i.Passkeys.StepUpOptions(r.Context(), StepUp{Action: ActionConsent, Client: body.ClientID, Scope: Scope, Session: sid})
+	if err != nil {
+		i.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"options": o, "nonce": nonce})
 }
 
 // signedIn gives the browser a session.

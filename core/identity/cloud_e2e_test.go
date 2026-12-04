@@ -23,7 +23,8 @@ func (r *rig) connectAs(t *testing.T, name, redirect string) string {
 	verifier := randomToken(32)
 	agree := url.Values{"client_id": {id}, "redirect_uri": {redirect}, "response_type": {"code"}, "state": {"s"},
 		"code_challenge": {pkce(t, verifier)}, "code_challenge_method": {"S256"}, "resource": {r.srv.URL + "/mcp"}, "decision": {"allow"}}
-	res = r.postForm(t, r.owner, "/oauth/authorize", agree)
+	nonce, a := r.stepUpFor(t, id)
+	res = r.postForm(t, r.owner, "/oauth/authorize", withStepUp(t, agree, nonce, a))
 	back, _ := url.Parse(res.Header.Get("Location"))
 	if res.StatusCode != 302 || back.Scheme+"://"+back.Host+back.Path != redirect {
 		t.Fatalf("consent for %s: %d %v", name, res.StatusCode, back)

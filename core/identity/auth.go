@@ -216,6 +216,19 @@ func (a *Auth) Session(ctx context.Context, r *http.Request) bool {
 	return true
 }
 
+// SessionID is the id of the live session the request carries (not its token), or "" when there is none. A step-up is
+// bound to it, so an assertion made in one session is no use in another.
+func (a *Auth) SessionID(ctx context.Context, r *http.Request) string {
+	if !a.Session(ctx, r) {
+		return ""
+	}
+	var id string
+	if a.db.QueryRowContext(ctx, "select id from sessions where hash = ?", hash(sessionToken(r))).Scan(&id) != nil {
+		return ""
+	}
+	return id
+}
+
 // EndSession ends the session the request carries.
 func (a *Auth) EndSession(ctx context.Context, r *http.Request) {
 	if t := sessionToken(r); t != "" {
@@ -420,8 +433,17 @@ func (a *Auth) CheckAuthorize(ctx context.Context, p url.Values) (c *Client, mes
 // IssueCode is a code for the owner who agreed: the tokens it turns into are the owner's. It returns where to send
 // the browser back.
 func (a *Auth) IssueCode(ctx context.Context, p url.Values) (string, error) {
+	return a.issueCode(ctx, a.db, p)
+}
+
+// execer is a database or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func (a *Auth) issueCode(ctx context.Context, db execer, p url.Values) (string, error) {
 	code := randomToken(32)
-	if _, err := a.db.ExecContext(ctx,
+	if _, err := db.ExecContext(ctx,
 		"insert into oauth_codes (hash, client, redirect, challenge, resource, scope, expires) values (?, ?, ?, ?, ?, ?, ?)",
 		hash(code), p.Get("client_id"), p.Get("redirect_uri"), p.Get("code_challenge"), p.Get("resource"), Scope,
 		a.now().Add(codeTTL).UnixMilli()); err != nil {

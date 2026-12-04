@@ -248,7 +248,8 @@ func TestAnMCPClientConnectsThroughOAuthWithAPasskey(t *testing.T) {
 		t.Fatalf("cross-site consent = %d", res.StatusCode)
 	}
 	codeOf := func() string {
-		res := r.postForm(t, r.owner, "/oauth/authorize", agree)
+		nonce, a := r.stepUpFor(t, clientID)
+		res := r.postForm(t, r.owner, "/oauth/authorize", withStepUp(t, agree, nonce, a))
 		back, _ := url.Parse(res.Header.Get("Location"))
 		if res.StatusCode != 302 || back.Query().Get("state") != "xyz" || back.Query().Get("iss") != r.srv.URL ||
 			back.Scheme+"://"+back.Host+back.Path != redirect {

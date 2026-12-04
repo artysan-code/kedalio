@@ -55,6 +55,39 @@
       done(D.next);
     });
   }
+  if (D.view === "consent") {
+    // the session is not enough to connect a client: the passkey signs this consent. Denying needs nothing.
+    const form = $("consent");
+    $("allow").onclick = guard(async () => {
+      const client = form.elements.client_id.value;
+      const { options, nonce } = await post("/api/auth/step-up/options", {
+        action: "oauth-consent",
+        client_id: client,
+      });
+      const cred = await navigator.credentials.get({
+        publicKey: { ...options, challenge: unb64u(options.challenge), allowCredentials: [] },
+      });
+      const add = (name, value) => {
+        const el = document.createElement("input");
+        el.type = "hidden";
+        el.name = name;
+        el.value = value;
+        form.append(el);
+      };
+      add("decision", "allow");
+      add("step_up_nonce", nonce);
+      add(
+        "step_up_assertion",
+        JSON.stringify({
+          credential: b64u(cred.rawId),
+          authenticatorData: b64u(cred.response.authenticatorData),
+          clientDataJSON: b64u(cred.response.clientDataJSON),
+          signature: b64u(cred.response.signature),
+        }),
+      );
+      form.submit();
+    });
+  }
   const show = (id, on) => $(id).classList.toggle("hidden", !on);
   const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   // approval waits for the owner to approve a code: the page asks for the code when begin is called, not before (a link
