@@ -25,6 +25,12 @@ Enforced in the core (`core/mcp/policy.go`), not only asked of the model:
 - It may not restore anything, and may not write task pages (`tasks/t-….md`, which belong to the tasks tools), but it may
   edit a task's `log.md` to put a summary above its entries. It cannot edit or rewrite the inbox or diary days (they are
   only added to); the inbox is emptied only through `memory_upkeep`, once the entry stands on another page.
+- It never writes project cards, the owner's own pages (the Self area) or `views/`: no write, remember or delete, and
+  no move that would relink them.
+- At most 200 writes in 24 hours, counted from the database, so a new run or a restart does not reset it. A move counts
+  the pages it relinks.
+- The hubs job offers only pages over 500 words with at least two sections that the upkeep did not create.
+- `## Earlier` is a history section, like `## History` and `## Storia`.
 - No sentence is lost: every sentence a page loses must stand, word for word, on the page itself or on the pages named
   in `kept_in` (never the page being changed), or the write is refused.
 - It cannot be used as a login: the token is not an OAuth token and opens no other door.
@@ -63,7 +69,6 @@ Then, in the folder with `compose.yaml`:
 ```sh
 docker compose up -d                                  # the core, now with the upkeep token
 docker compose --profile upkeep build upkeep          # builds the image from deploy/upkeep
-docker compose run --rm -it upkeep claude             # the one-time sign-in, see below
 docker compose run --rm upkeep /upkeep/run.sh         # a first run by hand
 ```
 
@@ -73,12 +78,12 @@ docker compose run --rm upkeep /upkeep/run.sh         # a first run by hand
 
 ### The one-time Claude Code login
 
-Either:
+The supported login is the token: on a computer where Claude Code is signed in, `claude setup-token`, and put the result
+in `.env` as `CLAUDE_CODE_OAUTH_TOKEN=...` (a secret: a file only you can read, never in `compose.yaml`, a command line
+or git).
 
-- `docker compose run --rm -it upkeep claude`, then `/login` with your subscription. The login is kept in the volume
-  `upkeep-home` and survives rebuilds; or
-- on a computer where Claude Code is signed in, `claude setup-token`, and put the result in `.env` as
-  `CLAUDE_CODE_OAUTH_TOKEN=...` (a secret: a file only you can read, never in `compose.yaml`, a command line or git).
+Interactive `/login` inside the container (`docker compose run --rm -it upkeep claude`) is not verified: it may work,
+but do not rely on it.
 
 If the first run says the probe failed, the login is what is missing; if it says it cannot reach the core,
 `KEDALIO_UPKEEP_TOKEN` is not the one the core was started with (restart the core after changing it), or the core is down.
