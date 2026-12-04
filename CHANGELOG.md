@@ -7,6 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Changed
 
+- A refused card write is fixable on the first retry: a stale `base_rev` answers with the current rev and the current card text, and a card over 150 words says its word count, how many words to cut and the words per section.
 - `memory_list` health looks at live pages only and no longer answers `secret_revisions`; old revisions that look secret are listed by `kedalio-core revisions scan` (path and revision, never the value).
 
 ### Fixed

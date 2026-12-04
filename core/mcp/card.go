@@ -40,12 +40,16 @@ func (s *Server) saveCard(ctx context.Context, project, body string, base *int, 
 		return nil, refusal("base_rev", problem, "read the card (memory_read card) and pass its rev as base_rev")
 	}
 	if have != *base {
-		return nil, refusal("base_rev", fmt.Sprintf("the card changed meanwhile (now rev %d)", have),
-			"read the card again, fold your change into it and write with the new rev")
+		// the current text rides along so the retry needs no read; it is the card itself, nothing else
+		fix := fmt.Sprintf("the card does not exist yet: write it with base_rev %d", have)
+		if cur != nil {
+			fix = fmt.Sprintf("fold your change into the current card below and write again with base_rev %d. Current card:\n%s", have, cur.Body)
+		}
+		return nil, refusal("base_rev", fmt.Sprintf("the card changed meanwhile (now rev %d)", have), fix)
 	}
 	if n := pageWords(body); n > cardWords {
-		return nil, refusal("body", fmt.Sprintf("the card is %d words, the limit is %d", n, cardWords),
-			"keep Last time, Next (refs only), Urgent and Memory; drop detail that lives in the repository or the tasks")
+		return nil, refusal("body", fmt.Sprintf("the card is %d words, the limit is %d: cut at least %d", n, cardWords, n-cardWords),
+			"words per section: "+cardSectionWords(body)+". Keep Last time, Next (refs only), Urgent and Memory; drop detail that lives in the repository or the tasks")
 	}
 	fm := memory.FrontMatter(body)
 	if fm["is"] != "card" || fm["kind"] == "" {
@@ -63,6 +67,28 @@ func (s *Server) saveCard(ctx context.Context, project, body string, base *int, 
 		return nil, &callError{issues}
 	}
 	return r, nil
+}
+
+// cardSectionWords counts the words under each of the card's sections (a heading line naming it, heading, bold or
+// plain), the words before the first one under «other»; the heading's own words count in its section.
+func cardSectionWords(body string) string {
+	names := []string{"Last time", "Next", "Urgent", "Memory"}
+	counts := map[string]int{}
+	cur := "other"
+	for _, line := range strings.Split(withoutFront(body), "\n") {
+		head := strings.ToLower(strings.Trim(strings.TrimSpace(line), "#*_: "))
+		for _, n := range names {
+			if head == strings.ToLower(n) {
+				cur = n
+			}
+		}
+		counts[cur] += len(wordRe.FindAllString(line, -1))
+	}
+	parts := make([]string, 0, 5)
+	for _, n := range append(names, "other") {
+		parts = append(parts, fmt.Sprintf("%s %d", n, counts[n]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // editedCard is a card's text with one passage replaced, for an edit that goes through the same checks as a write.
