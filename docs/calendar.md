@@ -25,7 +25,8 @@ Never in the feed, whatever the detail: notes, people, projects, links, labels.
 
 ## What is in it
 
-Open tasks (todo, doing, waiting) of the owner with a due day from 14 days ago to 365 days ahead. A task with a time is an
+Open tasks (todo, doing, waiting) that are the owner's own, with a due day (a task for, assigned to or waiting on
+someone else is left out, the same rule as the app's "others" view), from 14 days ago to 365 days ahead. A task with a time is an
 event at that time in the owner's time zone; one without is an all-day event.
 
 ## Stop it

@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,13 +12,15 @@ import (
 	"time"
 
 	"kedalio/core/identity"
+	"kedalio/core/memory"
 )
 
 type calendarEnv struct {
-	srv *httptest.Server
-	db  *sql.DB
-	tk  *identity.Tokens
-	ctx context.Context
+	srv   *httptest.Server
+	db    *sql.DB
+	store *memory.Store
+	tk    *identity.Tokens
+	ctx   context.Context
 }
 
 func newCalendarEnv(t *testing.T) calendarEnv {
@@ -30,18 +33,22 @@ func newCalendarEnv(t *testing.T) calendarEnv {
 	t.Cleanup(func() { stop(); inst.Close() })
 	srv := httptest.NewServer(inst.Handler)
 	t.Cleanup(srv.Close)
-	return calendarEnv{srv, inst.DB, identity.NewTokens(inst.DB), ctx}
+	return calendarEnv{srv, inst.DB, inst.store, identity.NewTokens(inst.DB), ctx}
 }
 
-func (e calendarEnv) addTask(t *testing.T, id, title, status, due, at string) {
+// addTask writes a task page, as the feed reads tasks from the pages and not from the index alone. extra is front
+// matter lines, e.g. `owner: "bob"` (assigned to bob).
+func (e calendarEnv) addTask(t *testing.T, id, title, status, due, at string, extra ...string) {
 	t.Helper()
-	grp := map[string]string{"todo": "open", "doing": "active", "waiting": "paused", "done": "closed"}[status]
-	var tm any
+	fm := fmt.Sprintf("id: %q\ntitle: %q\nstatus: %q\ndue: %q\n", id, title, status, due)
 	if at != "" {
-		tm = at
+		fm += fmt.Sprintf("time: %q\n", at)
 	}
-	if _, err := e.db.Exec(`insert into task_index (id, title, status, grp, due, time) values (?, ?, ?, ?, ?, ?)`,
-		id, title, status, grp, due, tm); err != nil {
+	for _, l := range extra {
+		fm += l + "\n"
+	}
+	body := "---\n" + fm + "created: \"2026-10-01T08:00:00.000Z\"\nupdated: \"2026-10-02T08:00:00.000Z\"\n---\n\n# Task\n\nNotes.\n"
+	if _, err := e.store.Write(e.ctx, "tasks/"+id+".md", body, "t"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -73,9 +80,8 @@ func TestCalendarFeedWindowDetailAndHostileTitles(t *testing.T) {
 	e.addTask(t, "t-edge-far", "edge far", "waiting", day(365), "")
 	e.addTask(t, "t-done", "finished", "done", day(3), "")
 	e.addTask(t, "t-evil", "x\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM", "todo", day(5), "")
-	if _, err := e.db.Exec(`insert into task_index (id, title, status, grp, due, for_) values ('t-other', 'not mine', 'todo', 'open', ?, 'bob')`, day(3)); err != nil {
-		t.Fatal(err)
-	}
+	e.addTask(t, "t-other", "not mine", "todo", day(3), "", `owner: "bob"`)
+	e.addTask(t, "t-waits", "waits on bob", "waiting", day(3), "", `owner: "bob"`)
 
 	priv, err := e.tk.CreateWith(e.ctx, "phone", "calendar", "private")
 	if err != nil {
@@ -90,7 +96,7 @@ func TestCalendarFeedWindowDetailAndHostileTitles(t *testing.T) {
 			t.Errorf("missing %s in\n%s", id, body)
 		}
 	}
-	for _, id := range []string{"t-old@", "t-far@", "t-done@", "t-other@"} {
+	for _, id := range []string{"t-old@", "t-far@", "t-done@", "t-other@", "t-waits@"} {
 		if strings.Contains(body, id) {
 			t.Errorf("%s must be outside the window or the owner's open tasks", id)
 		}

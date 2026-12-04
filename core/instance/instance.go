@@ -295,7 +295,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		tk := identity.NewTokens(sqldb)
 		inst.Handler = calendarFeed(inst.Handler, tk.LookupCalendar,
 			func(ctx context.Context, from, to string) ([]tasks.Due, error) {
-				return tasks.OpenDue(ctx, sqldb, book.Me, from, to)
+				return book.OpenDue(ctx, from, to)
 			},
 			loc, cfg.ClientIP, time.Now)
 	}

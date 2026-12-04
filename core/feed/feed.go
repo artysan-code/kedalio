@@ -40,7 +40,7 @@ func Window(now time.Time, zone *time.Location) (from, to string) {
 const maxTitle = 500
 
 // Render is the feed for items. DTSTAMP is midnight UTC of today, not the time of the request, so the same tasks give
-// the same bytes all day and the ETag can say «unchanged». An item whose day does not parse is left out.
+// the same bytes all day and the ETag can say «unchanged». An item whose day does not parse, or whose id leaves no UID, is left out.
 func Render(items []Item, detail Detail, now time.Time, zone *time.Location) []byte {
 	var b strings.Builder
 	line := func(s string) { fold(&b, s) }
@@ -51,7 +51,8 @@ func Render(items []Item, detail Detail, now time.Time, zone *time.Location) []b
 	stamp := now.UTC().Format("20060102") + "T000000Z"
 	for _, it := range items {
 		day, err := time.ParseInLocation(time.DateOnly, it.Due, zone)
-		if err != nil {
+		id := uid(it.ID)
+		if err != nil || id == "" {
 			continue
 		}
 		start := "DTSTART;VALUE=DATE:" + day.Format("20060102")
@@ -63,7 +64,7 @@ func Render(items []Item, detail Detail, now time.Time, zone *time.Location) []b
 			summary = escape(it.Title)
 		}
 		line("BEGIN:VEVENT")
-		line("UID:" + uid(it.ID) + "@kedalio")
+		line("UID:" + id + "@kedalio")
 		line("DTSTAMP:" + stamp)
 		line(start)
 		line("SUMMARY:" + summary)

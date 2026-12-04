@@ -24,6 +24,13 @@ func TestPrivateFeedSaysOnlyTaskDue(t *testing.T) {
 	}
 }
 
+func TestItemWithNoUsableIDIsLeftOut(t *testing.T) {
+	out := string(Render([]Item{{ID: "/_ ", Title: "x", Due: "2026-12-10"}, {ID: "t-3", Title: "y", Due: "2026-12-10"}}, Private, now, time.UTC))
+	if strings.Contains(out, "UID:@kedalio") || strings.Count(out, "BEGIN:VEVENT") != 1 {
+		t.Errorf("an empty UID was emitted:\n%s", out)
+	}
+}
+
 func TestTitlesFeedEscapesAndTimedTaskIsInUTC(t *testing.T) {
 	zone, _ := time.LoadLocation("Europe/Rome")
 	out := string(Render([]Item{{ID: "t-2", Title: `a\b;c,d`, Due: "2026-12-10", Time: "09:30"}}, Titles, now, zone))

@@ -2,8 +2,7 @@ package tasks
 
 import (
 	"context"
-	"database/sql"
-	"strings"
+	"slices"
 )
 
 // Due is an open task that has a due day, as much of it as the calendar feed may tell.
@@ -11,25 +10,23 @@ type Due struct {
 	ID, Title, Day, Time string
 }
 
-// OpenDue is the open tasks (todo, doing, waiting) of the account `me` with a due day from `from` to `to` (both
-// YYYY-MM-DD, inclusive), by day then time. A task with no `for` is for the account, as in Query.
-func OpenDue(ctx context.Context, sqldb *sql.DB, me, from, to string) ([]Due, error) {
-	rows, err := sqldb.QueryContext(ctx,
-		`select id, title, due, coalesce(time, '') from task_index
-		 where grp <> ? and due is not null and due >= ? and due <= ? and coalesce(for_, ?) = ?
-		 order by due, coalesce(time, '99'), id`,
-		string(GroupClosed), from, to, strings.ToLower(me), strings.ToLower(me))
+// OpenDue is the owner's own open tasks (todo, doing, waiting, snoozed) with a due day from `from` to `to` (both
+// YYYY-MM-DD, inclusive), by day then time. "Own" is the app's: a task OtherOf names someone for (waiting on, assigned
+// to or for another person) is left out, so the feed and the views cannot disagree.
+func (b *Book) OpenDue(ctx context.Context, from, to string) ([]Due, error) {
+	ts, err := b.Query(ctx, Filter{
+		Group: []Group{GroupOpen, GroupActive, GroupPaused}, From: from, To: to,
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	own := b.Store.Areas.Self
 	var out []Due
-	for rows.Next() {
-		var d Due
-		if err := rows.Scan(&d.ID, &d.Title, &d.Day, &d.Time); err != nil {
-			return nil, err
+	for _, t := range ts {
+		if t.Due == "" || OtherOf(t, b.Me, own) != "" {
+			continue
 		}
-		out = append(out, d)
+		out = append(out, Due{ID: t.ID, Title: t.Title, Day: t.Due, Time: t.Time})
 	}
-	return out, rows.Err()
+	return slices.Clip(out), nil
 }

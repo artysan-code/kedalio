@@ -7,7 +7,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Added
 
-- A calendar feed of your open tasks with a due day: `kedalio-core tokens create <name> -policy calendar [-detail private|titles] -public-url <url>` prints a `/calendar/<token>.ics` URL once, to subscribe to from a calendar app. By default entries say only "Task due"; `titles` adds the title. See `docs/calendar.md` and the new section of `SECURITY.md` (the calendar provider is a third party).
+- A calendar feed of your own open tasks with a due day (not those for, assigned to or waiting on someone else): `kedalio-core tokens create <name> -policy calendar [-detail private|titles] -public-url <url>` prints a `/calendar/<token>.ics` URL once, to subscribe to from a calendar app. By default entries say only "Task due"; `titles` adds the title. See `docs/calendar.md` and the new section of `SECURITY.md` (the calendar provider is a third party).
 
 ### Security
 
