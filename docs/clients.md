@@ -28,6 +28,13 @@ In every snippet `kedalio-core` may be a full path (`/home/alice/.local/bin/keda
 `https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
 you commit.
 
+## Seeing and narrowing what is connected
+
+Open `/access` on your Kedalio (sign in with your passkey first). It lists each client you approved: its name, whether it
+is local or cloud, its scope, when it was approved and when it was last used. You can revoke a client (it has to be
+approved again) or lower its scope from `full` to `inbox` or `read`. Raising a scope is not there: run
+`kedalio-core clients scope <id> <level>` on the server.
+
 ## Claude Code
 
 Local, and the plugin route, are in [local.md](local.md#claude-code). Without the plugin:

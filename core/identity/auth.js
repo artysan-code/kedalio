@@ -92,6 +92,20 @@
       form.submit();
     });
   }
+  if (D.view === "access") {
+    // revoking and lowering only narrow access: the session is enough, no passkey
+    $("clients").onclick = guard(async (e) => {
+      const el = e.target.closest("button");
+      if (!el) return;
+      if (el.classList.contains("revoke")) {
+        if (!confirm(S.accessSure)) return;
+        await post("/api/access/revoke", { client_id: el.dataset.id });
+      } else if (el.classList.contains("lower")) {
+        await post("/api/access/lower", { client_id: el.dataset.id, scope: el.dataset.scope });
+      } else return;
+      location.reload();
+    });
+  }
   const show = (id, on) => $(id).classList.toggle("hidden", !on);
   const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
   // approval waits for the owner to approve a code: the page asks for the code when begin is called, not before (a link

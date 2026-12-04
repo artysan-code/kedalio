@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/url"
 	"strings"
@@ -83,6 +84,38 @@ func (a *Auth) SetClientScope(ctx context.Context, id, scope string) (bool, erro
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ErrNotLower is a request to lower a scope that would keep or raise it.
+var ErrNotLower = errors.New("a scope can only be lowered here")
+
+// LowerClientScope narrows a registered client to scope, which must be a valid scope narrower than the one stored. It is
+// the only scope change a session alone may make (the access page): raising stays with SetClientScope and the step-up.
+// The check and the update are one transaction, so two requests cannot swap a narrow scope for a wide one. It is whether
+// the client exists.
+func (a *Auth) LowerClientScope(ctx context.Context, id, scope string) (bool, error) {
+	if !ValidScope(scope) {
+		return true, ErrNotLower
+	}
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var cur string
+	if err := tx.QueryRowContext(ctx, "select scope from oauth_clients where id = ?", id).Scan(&cur); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if scopeRank(scope) >= scopeRank(cur) {
+		return true, ErrNotLower
+	}
+	if _, err := tx.ExecContext(ctx, "update oauth_clients set scope = ? where id = ?", scope, id); err != nil {
+		return true, err
+	}
+	return true, tx.Commit()
 }
 
 // RevokeClient ends all of a client's access at once and forgets it: its tokens and codes are deleted, so an access

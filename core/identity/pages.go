@@ -52,6 +52,20 @@ var texts = map[string]map[string]string{
 		"deny":           "Cancel",
 		"invalid":        "This link is not valid.",
 		"failed":         "That did not work: {why}",
+		"accessTitle":    "Access",
+		"accessIntro":    "The clients you approved. Revoking or lowering takes effect on their next call. Nothing here raises access.",
+		"accessNone":     "No client is connected.",
+		"accessLocal":    "local",
+		"accessCloud":    "cloud",
+		"accessScope":    "Scope",
+		"accessApproved": "Approved",
+		"accessUsed":     "Last used",
+		"accessNever":    "never",
+		"accessLower":    "Lower to {scope}",
+		"accessRevoke":   "Revoke",
+		"accessSure":     "Revoke this client? It will have to be approved again.",
+		"accessRaise":    "To raise a scope, run on the server: kedalio-core clients scope <id> <level>",
+		"accessOpen":     "Manage access",
 	},
 	"it": {
 		"title":          "Kedalio",
@@ -86,6 +100,20 @@ var texts = map[string]map[string]string{
 		"deny":           "Annulla",
 		"invalid":        "Questo link non è valido.",
 		"failed":         "Non è andata: {why}",
+		"accessTitle":    "Accessi",
+		"accessIntro":    "I client che hai approvato. Revocare o abbassare vale dalla loro prossima chiamata. Qui non si alza nessun accesso.",
+		"accessNone":     "Nessun client collegato.",
+		"accessLocal":    "locale",
+		"accessCloud":    "cloud",
+		"accessScope":    "Ambito",
+		"accessApproved": "Approvato",
+		"accessUsed":     "Ultimo uso",
+		"accessNever":    "mai",
+		"accessLower":    "Abbassa a {scope}",
+		"accessRevoke":   "Revoca",
+		"accessSure":     "Revocare questo client? Dovrà essere approvato di nuovo.",
+		"accessRaise":    "Per alzare un ambito, sul server esegui: kedalio-core clients scope <id> <livello>",
+		"accessOpen":     "Gestisci gli accessi",
 	},
 }
 
@@ -156,6 +184,13 @@ button.ghost{background:none;border-color:transparent;color:var(--accent)}button
 .cmd{margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--raised);font:13px ui-monospace,monospace;word-break:break-all}
 a{color:var(--accent)}
 .hidden{display:none!important}
+body[data-view=access] .card{max-width:44rem}
+.client{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:6px}
+.client h2{margin:0 0 4px;font-size:16px;word-break:break-word}
+.client dl{margin:0 0 8px;display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;font-size:13px;color:var(--dim)}
+.client dd{margin:0;word-break:break-word}
+.row{display:flex;flex-wrap:wrap;gap:8px}.row button{width:auto;height:36px;font-size:13px}
+button.crit{color:var(--crit)}
 @media(max-width:560px){body{display:block;padding:0}.card{max-width:none;min-height:100dvh;border-radius:0;box-shadow:none;padding:28px 20px 32px}
 button{height:46px}}`
 
@@ -183,7 +218,7 @@ func signInPage(lang, next string, hasPasskey bool) string {
 	} else {
 		body += `<p class="note">` + t(lang, "noPasskey", nil) + `</p>`
 	}
-	body += `</section><section id="done" class="hidden"><p>` + t(lang, "signedIn", nil) + `</p></section>`
+	body += `</section><section id="done" class="hidden"><p>` + t(lang, "signedIn", nil) + `</p><p><a href="/access">` + t(lang, "accessOpen", nil) + `</a></p></section>`
 	return page(lang, "sign-in", `<h1>`+t(lang, "signIn", nil)+`</h1>`, body, map[string]string{"next": next})
 }
 
@@ -267,4 +302,53 @@ func redirectTarget(uris []string) string {
 		return "?"
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+// accessPage is what the owner has approved: each OAuth client, with the two acts that only narrow access. Every string
+// a client chose (its name, its host) goes through t or EscapeString. The script reads data-id and data-scope off the buttons.
+func accessPage(lang string, clients []ClientInfo) string {
+	var b strings.Builder
+	b.WriteString(`<section id="main"><p class="lead">` + t(lang, "accessIntro", nil) + `</p><div id="clients">`)
+	if len(clients) == 0 {
+		b.WriteString(`<p>` + t(lang, "accessNone", nil) + `</p>`)
+	}
+	for _, c := range clients {
+		kind := "accessLocal"
+		if c.Remote {
+			kind = "accessCloud"
+		}
+		used := t(lang, "accessNever", nil)
+		if c.LastUsed != "" {
+			used = html.EscapeString(shortTime(c.LastUsed))
+		}
+		id := html.EscapeString(c.ID)
+		b.WriteString(`<article class="client"><h2>` + html.EscapeString(c.Name) + `</h2><dl><dt>` + t(lang, kind, nil) + `</dt><dd>` + html.EscapeString(c.Host) +
+			`</dd><dt>` + t(lang, "accessScope", nil) + `</dt><dd>` + html.EscapeString(shownScope(c.Scope)) +
+			`</dd><dt>` + t(lang, "accessApproved", nil) + `</dt><dd>` + html.EscapeString(shortTime(c.Created)) +
+			`</dd><dt>` + t(lang, "accessUsed", nil) + `</dt><dd>` + used + `</dd></dl><div class="row">`)
+		for _, s := range []string{ScopeInbox, ScopeRead} {
+			if scopeRank(s) < scopeRank(c.Scope) {
+				b.WriteString(`<button class="lower" data-id="` + id + `" data-scope="` + s + `">` + t(lang, "accessLower", map[string]string{"scope": s}) + `</button>`)
+			}
+		}
+		b.WriteString(`<button class="revoke crit" data-id="` + id + `">` + t(lang, "accessRevoke", nil) + `</button></div></article>`)
+	}
+	b.WriteString(`</div><p class="hint">` + t(lang, "accessRaise", nil) + `</p></section>`)
+	return page(lang, "access", `<h1>`+t(lang, "accessTitle", nil)+`</h1>`, b.String(), nil)
+}
+
+// shownScope is the scope as the connector reads it: anything stored that is not one of the three is read.
+func shownScope(s string) string {
+	if ValidScope(s) {
+		return s
+	}
+	return ScopeRead
+}
+
+// shortTime is an RFC 3339 time as "2006-01-02 15:04"; anything shorter is shown as it is.
+func shortTime(s string) string {
+	if len(s) >= 16 && s[10] == 'T' {
+		return s[:10] + " " + s[11:16]
+	}
+	return s
 }

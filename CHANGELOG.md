@@ -9,6 +9,7 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 - A calendar feed of your own open tasks with a due day (not those for, assigned to or waiting on someone else): `kedalio-core tokens create <name> -policy calendar [-detail private|titles] -public-url <url>` prints a `/calendar/<token>.ics` URL once, to subscribe to from a calendar app. By default entries say only "Task due"; `titles` adds the title. See `docs/calendar.md` and the new section of `SECURITY.md` (the calendar provider is a third party).
 - Client scopes `read`, `inbox` and `full`: `kedalio-core approve -scope read|inbox|full <code>`, the `clients_approve` tool's `scope` argument, and `kedalio-core clients scope <id> <level>`; `clients list` shows each client's scope. `read` clients see only the tools that read, `inbox` ones may also leave facts in the inbox (memory_write remember, append where inbox); the default stays `full`.
+- An `/access` page (sign in with your passkey first): lists the clients you approved with their kind, scope, approval date and last use, and lets you revoke one or lower its scope. It only narrows access; raising stays with `kedalio-core clients scope` and the consent page.
 
 ### Changed
 

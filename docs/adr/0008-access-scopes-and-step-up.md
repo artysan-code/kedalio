@@ -16,7 +16,11 @@ Three features ship together in 1.3.0, in four branches. The owner's decisions (
    raising happens only through a step-up act.
 2. **`/access` v1** lists clients, revokes them and lowers a client's scope. Session only; names are escaped by
    `html/template` and the CSP stays strict. Approving and raising stay on the consent page (with step-up), the CLI and
-   `clients_approve`. Sessions and named tokens stay on the CLI.
+   `clients_approve`. Sessions and named tokens stay on the CLI. As built (the identity pages' own helpers, no
+   template package): every client-chosen string goes through `html.EscapeString`, the two acts are POSTs under `/api/`
+   (so the same-origin guard and the rate limit apply), and lowering goes through `LowerClientScope`, which refuses a
+   scope that is not narrower. The page reads and changes only OAuth clients, never memory, tasks or projects, so it
+   stays inside [0005](0005-memory-and-tasks.md) (sign-in).
 3. **Client scopes**, ordered `read < inbox < full`. Each tool declares its discriminator argument and an
    `ops map[string]level` next to its schema; `cloudMay`, `upkeepMay` and the composed policies (level x local/cloud,
    named tokens, upkeep) are derived from it and built once at init. `inbox` is `memory_write` append with

@@ -88,6 +88,10 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 		writeHTML(w, http.StatusOK, signInPage(lang, safeNext(r.URL.Query().Get("next")), n > 0))
 	case get && p == "/setup":
 		writeHTML(w, http.StatusOK, setupPage(lang))
+	case get && p == "/access":
+		i.accessPage(w, r, lang)
+	case m == http.MethodPost && (p == "/api/access/revoke" || p == "/api/access/lower"):
+		i.accessAct(w, r, p == "/api/access/revoke")
 	case get && p == "/assets/auth.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -219,7 +223,8 @@ func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
 func (i *Identity) wait(path, ip string) int {
 	now := time.Now()
 	switch path {
-	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options":
+	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options",
+		"/api/access/revoke", "/api/access/lower":
 		return i.forms.Take(ip, now)
 	case "/api/auth/approval/start", "/api/auth/approval/cancel":
 		return i.forms.Take(ip, now)
@@ -356,6 +361,55 @@ func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"options": o, "nonce": nonce})
+}
+
+// accessPage lists the approved clients for a signed-in owner; anyone else goes to sign in and comes back.
+func (i *Identity) accessPage(w http.ResponseWriter, r *http.Request, lang string) {
+	if !i.Auth.Session(r.Context(), r) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Location", "/sign-in?next="+url.QueryEscape("/access"))
+		w.WriteHeader(http.StatusSeeOther)
+		return
+	}
+	list, err := i.Auth.Clients(r.Context())
+	if err != nil {
+		i.fail(w, err)
+		return
+	}
+	writeHTML(w, http.StatusOK, accessPage(lang, list))
+}
+
+// accessAct is revoking a client or lowering its scope, the two acts the access page makes with the session alone: they
+// only narrow access. The client must exist; lowering goes through LowerClientScope, which refuses anything but a narrower scope.
+func (i *Identity) accessAct(w http.ResponseWriter, r *http.Request, revoke bool) {
+	var body struct {
+		ClientID string `json:"client_id"`
+		Scope    string `json:"scope"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	if !i.Auth.Session(r.Context(), r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first"})
+		return
+	}
+	var found bool
+	var err error
+	if revoke {
+		found, err = i.Auth.RevokeClient(r.Context(), body.ClientID)
+	} else {
+		found, err = i.Auth.LowerClientScope(r.Context(), body.ClientID, body.Scope)
+	}
+	switch {
+	case errors.Is(err, ErrNotLower):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	case err != nil:
+		i.fail(w, err)
+	case !found:
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "unknown client"})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
 }
 
 // signedIn gives the browser a session.
