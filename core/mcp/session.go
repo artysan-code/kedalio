@@ -88,6 +88,9 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if err != nil {
 		return nil, err
 	}
+	waiting := len(all)
+	all = tasks.Confirmed(all)
+	waiting -= len(all)
 	b := tasks.Brief(all, time.Now(), s.cfg.Tasks.Me, s.zone)
 	here := func(t tasks.Task) bool {
 		p := projects.CleanPath(t.Project)
@@ -186,6 +189,9 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 	// what is empty is left out (missed is always empty here: the brief has the missed ones); a client reads an absent
 	// prefs, memory_stale or pending_onboarding as empty
+	if waiting > 0 {
+		out["to_confirm"] = waiting
+	}
 	if len(prefs) > 0 {
 		out["prefs"] = prefs
 	}

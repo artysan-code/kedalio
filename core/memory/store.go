@@ -570,6 +570,15 @@ func (s *Store) Remove(ctx context.Context, path, by string) error {
 	return err
 }
 
+// RevisionsBy counts the revisions an author wrote at or after since (a delete leaves one too). It reads revisions_at,
+// so it stays cheap however many revisions there are.
+func (s *Store) RevisionsBy(ctx context.Context, by string, since time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "select count(*) from revisions where by = ? and at >= ?", by,
+		since.UTC().Format("2006-01-02T15:04:05.000Z")).Scan(&n)
+	return n, err
+}
+
 // History returns a page's revisions, newest first.
 func (s *Store) History(ctx context.Context, path string) ([]HistoryEntry, error) {
 	p, err := CleanPath(path)

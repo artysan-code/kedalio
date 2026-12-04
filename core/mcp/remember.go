@@ -148,6 +148,9 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		if p != "" && isTask(p) {
 			return nil, []string{about + " is a task: write its notes with tasks_save"}, nil
 		}
+		if what := s.upkeepKeepsOutAs(ctx, p, slugPath(about)); what != "" {
+			return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
+		}
 		switch {
 		case p != "":
 			tgt = &target{path: p, how: "about"}
@@ -205,6 +208,9 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 			return nil, nil, err
 		}
 		if cur != nil {
+			if what := s.upkeepKeepsOutAs(ctx, cur.Path); what != "" {
+				return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
+			}
 			line := "- " + one + " (" + day + ")"
 			head := "## Notes"
 			if s.areas == memory.AreasIT {

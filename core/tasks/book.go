@@ -873,6 +873,9 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 			}
 		}
 		in := Input{Title: s.Text, PartOf: &partOf}
+		if NeedsConfirm(*cur) {
+			in.Labels = &[]string{ToConfirm}
+		}
 		if f := ForOf(*cur); f != nil {
 			in.For = S(f.Target)
 		}

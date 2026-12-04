@@ -427,3 +427,14 @@ func TestAnOldShapePageOwnedByTheAccountIsAssignedToNoOneInTheBookAndInTheIndex(
 	b.DB.QueryRow("select count(*) from task_rels where id = 't-1' and rel = 'assigned_to'").Scan(&n)
 	eq(t, n, 1)
 }
+
+// A step promoted from a task that waits for the owner makes tasks that wait too.
+func TestPromoteCopiesTheToConfirmMark(t *testing.T) {
+	b := newBook(t)
+	p := mustAdd(t, b, Input{Title: "Parent", Notes: S("## Steps\n\n- [ ] one"), Labels: &[]string{ToConfirm, "home"}})
+	r := must(b.Promote(ctx, p.ID, []int{0}))
+	eq(t, NeedsConfirm(r.Promoted[0]), true)
+	plain := mustAdd(t, b, Input{Title: "Plain", Notes: S("## Steps\n\n- [ ] one")})
+	r = must(b.Promote(ctx, plain.ID, []int{0}))
+	eq(t, NeedsConfirm(r.Promoted[0]), false)
+}

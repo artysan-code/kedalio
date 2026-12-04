@@ -153,6 +153,9 @@ func (s *Server) taskTools() []*tool {
 				if err := s.taskSecrets(ctx, q); err != nil {
 					return nil, err
 				}
+				if err := s.taskConfirm(ctx, &q); err != nil {
+					return nil, err
+				}
 				if q.ID == "" && q.Title == "" {
 					return nil, needs("a new task", field{"title", true})
 				}
@@ -192,6 +195,45 @@ func clearNulls(raw []byte) []byte {
 		return raw
 	}
 	return out
+}
+
+// taskConfirm keeps the to-confirm label (tasks.ToConfirm) the server's. A cloud client's new task gets it, and so does
+// a task of the owner it updates (any change could put text in front of the owner as his), and its edits cannot take it
+// off or put it on another task; a full client's save of a task that has it takes it off.
+func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
+	cloud := s.policyOf(ctx) != nil
+	if cloud && q.Labels != nil && slices.ContainsFunc(*q.Labels, func(l string) bool { return strings.EqualFold(strings.TrimSpace(l), tasks.ToConfirm) }) {
+		return refusal("labels", tasks.ToConfirm+" is the server's mark on what a cloud client created", "leave it out")
+	}
+	waits := false
+	if q.ID != "" {
+		all, err := s.cfg.Tasks.List(ctx)
+		if err != nil {
+			return err
+		}
+		// an id that does not resolve is Save's refusal to give
+		if t, err := tasks.ResolveTask(all, q.ID, derefString(q.Project)); err == nil {
+			waits = cloud || tasks.NeedsConfirm(t)
+			if waits && q.Labels == nil {
+				q.Labels = &t.Labels
+			}
+		}
+	} else {
+		waits = cloud
+	}
+	if !waits {
+		return nil
+	}
+	var ls []string
+	if q.Labels != nil {
+		ls = slices.Clone(*q.Labels)
+	}
+	ls = slices.DeleteFunc(ls, func(l string) bool { return l == tasks.ToConfirm })
+	if cloud {
+		ls = append(ls, tasks.ToConfirm)
+	}
+	q.Labels = &ls
+	return nil
 }
 
 // taskSecrets refuses a tasks_save whose text holds what the memory never keeps (looksSecret): a task is a page of the

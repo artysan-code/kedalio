@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"kedalio/core/db"
 )
@@ -271,4 +272,28 @@ func TestStoreHandsTaskPagesToTheTaskIndexerAndNoOtherPage(t *testing.T) {
 func italian(s *Store) *Store {
 	s.Areas = AreasIT
 	return s
+}
+
+// RevisionsBy counts only what an author wrote at or after the cutoff: the upkeep's 24-hour write cap depends on older
+// revisions falling out of the window.
+func TestRevisionsByIgnoresRevisionsBeforeTheCutoff(t *testing.T) {
+	s, _ := memStore(t)
+	for _, p := range []string{"notes/a.md", "notes/b.md", "notes/c.md"} {
+		must(s.Write(ctx, p, "# T\n\nText.\n", "upkeep"))
+	}
+	must(s.Write(ctx, "notes/d.md", "# T\n\nText.\n", "owner"))
+	since := time.Now().Add(-24 * time.Hour)
+	if n := must(s.RevisionsBy(ctx, "upkeep", since)); n != 3 {
+		t.Fatalf("fresh revisions = %d, want 3", n)
+	}
+	old := time.Now().Add(-25 * time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
+	if _, err := s.db.ExecContext(ctx, "update revisions set at = ? where by = 'upkeep' and path != 'notes/c.md'", old); err != nil {
+		t.Fatal(err)
+	}
+	if n := must(s.RevisionsBy(ctx, "upkeep", since)); n != 1 {
+		t.Fatalf("after aging two = %d, want 1", n)
+	}
+	if n := must(s.RevisionsBy(ctx, "owner", since)); n != 1 {
+		t.Fatalf("owner = %d, want 1", n)
+	}
 }

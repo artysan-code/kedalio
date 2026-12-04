@@ -11,7 +11,8 @@ and sum up what is already written.
 The core refuses a write that loses a sentence. Every sentence a page loses must already stand, word for word, on the
 pages you name in `kept_in` (never the page you are changing). So write the destination first, then the source with
 `kept_in`. If a write is refused, read the lost sentences in the error, fix the destination, and try once more; if it is
-refused again, leave that item and say so in the report. You cannot touch task pages, restore pages or write settings.
+refused again, leave that item and say so in the report. You cannot touch task pages, restore pages or write settings, nor
+write project cards, the owner's page (`me/`) or saved views (`views/`); it makes at most 200 writes (revisions, deletes included) per 24 hours, not per run.
 
 ## Jobs
 

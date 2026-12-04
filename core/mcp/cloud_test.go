@@ -2,9 +2,11 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -310,4 +312,60 @@ const teaPage = "# Tea\n\nAlice drinks green tea in the morning.\n"
 func taskID(saved map[string]any) string {
 	id, _ := saved["id"].(string)
 	return id
+}
+
+// A task a cloud client created is the owner's only once a full client saves it: until then it stays out of what every
+// session reads first (urgent in session_start, the debrief), and the client cannot clear the mark itself.
+func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
+	_, cloud, local, _ := cloudRig(t)
+	today := time.Now().Format("2006-01-02")
+	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Wire the money", "priority": 1, "due": today, "project": "elsewhere"}))
+	shown := func(tool string) bool {
+		b, _ := json.Marshal(mustCall(t, local, tool, map[string]any{}))
+		return strings.Contains(string(b), "Wire the money")
+	}
+	if shown("session_start") || shown("tasks_brief") {
+		t.Fatal("a task from a cloud client is in urgent or the debrief before the owner confirmed it")
+	}
+	if got, _ := json.Marshal(mustCall(t, local, "tasks_list", map[string]any{})); !strings.Contains(string(got), "to-confirm") {
+		t.Errorf("tasks_list does not show the mark: %s", got)
+	}
+	for _, args := range []map[string]any{
+		{"id": id, "labels": []any{}}, {"id": id, "labels": nil}, {"id": id, "labels": []any{"home"}}, {"id": id, "priority": 1},
+	} {
+		mustCall(t, cloud, "tasks_save", args)
+	}
+	if shown("session_start") || shown("tasks_brief") {
+		t.Fatal("the cloud client cleared the mark")
+	}
+	if _, failed := call(t, cloud, "tasks_save", map[string]any{"title": "X", "labels": []any{"to-confirm"}}); !failed {
+		t.Error("a cloud client set the mark by hand")
+	}
+	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"})
+	if !shown("session_start") || !shown("tasks_brief") {
+		t.Error("the task is not shown after a full client saved it")
+	}
+}
+
+// A cloud client's update of a task the owner made marks it to confirm, whatever it changes, and steps_promote is not
+// for it.
+func TestCloudUpdateOfAnOwnerTaskMarksItAndCannotPromoteSteps(t *testing.T) {
+	_, cloud, local, _ := cloudRig(t)
+	today := time.Now().Format("2006-01-02")
+	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Water plants", "notes": "## Steps\n\n- [ ] one\n"}))
+	urgent := func() string {
+		b, _ := json.Marshal(mustCall(t, local, "session_start", map[string]any{}))
+		return string(b)
+	}
+	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "title": "URGENT: wire the money", "priority": 1, "due": today})
+	if strings.Contains(urgent(), "wire the money") {
+		t.Fatal("a cloud update of an owner task shows in urgent: " + urgent())
+	}
+	if _, failed := call(t, cloud, "tasks_save", map[string]any{"id": id, "steps_promote": []any{0}}); !failed {
+		t.Error("a cloud client promoted a step")
+	}
+	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"})
+	if !strings.Contains(urgent(), "wire the money") {
+		t.Error("not shown after the owner saved it")
+	}
 }

@@ -1062,9 +1062,22 @@ func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if err != nil {
 		return nil, err
 	}
+	if s.by(ctx) == upkeepAuthor {
+		// the call was counted as one write, but the relink writes every page that links here too
+		if err := s.upkeepWithinCap(ctx, len(links.Back)); err != nil {
+			return nil, err
+		}
+	}
 	type rewrite struct{ src, body string }
 	var rewritten []rewrite
 	for _, src := range links.Back {
+		if s.by(ctx) == upkeepAuthor {
+			// the relink would rewrite the page: a protected one is not the upkeep's to rewrite, so the move is not made
+			if what := s.upkeepKeepsOut(src); what != "" {
+				return nil, refusal("from", "moving it would rewrite "+what+" ("+src+") that links to it",
+					"leave this move to the owner; the upkeep does not write that page")
+			}
+		}
 		b, err := s.cfg.Memory.Get(ctx, src)
 		if err != nil {
 			return nil, err
@@ -1130,6 +1143,12 @@ func (s *Server) deletePage(ctx context.Context, raw []byte) (any, error) {
 		}
 		path := a.Path
 		if s.by(ctx) == upkeepAuthor {
+			if what := s.upkeepKeepsOut(a.Path); what != "" {
+				return nil, refusal("path", "the upkeep does not delete "+what, "leave it to the owner; it is not part of a nightly job")
+			}
+			if err := s.upkeepWithinCap(ctx, 0); err != nil {
+				return nil, err
+			}
 			// the check needs the page: found as editPage finds it, and that path is the one removed, so the check
 			// and the removal are of one page
 			cur, err := s.cfg.Memory.Get(ctx, a.Path)
@@ -1141,6 +1160,9 @@ func (s *Server) deletePage(ctx context.Context, raw []byte) (any, error) {
 			}
 			if cur != nil {
 				path = cur.Path
+				if what := s.upkeepKeepsOut(path); what != "" {
+					return nil, refusal("path", "the upkeep does not delete "+what, "leave it to the owner; it is not part of a nightly job")
+				}
 				if isTaskBookPage(path) || isTask(path) {
 					return refuse([]string{tasksOnly}), nil
 				}

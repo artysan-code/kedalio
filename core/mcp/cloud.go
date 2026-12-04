@@ -61,13 +61,16 @@ func (s *Server) cloudWrite(_ context.Context, a protocol.MemoryWrite) error {
 }
 
 // cloudTask is what tasks_save allows a cloud client: anything but a repeat, which makes a task come back by itself,
-// and worked_by, which hands a task to an agent or a run.
+// worked_by, which hands a task to an agent or a run, and steps_promote, which makes tasks the owner did not see.
 func cloudTask(q protocol.TasksSave) error {
 	if q.Repeat != nil {
 		return refusal("repeat", "a cloud client does not make tasks repeat", "leave repeat out; the owner sets it from a local client")
 	}
 	if q.WorkedBy != nil {
 		return refusal("worked_by", "a cloud client does not assign work to agents or runs", "leave worked_by out")
+	}
+	if len(q.StepsPromote) > 0 {
+		return refusal("steps_promote", "a cloud client does not make tasks out of steps", "leave steps_promote out; the owner promotes from a local client")
 	}
 	return nil
 }

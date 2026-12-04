@@ -7,6 +7,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Changed
 
+- A task a cloud client (claude.ai) creates or changes is labelled `to-confirm` and stays out of `session_start`'s urgent and own lists, `tasks_brief` and the calendar feed until you save it from a full client; `session_start` and `tasks_brief` say how many wait (`to_confirm`). A cloud client cannot set or clear the label, nor promote steps to tasks.
+- The nightly upkeep no longer writes project cards, your own pages or `views/` (write, remember, delete, or a move that would relink them), and makes at most 200 writes in 24 hours, counted from the database, so a new run or a restart does not reset it.
 - Development: `kedalio-recall-eval` reads a made-up memory (`-testdata`), overrides recall's weights (`-weights`) and reports weight by weight which ones move an answer (`-sweep`); `go test` checks recall against that memory.
 - A refused card write is fixable on the first retry: a stale `base_rev` answers with the current rev and the current card text, and a card over 150 words says its word count, how many words to cut and the words per section.
 - `memory_list` health looks at live pages only and no longer answers `secret_revisions`; old revisions that look secret are listed by `kedalio-core revisions scan` (path and revision, never the value).
@@ -16,7 +18,6 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 - The nightly `hubs` job no longer offers the pages it split off the night before: it offers only pages over 500 words with at least two sections that the upkeep did not create (before, in two nights it split about 40 pages).
 - `## Earlier` is a history section everywhere: recall hides it and the conflicts job skips it, as for `## History` and `## Storia`; before, the lines the nightly prompt moved there showed up in recall and came back as conflicts.
 - Recall and `remember` no longer read every page on each call: the record pages and the list of live page titles are cached and refreshed on a write.
-
 - The `UPKEEP_*` limits (`UPKEEP_MAX_5H`, `UPKEEP_MAX_7D`, `UPKEEP_BUDGET_USD`, `UPKEEP_MODEL`, `UPKEEP_RUNS`, `UPKEEP_WINDOW`) set in `.env` now reach the upkeep container; before, `compose.yaml` did not pass them on.
 - `get.sh --with-upkeep` without `--version` pins the upkeep image's build to the release it installs, not to the moving `release` branch.
 - The nightly upkeep checks the core with its token first and fails, saying so, when the core is down or refuses the token; before, the runs went on without the core's tools and the night was logged as a success.

@@ -108,7 +108,9 @@ type BriefAnswer struct {
 	Stalled            []string `json:"stalled,omitempty"`
 	StalledTotal       int      `json:"stalled_total,omitempty"`
 	DoneToday          int      `json:"done_today,omitempty"`
-	More               string   `json:"more,omitempty"`
+	// ToConfirm counts the tasks a cloud client created that no full client has saved yet: left out above.
+	ToConfirm int    `json:"to_confirm,omitempty"`
+	More      string `json:"more,omitempty"`
 }
 
 // briefTitle is how many characters of a title a debrief line keeps: the line is there to recognise the task, and
@@ -174,6 +176,15 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 	if err != nil {
 		return nil, err
 	}
+	toConfirm := 0
+	waiting := map[string]bool{}
+	for _, t := range all {
+		if NeedsConfirm(t) {
+			toConfirm++
+			waiting[t.ID] = true
+		}
+	}
+	all = Confirmed(all)
 	if project != "" {
 		kept := []Task{}
 		for _, t := range all {
@@ -196,10 +207,10 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 	if err != nil {
 		return nil, err
 	}
-	if project != "" {
+	if project != "" || toConfirm > 0 {
 		kept := []StalledTask{}
 		for _, s := range stalled {
-			if InProject(project, s.Project) {
+			if !waiting[s.ID] && (project == "" || InProject(project, s.Project)) {
 				kept = append(kept, s)
 			}
 		}
@@ -213,6 +224,7 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		WaitingOnOthers: b.briefLines(d.Waiting[:min(briefCap, len(d.Waiting))]), WaitingTotal: len(d.Waiting),
 		InProgressByAgents: b.briefLines(d.Agents),
 		ForOthers:          b.briefLines(d.ForOthers), StalledTotal: len(stalled), DoneToday: d.DoneToday,
+		ToConfirm: toConfirm,
 	}
 	for _, s := range stalled[:min(briefCap, len(stalled))] {
 		var why []string

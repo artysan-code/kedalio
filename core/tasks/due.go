@@ -23,7 +23,7 @@ func (b *Book) OpenDue(ctx context.Context, from, to string) ([]Due, error) {
 	own := b.Store.Areas.Self
 	var out []Due
 	for _, t := range ts {
-		if t.Due == "" || OtherOf(t, b.Me, own) != "" {
+		if t.Due == "" || NeedsConfirm(t) || OtherOf(t, b.Me, own) != "" {
 			continue
 		}
 		out = append(out, Due{ID: t.ID, Title: t.Title, Day: t.Due, Time: t.Time})

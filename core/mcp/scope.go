@@ -159,7 +159,8 @@ func init() {
 	}
 	cloudPolicy = composed[scopeKey{levelFull, true}]
 	cloudPolicy.uses = "a cloud client uses " + cloudMayList
-	upkeepPolicy = &policy{who: "the upkeep token", may: upkeepMay, uses: "the upkeep uses " + upkeepMayList, level: levelFull}
+	upkeepPolicy = &policy{who: "the upkeep token", may: upkeepMay, uses: "the upkeep uses " + upkeepMayList, level: levelFull,
+		write: (*Server).upkeepWrite}
 	tokenPolicies = map[string]*policy{"cloud": cloudPolicy}
 }
 

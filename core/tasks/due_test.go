@@ -28,3 +28,17 @@ func TestOpenDueLeavesOutOtherPeoplesTasks(t *testing.T) {
 	}
 	eq(t, strings.Join(ids, ","), mine.ID+","+own.ID)
 }
+
+// A task waiting for the owner's confirmation is not in the calendar feed: the calendar is not read by a model that
+// knows to doubt it.
+func TestOpenDueLeavesOutTasksWaitingForConfirmation(t *testing.T) {
+	b := newBook(t)
+	mine := mustAdd(t, b, Input{Title: "mine", Due: S("2026-11-01")})
+	mustAdd(t, b, Input{Title: "from the cloud", Due: S("2026-11-02"), Labels: &[]string{ToConfirm}})
+	got, err := b.OpenDue(ctx, "2026-10-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(got), 1)
+	eq(t, got[0].ID, mine.ID)
+}
