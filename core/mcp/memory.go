@@ -168,6 +168,7 @@ type recallPageOut struct {
 	Path     string           `json:"path"`
 	Title    string           `json:"title"`
 	Kind     *string          `json:"kind,omitempty"`
+	By       string           `json:"by,omitempty"`
 	Body     string           `json:"body"`
 	Cut      bool             `json:"cut,omitempty"`
 	Passages []memory.Passage `json:"passages,omitempty"`
@@ -224,7 +225,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 			body, cut = c, true
 		}
 		cutPage = cutPage || cut
-		out.Pages = append(out.Pages, recallPageOut{p.Path, p.Title, kindp(p.Kind), body, cut, p.Passages})
+		out.Pages = append(out.Pages, recallPageOut{p.Path, p.Title, kindp(p.Kind), s.shownAuthor(p.By), body, cut, p.Passages})
 	}
 	if cutPage {
 		out.Notes = append(out.Notes, "a page marked cut goes on: memory_read has it whole")
@@ -351,6 +352,7 @@ type citationOut struct {
 type foundOut struct {
 	Path       string        `json:"path,omitempty"`
 	Title      string        `json:"title"`
+	By         string        `json:"by,omitempty"`
 	Document   string        `json:"document,omitempty"`
 	Collection string        `json:"collection,omitempty"`
 	Origin     string        `json:"origin,omitempty"`
@@ -410,12 +412,23 @@ func (s *Server) searchPages(ctx context.Context, query string, limit int, versi
 		return nil, ans, err
 	}
 	results := []foundOut{}
+	var paths []string
+	for _, r := range ans.Results {
+		if r.Document == nil {
+			paths = append(paths, r.Path)
+		}
+	}
+	// one query for the whole answer; an author that cannot be read is left unsaid, the page itself is still shown
+	authors, _ := s.cfg.Memory.AuthorsOf(ctx, paths)
 	for _, r := range ans.Results {
 		o := foundOut{Path: r.Path, Title: r.Title, Citations: []citationOut{}}
 		if d := r.Document; d != nil {
 			v := d.Version
 			o = foundOut{Title: r.Title, Document: d.ID, Collection: d.Collection, Origin: d.Origin, Version: &v,
 				Superseded: d.Superseded, Citations: []citationOut{}}
+		}
+		if r.Document == nil {
+			o.By = s.shownAuthor(authors[r.Path])
 		}
 		for _, c := range r.Citations[:min(len(r.Citations), searchCitations)] {
 			o.Citations = append(o.Citations, citationOut{Text: clip.Words(c.Text, citationChars), At: locatorOut(c.At), Section: c.Context})
@@ -654,16 +667,19 @@ func (s *Server) readPage(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	by := s.shownAuthor(d.By)
 	return struct {
-		Path    string  `json:"path"`
-		Title   string  `json:"title"`
-		Kind    *string `json:"kind,omitempty"`
-		Body    string  `json:"body"`
-		Rev     int     `json:"rev"`
-		Updated string  `json:"updated"`
-		Links   any     `json:"links"`
+		Path  string  `json:"path"`
+		Title string  `json:"title"`
+		Kind  *string `json:"kind,omitempty"`
+		// By is the author of the live revision when it is not the owner.
+		By      string `json:"by,omitempty"`
+		Body    string `json:"body"`
+		Rev     int    `json:"rev"`
+		Updated string `json:"updated"`
+		Links   any    `json:"links"`
 		*bodyCut
-	}{d.Path, d.Title, kindp(d.Kind), body, d.Rev, d.Updated, links, cut}, nil
+	}{d.Path, d.Title, kindp(d.Kind), by, body, d.Rev, d.Updated, links, cut}, nil
 }
 
 // readBudget is the most characters of a page's body one memory_read answer carries unless max_chars says otherwise.

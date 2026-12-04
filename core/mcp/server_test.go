@@ -161,12 +161,12 @@ func TestInitializeTellsTheInstructions(t *testing.T) {
 
 func TestInitializeSaysWhichKedalioItIs(t *testing.T) {
 	plain := newRig(t, nil).session(t).InitializeResult()
-	if !strings.HasPrefix(plain.Instructions, "This is the Go core of Kedalio. ") || len(plain.Instructions) > 512 {
+	if !strings.HasPrefix(plain.Instructions, dataRule+" This is the Go core of Kedalio. ") || len(plain.Instructions) > 512 {
 		t.Errorf("instructions = %q (%d)", plain.Instructions, len(plain.Instructions))
 	}
 	named := newRigWith(t, nil, func(c *Config) { c.PublicURL = "https://go.example.com/"; c.Label = "trial" }).session(t).InitializeResult()
 	want := "the Go core of Kedalio at go.example.com (trial)"
-	if !strings.HasPrefix(named.Instructions, "This is "+want+". ") || !strings.Contains(named.ServerInfo.Title, want) {
+	if !strings.HasPrefix(named.Instructions, dataRule+" This is "+want+". ") || !strings.Contains(named.ServerInfo.Title, want) {
 		t.Errorf("instructions = %q, title = %q", named.Instructions, named.ServerInfo.Title)
 	}
 	if named.ServerInfo.Name == "kedalio" {

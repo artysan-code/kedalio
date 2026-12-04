@@ -27,6 +27,8 @@ const cloudWhyPrefix = "cloud: "
 func (s *Server) cloudWhy(ctx context.Context) string {
 	// a token keeps its marker: an OAuth client and a token may both be named alice
 	from := strings.TrimPrefix(s.by(ctx), "oauth:")
+	// the trust mark says what the client is; the line already says «cloud»
+	from = strings.TrimSuffix(from, " [cloud]")
 	if name, ok := strings.CutPrefix(from, namedAuthorPrefix); ok {
 		from = "token " + name
 	}

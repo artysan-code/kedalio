@@ -193,7 +193,7 @@ func TestCloudClientMemoryWritesWaitInTheInbox(t *testing.T) {
 	if !strings.Contains(doc.Body, "why: cloud: from Claude, waits for the owner") {
 		t.Errorf("the mark is missing:\n%s", doc.Body)
 	}
-	if hist, _ := r.store.History(ctx, doc.Path); hist[len(hist)-1].By != "oauth:Claude" && hist[0].By != "oauth:Claude" {
+	if hist, _ := r.store.History(ctx, doc.Path); hist[len(hist)-1].By != "oauth:Claude [cloud]" && hist[0].By != "oauth:Claude [cloud]" {
 		t.Errorf("the inbox is not recorded under the client: %+v", hist)
 	}
 }
@@ -266,7 +266,7 @@ func TestCloudClientWorksOnTasksButNeverRepeatsOrAssignsThem(t *testing.T) {
 	if !strings.Contains(d.Body, "floor") || !strings.Contains(d.Body, `status: "done"`) {
 		t.Errorf("the task was not changed:\n%s", d.Body)
 	}
-	if hist, _ := r.store.History(ctx, "tasks/"+nid+".md"); len(hist) == 0 || hist[len(hist)-1].By != "oauth:Claude" && hist[0].By != "oauth:Claude" {
+	if hist, _ := r.store.History(ctx, "tasks/"+nid+".md"); len(hist) == 0 || hist[len(hist)-1].By != "oauth:Claude [cloud]" && hist[0].By != "oauth:Claude [cloud]" {
 		t.Errorf("the new task is not recorded under the client: %+v", hist)
 	}
 	// a local client is the owner: repeat and worked_by are its to set

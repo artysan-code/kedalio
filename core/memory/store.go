@@ -320,6 +320,31 @@ func (s *Store) Get(ctx context.Context, path string) (*Doc, error) {
 	return &d, nil
 }
 
+// AuthorsOf is who wrote the live revision of each of the pages, in one query; a path with no live page is left out.
+func (s *Store) AuthorsOf(ctx context.Context, paths []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(paths) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(paths))
+	for i, p := range paths {
+		args[i] = p
+	}
+	rows, err := s.db.QueryContext(ctx, "select path, by from docs where deleted = 0 and path in (?"+strings.Repeat(",?", len(paths)-1)+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p, by string
+		if err := rows.Scan(&p, &by); err != nil {
+			return nil, err
+		}
+		out[p] = by
+	}
+	return out, rows.Err()
+}
+
 // ListOpts narrows List.
 type ListOpts struct {
 	// Tasks includes the task pages (they are also included when Kind is episode, which task logs are).

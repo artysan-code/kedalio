@@ -1195,6 +1195,8 @@ type RecallPage struct {
 	Title string
 	// Kind is "" for a page that has none.
 	Kind Kind
+	// By is who wrote the page's live revision.
+	By   string
 	Body string
 	// Cut says the body was cut to the budget: memory.read has the rest.
 	Cut bool
@@ -1903,7 +1905,7 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		if err != nil {
 			return RecallAnswer{}, err
 		}
-		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, Body: cutBody, Cut: wasCut, Passages: passages})
+		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages})
 		used += Tokens(cutBody) + 20
 		for _, p := range passages {
 			used += p.cost()
