@@ -33,9 +33,10 @@ type ApprovalView struct {
 type Approvals interface {
 	// Show returns ErrNoApproval for a code that is unknown, expired, spent or no code at all.
 	Show(ctx context.Context, code string) (ApprovalView, error)
-	// Approve approves a pending code with a scope (read, inbox or full); by says who. ErrNoApproval when it is no
+	// Approve approves a pending code with a scope (read, inbox or full); by says who. It returns the scope the client
+	// has afterwards, which is narrower than asked when the client was already narrower. ErrNoApproval when it is no
 	// longer pending.
-	Approve(ctx context.Context, code, scope, by string) error
+	Approve(ctx context.Context, code, scope, by string) (string, error)
 }
 
 const approveOnServer = "run `kedalio-core approve <code>` on the server (docker compose exec core kedalio-core approve <code>)"
@@ -106,13 +107,19 @@ func (s *Server) clientsApproveTool() *tool {
 			if scope == "" {
 				scope = "full"
 			}
-			if err := s.cfg.Approvals.Approve(ctx, a.Code, scope, s.by(ctx)); errors.Is(err, ErrNoApproval) {
+			have, err := s.cfg.Approvals.Approve(ctx, a.Code, scope, s.by(ctx))
+			if errors.Is(err, ErrNoApproval) {
 				return nil, refusal("code", "the code expired or was used while you asked", "ask the owner to start again")
 			} else if err != nil {
 				return nil, err
 			}
 			out["approved"] = true
-			out["next"] = "Approved: the client connects on its own in a moment."
+			out["scope"] = have
+			out["next"] = "Approved with scope " + have + ": the client connects on its own in a moment."
+			if have != scope {
+				out["next"] = "Approved with scope " + have + ", not " + scope + ": an approval never raises a client that was already narrower. " +
+					"The owner raises it with `kedalio-core clients scope <id> " + scope + "`."
+			}
 			return out, nil
 		},
 	}

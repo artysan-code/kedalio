@@ -107,6 +107,8 @@ type ApprovalView struct {
 	Age       time.Duration
 	// State is pending, approved or denied.
 	State string
+	// Scope is what an approved OAuth client has once DecideScope is done: the narrower of its stored scope and the approved one.
+	Scope string
 }
 
 // cleanLine is a caller's text made safe for a terminal and a log: no control characters, cut short.
@@ -350,6 +352,7 @@ func (a *Auth) DecideScope(ctx context.Context, code string, allow bool, by, sco
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ApprovalView{}, ErrNoApproval
 	}
+	effective := scope
 	if allow && v.Purpose == PurposeOAuth {
 		// in the same transaction as the decision, so a client is never approved and still wider than it was approved for
 		var client, have string
@@ -357,16 +360,19 @@ func (a *Auth) DecideScope(ctx context.Context, code string, allow bool, by, sco
 			hash(norm)).Scan(&client, &have); err != nil {
 			return ApprovalView{}, err
 		}
+		effective = have
 		if scopeRank(scope) < scopeRank(have) {
 			if _, err := tx.ExecContext(ctx, "update oauth_clients set scope = ? where id = ?", scope, client); err != nil {
 				return ApprovalView{}, err
 			}
+			effective = scope
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return ApprovalView{}, err
 	}
 	v.State = state
+	v.Scope = effective
 	return v, nil
 }
 

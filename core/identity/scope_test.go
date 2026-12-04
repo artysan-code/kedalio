@@ -80,8 +80,8 @@ func TestAnApprovalWithAScopeNarrowsTheClientAndNeverRaisesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Decide(ctx, code2, true, "cli"); err != nil {
-		t.Fatal(err)
+	if v, err := a.Decide(ctx, code2, true, "cli"); err != nil || v.Scope != "read" {
+		t.Fatalf("approving at full a client at read: scope %q, %v", v.Scope, err)
 	}
 	if got := scopeOfClient(t, a, id); got != "read" {
 		t.Errorf("a second approval widened the client to %q", got)

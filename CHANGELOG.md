@@ -12,6 +12,8 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 
 ### Changed
 
+- A client connected through the consent page (claude.ai) is `full` until the owner narrows it with `kedalio-core clients scope <id> <level>`.
+- Approving at a wider scope than a client has (`approve -scope full`, `clients_approve`) still never raises it; the CLI and the tool now say which scope the client has.
 - A client the core cannot read (a busy database), after one retry, now gets `read` instead of the cloud policy.
 - Rolling back to 1.2.x: a 1.2.x binary refuses the 1.3 database (the scope column), so go back by restoring the copy taken before the migration (see SECURITY.md).
 

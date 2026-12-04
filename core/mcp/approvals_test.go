@@ -23,6 +23,7 @@ type fakeApprovals struct {
 	view    ApprovalView
 	decided []string
 	scope   string
+	have    string // the scope the client already had, when narrower than the one approved
 }
 
 func (f *fakeApprovals) Show(_ context.Context, code string) (ApprovalView, error) {
@@ -32,14 +33,17 @@ func (f *fakeApprovals) Show(_ context.Context, code string) (ApprovalView, erro
 	return f.view, nil
 }
 
-func (f *fakeApprovals) Approve(ctx context.Context, code, scope, by string) error {
+func (f *fakeApprovals) Approve(ctx context.Context, code, scope, by string) (string, error) {
 	f.scope = scope
 	if _, err := f.Show(ctx, code); err != nil {
-		return err
+		return "", err
 	}
 	f.decided = append(f.decided, by)
 	f.view.State = "approved"
-	return nil
+	if f.have != "" {
+		return f.have, nil
+	}
+	return scope, nil
 }
 
 func localView() ApprovalView {
@@ -92,6 +96,16 @@ func approvalRig(t *testing.T, f *fakeApprovals) (r *rig, cloud, local, up *sdk.
 		ss = append(ss, s)
 	}
 	return r, ss[0], ss[1], ss[2]
+}
+
+func TestClientsApproveSaysWhenTheClientKeepsANarrowerScope(t *testing.T) {
+	f := &fakeApprovals{view: localView(), have: "read"}
+	r, _, _, _ := approvalRig(t, f)
+	out := mustCall(t, r.session(t), "clients_approve", map[string]any{"code": "AAAA-AAAA", "confirm": true, "host": "localhost"})
+	next, _ := out["next"].(string)
+	if out["approved"] != true || out["scope"] != "read" || !strings.Contains(next, "read") || !strings.Contains(next, "clients scope") {
+		t.Errorf("the result does not say the client stayed at read: %v", out)
+	}
 }
 
 func TestClientsApproveShowsWhoAsksAndApprovesOnlyOnConfirmAndNeverEchoesTheCode(t *testing.T) {
@@ -235,7 +249,9 @@ type failingApprovals struct{}
 func (failingApprovals) Show(context.Context, string) (ApprovalView, error) {
 	return ApprovalView{}, errors.New("disk is on fire")
 }
-func (failingApprovals) Approve(context.Context, string, string, string) error { return nil }
+func (failingApprovals) Approve(context.Context, string, string, string) (string, error) {
+	return "", nil
+}
 
 func TestClientsApproveRefusesARequestFromAnotherAddressAndAConfirmWithoutTheHost(t *testing.T) {
 	f := &fakeApprovals{view: localView()}

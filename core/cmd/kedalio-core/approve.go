@@ -84,7 +84,8 @@ func runApprove(ctx context.Context, args []string, in io.Reader, out io.Writer,
 			return nil
 		}
 	}
-	if _, err := auth.DecideScope(ctx, code, !*deny, "cli", *scope); err != nil {
+	decided, err := auth.DecideScope(ctx, code, !*deny, "cli", *scope)
+	if err != nil {
 		return err
 	}
 	if *deny {
@@ -92,7 +93,10 @@ func runApprove(ctx context.Context, args []string, in io.Reader, out io.Writer,
 	} else if v.Purpose == identity.PurposePasskey {
 		fmt.Fprintln(out, "approved: the page makes the passkey in a moment")
 	} else {
-		fmt.Fprintf(out, "approved with scope %s: the client connects on its own in a moment\n", *scope)
+		fmt.Fprintf(out, "approved with scope %s: the client connects on its own in a moment\n", decided.Scope)
+		if decided.Scope != *scope {
+			fmt.Fprintf(out, "the client was already narrower than %s: an approval never raises it; raise it with `kedalio-core clients scope <id> %s`\n", *scope, *scope)
+		}
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -351,6 +352,7 @@ func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy
 		c, remote = s.cfg.Client(ctx, token)
 	}
 	if c == "" {
+		slog.Warn("oauth client unreadable, served as read-only remote")
 		return "client", composed[scopeKey{levelRead, true}]
 	}
 	l := levelFull
@@ -362,6 +364,15 @@ func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy
 		var ok bool
 		if l, ok = ParseScope(raw); err != nil || !ok {
 			l = levelRead
+			// never the token; the error is masked like every other one that is logged
+			msg := "scope is not one of read, inbox, full"
+			if err != nil {
+				msg = err.Error()
+				if s.cfg.Mask != nil {
+					msg = s.cfg.Mask(msg)
+				}
+			}
+			slog.Warn("oauth client scope unreadable, served as read", "client", c, "err", msg)
 		}
 	}
 	return c, composed[scopeKey{l, remote}]
