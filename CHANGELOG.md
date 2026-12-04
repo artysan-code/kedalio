@@ -8,6 +8,12 @@ user-visible change adds a line under Unreleased as it lands; `scripts/release.t
 ### Added
 
 - A calendar feed of your own open tasks with a due day (not those for, assigned to or waiting on someone else): `kedalio-core tokens create <name> -policy calendar [-detail private|titles] -public-url <url>` prints a `/calendar/<token>.ics` URL once, to subscribe to from a calendar app. By default entries say only "Task due"; `titles` adds the title. See `docs/calendar.md` and the new section of `SECURITY.md` (the calendar provider is a third party).
+- Client scopes `read`, `inbox` and `full`: `kedalio-core approve -scope read|inbox|full <code>`, the `clients_approve` tool's `scope` argument, and `kedalio-core clients scope <id> <level>`; `clients list` shows each client's scope. `read` clients see only the tools that read, `inbox` ones may also leave facts in the inbox (memory_write remember, append where inbox); the default stays `full`.
+
+### Changed
+
+- A client the core cannot read (a busy database), after one retry, now gets `read` instead of the cloud policy.
+- Rolling back to 1.2.x: a 1.2.x binary refuses the 1.3 database (the scope column), so go back by restoring the copy taken before the migration (see SECURITY.md).
 
 ### Security
 

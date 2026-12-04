@@ -24,6 +24,18 @@ Kedalio serves one owner and the clients that owner connects. The threat model, 
 are in [docs/architecture.md](docs/architecture.md). A client that already holds the owner's bearer token, or the data folder
 with its instance key, is outside what the core defends against.
 
+## Client scopes and rolling back
+
+A client is approved with a scope: `read` (it only reads), `inbox` (it reads and leaves facts in the inbox, which wait
+for you) or `full` (as before; the default). `kedalio-core approve -scope read <code>` or the `clients_approve` tool's
+`scope` sets it, and `kedalio-core clients scope <id> read|inbox|full` changes it later, for tokens already issued too.
+A client whose scope the core cannot read, after one retry, is treated as `read`.
+
+The scope is a database column added by 1.3. A 1.2.x binary refuses to start on a database that has it (`database was
+created by a newer Kedalio`), so it never runs with a narrowed client widened to full. To go back to 1.2.x, restore the
+copy the core takes before it migrates (in `-backup-dir`, else the `before-migration` folder beside the data) with the 1.2.x binary;
+what was written after the upgrade is lost, and the clients are as they were before it.
+
 ## Telemetry and outgoing calls
 
 Kedalio has no telemetry: no usage data, crash reports or update checks leave the core. Its only outgoing calls are
