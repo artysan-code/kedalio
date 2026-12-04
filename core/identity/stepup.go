@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"time"
@@ -30,14 +31,16 @@ var ErrStepUp = errors.New("passkey confirmation failed")
 // the client says it is confirming.
 type StepUp struct {
 	Action, Client, Scope, Nonce, Session string
+	// the rest of the consent, as CheckAuthorize accepted it: the passkey signs the whole grant, not only who gets it
+	Redirect, Challenge, Resource, State string
 }
 
-// purpose is "step-up:" and a hash of the act. Fields are length-prefixed so that no two acts share a hash by moving a
-// byte between neighbours.
+// purpose is "step-up:" and a hash of the act. Fields are length-prefixed (32 bits, so that no length wraps) so that no
+// two acts share a hash by moving a byte between neighbours.
 func (s StepUp) purpose() string {
 	h := sha256.New()
-	for _, f := range []string{s.Action, s.Client, s.Scope, s.Nonce, s.Session} {
-		h.Write([]byte{byte(len(f) >> 8), byte(len(f))})
+	for _, f := range []string{s.Action, s.Client, s.Scope, s.Nonce, s.Session, s.Redirect, s.Challenge, s.Resource, s.State} {
+		h.Write(binary.BigEndian.AppendUint32(nil, uint32(len(f))))
 		h.Write([]byte(f))
 	}
 	return purposeStepUp + hex.EncodeToString(h.Sum(nil))

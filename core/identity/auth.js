@@ -59,10 +59,14 @@
     // the session is not enough to connect a client: the passkey signs this consent. Denying needs nothing.
     const form = $("consent");
     $("allow").onclick = guard(async () => {
-      const client = form.elements.client_id.value;
+      const v = (name) => (form.elements[name] ? form.elements[name].value : "");
       const { options, nonce } = await post("/api/auth/step-up/options", {
         action: "oauth-consent",
-        client_id: client,
+        client_id: v("client_id"),
+        redirect_uri: v("redirect_uri"),
+        code_challenge: v("code_challenge"),
+        resource: v("resource"),
+        state: v("state"),
       });
       const cred = await navigator.credentials.get({
         publicKey: { ...options, challenge: unb64u(options.challenge), allowCredentials: [] },

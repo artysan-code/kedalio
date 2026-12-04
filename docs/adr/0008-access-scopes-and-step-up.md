@@ -38,7 +38,8 @@ argument of `clients_approve`, a `feat(protocol)` change with the skills updated
 ### 1. Step-up (branch A)
 
 **The primitive** (`core/identity/stepup.go`). A step-up is a passkey assertion bound to one act. Its challenge has
-purpose `"step-up:" + sha256(action, client id, scope, nonce, session id)`. The hash is computed by the server from the
+purpose `"step-up:" + sha256(action, client id, scope, nonce, session id, redirect uri, code challenge, resource,
+state)`, each field length-prefixed with 32 bits. The hash is computed by the server from the
 request it is about to execute, never taken from the client: the client sends the nonce and the assertion, and the
 server recomputes. The challenge endpoint (`POST /api/auth/step-up/options`) needs the session, is rate-limited with the
 other passkey endpoints, and takes the action from a fixed list, so the client cannot name a purpose of its own.
@@ -46,8 +47,9 @@ other passkey endpoints, and takes the action from a fixed list, so the client c
 - The challenge lives 60 s (the sign-in challenge keeps its 5 min). The purpose is compared exactly, so a sign-in or
   registration challenge never satisfies a step-up and the reverse.
 - The challenge is consumed and the act applied in one transaction (`Passkeys.ApplyStepUp`): a replayed assertion finds
-  no challenge, and a failed act leaves the challenge to expire. The database holds one connection, so the act runs on
-  the transaction it is given.
+  no challenge, and a failed act leaves the challenge to expire. The act runs on the transaction it is given, not on
+  the pool. Transactions open with an immediate lock, so two simultaneous consents with the same assertion queue on
+  the busy timeout; the second finds the challenge spent and gets 403, never a 500.
 - The session id is in the hash: an assertion made in one session does nothing in another.
 
 **The consent page.** The page's script asks for the challenge, has the passkey sign it, and posts the form with
@@ -63,6 +65,9 @@ adds the scope to the act (and the radio on the consent page); a grant of `read`
   revoke clients; `/access` adds nothing to that.
 - Every connection of a client costs one touch of the passkey. An owner with no passkey connects through an approval
   code, as in 0007.
+- A signed-in session with no passkey cannot consent: there is nothing to sign the step-up, so the consent POST is
+  refused with 403. This is intended: such a session can only come from an approval code or a stolen cookie, and the
+  server cannot tell them apart, so the consent must not rest on it. The owner connects with an approval code.
 - 1.3.0 adds a migration (the `detail` column, nullable) and narrows stored scopes: rolling back to 1.2.x widens them to
   full again, so a rollback is announced in `SECURITY.md` and the release notes.
 

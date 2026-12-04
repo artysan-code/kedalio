@@ -56,8 +56,8 @@ func (p *Passkeys) consume(ctx context.Context, c, purpose string) bool {
 	return p.consumeIn(ctx, p.db, c, purpose)
 }
 
-// rowQuerier is a database or a transaction: the database holds one connection, so inside a transaction every
-// statement goes through it.
+// rowQuerier is a database or a transaction: inside a transaction every statement goes through it: on another
+// connection it would not see the transaction's writes (and an in-memory database has only the one).
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }

@@ -287,7 +287,8 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 		if json.Unmarshal([]byte(proof), &a) != nil {
 			a = Assertion{}
 		}
-		act := StepUp{Action: ActionConsent, Client: params.Get("client_id"), Scope: Scope, Nonce: nonce, Session: i.Auth.SessionID(r.Context(), r)}
+		act := consentAct(params, i.Auth.SessionID(r.Context(), r))
+		act.Nonce = nonce
 		err = i.Passkeys.ApplyStepUp(r.Context(), act, a, func(tx *sql.Tx) (err error) {
 			to, err = i.Auth.issueCode(r.Context(), tx, params)
 			return err
@@ -308,12 +309,22 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 	w.WriteHeader(http.StatusFound)
 }
 
+// consentAct is the act of agreeing to p, a request CheckAuthorize accepted: the passkey signs all of it.
+func consentAct(p url.Values, session string) StepUp {
+	return StepUp{Action: ActionConsent, Client: p.Get("client_id"), Scope: Scope, Session: session, Redirect: p.Get("redirect_uri"),
+		Challenge: p.Get("code_challenge"), Resource: p.Get("resource"), State: p.Get("state")}
+}
+
 // stepUpOptions is the challenge a step-up is asked with. It needs the session; the act is named by the server's own
 // constants and the nonce is the server's, so the client only says which client it means to connect.
 func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Action   string `json:"action"`
-		ClientID string `json:"client_id"`
+		Action        string `json:"action"`
+		ClientID      string `json:"client_id"`
+		RedirectURI   string `json:"redirect_uri"`
+		CodeChallenge string `json:"code_challenge"`
+		Resource      string `json:"resource"`
+		State         string `json:"state"`
 	}
 	if !readJSON(w, r, &body) {
 		return
@@ -327,7 +338,19 @@ func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown action"})
 		return
 	}
-	o, nonce, err := i.Passkeys.StepUpOptions(r.Context(), StepUp{Action: ActionConsent, Client: body.ClientID, Scope: Scope, Session: sid})
+	// the same checks as the consent itself, so what the passkey signs is what the server would accept
+	p := url.Values{"client_id": {body.ClientID}, "redirect_uri": {body.RedirectURI}, "response_type": {"code"},
+		"code_challenge": {body.CodeChallenge}, "code_challenge_method": {"S256"}, "resource": {body.Resource}, "state": {body.State}}
+	c, message, err := i.Auth.CheckAuthorize(r.Context(), p)
+	if err != nil {
+		i.fail(w, err)
+		return
+	}
+	if c == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": message})
+		return
+	}
+	o, nonce, err := i.Passkeys.StepUpOptions(r.Context(), consentAct(p, sid))
 	if err != nil {
 		i.fail(w, err)
 		return
