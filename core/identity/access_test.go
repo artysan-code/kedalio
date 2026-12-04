@@ -79,6 +79,38 @@ func TestAccessPageListsClientsAndEscapesTheirNames(t *testing.T) {
 	}
 }
 
+func TestAccessPageOmitsAClientThatWasNeverApproved(t *testing.T) {
+	r := newRig(t)
+	r.setupPasskey(t)
+	r.connectAs(t, "Claude", "https://claude.ai/api/mcp/auth_callback")
+	if _, err := r.idn.Auth.db.ExecContext(ctx, `insert into oauth_clients (id, name, redirects, created) values ('stranger', 'Free Gift Card', '["http://127.0.0.1:1/cb"]', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.idn.Auth.db.ExecContext(ctx, `insert into approvals (hash, waiter, purpose, client, created, expires) values ('h', 'w', 'oauth', 'stranger', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	_, body := r.getPage(t, "/access")
+	if strings.Contains(body, "Free Gift Card") || strings.Contains(body, "stranger") {
+		t.Error("a client nobody approved is on the page")
+	}
+	if !strings.Contains(body, "Claude") {
+		t.Error("the approved client is missing")
+	}
+	if all, _ := r.idn.Auth.Clients(ctx); len(all) != 2 {
+		t.Errorf("clients list changed: %d", len(all))
+	}
+}
+
+func TestAccessActsDoNotSpendTheSignInBucket(t *testing.T) {
+	r := newRig(t)
+	for range 50 {
+		r.idn.wait("/api/access/revoke", "203.0.113.9")
+	}
+	if w := r.idn.wait("/api/auth/passkey", "203.0.113.9"); w != 0 {
+		t.Errorf("sign-in delayed %ds by access POSTs", w)
+	}
+}
+
 func TestAccessRevokeRemovesTheClientAndItsTokens(t *testing.T) {
 	r := newRig(t)
 	r.setupPasskey(t)
@@ -107,7 +139,7 @@ func TestAccessLowersAScopeAndNeverRaisesIt(t *testing.T) {
 	r.setupPasskey(t)
 	r.connectAs(t, "Claude", "https://claude.ai/api/mcp/auth_callback")
 	c := r.clientNamed(t, "Claude")
-	r.idn.forms = NewBuckets(1000, time.Millisecond) // the sign-in above spent the burst; this test is about the scopes
+	r.idn.access = NewBuckets(1000, time.Millisecond) // this test is about the scopes, not the rate
 	lower := func(scope string) int {
 		res, _ := r.postJSON(t, r.owner, "/api/access/lower", map[string]any{"client_id": c.ID, "scope": scope})
 		return res.StatusCode

@@ -223,9 +223,11 @@ func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
 func (i *Identity) wait(path, ip string) int {
 	now := time.Now()
 	switch path {
-	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options",
-		"/api/access/revoke", "/api/access/lower":
+	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options":
 		return i.forms.Take(ip, now)
+	case "/api/access/revoke", "/api/access/lower":
+		// its own bucket: POSTs here must not delay the owner's passkey sign-in
+		return i.access.Take(ip, now)
 	case "/api/auth/approval/start", "/api/auth/approval/cancel":
 		return i.forms.Take(ip, now)
 	case "/api/auth/approval/poll":
@@ -371,7 +373,7 @@ func (i *Identity) accessPage(w http.ResponseWriter, r *http.Request, lang strin
 		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
-	list, err := i.Auth.Clients(r.Context())
+	list, err := i.Auth.ApprovedClients(r.Context())
 	if err != nil {
 		i.fail(w, err)
 		return

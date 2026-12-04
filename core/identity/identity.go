@@ -36,7 +36,7 @@ type Identity struct {
 	site  Site
 	https bool
 
-	forms, poll, token, register, registerAll *Buckets
+	forms, access, poll, token, register, registerAll *Buckets
 }
 
 // New migrates the tables and makes the identity.
@@ -62,7 +62,7 @@ func New(ctx context.Context, d *sql.DB, o Options) (*Identity, error) {
 	return &Identity{
 		Passkeys: NewPasskeys(d, site), Auth: NewAuth(d, u.String()), opt: o, url: u.String(), site: site,
 		https: u.Scheme == "https",
-		forms: NewBuckets(10, 6*time.Second), poll: NewBuckets(60, time.Second), token: NewBuckets(30, 2*time.Second),
+		forms: NewBuckets(10, 6*time.Second), access: NewBuckets(10, 6*time.Second), poll: NewBuckets(60, time.Second), token: NewBuckets(30, 2*time.Second),
 		register: NewBuckets(5, time.Minute), registerAll: NewBuckets(30, 30*time.Second),
 	}, nil
 }

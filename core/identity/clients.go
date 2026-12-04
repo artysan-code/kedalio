@@ -25,11 +25,22 @@ type ClientInfo struct {
 
 // Clients lists the registered clients, newest first.
 func (a *Auth) Clients(ctx context.Context) ([]ClientInfo, error) {
+	return a.clients(ctx, "")
+}
+
+// ApprovedClients lists the clients the owner let in (an approval decided yes, or a token issued), newest first. Anyone can
+// register a client with a name of their choosing, so the access page must not show one that was never approved.
+func (a *Auth) ApprovedClients(ctx context.Context) ([]ClientInfo, error) {
+	return a.clients(ctx, `where exists (select 1 from tokens t where t.client = c.id)
+	    or exists (select 1 from approvals p where p.client = c.id and p.state in ('approved', 'done'))`)
+}
+
+func (a *Auth) clients(ctx context.Context, where string) ([]ClientInfo, error) {
 	rows, err := a.db.QueryContext(ctx,
 		`select c.id, c.name, c.redirects, c.created,
 		        coalesce((select max(used) from tokens t where t.client = c.id), ''),
 		        (select count(*) from tokens t where t.client = c.id and t.revoked = 0 and t.expires > ?), c.scope
-		   from oauth_clients c order by c.created desc, c.id`, a.now().UnixMilli())
+		   from oauth_clients c `+where+` order by c.created desc, c.id`, a.now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
