@@ -17,8 +17,9 @@ import (
 	"kedalio/core/vault"
 )
 
-// runClients is `kedalio-core clients [-data dir] list | revoke <client-id>`: the owner's way to see the OAuth clients
-// that were given access (claude.ai's connector, Claude Code) and to take one away. It opens the database with the
+// runClients is `kedalio-core clients [-data dir] list | revoke <client-id> | scope <client-id> <level>`: the owner's way
+// to see the OAuth clients that were given access (claude.ai's connector, Claude Code), to take one away, and to change
+// how much of the connector it may use (read, inbox, full). It opens the database with the
 // instance key the data folder holds (openData). No token value is ever printed.
 func runClients(ctx context.Context, args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("clients", flag.ContinueOnError)
@@ -27,8 +28,15 @@ func runClients(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	rest := fs.Args()
-	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "revoke") || (rest[0] == "revoke") != (len(rest) == 2) || len(rest) > 2 {
-		return errors.New("usage: kedalio-core clients [-data dir] list | revoke <client-id>")
+	const usage = "usage: kedalio-core clients [-data dir] list | revoke <client-id> | scope <client-id> read|inbox|full"
+	if len(rest) == 0 {
+		return errors.New(usage)
+	}
+	switch want := map[string]int{"list": 1, "revoke": 2, "scope": 3}[rest[0]]; {
+	case want == 0 || len(rest) != want:
+		return errors.New(usage)
+	case rest[0] == "scope" && !identity.ValidScope(rest[2]):
+		return errors.New("the scope is read, inbox or full")
 	}
 
 	d, err := openData(*data)
@@ -41,6 +49,17 @@ func runClients(ctx context.Context, args []string, out io.Writer) error {
 	}
 	auth := identity.NewAuth(d, "")
 
+	if rest[0] == "scope" {
+		ok, err := auth.SetClientScope(ctx, rest[1], rest[2])
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("no client %q (see `clients list`)", rest[1])
+		}
+		fmt.Fprintf(out, "%s now has scope %s: its tokens already issued follow at once\n", rest[1], rest[2])
+		return nil
+	}
 	if rest[0] == "revoke" {
 		ok, err := auth.RevokeClient(ctx, rest[1])
 		if err != nil {
@@ -57,7 +76,7 @@ func runClients(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tNAME\tHOST\tKIND\tCREATED\tLAST USED\tACTIVE TOKENS")
+	fmt.Fprintln(w, "ID\tNAME\tHOST\tKIND\tSCOPE\tCREATED\tLAST USED\tACTIVE TOKENS")
 	for _, c := range list {
 		kind, used := "local", c.LastUsed
 		if c.Remote {
@@ -66,7 +85,7 @@ func runClients(ctx context.Context, args []string, out io.Writer) error {
 		if used == "" {
 			used = "never"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%d\n", c.ID, identity.CleanName(c.Name), c.Host, kind, c.Created, used, c.Active)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", c.ID, identity.CleanName(c.Name), c.Host, kind, c.Scope, c.Created, used, c.Active)
 	}
 	return w.Flush()
 }

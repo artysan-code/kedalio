@@ -32,9 +32,9 @@ func seedClients(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`insert into oauth_clients values ('cid1', 'Claude', '["https://claude.ai/api/mcp/auth_callback"]', '2026-11-01T10:00:00Z')`,
-		`insert into oauth_clients values ('cid3', 'Evil' || char(27) || '[2J' || char(10) || 'FAKE', '["http://127.0.0.1:5001/cb"]', '2026-11-02T11:00:00Z')`,
-		`insert into oauth_clients values ('cid2', 'Claude Code', '["http://127.0.0.1:5000/cb"]', '2026-11-02T10:00:00Z')`,
+		`insert into oauth_clients (id, name, redirects, created) values ('cid1', 'Claude', '["https://claude.ai/api/mcp/auth_callback"]', '2026-11-01T10:00:00Z')`,
+		`insert into oauth_clients (id, name, redirects, created) values ('cid3', 'Evil' || char(27) || '[2J' || char(10) || 'FAKE', '["http://127.0.0.1:5001/cb"]', '2026-11-02T11:00:00Z')`,
+		`insert into oauth_clients (id, name, redirects, created) values ('cid2', 'Claude Code', '["http://127.0.0.1:5000/cb"]', '2026-11-02T10:00:00Z')`,
 		`insert into tokens (hash, kind, client, family, expires, created, used) values ('secret-hash-1', 'access', 'cid1', 'f', 99999999999999, '2026-11-01T10:00:00Z', '2026-11-03T08:00:00Z')`,
 		`insert into tokens (hash, kind, client, family, expires, created) values ('secret-hash-2', 'refresh', 'cid1', 'f', 99999999999999, '2026-11-01T10:00:00Z')`,
 	} {

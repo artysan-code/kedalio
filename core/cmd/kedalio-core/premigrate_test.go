@@ -21,6 +21,8 @@ func TestOpenDataCopiesBeforeAPendingMigration(t *testing.T) {
 	// the database as an older Kedalio left it: identity without its last step
 	for _, q := range []string{
 		"drop table if exists named_tokens",
+		"alter table oauth_clients drop column scope",
+		"alter table approvals drop column scope",
 		"insert into schema_versions (name, version) values ('identity', 2) on conflict (name) do update set version = 2",
 	} {
 		if _, err := d.Exec(q); err != nil {

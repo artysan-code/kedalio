@@ -8,8 +8,10 @@
 // -backup-s3-endpoint, -backup-s3-bucket, -backup-s3-region, -backup-s3-prefix, -backup-s3-keep. The bearer token is only ever read from
 // KEDALIO_CORE_TOKEN: a flag would end in the shell history.
 //
-// `kedalio-core clients [-data dir] list | revoke <client-id>` lists the OAuth clients that were given access and takes
-// one away (all its tokens, and the client itself); it reads the same data folder and environment.
+// `kedalio-core clients [-data dir] list | revoke <client-id> | scope <client-id> read|inbox|full` lists the OAuth clients
+// that were given access, takes one away (all its tokens, and the client itself) or changes how much of the connector it
+// may use; it reads the same data folder and environment. `kedalio-core approve -scope read|inbox|full <code>` approves
+// a new client with that scope (default full).
 //
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.

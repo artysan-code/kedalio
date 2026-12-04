@@ -28,15 +28,19 @@ func runApprove(ctx context.Context, args []string, in io.Reader, out io.Writer,
 	yes := fs.Bool("yes", false, "approve without asking (for a script; it takes away the look at who asks)")
 	list := fs.Bool("list", false, "list the requests waiting, never their codes")
 	denyAll := fs.Bool("deny-all", false, "refuse every request waiting")
+	scope := fs.String("scope", identity.ScopeFull, "what the client may use: read, inbox (read, and leave facts in the inbox) or full; a client keeps the narrower of this and what it had")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if !identity.ValidScope(*scope) {
+		return errors.New("-scope is read, inbox or full")
 	}
 	if *list || *denyAll {
 		if *list && *denyAll || fs.NArg() != 0 {
 			return errors.New("usage: kedalio-core approve [-data dir] -list | -deny-all")
 		}
 	} else if fs.NArg() != 1 {
-		return errors.New("usage: kedalio-core approve [-data dir] [-deny] [-yes] <code> | -list | -deny-all")
+		return errors.New("usage: kedalio-core approve [-data dir] [-deny] [-yes] [-scope read|inbox|full] <code> | -list | -deny-all")
 	}
 	// the database is shared with the running core: files made by root could not be opened by the core after
 	if geteuid() == 0 {
@@ -80,7 +84,7 @@ func runApprove(ctx context.Context, args []string, in io.Reader, out io.Writer,
 			return nil
 		}
 	}
-	if _, err := auth.Decide(ctx, code, !*deny, "cli"); err != nil {
+	if _, err := auth.DecideScope(ctx, code, !*deny, "cli", *scope); err != nil {
 		return err
 	}
 	if *deny {
@@ -88,7 +92,7 @@ func runApprove(ctx context.Context, args []string, in io.Reader, out io.Writer,
 	} else if v.Purpose == identity.PurposePasskey {
 		fmt.Fprintln(out, "approved: the page makes the passkey in a moment")
 	} else {
-		fmt.Fprintln(out, "approved: the client connects on its own in a moment")
+		fmt.Fprintf(out, "approved with scope %s: the client connects on its own in a moment\n", *scope)
 	}
 	return nil
 }
