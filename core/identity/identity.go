@@ -76,6 +76,11 @@ func (i *Identity) Client(ctx context.Context, token string) (string, bool) {
 	return i.Auth.ClientOf(ctx, token)
 }
 
+// ClientScope is the scope of the client an access token was issued to (the shape mcp.Config.Scope takes).
+func (i *Identity) ClientScope(ctx context.Context, token string) (string, error) {
+	return i.Auth.ScopeOf(ctx, token)
+}
+
 // ResourceMetadataURL is where clients find the authorization server of /mcp, for the WWW-Authenticate of a 401.
 func (i *Identity) ResourceMetadataURL() string { return i.Auth.ResourceMetadataURL() }
 

@@ -70,8 +70,8 @@ func TestARemoteClientIsOneWithAnyRedirectOffThisMachine(t *testing.T) {
 	i := testIdentity(t)
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, q := range []string{
-		"insert into oauth_clients values ('cloud', 'Claude', '[\"" + claude + "\"]', '" + now + "')",
-		"insert into oauth_clients values ('cli', 'Claude Code', '[\"" + local + "\"]', '" + now + "')",
+		"insert into oauth_clients (id, name, redirects, created) values ('cloud', 'Claude', '[\"" + claude + "\"]', '" + now + "')",
+		"insert into oauth_clients (id, name, redirects, created) values ('cli', 'Claude Code', '[\"" + local + "\"]', '" + now + "')",
 	} {
 		if _, err := i.Auth.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
@@ -179,7 +179,7 @@ func TestPurgeForgetsExpiredRowsAndKeepsValidOnes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec("insert into oauth_clients values ('live', 'x', '[]', ?)", iso(now))
+	exec("insert into oauth_clients (id, name, redirects, created) values ('live', 'x', '[]', ?)", iso(now))
 	tok := "insert into tokens (hash, kind, client, family, expires, created) values (?, 'access', 'live', 'f', ?, ?)"
 	exec(tok, "fresh", ms+1000, iso(now))
 	exec(tok, "recent", ms-day, iso(now)) // expired, but inside the grace the client rules rely on

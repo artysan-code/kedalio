@@ -154,7 +154,7 @@ func TestIdentityMigrationToThreeKeepsOAuthRows(t *testing.T) {
 	}
 	for _, q := range []string{
 		"insert into schema_versions values ('identity', 2)",
-		"insert into oauth_clients values ('c1', 'Example', '[]', '2026-01-01T00:00:00Z')",
+		"insert into oauth_clients (id, name, redirects, created) values ('c1', 'Example', '[]', '2026-01-01T00:00:00Z')",
 		"insert into tokens values ('h1', 'access', 'c1', 'f1', 1, '2026-01-01T00:00:00Z', null, 0)",
 	} {
 		if _, err := d.ExecContext(ctx, q); err != nil {
@@ -171,7 +171,8 @@ func TestIdentityMigrationToThreeKeepsOAuthRows(t *testing.T) {
 	if err := d.QueryRowContext(ctx, "select count(*) from named_tokens").Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if v != 4 || c != 1 || k != 1 {
+	// every later step (the calendar detail, scope.go's columns) runs too: the identity's last is len(steps)
+	if v != len(steps) || c != 1 || k != 1 {
 		t.Errorf("version %d clients %d tokens %d", v, c, k)
 	}
 }

@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 )
@@ -17,6 +18,8 @@ type ClientInfo struct {
 	Created, LastUsed string
 	// Active is its tokens that are neither revoked nor expired.
 	Active int
+	// Scope is what it may use: read, inbox or full (as stored; the connector treats anything else as read).
+	Scope string
 }
 
 // Clients lists the registered clients, newest first.
@@ -24,7 +27,7 @@ func (a *Auth) Clients(ctx context.Context) ([]ClientInfo, error) {
 	rows, err := a.db.QueryContext(ctx,
 		`select c.id, c.name, c.redirects, c.created,
 		        coalesce((select max(used) from tokens t where t.client = c.id), ''),
-		        (select count(*) from tokens t where t.client = c.id and t.revoked = 0 and t.expires > ?)
+		        (select count(*) from tokens t where t.client = c.id and t.revoked = 0 and t.expires > ?), c.scope
 		   from oauth_clients c order by c.created desc, c.id`, a.now().UnixMilli())
 	if err != nil {
 		return nil, err
@@ -34,7 +37,7 @@ func (a *Auth) Clients(ctx context.Context) ([]ClientInfo, error) {
 	for rows.Next() {
 		var c ClientInfo
 		var redirects string
-		if err := rows.Scan(&c.ID, &c.Name, &redirects, &c.Created, &c.LastUsed, &c.Active); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &redirects, &c.Created, &c.LastUsed, &c.Active, &c.Scope); err != nil {
 			return nil, err
 		}
 		c.Name = strings.Map(func(r rune) rune {
@@ -66,6 +69,20 @@ func redirectHost(redirects []string) string {
 		}
 	}
 	return host
+}
+
+// SetClientScope changes what a registered client may use, for its tokens already issued too (the scope is read on every
+// call). It is whether the client exists. Only the owner's own acts call it: the CLI, and later the access page.
+func (a *Auth) SetClientScope(ctx context.Context, id, scope string) (bool, error) {
+	if !ValidScope(scope) {
+		return false, errors.New("scope is read, inbox or full")
+	}
+	res, err := a.db.ExecContext(ctx, "update oauth_clients set scope = ? where id = ?", scope, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // RevokeClient ends all of a client's access at once and forgets it: its tokens and codes are deleted, so an access

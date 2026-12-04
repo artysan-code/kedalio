@@ -282,6 +282,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 		cfg.Verify = idn.Verify
 		cfg.Client = idn.Client
+		cfg.Scope = idn.ClientScope
 		cfg.Approvals = approvals{idn.Auth}
 		cfg.ResourceMetadata = idn.ResourceMetadataURL()
 		later = append(later, func() { idn.PurgeEvery(ctx, time.Hour) })

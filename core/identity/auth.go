@@ -630,6 +630,18 @@ func (a *Auth) ClientOf(ctx context.Context, token string) (name string, remote 
 	return name, isRemote(list)
 }
 
+// ScopeOf is the scope of the client behind an access token, as stored. An error is a database that could not be read,
+// not a missing client: that comes back as "" (the connector reads it as the narrowest).
+func (a *Auth) ScopeOf(ctx context.Context, token string) (string, error) {
+	var scope sql.NullString
+	err := a.db.QueryRowContext(ctx, "select c.scope from tokens t left join oauth_clients c on c.id = t.client where t.hash = ? and t.kind = 'access'",
+		hash(token)).Scan(&scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return scope.String, err
+}
+
 // isRemote is whether a client with these registered redirects runs off this machine: any of them is not loopback.
 // A client with none (or with a list that does not read) proves nothing, and counts as remote.
 func isRemote(redirects []string) bool {

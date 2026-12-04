@@ -296,6 +296,36 @@ func (a *Auth) DenyAllPending(ctx context.Context, by string) (int64, error) {
 // Decide approves or denies a pending code; by says who (never the code). It is only ever once: a decided, spent or
 // expired code is ErrNoApproval.
 func (a *Auth) Decide(ctx context.Context, code string, allow bool, by string) (ApprovalView, error) {
+	return a.DecideScope(ctx, code, allow, by, ScopeFull)
+}
+
+// The scopes a client can be approved with (mcp/scope.go gives them their meaning), narrowest first.
+const (
+	ScopeRead  = "read"
+	ScopeInbox = "inbox"
+	ScopeFull  = "full"
+)
+
+// ValidScope is whether s is one of the three scopes.
+func ValidScope(s string) bool { return s == ScopeRead || s == ScopeInbox || s == ScopeFull }
+
+func scopeRank(s string) int {
+	switch s {
+	case ScopeFull:
+		return 3
+	case ScopeInbox:
+		return 2
+	}
+	return 1 // read, and anything unknown: the narrowest
+}
+
+// DecideScope is Decide with the scope the client is approved with. An approval never raises what a client already has:
+// the client keeps the narrower of its stored scope and the approved one (a new client starts at full, so it gets the
+// approved one); raising a client is SetClientScope, an act of its own.
+func (a *Auth) DecideScope(ctx context.Context, code string, allow bool, by, scope string) (ApprovalView, error) {
+	if !ValidScope(scope) {
+		return ApprovalView{}, errors.New("scope is read, inbox or full")
+	}
 	v, err := a.ShowApproval(ctx, code)
 	if err != nil {
 		return ApprovalView{}, err
@@ -306,14 +336,35 @@ func (a *Auth) Decide(ctx context.Context, code string, allow bool, by string) (
 		state = "approved"
 	}
 	now := a.now()
-	res, err := a.db.ExecContext(ctx,
-		"update approvals set state = ?, decided_by = ?, decided = ? where hash = ? and state = 'pending' and expires > ?",
-		state, cleanLine(by, 100), now.UnixMilli(), hash(norm), now.UnixMilli())
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ApprovalView{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx,
+		"update approvals set state = ?, decided_by = ?, decided = ?, scope = ? where hash = ? and state = 'pending' and expires > ?",
+		state, cleanLine(by, 100), now.UnixMilli(), scope, hash(norm), now.UnixMilli())
 	if err != nil {
 		return ApprovalView{}, err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ApprovalView{}, ErrNoApproval
+	}
+	if allow && v.Purpose == PurposeOAuth {
+		// in the same transaction as the decision, so a client is never approved and still wider than it was approved for
+		var client, have string
+		if err := tx.QueryRowContext(ctx, "select a.client, coalesce(c.scope, 'full') from approvals a left join oauth_clients c on c.id = a.client where a.hash = ?",
+			hash(norm)).Scan(&client, &have); err != nil {
+			return ApprovalView{}, err
+		}
+		if scopeRank(scope) < scopeRank(have) {
+			if _, err := tx.ExecContext(ctx, "update oauth_clients set scope = ? where id = ?", scope, client); err != nil {
+				return ApprovalView{}, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return ApprovalView{}, err
 	}
 	v.State = state
 	return v, nil

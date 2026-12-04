@@ -47,6 +47,10 @@ type Config struct {
 	// are recorded under, «oauth:<client>», so a revision says which connector wrote it. remote is a client registered
 	// with a redirect off this machine (claude.ai, ChatGPT): it gets the cloud policy (cloud.go).
 	Client func(ctx context.Context, token string) (name string, remote bool)
+	// Scope, when set, gives the scope the client behind an access token has been approved with: read, inbox or full
+	// (scope.go). Anything else, and an error that a second try does not clear, is read: a client the core cannot read
+	// gets the least, never more. Without it every client is full (its remote or local kind still decides the rest).
+	Scope func(ctx context.Context, token string) (scope string, err error)
 	// Named, when set, accepts a bearer token that starts with «kdl_»: a static token an operator made for a headless
 	// agent, bound to a policy by name (tokenPolicies). It gives the token's name and policy; revoked and unknown
 	// tokens are not ok. A «kdl_» bearer is judged here only, never by Verify.
@@ -205,7 +209,29 @@ func (s *Server) instructions() string {
 }
 
 // instructionsFor is what a caller under a policy is told on connecting.
-func (s *Server) instructionsFor(_ *policy) string { return s.instructions() }
+// A client that cannot save is not told to «save at once»: that is a call it would be refused, again and again.
+func (s *Server) instructionsFor(p *policy) string {
+	if p == nil || p.level == levelFull {
+		return s.instructions()
+	}
+	who := s.cfg.Owner
+	if who == "" {
+		who = "the owner"
+	}
+	lang := s.cfg.Language
+	if lang == "" {
+		lang = "the owner's language"
+	}
+	head := "This is " + s.identity() + ". It holds " + who + "'s memory, tasks and projects. " +
+		"Its tools are named by what they do (memory_*, tasks_*); each describes its own arguments. " +
+		"Recall the memory before assuming anything about " + who + ", their projects or tools. "
+	rule := "This client only reads: it cannot save. If " + who + " states a task or a decision, say that a full client must save it. "
+	if p.level == levelInbox {
+		rule = "When " + who + " states a decision or a fact, leave it in the inbox (memory_write remember, or append with where inbox): " +
+			who + " places it. Tasks, pages and the diary need a full client. "
+	}
+	return head + rule + "Answer in " + lang + "."
+}
 
 // Handler serves /mcp (behind the bearer token) and /health.
 func (s *Server) Handler() http.Handler {
@@ -303,21 +329,42 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 		} else if isUpkeep && !isOwner {
 			r = r.WithContext(context.WithValue(r.Context(), authorKey{}, upkeepAuthor))
 		} else if s.cfg.Client != nil && !isOwner {
-			c, remote := s.cfg.Client(r.Context(), got)
-			if c == "" {
-				// an access token that passed but whose client could not be read (a busy database): it gets the
-				// narrowest policy, never the owner's
-				c, remote = "client", true
-			}
+			c, p := s.oauthPolicy(r.Context(), got)
 			ctx := context.WithValue(r.Context(), authorKey{}, "oauth:"+c)
-			if remote {
-				ctx = context.WithValue(ctx, policyKey{}, cloudPolicy)
+			if p != nil {
+				ctx = context.WithValue(ctx, policyKey{}, p)
 			}
 			r = r.WithContext(ctx)
 		}
 		// the caller's address travels with the call: clients_approve approves only a request that came from it
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerIPKey{}, ip)))
 	})
+}
+
+// oauthPolicy is the client's name and the policy of the OAuth client behind an access token: its scope, on the kind of
+// client it is (remote: claude.ai, ChatGPT; local: Claude Code), nil for a local client at full. A client the core
+// cannot read (a busy database) is tried once more, and then it is a read-only remote client: the narrowest, never the
+// owner's. The same for a scope that is not one of the three.
+func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy) {
+	c, remote := s.cfg.Client(ctx, token)
+	if c == "" {
+		c, remote = s.cfg.Client(ctx, token)
+	}
+	if c == "" {
+		return "client", composed[scopeKey{levelRead, true}]
+	}
+	l := levelFull
+	if s.cfg.Scope != nil {
+		raw, err := s.cfg.Scope(ctx, token)
+		if err != nil {
+			raw, err = s.cfg.Scope(ctx, token)
+		}
+		var ok bool
+		if l, ok = ParseScope(raw); err != nil || !ok {
+			l = levelRead
+		}
+	}
+	return c, composed[scopeKey{l, remote}]
 }
 
 type callerIPKey struct{}

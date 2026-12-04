@@ -64,8 +64,9 @@ var (
 func (s *Server) upkeepTool() *tool {
 	return &tool{
 		name: protocol.ToolMemoryUpkeep, kind: write, upkeep: true,
-		// the worklist and the runs only read; the rest opens, closes and dismisses
-		scope: by("op", map[string]level{"worklist": levelRead, "runs": levelRead, "start": levelFull, "end": levelFull,
+		// the upkeep's own tool: full even for the worklist and the runs, which only read, so that a narrowed client's
+		// list does not carry a tool it has no use for (the memory tools read the same pages)
+		scope: by("op", map[string]level{"worklist": levelFull, "runs": levelFull, "start": levelFull, "end": levelFull,
 			"dismiss": levelFull, "inbox_placed": levelFull},
 			func(a protocol.MemoryUpkeep) string { return a.Op }),
 		description: "Nightly upkeep (upkeep agent; the owner may read worklist and runs). worklist: due per job, or its items with keys. start: open a run (one at a time), answers run id and items. end: close it with status and report. runs: last ten. dismiss: keys of rejected duplicates or conflicts. inbox_placed: drop entries whose text is in kept_in.",

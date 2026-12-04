@@ -67,7 +67,7 @@ func TestRevokingAClientRefusesItsTokensAndForgetsIt(t *testing.T) {
 func TestClientsDropsControlCharactersFromANameOnTheOwnersTerminal(t *testing.T) {
 	r := newRig(t)
 	a := r.idn.Auth
-	if _, err := a.db.ExecContext(ctx, `insert into oauth_clients values ('evil', ?, '[]', '2026-11-01T10:00:00Z')`,
+	if _, err := a.db.ExecContext(ctx, `insert into oauth_clients (id, name, redirects, created) values ('evil', ?, '[]', '2026-11-01T10:00:00Z')`,
 		"x\x1b[2Jy\nforged\rrow\t\u0085"); err != nil {
 		t.Fatal(err)
 	}

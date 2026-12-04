@@ -38,6 +38,10 @@ create index approvals_client on approvals(client);`,
   name text primary key, hash text not null unique, policy text not null, created text not null, used text, revoked text);`,
 	// how much of a task a calendar token's feed tells (private or titles); null for every other policy
 	`alter table named_tokens add column detail text;`,
+	// how much of the connector a client may use (read, inbox or full; mcp/scope.go): a client that exists keeps full,
+	// which is what it had. The approval records the scope the owner approved it with.
+	`alter table oauth_clients add column scope text not null default 'full';
+alter table approvals add column scope text not null default 'full';`,
 }
 
 // Migrate brings the identity's tables up to date.
