@@ -22,6 +22,7 @@ import (
 type fakeApprovals struct {
 	view    ApprovalView
 	decided []string
+	scope   string
 }
 
 func (f *fakeApprovals) Show(_ context.Context, code string) (ApprovalView, error) {
@@ -31,7 +32,8 @@ func (f *fakeApprovals) Show(_ context.Context, code string) (ApprovalView, erro
 	return f.view, nil
 }
 
-func (f *fakeApprovals) Approve(ctx context.Context, code, by string) error {
+func (f *fakeApprovals) Approve(ctx context.Context, code, scope, by string) error {
+	f.scope = scope
 	if _, err := f.Show(ctx, code); err != nil {
 		return err
 	}
@@ -233,7 +235,7 @@ type failingApprovals struct{}
 func (failingApprovals) Show(context.Context, string) (ApprovalView, error) {
 	return ApprovalView{}, errors.New("disk is on fire")
 }
-func (failingApprovals) Approve(context.Context, string, string) error { return nil }
+func (failingApprovals) Approve(context.Context, string, string, string) error { return nil }
 
 func TestClientsApproveRefusesARequestFromAnotherAddressAndAConfirmWithoutTheHost(t *testing.T) {
 	f := &fakeApprovals{view: localView()}

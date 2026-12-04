@@ -70,15 +70,16 @@ var scopeCases = []struct {
 // notDiscriminators are the arguments that are a choice among values but never what the call is: they pick a view, a
 // filter or a state, and the call is the same operation at the same level whatever they say.
 var notDiscriminators = map[string]string{
-	"memory_recall.mode":   "recall or search: both read",
-	"memory_list.what":     "pages, collections, documents, health: all read",
-	"memory_list.kind":     "a filter",
-	"tasks_list.status":    "a filter",
-	"tasks_list.group":     "a view",
-	"tasks_save.status":    "a field of the task; tasks_save is full whatever it holds",
-	"memory_write.where":   "raises an append above the inbox unless it is exactly inbox (the tool's scope.raise)",
-	"memory_upkeep.job":    "which list the worklist or the run is about",
-	"memory_upkeep.status": "how a run ended; end is full",
+	"memory_recall.mode":    "recall or search: both read",
+	"memory_list.what":      "pages, collections, documents, health: all read",
+	"memory_list.kind":      "a filter",
+	"tasks_list.status":     "a filter",
+	"tasks_list.group":      "a view",
+	"tasks_save.status":     "a field of the task; tasks_save is full whatever it holds",
+	"memory_write.where":    "raises an append above the inbox unless it is exactly inbox (the tool's scope.raise)",
+	"memory_upkeep.job":     "which list the worklist or the run is about",
+	"memory_upkeep.status":  "how a run ended; end is full",
+	"clients_approve.scope": "the scope the new client gets; the tool is full whatever it says",
 }
 
 func policyFor(l level, remote bool) *policy {

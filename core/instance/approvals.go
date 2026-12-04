@@ -21,8 +21,8 @@ func (a approvals) Show(ctx context.Context, code string) (mcp.ApprovalView, err
 		IP: v.IP, Local: v.Local, Age: v.Age, State: v.State}, nil
 }
 
-func (a approvals) Approve(ctx context.Context, code, by string) error {
-	_, err := a.auth.Decide(ctx, code, true, by)
+func (a approvals) Approve(ctx context.Context, code, scope, by string) error {
+	_, err := a.auth.DecideScope(ctx, code, true, by, scope)
 	return gone(err)
 }
 

@@ -264,4 +264,6 @@ type ClientsApprove struct {
 	Confirm bool   `json:"confirm,omitempty"`
 	// Host is the redirect host the first call named, repeated with Confirm so that it shows in the owner's permission prompt.
 	Host string `json:"host,omitempty"`
+	// Scope is what the new client may use: read, inbox or full (the default). Only the owner picks a narrower one.
+	Scope string `json:"scope,omitempty"`
 }
