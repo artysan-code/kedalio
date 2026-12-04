@@ -48,18 +48,23 @@ type RecallWeights struct {
 	// RecentSeed and RecentEpisodes: a question that speaks of time («ieri», «questa settimana»): the window's
 	// episodes about the subject join the seeds at this share of the best, and this many of them may sit among the
 	// related pages.
+	// no answer moved on the three eval sets (2026-12-04); kept for the questions of time, which the sets ask few of.
 	RecentSeed     float64
 	RecentEpisodes int
 	// OutsideWindow: an episode outside that window counts for this share of its activation.
+	// no answer moved on the three eval sets (2026-12-04); kept for the questions of time.
 	OutsideWindow float64
 	// FloorWords and FloorMeaning are the floor under which the memory has nothing about the question: the share of
 	// the query's words some seed must hold, or else the cosine it must reach, which is the account's «near»
 	// threshold less this margin.
+	// no answer moved on the three eval sets (2026-12-04); kept for the questions the memory cannot answer, which the sets ask few of.
 	FloorWords, FloorMeaning float64
 	// ChildPrefer: 1: a hub's child that holds a query word the hub lacks leads it and the hub's other children are
 	// left out; 0: off.
+	// no answer moved on the three eval sets (2026-12-04); kept for questions that single out a hub's child.
 	ChildPrefer float64
 	// ChildSpread: a seed under this share of the best one does not hand its activation to its children.
+	// no answer moved on the three eval sets (2026-12-04); kept for questions that single out a hub's child.
 	ChildSpread float64
 	// CoverageWeight: a search hit counts for this share of its score by how many of the query's words its page
 	// holds (0: by its rank alone).
@@ -1294,474 +1299,606 @@ func nameCandidates(q string) []string {
 var namedRe = regexp.MustCompile(`^[\p{L}\p{N}\s/_.-]{1,80}$`)
 var linkText = regexp.MustCompile(`\[\[[^\]]*\]\]`)
 
-// Recall answers what the memory holds about query within the budget.
+// Recall answers what the memory holds about query within the budget. It runs in stages, each a method of recallRun:
+// seeds (from the question or from the core), then activation and ranking, then the pack's assembly under the budget.
 func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (RecallAnswer, error) {
-	rc := s.recaller(ctx)
-	w := DefaultRecallWeights
-	if opts.Weights != nil {
-		w = *opts.Weights
+	run, err := s.newRecallRun(ctx, query, opts)
+	if err != nil {
+		return RecallAnswer{}, err
 	}
-	budget := max(300, min(cmp.Or(opts.Budget, 2000), 12000))
-	q := strings.TrimSpace(query)
+	if run.q != "" {
+		err = run.seedsFromQuestion()
+	} else {
+		err = run.seedsFromCore()
+	}
+	if err != nil {
+		return RecallAnswer{}, err
+	}
+	if run.seeds.size() == 0 {
+		return run.documentsOnly(), nil
+	}
+	act, order, err := run.rank()
+	if err != nil {
+		return RecallAnswer{}, err
+	}
+	return run.assemble(act, order)
+}
+
+// recallRun is the state one Recall carries from stage to stage.
+type recallRun struct {
+	s      *Store
+	ctx    context.Context
+	opts   RecallOptions
+	rc     *recaller
+	w      RecallWeights
+	budget int
+	q      string
+	g      *graph
+	// window is the time a question of time speaks of, asked the question without it, isPast whether it looks back
+	window *timeWin
+	asked  string
+	isPast bool
+	terms  []string
+
+	kindOf    map[string]Kind
+	titleOf   map[string]string
+	episodeAt map[string]bool
+	groups    map[string]string
+
+	seeds *seedSet
+	// the window's episodes about the subject, most recent first: they reach the pack before a hub's many neighbours
+	inWindow []int
+	// the page the query names, which leads the pack whatever its neighbours weigh
+	pinned int
+	// hub → its children the question asks for; and the hubs whose other children get no activation from them
+	lift map[int][]int
+	cuts []siblingCut
+	// the passages of documents that lead the pack, and the best one's score over the best page's (0 when not both)
+	documents        []Passage
+	docLead, docBest float64
+	meaning          bool
+	meaningMissing   bool
+	notes            []string
+	// the search's own score of each page, as a passage's is: the coverage share only shapes the seeds, and a document
+	// is weighed against a page by what the search gave both
+	pageScore map[string]float64
+	// the seeds the meaning also found; the others only the words did
+	byMeaning map[int]bool
+	// the best passage the search found in each page: what answers the question, where the lede only says what the page is
+	cited map[string]search.Citation
+
+	// per page: how many of the query's words it holds, and which of them it says itself
+	held      map[int]int
+	saidCache map[int]map[string]bool
+}
+
+// newRecallRun reads the options and the graph: what every stage needs before the first seed.
+func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptions) (*recallRun, error) {
+	run := &recallRun{s: s, ctx: ctx, opts: opts, rc: s.recaller(ctx), w: DefaultRecallWeights}
+	if opts.Weights != nil {
+		run.w = *opts.Weights
+	}
+	run.budget = max(300, min(cmp.Or(opts.Budget, 2000), 12000))
+	run.q = strings.TrimSpace(query)
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	g, err := rc.graph(w, dayOf(now))
-	if err != nil {
-		return RecallAnswer{}, err
+	var err error
+	if run.g, err = run.rc.graph(run.w, dayOf(now)); err != nil {
+		return nil, err
 	}
-	seeds := newSeeds()
-	// the window's episodes about the subject, most recent first: they reach the pack before a hub's many neighbours
-	var inWindow []int
-	// the page the query names, which leads the pack whatever its neighbours weigh
-	pinned := noSeed
-	meaning := false
-	var notes []string
-	var window *timeWin
-	if q != "" {
-		window = timeWindow(q, now)
+	run.seeds = newSeeds()
+	run.pinned = noSeed
+	if run.q != "" {
+		run.window = timeWindow(run.q, now)
 	}
-	asked := q
-	if window != nil && window.Rest != "" {
-		asked = window.Rest
+	run.asked = run.q
+	if run.window != nil && run.window.Rest != "" {
+		run.asked = run.window.Rest
 	}
-	isPast := aboutPast(q, now)
-	// hub → its children the question asks for; and the hubs whose other children get no activation from them
-	lift := map[int][]int{}
-	var cuts []siblingCut
-	// the passages of documents that lead the pack, and the best one's score over the best page's (0 when not both)
-	var documents []Passage
-	docLead, docBest := 0.0, 0.0
-	// the search's own score of each page, as a passage's is: the coverage share only shapes the seeds, and a document
-	// is weighed against a page by what the search gave both
-	pageScore := map[string]float64{}
-	// the seeds the meaning also found; the others only the words did
-	byMeaning := map[int]bool{}
-	meaningMissing := false
-	// the best passage the search found in each page: what answers the question, where the lede only says what the page is
-	cited := map[string]search.Citation{}
-	kindOf, titleOf, err := rc.nodeKindsOf(g)
-	if err != nil {
-		return RecallAnswer{}, err
+	run.isPast = aboutPast(run.q, now)
+	run.terms = contentTerms(run.asked)
+	run.lift = map[int][]int{}
+	run.pageScore = map[string]float64{}
+	run.byMeaning = map[int]bool{}
+	run.cited = map[string]search.Citation{}
+	run.held = map[int]int{}
+	run.saidCache = map[int]map[string]bool{}
+	if run.kindOf, run.titleOf, err = run.rc.nodeKindsOf(run.g); err != nil {
+		return nil, err
 	}
-	episodeAt := map[string]bool{}
-	for p, k := range kindOf {
+	run.episodeAt = map[string]bool{}
+	for p, k := range run.kindOf {
 		if k == KindEpisode {
-			episodeAt[p] = true
+			run.episodeAt[p] = true
 		}
 	}
-	var groups map[string]string
 	if opts.TaskGroups != nil {
-		if groups, err = opts.TaskGroups(ctx); err != nil {
-			return RecallAnswer{}, err
+		if run.groups, err = opts.TaskGroups(ctx); err != nil {
+			return nil, err
 		}
 	}
+	return run, nil
+}
 
-	if q != "" {
-		if opts.Index == nil {
-			return RecallAnswer{}, errNoIndex
+// seedsFromQuestion is the seeds of a question: the search's hits, the page the question names, then the prunings that
+// keep a seed only when it is evidence, and the lifts and cuts that make the activation follow what is asked for.
+func (run *recallRun) seedsFromQuestion() error {
+	if run.opts.Index == nil {
+		return errNoIndex
+	}
+	cosines, err := run.searchSeeds()
+	if err != nil {
+		return err
+	}
+	if err := run.nameSeed(); err != nil {
+		return err
+	}
+	if err := run.pruneSeeds(cosines); err != nil {
+		return err
+	}
+	if err := run.focusHubs(); err != nil {
+		return err
+	}
+	if err := run.liftChildren(); err != nil {
+		return err
+	}
+	if run.window != nil {
+		return run.windowSeeds()
+	}
+	return nil
+}
+
+// coverOf is how many of the query's words the page holds.
+func (run *recallRun) coverOf(i int) (int, error) {
+	if c, ok := run.held[i]; ok {
+		return c, nil
+	}
+	d, err := run.rc.get(run.g.nodes[i])
+	if err != nil {
+		return 0, err
+	}
+	c := 0
+	if d != nil {
+		c = coverage(d.Title+"\n"+d.Body, run.terms)
+	}
+	run.held[i] = c
+	return c, nil
+}
+
+// said is the question's words a page says itself: a hub names its children in links, and those names are not what it
+// says.
+func (run *recallRun) said(i int) (map[string]bool, error) {
+	if m, ok := run.saidCache[i]; ok {
+		return m, nil
+	}
+	d, err := run.rc.get(run.g.nodes[i])
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]bool{}
+	if d != nil {
+		m = coveredTerms(d.Title+"\n"+linkText.ReplaceAllString(d.Body, " "), run.terms)
+	}
+	run.saidCache[i] = m
+	return m, nil
+}
+
+func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return len(m), err }
+
+// searchSeeds runs the search and turns its hits into seeds, the documents that lead the pack and the cited passages.
+// It returns the cosine of each seed the meaning found, for the floor.
+func (run *recallRun) searchSeeds() (map[int]*float64, error) {
+	w, g := run.w, run.g
+	found, err := run.opts.Index.Search(run.ctx, run.asked, search.Options{
+		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout,
+	})
+	if err != nil {
+		return nil, err
+	}
+	run.meaning = found.Meaning
+	// a model that was asked and did not answer, or has not seen every chunk, leaves the nearness out of the seeds:
+	// the words floor alone would then call a question unanswerable for a lack the memory does not have
+	run.meaningMissing = run.opts.Embedder != nil && (!found.Meaning || found.Waiting > 0)
+	for _, r := range found.Results {
+		if r.Document == nil && len(r.Citations) > 0 {
+			run.cited[r.Path] = r.Citations[0]
 		}
-		found, err := opts.Index.Search(ctx, asked, search.Options{
-			Limit: w.Seeds, Embedder: opts.Embedder, Citations: 1, Timeout: meaningTimeout,
-		})
-		if err != nil {
-			return RecallAnswer{}, err
+	}
+	run.notes = append(run.notes, found.Notes...)
+	terms := run.terms
+	// a hit counts for the share of the query's words its page holds: the words' frequency in the page decided the
+	// search's rank, and a page that says one of them twenty times is not the one that says most of them
+	counted := func(r search.Result) (float64, error) {
+		i, ok := g.index[r.Path]
+		if !ok || len(terms) < 2 {
+			return r.Score, nil
 		}
-		meaning = found.Meaning
-		// a model that was asked and did not answer, or has not seen every chunk, leaves the nearness out of the seeds:
-		// the words floor alone would then call a question unanswerable for a lack the memory does not have
-		meaningMissing = opts.Embedder != nil && (!found.Meaning || found.Waiting > 0)
-		for _, r := range found.Results {
-			if r.Document == nil && len(r.Citations) > 0 {
-				cited[r.Path] = r.Citations[0]
-			}
+		c, err := run.coverOf(i)
+		return r.Score * (1 - w.CoverageWeight*(1-float64(c)/float64(len(terms)))), err
+	}
+	inbox := run.s.Areas.Inbox
+	scores := make([]float64, len(found.Results))
+	top, topScore, docTop, pageHits := 0.0, 0.0, 0.0, 0
+	for k, r := range found.Results {
+		if r.Document != nil {
+			docTop = math.Max(docTop, r.Score)
+			continue
 		}
-		notes = append(notes, found.Notes...)
-		terms := contentTerms(asked)
-		held := map[int]int{}
-		// how many of the query's words the page holds
-		coverOf := func(i int) (int, error) {
-			if c, ok := held[i]; ok {
-				return c, nil
-			}
-			d, err := rc.get(g.nodes[i])
+		pageHits++
+		run.pageScore[r.Path] = r.Score
+		topScore = math.Max(topScore, r.Score)
+		if scores[k], err = counted(r); err != nil {
+			return nil, err
+		}
+		if i, ok := g.index[r.Path]; ok {
+			d, err := run.rc.get(g.nodes[i])
 			if err != nil {
-				return 0, err
+				return nil, err
 			}
-			c := 0
-			if d != nil {
-				c = coverage(d.Title+"\n"+d.Body, terms)
+			if d != nil && isSuperseded(d.Body) {
+				scores[k] *= supersededShare
 			}
-			held[i] = c
-			return c, nil
 		}
-		// a hit counts for the share of the query's words its page holds: the words' frequency in the page decided the
-		// search's rank, and a page that says one of them twenty times is not the one that says most of them
-		counted := func(r search.Result) (float64, error) {
-			i, ok := g.index[r.Path]
-			if !ok || len(terms) < 2 {
-				return r.Score, nil
-			}
-			c, err := coverOf(i)
-			return r.Score * (1 - w.CoverageWeight*(1-float64(c)/float64(len(terms)))), err
+		top = math.Max(top, scores[k])
+	}
+	if top == 0 {
+		top = 1
+	}
+	// the best document passage's score over the best page's, when the search found both
+	// pages the search did not return have pageScore 0, so a leading document keeps them out of full (they stay as related lines)
+	if pageHits > 0 && docTop > 0 && topScore > 0 {
+		run.docLead = docTop / topScore
+		run.docBest = docTop
+	}
+	// a document is shown when its passage holds docFloorWords of the query's words (stricter than the memory's own
+	// floor: three of five words are the generic ones, «stato» and «prossimi passi», of another project's file), or
+	// when it is the best hit of all (then it was found by meaning). The search's
+	// score cannot tell them apart: it is a rank fusion, 1/61 and 1/62 for the first two hits of the same list.
+	bestHit := math.Max(topScore, docTop)
+	for _, r := range found.Results {
+		if r.Document == nil || len(run.documents) == docsMax || len(r.Citations) == 0 {
+			continue
 		}
-		inbox := s.Areas.Inbox
-		scores := make([]float64, len(found.Results))
-		top, topScore, docTop, pageHits := 0.0, 0.0, 0.0, 0
-		for k, r := range found.Results {
-			if r.Document != nil {
-				docTop = math.Max(docTop, r.Score)
-				continue
-			}
-			pageHits++
-			pageScore[r.Path] = r.Score
-			topScore = math.Max(topScore, r.Score)
-			if scores[k], err = counted(r); err != nil {
-				return RecallAnswer{}, err
-			}
-			if i, ok := g.index[r.Path]; ok {
-				d, err := rc.get(g.nodes[i])
-				if err != nil {
-					return RecallAnswer{}, err
+		p := PassageOf(r, r.Citations[0], passageTokens)
+		if len(terms) >= 2 && r.Score < bestHit &&
+			float64(coverage(p.Title+"\n"+p.Text, terms)) < docFloorWords*float64(len(terms)) {
+			continue
+		}
+		run.documents = append(run.documents, *p)
+	}
+	cosines := map[int]*float64{}
+	for k, r := range found.Results {
+		if r.Document != nil || scores[k] < w.SeedMin*top {
+			continue
+		}
+		i, ok := g.index[r.Path]
+		if !ok || !seedable(r.Path, run.kindOf[r.Path], r.Words, inbox) {
+			continue
+		}
+		run.seeds.set(i, scores[k]/top)
+		if r.Meaning {
+			run.byMeaning[i] = true
+		}
+		if r.Cosine != nil {
+			cosines[i] = r.Cosine
+		}
+	}
+	return cosines, nil
+}
+
+// nameSeed makes a seed of the page the query names, as strongly as from the best hit: the whole query is the name, or
+// else the longest run of its words that is (a page «Nome progetto» in «scadenza del nome progetto»).
+func (run *recallRun) nameSeed() error {
+	q, g, seeds := run.q, run.g, run.seeds
+	resolve, err := run.s.Resolver(run.ctx)
+	if err != nil {
+		return err
+	}
+	for k, name := range nameCandidates(q) {
+		if p := resolve(name); p != "" {
+			if ni, ok := g.index[p]; ok {
+				lead := 1.0
+				if k > 0 || !namedRe.MatchString(q) {
+					lead = namedInside
 				}
-				if d != nil && isSuperseded(d.Body) {
-					scores[k] *= supersededShare
+				seeds.set(ni, math.Max(lead, seeds.w[ni]))
+				// only a query that is the name leads whatever its neighbours weigh; a name inside a longer question
+				// is a seed like any other, so the specific child the question asks for still beats its hub
+				if k == 0 && namedRe.MatchString(q) {
+					run.pinned = ni
 				}
-			}
-			top = math.Max(top, scores[k])
-		}
-		if top == 0 {
-			top = 1
-		}
-		// the best document passage's score over the best page's, when the search found both
-		// pages the search did not return have pageScore 0, so a leading document keeps them out of full (they stay as related lines)
-		if pageHits > 0 && docTop > 0 && topScore > 0 {
-			docLead = docTop / topScore
-			docBest = docTop
-		}
-		// a document is shown when its passage holds docFloorWords of the query's words (stricter than the memory's own
-		// floor: three of five words are the generic ones, «stato» and «prossimi passi», of another project's file), or
-		// when it is the best hit of all (then it was found by meaning). The search's
-		// score cannot tell them apart: it is a rank fusion, 1/61 and 1/62 for the first two hits of the same list.
-		bestHit := math.Max(topScore, docTop)
-		for _, r := range found.Results {
-			if r.Document == nil || len(documents) == docsMax || len(r.Citations) == 0 {
-				continue
-			}
-			p := PassageOf(r, r.Citations[0], passageTokens)
-			if len(terms) >= 2 && r.Score < bestHit &&
-				float64(coverage(p.Title+"\n"+p.Text, terms)) < docFloorWords*float64(len(terms)) {
-				continue
-			}
-			documents = append(documents, *p)
-		}
-		cosines := map[int]*float64{}
-		for k, r := range found.Results {
-			if r.Document != nil || scores[k] < w.SeedMin*top {
-				continue
-			}
-			i, ok := g.index[r.Path]
-			if !ok || !seedable(r.Path, kindOf[r.Path], r.Words, inbox) {
-				continue
-			}
-			seeds.set(i, scores[k]/top)
-			if r.Meaning {
-				byMeaning[i] = true
-			}
-			if r.Cosine != nil {
-				cosines[i] = r.Cosine
+				break
 			}
 		}
-		// a query that names a page starts from it, as strongly as from the best hit: the whole query is the name, or
-		// else the longest run of its words that is (a page «Nome progetto» in «scadenza del nome progetto»)
-		resolve, err := s.Resolver(ctx)
+	}
+	return nil
+}
+
+// pruneSeeds drops the seeds that are not evidence: those that hold part of the question's words and no link to a
+// stronger seed, and all of them when the memory has nothing about the question.
+func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
+	w, g := run.w, run.g
+	terms := run.terms
+	cover := map[int]int{}
+	var err error
+	for _, i := range run.seeds.keys {
+		if cover[i], err = run.coverOf(i); err != nil {
+			return err
+		}
+	}
+	if len(terms) > 1 {
+		run.seeds = dropPartial(g, run.seeds, cover, len(terms), run.byMeaning, run.pinned)
+	}
+	run.seeds = dropStranded(g, run.seeds, run.pinned, w.Strong, cover)
+	// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
+	// time (its words are «cambiato», «settimana»: the episodes answer)
+	if run.pinned == noSeed && run.window == nil && run.seeds.size() > 0 && !run.meaningMissing {
+		threshold, err := run.s.NearThreshold(run.ctx)
 		if err != nil {
-			return RecallAnswer{}, err
+			return fmt.Errorf("recall: similar threshold: %w", err)
 		}
-		for k, name := range nameCandidates(q) {
-			if p := resolve(name); p != "" {
-				if ni, ok := g.index[p]; ok {
-					lead := 1.0
-					if k > 0 || !namedRe.MatchString(q) {
-						lead = namedInside
-					}
-					seeds.set(ni, math.Max(lead, seeds.w[ni]))
-					// only a query that is the name leads whatever its neighbours weigh; a name inside a longer question
-					// is a seed like any other, so the specific child the question asks for still beats its hub
-					if k == 0 && namedRe.MatchString(q) {
-						pinned = ni
-					}
+		cutoff := threshold - w.FloorMeaning
+		var fs []floorSeed
+		for _, i := range run.seeds.keys {
+			fs = append(fs, floorSeed{cover[i], cosines[i], namesTerm(g.nodes[i], run.titleOf[g.nodes[i]], terms)})
+		}
+		if belowFloor(fs, len(terms), w.FloorWords, cutoff) {
+			run.seeds = newSeeds()
+			run.notes = append(run.notes, "nothing relevant")
+		}
+	}
+	return nil
+}
+
+// focusHubs cuts a seed hub's plain links to pages that hold less of the question than a page written-linked to it.
+func (run *recallRun) focusHubs() error {
+	g, seeds := run.g, run.seeds
+	if run.w.HubFocus == 0 || len(run.terms) <= 1 {
+		return nil
+	}
+	// a page written link to a seed hub that holds more of the question than the hub is what is asked for: the
+	// hub's plain links to pages that hold less are its table of contents, not answers
+	for _, hub := range append([]int(nil), seeds.keys...) {
+		if hub == run.pinned || run.episodeAt[g.nodes[hub]] {
+			continue
+		}
+		own, err := run.saidN(hub)
+		if err != nil {
+			return err
+		}
+		bar := 0
+		better := false
+		for _, e := range g.adj[hub] {
+			if e.meaning || !seeds.has(e.to) {
+				continue
+			}
+			n, err := run.saidN(e.to)
+			if err != nil {
+				return err
+			}
+			if n > own {
+				better = true
+				bar = max(bar, n)
+			}
+		}
+		if !better {
+			continue
+		}
+		var drop []int
+		for _, e := range g.adj[hub] {
+			if e.meaning || e.rel != "" || seeds.has(e.to) {
+				continue
+			}
+			n, err := run.saidN(e.to)
+			if err != nil {
+				return err
+			}
+			if n < bar {
+				drop = append(drop, e.to)
+			}
+		}
+		if len(drop) > 0 {
+			run.cuts = append(run.cuts, siblingCut{hub: hub, kids: drop})
+		}
+	}
+	return nil
+}
+
+// liftChildren is the specific question: a seed hub's child that holds a query word the hub lacks leads it, and the
+// hub's other children are left out.
+func (run *recallRun) liftChildren() error {
+	w, g, seeds := run.w, run.g, run.seeds
+	if w.ChildPrefer == 0 || len(run.terms) == 0 || seeds.size() == 0 || run.meaningMissing {
+		return nil
+	}
+	// a specific question: a hub's child that holds a query word the hub lacks is what is asked for; the hub's
+	// other children are not, and a hub far under the best seed does not hand its activation to any of its
+	// children
+	top := 0.0
+	for _, i := range seeds.keys {
+		top = math.Max(top, seeds.w[i])
+	}
+	kids, err := run.rc.childrenFor(g, run.kindOf)
+	if err != nil {
+		return err
+	}
+	// the seeds as they stand before the lifts below (search results, name-resolved and pinned pages)
+	bySearch := map[int]bool{}
+	for _, i := range seeds.keys {
+		bySearch[i] = true
+	}
+	for _, hub := range append([]int(nil), seeds.keys...) {
+		weight := seeds.w[hub]
+		all := kids[hub]
+		if all == nil || hub == run.pinned || run.episodeAt[g.nodes[hub]] {
+			continue
+		}
+		has, err := run.said(hub)
+		if err != nil {
+			return err
+		}
+		var extra []int
+		for _, k := range all[:min(childrenMax, len(all))] {
+			// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
+			// no evidence that the question is about that child
+			if !bySearch[k] {
+				continue
+			}
+			sk, err := run.said(k)
+			if err != nil {
+				return err
+			}
+			for t := range sk {
+				if !has[t] {
+					extra = append(extra, k)
 					break
 				}
 			}
 		}
-		cover := map[int]int{}
-		for _, i := range seeds.keys {
-			if cover[i], err = coverOf(i); err != nil {
-				return RecallAnswer{}, err
+		// among them the ones that hold the most of the question: a sibling that shares one stray word is no answer
+		best := 0
+		for _, k := range extra {
+			n, _ := run.saidN(k)
+			best = max(best, n)
+		}
+		var specific []int
+		for _, k := range extra {
+			if n, _ := run.saidN(k); n == best {
+				specific = append(specific, k)
 			}
 		}
-		if len(terms) > 1 {
-			seeds = dropPartial(g, seeds, cover, len(terms), byMeaning, pinned)
-		}
-		seeds = dropStranded(g, seeds, pinned, w.Strong, cover)
-		// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
-		// time (its words are «cambiato», «settimana»: the episodes answer)
-		if pinned == noSeed && window == nil && seeds.size() > 0 && !meaningMissing {
-			threshold, err := s.NearThreshold(ctx)
-			if err != nil {
-				return RecallAnswer{}, fmt.Errorf("recall: similar threshold: %w", err)
+		if len(specific) > 0 {
+			run.lift[hub] = specific
+			// the question is about this hub: its other children are not what is asked for. A hub far under the
+			// best seed is no subject of the question, and a child the search itself found keeps its own score.
+			if weight/top >= w.ChildSpread {
+				for _, k := range all {
+					if !slices.Contains(specific, k) && k != run.pinned {
+						seeds.del(k)
+					}
+				}
 			}
-			cutoff := threshold - w.FloorMeaning
-			var fs []floorSeed
-			for _, i := range seeds.keys {
-				fs = append(fs, floorSeed{cover[i], cosines[i], namesTerm(g.nodes[i], titleOf[g.nodes[i]], terms)})
-			}
-			if belowFloor(fs, len(terms), w.FloorWords, cutoff) {
-				seeds = newSeeds()
-				notes = append(notes, "nothing relevant")
+			for _, k := range specific {
+				seeds.set(k, math.Max(seeds.w[k], weight*childShare))
 			}
 		}
-		// the question's words a page says itself: a hub names its children in links, and those names are not what it
-		// says
-		saidCache := map[int]map[string]bool{}
-		said := func(i int) (map[string]bool, error) {
-			if m, ok := saidCache[i]; ok {
-				return m, nil
-			}
-			d, err := rc.get(g.nodes[i])
-			if err != nil {
-				return nil, err
-			}
-			m := map[string]bool{}
-			if d != nil {
-				m = coveredTerms(d.Title+"\n"+linkText.ReplaceAllString(d.Body, " "), terms)
-			}
-			saidCache[i] = m
-			return m, nil
-		}
-		saidN := func(i int) (int, error) { m, err := said(i); return len(m), err }
-		if w.HubFocus != 0 && len(terms) > 1 {
-			// a page written link to a seed hub that holds more of the question than the hub is what is asked for: the
-			// hub's plain links to pages that hold less are its table of contents, not answers
-			for _, hub := range append([]int(nil), seeds.keys...) {
-				if hub == pinned || episodeAt[g.nodes[hub]] {
-					continue
-				}
-				own, err := saidN(hub)
-				if err != nil {
-					return RecallAnswer{}, err
-				}
-				bar := 0
-				better := false
-				for _, e := range g.adj[hub] {
-					if e.meaning || !seeds.has(e.to) {
-						continue
-					}
-					n, err := saidN(e.to)
-					if err != nil {
-						return RecallAnswer{}, err
-					}
-					if n > own {
-						better = true
-						bar = max(bar, n)
-					}
-				}
-				if !better {
-					continue
-				}
-				var drop []int
-				for _, e := range g.adj[hub] {
-					if e.meaning || e.rel != "" || seeds.has(e.to) {
-						continue
-					}
-					n, err := saidN(e.to)
-					if err != nil {
-						return RecallAnswer{}, err
-					}
-					if n < bar {
-						drop = append(drop, e.to)
-					}
-				}
-				if len(drop) > 0 {
-					cuts = append(cuts, siblingCut{hub: hub, kids: drop})
-				}
-			}
-		}
-		if w.ChildPrefer != 0 && len(terms) > 0 && seeds.size() > 0 && !meaningMissing {
-			// a specific question: a hub's child that holds a query word the hub lacks is what is asked for; the hub's
-			// other children are not, and a hub far under the best seed does not hand its activation to any of its
-			// children
-			top := 0.0
-			for _, i := range seeds.keys {
-				top = math.Max(top, seeds.w[i])
-			}
-			kids, err := rc.childrenFor(g, kindOf)
-			if err != nil {
-				return RecallAnswer{}, err
-			}
-			// the seeds as they stand before the lifts below (search results, name-resolved and pinned pages)
-			bySearch := map[int]bool{}
-			for _, i := range seeds.keys {
-				bySearch[i] = true
-			}
-			for _, hub := range append([]int(nil), seeds.keys...) {
-				weight := seeds.w[hub]
-				all := kids[hub]
-				if all == nil || hub == pinned || episodeAt[g.nodes[hub]] {
-					continue
-				}
-				has, err := said(hub)
-				if err != nil {
-					return RecallAnswer{}, err
-				}
-				var extra []int
-				for _, k := range all[:min(childrenMax, len(all))] {
-					// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
-					// no evidence that the question is about that child
-					if !bySearch[k] {
-						continue
-					}
-					sk, err := said(k)
-					if err != nil {
-						return RecallAnswer{}, err
-					}
-					for t := range sk {
-						if !has[t] {
-							extra = append(extra, k)
-							break
-						}
-					}
-				}
-				// among them the ones that hold the most of the question: a sibling that shares one stray word is no answer
-				best := 0
-				for _, k := range extra {
-					n, _ := saidN(k)
-					best = max(best, n)
-				}
-				var specific []int
-				for _, k := range extra {
-					if n, _ := saidN(k); n == best {
-						specific = append(specific, k)
-					}
-				}
-				if len(specific) > 0 {
-					lift[hub] = specific
-					// the question is about this hub: its other children are not what is asked for. A hub far under the
-					// best seed is no subject of the question, and a child the search itself found keeps its own score.
-					if weight/top >= w.ChildSpread {
-						for _, k := range all {
-							if !slices.Contains(specific, k) && k != pinned {
-								seeds.del(k)
-							}
-						}
-					}
-					for _, k := range specific {
-						seeds.set(k, math.Max(seeds.w[k], weight*childShare))
-					}
-				}
-				if len(specific) > 0 || weight/top < w.ChildSpread {
-					cuts = append(cuts, siblingCut{hub: hub, kids: all, keep: specific})
-				}
-			}
-		}
-		if window != nil {
-			// what happened in the window about the subject: its episodes are seeds, whatever else the words found
-			var subjects []int
-			for _, i := range seeds.keys {
-				if !episodeAt[g.nodes[i]] {
-					subjects = append(subjects, i)
-				}
-			}
-			// …and the pages named by the question, even when the words ranked another page above them: the titles
-			// that hold most of the question's words, then the shortest: «Kedalio» before «Kedalio: …»
-			type titled struct{ i, held, len int }
-			var named []titled
-			for i, path := range g.nodes {
-				if k := kindOf[path]; k == KindEpisode || k == KindTask || slices.Contains(subjects, i) {
-					continue
-				}
-				title := titleOf[path]
-				if h := coverage(title, terms); h > 0 {
-					named = append(named, titled{i, h, utf16Len(title)})
-				}
-			}
-			sort.SliceStable(named, func(x, y int) bool {
-				if named[x].held != named[y].held {
-					return named[x].held > named[y].held
-				}
-				return named[x].len < named[y].len
-			})
-			for _, n := range named[:min(subjectsMax, len(named))] {
-				subjects = append(subjects, n.i)
-			}
-			eps, err := rc.episodesIn(g, subjects, window.From, window.To, w.RecentEpisodes)
-			if err != nil {
-				return RecallAnswer{}, err
-			}
-			for _, i := range eps {
-				seeds.set(i, w.RecentSeed)
-				inWindow = append(inWindow, i)
-			}
-		}
-	} else {
-		// the core: the pages about the owner, then what changed lately
-		self, err := s.List(ctx, s.Areas.Self+"/", ListOpts{Limit: 10})
-		if err != nil {
-			return RecallAnswer{}, err
-		}
-		for _, d := range self {
-			if i, ok := g.index[d.Path]; ok {
-				seeds.set(i, 1)
-			}
-		}
-		// the work in hand: the tasks being done now (the open and paused ones are reached through what they are about)
-		active := make([]string, 0, len(groups))
-		for p, grp := range groups {
-			if grp == "active" {
-				active = append(active, p)
-			}
-		}
-		sort.Strings(active)
-		for _, p := range active {
-			if i, ok := g.index[p]; ok {
-				seeds.set(i, 0.3)
-			}
-		}
-		lately, err := s.List(ctx, "", ListOpts{Limit: 30})
-		if err != nil {
-			return RecallAnswer{}, err
-		}
-		k := 0
-		for _, d := range lately {
-			if d.Kind == KindEpisode {
-				continue
-			}
-			if k == 8 {
-				break
-			}
-			if i, ok := g.index[d.Path]; ok && !seeds.has(i) {
-				seeds.set(i, 0.5/float64(k+1))
-			}
-			k++
+		if len(specific) > 0 || weight/top < w.ChildSpread {
+			run.cuts = append(run.cuts, siblingCut{hub: hub, kids: all, keep: specific})
 		}
 	}
-	if seeds.size() == 0 {
-		used := 0
-		for _, d := range documents {
-			used += d.cost()
-		}
-		return RecallAnswer{Query: q, Pages: []RecallPage{}, Related: []RecallRelated{}, Documents: documents, Tokens: used,
-			Meaning: meaning, Notes: notes}, nil
-	}
+	return nil
+}
 
-	r := activate(withoutSiblings(g, cuts), seeds, w.Damping, iterations)
+// windowSeeds seeds what happened in the window about the subject: its episodes, whatever else the words found.
+func (run *recallRun) windowSeeds() error {
+	g, seeds := run.g, run.seeds
+	var subjects []int
+	for _, i := range seeds.keys {
+		if !run.episodeAt[g.nodes[i]] {
+			subjects = append(subjects, i)
+		}
+	}
+	// …and the pages named by the question, even when the words ranked another page above them: the titles
+	// that hold most of the question's words, then the shortest: «Kedalio» before «Kedalio: …»
+	type titled struct{ i, held, len int }
+	var named []titled
+	for i, path := range g.nodes {
+		if k := run.kindOf[path]; k == KindEpisode || k == KindTask || slices.Contains(subjects, i) {
+			continue
+		}
+		title := run.titleOf[path]
+		if h := coverage(title, run.terms); h > 0 {
+			named = append(named, titled{i, h, utf16Len(title)})
+		}
+	}
+	sort.SliceStable(named, func(x, y int) bool {
+		if named[x].held != named[y].held {
+			return named[x].held > named[y].held
+		}
+		return named[x].len < named[y].len
+	})
+	for _, n := range named[:min(subjectsMax, len(named))] {
+		subjects = append(subjects, n.i)
+	}
+	eps, err := run.rc.episodesIn(g, subjects, run.window.From, run.window.To, run.w.RecentEpisodes)
+	if err != nil {
+		return err
+	}
+	for _, i := range eps {
+		seeds.set(i, run.w.RecentSeed)
+		run.inWindow = append(run.inWindow, i)
+	}
+	return nil
+}
+
+// seedsFromCore is the seeds of an empty query: the pages about the owner, the work in hand, then what changed lately.
+func (run *recallRun) seedsFromCore() error {
+	g, seeds, s, ctx := run.g, run.seeds, run.s, run.ctx
+	// the core: the pages about the owner, then what changed lately
+	self, err := s.List(ctx, s.Areas.Self+"/", ListOpts{Limit: 10})
+	if err != nil {
+		return err
+	}
+	for _, d := range self {
+		if i, ok := g.index[d.Path]; ok {
+			seeds.set(i, 1)
+		}
+	}
+	// the work in hand: the tasks being done now (the open and paused ones are reached through what they are about)
+	active := make([]string, 0, len(run.groups))
+	for p, grp := range run.groups {
+		if grp == "active" {
+			active = append(active, p)
+		}
+	}
+	sort.Strings(active)
+	for _, p := range active {
+		if i, ok := g.index[p]; ok {
+			seeds.set(i, 0.3)
+		}
+	}
+	lately, err := s.List(ctx, "", ListOpts{Limit: 30})
+	if err != nil {
+		return err
+	}
+	k := 0
+	for _, d := range lately {
+		if d.Kind == KindEpisode {
+			continue
+		}
+		if k == 8 {
+			break
+		}
+		if i, ok := g.index[d.Path]; ok && !seeds.has(i) {
+			seeds.set(i, 0.5/float64(k+1))
+		}
+		k++
+	}
+	return nil
+}
+
+// documentsOnly is the answer when no page seeds: the documents that lead, if any, and nothing else.
+func (run *recallRun) documentsOnly() RecallAnswer {
+	used := 0
+	for _, d := range run.documents {
+		used += d.cost()
+	}
+	return RecallAnswer{Query: run.q, Pages: []RecallPage{}, Related: []RecallRelated{}, Documents: run.documents, Tokens: used,
+		Meaning: run.meaning, Notes: run.notes}
+}
+
+// rank spreads the seeds over the graph and orders the pages it reached: the pinned page first, then by activation
+// weighed by title, kind and state. It returns the activation too, which the related pages' «via» reads.
+func (run *recallRun) rank() ([]float64, []int, error) {
+	w, g, rc := run.w, run.g, run.rc
+	r := activate(withoutSiblings(g, run.cuts), run.seeds, w.Damping, iterations)
 	var days map[string]string
-	if window != nil {
+	if run.window != nil {
 		eds, err := rc.episodeDays()
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, nil, err
 		}
 		days = map[string]string{}
 		for _, e := range eds {
@@ -1770,31 +1907,31 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 	}
 	records, err := rc.recordsFor(g)
 	if err != nil {
-		return RecallAnswer{}, err
+		return nil, nil, err
 	}
-	queryTerms := contentTerms(asked)
+	queryTerms := run.terms
 	score := func(i int) float64 {
 		path := g.nodes[i]
 		f := 1.0
 		// the page the question is about carries its subject in the title: a hub, a person, over a sub-page, a log or a
 		// note that only says the words more often
 		if len(queryTerms) > 0 {
-			f += titleBonus * float64(coverage(titleOf[path], queryTerms)) / float64(len(queryTerms))
+			f += titleBonus * float64(coverage(run.titleOf[path], queryTerms)) / float64(len(queryTerms))
 		}
 		if _, ok := records[path]; ok {
 			f = recordShare
 		}
 		switch {
-		case kindOf[path] == KindEpisode:
+		case run.kindOf[path] == KindEpisode:
 			e := w.Episode
-			if window != nil && !(days[path] >= window.From && days[path] <= window.To) {
+			if run.window != nil && !(days[path] >= run.window.From && days[path] <= run.window.To) {
 				e *= w.OutsideWindow
 			}
-			if groups[path] == "closed" {
+			if run.groups[path] == "closed" {
 				e *= taskClosed
 			}
 			return r[i] * f * e
-		case kindOf[path] == KindTask && groups[path] == "closed":
+		case run.kindOf[path] == KindTask && run.groups[path] == "closed":
 			return r[i] * f * taskClosed
 		}
 		return r[i] * f
@@ -1809,23 +1946,45 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 	}
 	sort.SliceStable(order, func(x, y int) bool {
 		a, b := order[x], order[y]
-		if (a == pinned) != (b == pinned) {
-			return a == pinned
+		if (a == run.pinned) != (b == run.pinned) {
+			return a == run.pinned
 		}
 		return scored[a] > scored[b]
 	})
-	order = preferChildren(order, lift)
+	return r, preferChildren(order, run.lift), nil
+}
 
+// assemble fills the budget: the documents first, then the pages in full, then the related lines.
+func (run *recallRun) assemble(act []float64, order []int) (RecallAnswer, error) {
 	used := 0
-	for _, d := range documents {
+	for _, d := range run.documents {
 		used += d.cost()
 	}
-	// a source page brings what its collection says about the query, passages the pack does not carry already
+	hubs, err := run.collectionHubs()
+	if err != nil {
+		return RecallAnswer{}, err
+	}
+	passagesOf := run.passageLookup(hubs)
+	pages, shown, used, err := run.fullPages(order, hubs, passagesOf, used)
+	if err != nil {
+		return RecallAnswer{}, err
+	}
+	related, used, err := run.relatedPages(act, order, shown, passagesOf, used)
+	if err != nil {
+		return RecallAnswer{}, err
+	}
+	return RecallAnswer{Query: run.q, Pages: pages, Related: related, Documents: run.documents, Tokens: used,
+		Meaning: run.meaning, Notes: run.notes}, nil
+}
+
+// collectionHubs maps a source page to its collection: it brings what its collection says about the query, passages
+// the pack does not carry already.
+func (run *recallRun) collectionHubs() (map[string]string, error) {
 	hubs := map[string]string{}
-	if q != "" {
-		cols, err := opts.Index.Collections(ctx)
+	if run.q != "" {
+		cols, err := run.opts.Index.Collections(run.ctx)
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, err
 		}
 		for _, c := range cols {
 			if c.Hub != "" {
@@ -1833,6 +1992,12 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 			}
 		}
 	}
+	return hubs, nil
+}
+
+// passageLookup is the passages of a source page's collection, none the pack carries already and none past docPassages
+// of one document.
+func (run *recallRun) passageLookup(hubs map[string]string) func(path string) ([]Passage, error) {
 	type carriedKey struct {
 		doc   string
 		chunk int
@@ -1840,17 +2005,17 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 	carried := map[carriedKey]bool{}
 	// …and none past docPassages of one document, those the pack carries already counted
 	perDoc := map[string]int{}
-	for _, d := range documents {
+	for _, d := range run.documents {
 		carried[carriedKey{d.Document, d.Chunk}] = true
 		perDoc[d.Document]++
 	}
-	passagesOf := func(path string) ([]Passage, error) {
+	return func(path string) ([]Passage, error) {
 		id, ok := hubs[path]
 		if !ok {
 			return nil, nil
 		}
-		found, err := opts.Index.Search(ctx, q, search.Options{
-			Limit: passagesMax + len(documents), Embedder: opts.Embedder, Citations: 2,
+		found, err := run.opts.Index.Search(run.ctx, run.q, search.Options{
+			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2,
 			Scope: search.Scope{Kind: search.ScopeCollections, IDs: []string{id}},
 		})
 		if err != nil {
@@ -1870,9 +2035,14 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		}
 		return out, nil
 	}
+}
+
+// fullPages are the pages in full: the strongest, while they fit their share; the first always, cut if it must be. It
+// returns the tokens used so far, and which pages (by index) are shown.
+func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf func(string) ([]Passage, error), used int) ([]RecallPage, map[int]bool, int, error) {
+	w, g := run.w, run.g
 	pages := []RecallPage{}
 	shown := map[int]bool{}
-	// the pages in full: the strongest, while they fit their share; the first always, cut if it must be
 	for _, i := range order {
 		if len(pages) >= w.FullMax {
 			break
@@ -1881,20 +2051,20 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		// does not come in full (it can still follow as a line in the related pages); a collection's source page is the
 		// document's own page, it stays; so does the best counted page (seed weight 1), or a document leading it by more than
 		// 1/docPageShare would leave the pack without a page in full
-		if _, isHub := hubs[g.nodes[i]]; docLead > 1 && i != pinned && !isHub && seeds.w[i] < 1 && pageScore[g.nodes[i]]/docBest < docPageShare {
+		if _, isHub := hubs[g.nodes[i]]; run.docLead > 1 && i != run.pinned && !isHub && run.seeds.w[i] < 1 && run.pageScore[g.nodes[i]]/run.docBest < docPageShare {
 			continue
 		}
-		d, err := rc.get(g.nodes[i])
+		d, err := run.rc.get(g.nodes[i])
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, nil, 0, err
 		}
 		if d == nil {
 			continue
 		}
-		room := int(math.Floor(float64(budget)*w.FullShare)) - used
+		room := int(math.Floor(float64(run.budget)*w.FullShare)) - used
 		body := fmBlock.ReplaceAllString(d.Body, "")
 		// over the share, what held before goes first, unless the question looks back
-		if Tokens(body) > room && !isPast {
+		if Tokens(body) > room && !run.isPast {
 			body, _ = withoutHistory(body)
 		}
 		// a page that does not fit ends the pages in full: `order` is relevance, and a smaller page after it (often a task)
@@ -1905,7 +2075,7 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		cutBody, wasCut := cutTo(body, max(room, 200))
 		passages, err := passagesOf(d.Path)
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, nil, 0, err
 		}
 		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages})
 		used += Tokens(cutBody) + 20
@@ -1914,23 +2084,30 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		}
 		shown[i] = true
 	}
+	return pages, shown, used, nil
+}
+
+// relatedPages are the one-line pages that follow the ones in full, while they fit what is left of the budget: the
+// window's episodes first, then the ranking, at most RelatedMax of them and a few diary days.
+func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]bool, passagesOf func(string) ([]Passage, error), used int) ([]RecallRelated, int, error) {
+	w, g := run.w, run.g
 	related := []RecallRelated{}
 	episodes := 0
 	// a question about the last days is about the diary: the window's days are not held to the usual two
 	episodesMax := w.EpisodesMax
-	if window != nil {
+	if run.window != nil {
 		episodesMax = max(w.EpisodesMax, w.RecentEpisodes)
 	}
-	for _, i := range append(append([]int(nil), inWindow...), order...) {
+	for _, i := range append(append([]int(nil), run.inWindow...), order...) {
 		if len(related) >= w.RelatedMax {
 			break
 		}
 		if shown[i] {
 			continue
 		}
-		d, err := rc.get(g.nodes[i])
+		d, err := run.rc.get(g.nodes[i])
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, 0, err
 		}
 		if d == nil {
 			continue
@@ -1943,42 +2120,42 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 		}
 		// the page it came through; else what the search found it by; else its strongest neighbour, shown or not
 		var via *Via
-		if v := viaOf(g, i, shown, r); v != nil {
+		if v := viaOf(g, i, shown, act); v != nil {
 			via = v
-		} else if seeds.has(i) {
+		} else if run.seeds.has(i) {
 			found := "words"
-			if byMeaning[i] {
+			if run.byMeaning[i] {
 				found = "meaning"
 			}
 			via = &Via{Found: found}
-		} else if v := viaOf(g, i, nil, r); v != nil {
+		} else if v := viaOf(g, i, nil, act); v != nil {
 			via = v
 		} else {
 			via = &Via{Found: "words"}
 		}
 		passages, err := passagesOf(d.Path)
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, 0, err
 		}
 		lede := LedeOf(d.Body)
 		// the first chunk is the page's opening, which the lede already is
-		if c, ok := cited[d.Path]; ok && c.Position > 0 {
+		if c, ok := run.cited[d.Path]; ok && c.Position > 0 {
 			lede = passageLede(c)
 		}
 		item := RecallRelated{Path: d.Path, Title: d.Title, Kind: d.Kind, Lede: lede, Via: *via, Passages: passages}
 		sent, err := wireTokens(item.wire())
 		if err != nil {
-			return RecallAnswer{}, err
+			return nil, 0, err
 		}
 		cost := sent + 5
-		if used+cost > budget {
+		if used+cost > run.budget {
 			continue
 		}
 		related = append(related, item)
 		used += cost
 		shown[i] = true
 	}
-	return RecallAnswer{Query: q, Pages: pages, Related: related, Documents: documents, Tokens: used, Meaning: meaning, Notes: notes}, nil
+	return related, used, nil
 }
 
 // isSuperseded says whether the page's front matter marks it as replaced.
