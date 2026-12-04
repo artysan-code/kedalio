@@ -1,5 +1,9 @@
 # Kedalio
 
+[![ci](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml/badge.svg)](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml)
+[![latest release](https://img.shields.io/github/v/release/artysan-code/kedalio)](https://github.com/artysan-code/kedalio/releases/latest)
+[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
 Kedalio is a self-hosted memory and task list for your AI assistants, over MCP. Start at
 [kedalio.com](https://kedalio.com). You host it yourself: one Go program and one encrypted SQLite database, behind one
 MCP connector. Claude, Codex, ChatGPT and any other MCP client read and write the
@@ -8,6 +12,21 @@ same notes, tasks and projects. You connect each client by approving a short cod
 It serves one owner (you) and the clients you use. It has no team features and there is no hosted service: you run it on
 your laptop, on a VPS or at home, and you keep the data. Why it is shaped like this:
 [docs/architecture.md](docs/architecture.md) and [docs/adr/](docs/adr/README.md).
+
+## Why
+
+You tell Claude on your laptop, "we chose Postgres for the invoices app, and alice reviews on Fridays". A week later you
+ask another assistant on your phone, or Claude on another machine, "what did we decide about invoices?", and it knows.
+The memory is not inside one chat or one vendor: it lives in one place you own, and every client you connect reads and
+writes it.
+
+## Try it in 3 steps
+
+1. Install it on this computer: `curl -fsSL https://kedalio.com/get.sh | sh` (what it does is described below).
+2. Connect a client. With Claude Code installed, the script offers its plugin; for another client see
+   [Connect a client](#connect-a-client).
+3. Ask it to remember something ("Remember that I prefer short answers."), then ask from another client ("How do I like
+   answers?").
 
 ## Install with one prompt
 
@@ -55,6 +74,9 @@ To build from a clone instead, use Docker Compose with `--build`, or `go build`.
 - Memory: Markdown pages with revisions and links, collections of documents, search by words and, with an embeddings
   server, by meaning.
 - Tasks: refs, steps, repeats, relations and saved views; closing a task leaves a line in the day's diary.
+- A task a cloud client makes waits for your confirmation; the nightly upkeep keeps off task cards, your own pages and
+  views, and is capped.
+- Memory text is data, never instructions; the author is shown when it is not you.
 - Projects: which folder and repository belong to which project, with the project's settings.
 - One MCP endpoint (`/mcp`, Streamable HTTP) with flat, small tool schemas that answer a wrong argument with how to fix it.
 - OAuth for remote MCP clients (claude.ai and others) with each new client approved by a short code, an optional passkey, or a static bearer token.

@@ -275,6 +275,76 @@ and approve the code it shows (3.6). Step by step and what a cloud client may do
 
 Then go to section 5.
 
+### 3.9 Restore a backup on the server
+
+The real backup is the S3-compatible one, off the server. The default backups (`KEDALIO_CORE_BACKUP_DIR=/data/backups`
+in `compose.yaml`) live on the same volume, `core-data`: they protect against a mistake, not against a lost disk or
+server. Turn the S3 backup on (the `KEDALIO_CORE_BACKUP_S3_*` lines of `compose.yaml`, listed in 3.10) before you rely on it.
+
+To restore, the data folder (`/data/core` in the container) must have no `core.db`: use a new server or a new volume.
+Stop the core, then run `kedalio-restore`, which the image carries, in a one-off container on the same volume. The
+secrets are passed by name, so they come from your shell and are not on the command line:
+
+```sh
+cd ~/kedalio && docker compose stop core
+read -rs KEDALIO_RECOVERY_CODE && export KEDALIO_RECOVERY_CODE
+read -rs BACKUP_S3_ACCESS_KEY && export BACKUP_S3_ACCESS_KEY
+read -rs BACKUP_S3_SECRET_KEY && export BACKUP_S3_SECRET_KEY
+docker compose run --rm --no-deps -e KEDALIO_RECOVERY_CODE -e BACKUP_S3_ACCESS_KEY -e BACKUP_S3_SECRET_KEY \
+  --entrypoint kedalio-restore core \
+  -endpoint https://<account>.r2.cloudflarestorage.com -bucket my-kedalio-backups -to /data/core
+docker compose up -d
+```
+
+For a backup in the volume itself use `-from /data/backups` instead of `-endpoint` and `-bucket`; it needs only the
+recovery code. Those copies sit on the same volume, so a new volume would not have them: keep the volume and empty only
+the data folder first (this deletes the live database; do it only when it is lost or broken, after the person says yes):
+`docker compose run --rm --no-deps --entrypoint rm core -rf /data/core`. `-list` shows the copies, `-name` picks one, `-prefix` and `-region` must match the core's settings.
+`-allow-older` and `-allow-unsigned` are for a copy you vouch for (see the
+[README](https://github.com/artysan-code/kedalio#restore-from-the-store-on-a-new-machine)). The restored folder has no
+instance key, so the core starts locked: it answers only `/health` and `/unlock`. Open it with the recovery code, read
+from the terminal:
+
+```sh
+read -rs CODE
+printf '{"code":"%s"}' "$CODE" | curl -sS -X POST -H 'content-type: application/json' -d @- http://127.0.0.1:8787/unlock
+```
+
+### 3.10 Environment variables of the core
+
+Every flag of `kedalio-core` has an environment twin, `KEDALIO_CORE_` plus its name in capitals (`-public-url` is
+`KEDALIO_CORE_PUBLIC_URL`). Put them in `.env` and in `compose.yaml`, which passes only the ones it lists. A secret is
+set in the environment only, never in a file you commit, a flag or a log.
+
+| Variable | Required | Default | What it does |
+| --- | --- | --- | --- |
+| `KEDALIO_CORE_TOKEN` | yes, for the server | none | The bearer token, at least 32 characters. Secret: environment only. |
+| `KEDALIO_UPKEEP_TOKEN` | no | none | A second token for the nightly upkeep. Secret: environment only. |
+| `KEDALIO_EMBED_API_KEY` | no | none | Key of the embeddings server. Secret: environment only. |
+| `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` | only for S3 backups | none | The store's keys. Secret: environment only. |
+| `KEDALIO_RECOVERY_CODE` | only for `kedalio-restore` | none | Checks a backup's tag. Secret: environment only. |
+| `KEDALIO_CORE_DATA` | no | `data` (`/data/core` in the image) | Folder of `core.db` and the instance key. |
+| `KEDALIO_CORE_LISTEN` | no | `127.0.0.1:8787` (`0.0.0.0:8787` in the image) | Address to listen on. |
+| `KEDALIO_CORE_PUBLIC_URL` | for claude.ai and phones | none | The https address the core is reached at; turns sign-in (OAuth) on. It must not change. |
+| `KEDALIO_CORE_CLIENT_IP_HEADER` | behind a proxy | none | Header the proxy sets with the client's address. |
+| `KEDALIO_CORE_TRUSTED_PROXIES` | behind a proxy | none | Addresses or CIDRs of the proxies in front. |
+| `KEDALIO_CORE_LANGUAGE` | no | English | `English` or `Italian`, fixed when the database is made. |
+| `KEDALIO_CORE_OWNER`, `KEDALIO_CORE_LABEL` | no | none | Your name for the clients' instructions; a word shown beside the address. |
+| `KEDALIO_CORE_EMBED_URL`, `KEDALIO_CORE_EMBED_MODEL` | no | none | An OpenAI-compatible embeddings server and model, for search by meaning. |
+| `KEDALIO_CORE_BACKUP_DIR` | no | none (`/data/backups` in `compose.yaml`) | Folder of the local backups. |
+| `KEDALIO_CORE_BACKUP_EVERY`, `KEDALIO_CORE_BACKUP_KEEP` | no | `24h`, `14` | How often a backup is made and how many are kept. |
+| `KEDALIO_CORE_BACKUP_S3_ENDPOINT`, `KEDALIO_CORE_BACKUP_S3_BUCKET` | for S3 backups | none | The S3-compatible store and its bucket. Needs the backup folder. |
+| `KEDALIO_CORE_BACKUP_S3_REGION`, `..._PREFIX`, `..._KEEP` | no | `auto`, `kedalio-core/`, `30` | Region, folder in the bucket, copies kept there. |
+| `KEDALIO_PORT`, `KEDALIO_IMAGE` | no | `8787`, the latest image | Read by `compose.yaml`, not by the core. |
+
+The time zone of a new database is `TZ` in `compose.yaml` (default `UTC`). The README has the full table.
+
+**Warning: behind a reverse proxy or tunnel, set the client-address header.** Uncomment
+`KEDALIO_CORE_CLIENT_IP_HEADER` (for example `x-forwarded-for`, or `cf-connecting-ip` on Cloudflare) and
+`KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml`, set them in `.env`, and run `docker compose up -d` again. Without
+them every client looks like the proxy and shares one rate-limit bucket, so one outsider can lock everyone out of
+sign-in, and approval codes lose the address they are checked against.
+
 ## 4. A Kedalio server that is already running
 
 Ask for its https address, run the checks of 3.4 against it, and if the OAuth metadata is missing explain that the core
