@@ -161,7 +161,10 @@ jobs:
           version="${TAG#v}"
           # the CHANGELOG's section of this version, the In short line first and the way to update under it; a tag
           # without the section gets none
-          deno run --allow-read scripts/release.ts --notes "$version" >notes.md || : >notes.md
+          if ! deno run --allow-read scripts/release.ts --notes "$version" >notes.md 2>notes.err; then
+            echo "::warning::release.ts --notes failed: $(tr '\n' ' ' <notes.err)"
+            : >notes.md
+          fi
           flags=(--verify-tag --title "$TAG")
           [[ "$version" == *-* ]] && flags+=(--prerelease)
           # a section of blank lines is no notes

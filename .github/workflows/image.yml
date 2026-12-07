@@ -4,7 +4,7 @@
 # Two ways in, one build:
 #   - ci.yml calls this file (`workflow_call`) in a job that needs the gate, on a push to `development`: no image of a commit
 #     exists before the gate passed on it. Tags :development and :sha-<short>.
-#   - a push of a tag v<X.Y.Z> (see release.yml, which tests it): tags :X.Y.Z, :X.Y and :latest (a prerelease,
+#   - a push of a tag v<X.Y.Z> (see release.yml; both wait for the commit's green gate): tags :X.Y.Z, :X.Y and :latest (a prerelease,
 #     v1.0.0-rc.1, gets only its own tag, so :latest stays a release).
 # A call from a ref that is neither pushes nothing (the check in «tags»).
 #
@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read # scripts/ci-green.sh reads the tag commit's ci run
       packages: write
       # the provenance attestation: signed with the job's OIDC token, stored with GitHub and pushed to the registry
       id-token: write
@@ -89,15 +90,15 @@ jobs:
             echo "tags=$tags"
           } >>"$GITHUB_OUTPUT"
 
-      # A tag is not gated by ci.yml: its tests run here, so a tag with failing tests publishes no image (a `development` call
-      # comes after the gate).
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      # A tag is not gated by ci.yml's workflow_call: this step waits for the gate job of the tag commit's own ci run (the
+      # same check as release.yml's verify), so a red gate never leaves :X.Y.Z or :latest pushed (a `development` call comes
+      # after the gate).
+      - name: the gate passed on this commit
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        with:
-          go-version-file: go.mod
-      - name: test
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        run: go test ./...
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci-green.sh "$GITHUB_SHA" gate 2400
 
       # QEMU only runs the runtime stage's `apk add` for the other architecture: the Go build cross-compiles.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0

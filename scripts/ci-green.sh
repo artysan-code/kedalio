@@ -15,15 +15,17 @@ wait=${3:-0}
 deadline=$((SECONDS + wait))
 while :; do
   # the newest run of ci.yml on this commit: «id status conclusion», empty when none
-  run=$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=1" \
-    --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "")"')
+  # a failed API call (network, rate limit) is «not yet»: it must not abort under set -e, the loop retries until the deadline
+  run=$(gh api "repos/${GH_REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&per_page=1" \
+    --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "")"' || true)
   status="" conclusion=""
   if [[ -n "$run" ]]; then
-    read -r id status conclusion <<<"$run"
+    read -r id status conclusion <<<"$run" || true
     if [[ "$scope" == gate ]]; then
       job=$(gh api "repos/${GH_REPO}/actions/runs/${id}/jobs" \
-        --jq '.jobs[] | select(.name == "gate") | "\(.status) \(.conclusion // "")"')
-      read -r status conclusion <<<"$job"
+        --jq '.jobs[] | select(.name == "gate") | "\(.status) \(.conclusion // "")"' || true)
+      status="" conclusion=""
+      read -r status conclusion <<<"$job" || true
     fi
   fi
   if [[ "$status" == completed ]]; then

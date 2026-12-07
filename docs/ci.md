@@ -22,7 +22,7 @@ both, together with the Go modules.
 - **image**: tags `:development` and `:sha-<short>` for `development`, built as version `<last release>-<commits since>-g<sha>`
   (`git describe`, the `v` stripped, e.g. `1.0.0-2-g27fd5851`, the sha as git abbreviates it; `0.0.0-<sha7>` when no
   release tag is reachable); `:X.Y.Z`, `:X.Y` and `:latest` for a tag `vX.Y.Z` (a prerelease tag, `vX.Y.Z-rc.1`, gets
-  only its own). A tag without its non-empty `CHANGELOG.md` section fails `image.yml` before anything is pushed. Labels: source (the repository's URL), revision, version, license
+  only its own). A tag without its non-empty `CHANGELOG.md` section, or whose commit's `ci` gate is not green (`scripts/ci-green.sh`), fails `image.yml` before anything is pushed. Labels: source (the repository's URL), revision, version, license
   (AGPL-3.0-or-later), title. `kedalio-core -version` prints the same version. The first push creates the package
   private: make it public once (Packages › kedalio-core › Package settings › Change visibility), or Coolify needs a
   registry login.

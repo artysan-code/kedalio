@@ -42,6 +42,12 @@ export function runIdFor(json: string, sha: string): number | undefined {
   return runs.find((r) => r.headSha === sha)?.databaseId;
 }
 
+/** X.Y.(Z+1) of an X.Y.Z version. */
+export function nextPatch(version: string): string {
+  const [x, y, z] = version.split(".");
+  return `${x}.${y}.${Number(z) + 1}`;
+}
+
 /** The commands a release runs after the checks, in order; the strings are what a human would type. */
 export function plan(version: string): string[] {
   return [
@@ -109,7 +115,12 @@ export async function cut(version: string, dryRun: boolean, d: Deps): Promise<vo
   try {
     await out("git", ["push", "--atomic", "origin", "development", tag], "the push");
   } catch (e) {
-    throw new Error(`${e instanceof Error ? e.message : e}; nothing reached origin, the commit and ${tag} are local`);
+    throw new Error(
+      `${
+        e instanceof Error ? e.message : e
+      }\nnothing reached origin (the push is atomic); the commit and ${tag} are local. ` +
+        `To start over: git tag -d ${tag} && git reset --hard origin/development`,
+    );
   }
   d.log(`pushed ${sha.slice(0, 7)} and ${tag}; waiting for release.yml and image.yml`);
 
@@ -138,7 +149,16 @@ export async function cut(version: string, dryRun: boolean, d: Deps): Promise<vo
       throw new Error(`no ${workflow} run of ${tag} found: look at GitHub, then fast-forward release by hand`);
     }
     const watch = await d.sh("gh", ["run", "watch", String(id), "--repo", repo, "--exit-status", "--interval", "30"]);
-    if (watch.code !== 0) throw new Error(`${workflow} run ${id} of ${tag} is not green: release was not moved`);
+    if (watch.code !== 0) {
+      throw new Error(
+        `${workflow} run ${id} of ${tag} did not end green. The commit and ${tag} ARE pushed; release was not moved. ` +
+          `Check the run on GitHub: a watch failure can be a network error (then re-run: gh run watch ${id} --exit-status). ` +
+          `If the run is red: fix forward on development and cut the next version (${
+            nextPatch(version)
+          }), or delete the GitHub release ` +
+          `and the tag ${tag} by hand (the owner's call).`,
+      );
+    }
     d.log(`${workflow} run ${id} green`);
   }
   await out("git", ["push", "origin", `${tag}^{commit}:refs/heads/release`], "moving release");

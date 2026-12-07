@@ -1,5 +1,10 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { cut, type Deps, plan, repoFromUrl, runIdFor } from "./cut.ts";
+import { cut, type Deps, nextPatch, plan, repoFromUrl, runIdFor } from "./cut.ts";
+
+Deno.test("nextPatch: X.Y.(Z+1)", () => {
+  assertEquals(nextPatch("1.5.0"), "1.5.1");
+  assertEquals(nextPatch("1.5.9"), "1.5.10");
+});
 import { prepareChangelog } from "./release.ts";
 
 const sha = "0123456789abcdef0123456789abcdef01234567";
@@ -135,7 +140,7 @@ Deno.test("a release: commit, tag, one atomic push, both runs watched, and only 
 
 Deno.test("a red run on the tag leaves release where it is", async () => {
   const t = setup({ watchCode: 1 });
-  await assertRejects(() => cut("1.1.0", false, t.deps), Error, "release was not moved");
+  await assertRejects(() => cut("1.1.0", false, t.deps), Error, "ARE pushed");
   assertEquals(t.calls.some((c) => c.endsWith("refs/heads/release")), false);
 });
 
