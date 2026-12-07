@@ -31,6 +31,21 @@ func TestPagesInANonLatinScriptKeepTheirTitlesAndOldPathsStillRead(t *testing.T)
 	}
 }
 
+// A project named with a mixed title had its card at the path the old slug made: it is still the card, and saving with
+// base 0 does not make a second one.
+func TestAMixedProjectNameStillFindsItsOldCard(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "alpha", "body": "# Alpha\n\nOld card.\n", "base_rev": 0})
+	c := mustCall(t, s, "memory_read", map[string]any{"card": "Проект Alpha"})
+	if c["path"] != "projects/alpha/card.md" || !strings.Contains(fmt.Sprint(c["body"]), "Old card") {
+		t.Fatalf("read card = %v", c)
+	}
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "card": "Проект Alpha", "body": "# Alpha\n\nNew.\n", "base_rev": 0}); !failed {
+		t.Errorf("base 0 over the old card was accepted = %v", out)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "Проект Alpha", "body": "# Alpha\n\nNew.\n", "base_rev": c["rev"]})
+}
+
 // A mixed title gave `project.md` before non-Latin titles were kept: the page at that path is still the one the title means,
 // and no duplicate is made beside it.
 func TestAMixedTitleStillMeansThePageTheOldSlugMade(t *testing.T) {

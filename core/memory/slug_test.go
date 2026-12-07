@@ -62,7 +62,7 @@ func TestNonLatinSlugKeepsTheMarksThatChangeAWord(t *testing.T) {
 // What a title that is only Latin-ish (a symbol, a digit form, a modifier letter) gave before, it still gives.
 func TestNonLatinSlugLeavesLatinishTitlesAlone(t *testing.T) {
 	for _, in := range []string{
-		"µ", "µm 5", "m²", "½ cup", "２０２６", "Ａｂｃ", "ʻokina", "Hawaiʻi", "x³", "№ 5", "ª º", "ǅ", "ℓ", "Ⅻ", "Ä Ö ß", "ﬁne", "①",
+		"µ", "µm 5", "m²", "½ cup", "２０２６", "Ａｂｃ", "ʻokina", "Hawaiʻi", "x³", "№ 5", "ª º", "ǅ", "ℓ", "Ⅻ", "Ä Ö ß", "ﬁne", "①", "x٣", "v๓", "2026 ٢٠٢٦",
 		"naïve café", "Città Nuova",
 	} {
 		if got, ok := NonLatinSlug(in); ok {

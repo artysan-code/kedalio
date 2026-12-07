@@ -121,7 +121,11 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	var card any
 	var stale any
 	if project != "" {
-		d, err := s.cfg.Memory.Get(ctx, s.cardPath(project))
+		cardPath, err := s.cardPath(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+		d, err := s.cfg.Memory.Get(ctx, cardPath)
 		if err != nil {
 			return nil, err
 		}

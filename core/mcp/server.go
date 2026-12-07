@@ -152,7 +152,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Tasks.Diary == nil {
 		cfg.Tasks.Diary = s.diaryLine
 	}
-	s.collections = &memory.Collections{Store: cfg.Memory, Index: cfg.Search, Fetch: cfg.Fetcher, Slug: slugPath, Screen: s.textSecret}
+	s.collections = &memory.Collections{Store: cfg.Memory, Index: cfg.Search, Fetch: cfg.Fetcher, Slug: slugPath, LegacySlug: legacySlugPath, Screen: s.textSecret}
 	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(), s.opsTools(), s.approvalTools(), {s.upkeepTool()}} {
 		for _, t := range group {
 			s.tools[t.name] = t

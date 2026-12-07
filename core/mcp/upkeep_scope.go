@@ -21,7 +21,7 @@ const upkeepWriteCap = 200
 func (s *Server) upkeepWrite(ctx context.Context, a protocol.MemoryWrite) error {
 	paths := []string{a.Path, a.From, a.To, a.About}
 	if a.Card != "" {
-		paths = append(paths, s.cardPath(a.Card))
+		paths = append(paths, s.rawCardPath(a.Card))
 	}
 	for _, p := range paths {
 		if what := s.upkeepKeepsOut(p); what != "" {

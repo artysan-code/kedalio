@@ -45,8 +45,12 @@ func keptMark(r rune) bool {
 	return inSlugScript(r) && unicode.In(r, unicode.Mn, unicode.Mc) && !vowelMark(r)
 }
 
-// HasNonLatin reports whether a text holds a letter or digit of one of the scripts a slug keeps (not Latin).
-func HasNonLatin(s string) bool { return strings.IndexFunc(s, nonLatinLetter) >= 0 }
+// HasNonLatin reports whether a text holds a letter of one of the scripts a slug keeps (not Latin).
+func HasNonLatin(s string) bool { return strings.IndexFunc(s, scriptLetter) >= 0 }
+
+// scriptLetter is a letter (not a digit) of the slugScripts: only a letter says the title is in that script, so "x٣" keeps
+// the slug it had.
+func scriptLetter(r rune) bool { return inSlugScript(r) && unicode.IsLetter(r) }
 
 // greekFold drops the tonos and the dialytika, which capitals are written without, and the final sigma, which lower
 // casing leaves apart from σ: ΑΘΗΝΑ, Αθήνα and αθηνα are one name.

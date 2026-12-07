@@ -16,14 +16,23 @@ import (
 // cardWords is the card's size, front matter left out: it is read at the start of every session, so it must stay cheap.
 const cardWords = 150
 
-func (s *Server) cardPath(project string) string {
-	return slugPath(s.areas.Projects + "/" + strings.Trim(project, "/") + "/card.md")
+func (s *Server) rawCardPath(project string) string {
+	return s.areas.Projects + "/" + strings.Trim(project, "/") + "/card.md"
+}
+
+// cardPath is the path of a project's card: the one the old slug made when a card is there (a project named
+// "Проект Alpha" had its card at projects/alpha/card.md), else the slug.
+func (s *Server) cardPath(ctx context.Context, project string) (string, error) {
+	return s.pagePath(ctx, s.rawCardPath(project))
 }
 
 // saveCard creates the card (base 0) or replaces it whole. A replace without the rev read, a stale rev and a card over
 // the size are refused with what to do. The near-duplicate title check is skipped: every card is titled alike.
 func (s *Server) saveCard(ctx context.Context, project, body string, base *int, keptIn []string) (any, error) {
-	path := s.cardPath(project)
+	path, err := s.cardPath(ctx, project)
+	if err != nil {
+		return nil, err
+	}
 	cur, err := s.cfg.Memory.Get(ctx, path)
 	if err != nil {
 		return nil, err

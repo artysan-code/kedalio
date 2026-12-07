@@ -130,7 +130,7 @@ func kindp(k memory.Kind) *string {
 }
 
 func isTask(path string) bool {
-	return isTaskPath(path) || isTaskPath(slugPath(path))
+	return isTaskPath(path) || isTaskPath(slugPath(path)) || isTaskPath(legacySlugPath(path))
 }
 
 func isTaskPath(path string) bool {
@@ -145,7 +145,7 @@ func isTaskBookPage(path string) bool {
 	one := func(p string) bool {
 		return isTaskPath(p) && !tasks.IsLogPath(strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "/"))
 	}
-	return one(path) || one(slugPath(path))
+	return one(path) || one(slugPath(path)) || one(legacySlugPath(path))
 }
 
 // --- recall and search ---
@@ -521,14 +521,14 @@ func pagesFirst(paths []string, isLog func(string) bool) []string {
 }
 
 // pathOf is the page a call is about: its path, or the card of its project.
-func (s *Server) pathOf(path, card string) (string, error) {
+func (s *Server) pathOf(ctx context.Context, path, card string) (string, error) {
 	if path == "" && card == "" {
 		return "", needs("this call", field{"path or card", true})
 	}
 	if path != "" {
 		return path, nil
 	}
-	return s.cardPath(card), nil
+	return s.cardPath(ctx, card)
 }
 
 // find is a page by its path, else by the name a link would use.
@@ -553,7 +553,7 @@ func (s *Server) readPage(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	path, err := s.pathOf(a.Path, a.Card)
+	path, err := s.pathOf(ctx, a.Path, a.Card)
 	if err != nil {
 		return nil, err
 	}
@@ -925,7 +925,7 @@ func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
 		if a.Card != "" {
 			return s.saveCard(ctx, a.Card, a.Body, a.BaseRev, a.KeptIn)
 		}
-		path, err := s.pathOf(a.Path, a.Card)
+		path, err := s.pathOf(ctx, a.Path, a.Card)
 		if err != nil {
 			return nil, err
 		}
@@ -971,7 +971,7 @@ func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
 		if s.by(ctx) == upkeepAuthor {
 			return refuse([]string{"restore is the owner's: the upkeep does not restore pages"}), nil
 		}
-		path, err := s.pathOf(a.Path, a.Card)
+		path, err := s.pathOf(ctx, a.Path, a.Card)
 		if err != nil {
 			return nil, err
 		}
@@ -1001,7 +1001,11 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 		return nil, err
 	}
 	if a.Card != "" {
-		cur, err := s.cfg.Memory.Get(ctx, s.cardPath(a.Card))
+		cardPath, err := s.cardPath(ctx, a.Card)
+		if err != nil {
+			return nil, err
+		}
+		cur, err := s.cfg.Memory.Get(ctx, cardPath)
 		if err != nil {
 			return nil, err
 		}
@@ -1014,7 +1018,7 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 		}
 		return s.saveCard(ctx, a.Card, body, a.BaseRev, a.KeptIn)
 	}
-	path, err := s.pathOf(a.Path, a.Card)
+	path, err := s.pathOf(ctx, a.Path, a.Card)
 	if err != nil {
 		return nil, err
 	}

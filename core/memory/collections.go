@@ -24,6 +24,8 @@ type Collections struct {
 	Fetch *docs.Fetcher
 	// Slug gives a name the form the memory keeps in a path (lower case, no accents, dashes); required.
 	Slug func(path string) string
+	// LegacySlug is Slug as it was before non-Latin names were kept; nil: none. A page at the path it makes is the name's.
+	LegacySlug func(path string) string
 	// Screen says whether a text must not be kept (a secret); nil keeps all. It is asked of what a document holds once
 	// it is read out of its file or page, before it is stored or sent anywhere.
 	Screen func(text string) bool
@@ -215,6 +217,15 @@ func (c *Collections) Save(ctx context.Context, by string, in CollectionInput, i
 func (c *Collections) keepHub(ctx context.Context, by string, col *search.Collection, created bool, description string) error {
 	if col.Hub == "" || created {
 		path := c.Slug("sources/" + col.Name)
+		if c.LegacySlug != nil {
+			if l := c.LegacySlug("sources/" + col.Name); l != path && l != ".md" {
+				if old, err := c.Store.Get(ctx, l); err != nil {
+					return err
+				} else if old != nil {
+					path = l
+				}
+			}
+		}
 		if cur, err := c.Store.Get(ctx, path); err != nil {
 			return err
 		} else if cur != nil {
