@@ -16,7 +16,7 @@ In short: databases in Spanish, French, German and Portuguese, numbers and check
 - `kedalio-core stats` prints pages and words per area and kind, the database size, the longest pages and weekly growth; `memory_list` `what=stats` gives a client the same, with the audits that need no page text.
 - `kedalio-core audit` lists orphans, broken links, long pages, pages with no opening sentence, pages not last written by you, empty collections and uncited documents, paths only.
 - A page can list other names in its front matter (`aka: [Qualificatore]`, up to 8); recall, search and `remember` find the page by them.
-- A named token with policy `ingest` (`kedalio-core tokens create <name> -policy ingest -collection <id>`) only adds text documents to one collection and inbox lines.
+- A named token with policy `ingest` (`kedalio-core tokens create <name> -policy ingest -collection <id>`) only adds text documents to one collection and inbox lines. [docs/integrations.md](docs/integrations.md) shows the plain `curl` calls, no MCP library needed.
 
 ### Improved
 

@@ -346,6 +346,7 @@ vulnerability privately: [SECURITY.md](SECURITY.md).
 - [docs/local.md](docs/local.md): on your own computer, with no server.
 - [docs/clients.md](docs/clients.md): connecting Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally or remotely.
 - [docs/claude-ai-connector.md](docs/claude-ai-connector.md): a public address, tunnels and claude.ai.
+- [docs/integrations.md](docs/integrations.md): an outside tool (a call recorder) dropping text in with plain HTTP and an ingest token.
 - [docs/upgrade.md](docs/upgrade.md) and [docs/troubleshooting.md](docs/troubleshooting.md).
 - [docs/architecture.md](docs/architecture.md) and [docs/adr/](docs/adr/README.md): how it fits and why.
 
