@@ -26,6 +26,15 @@ from this computer, and delete the file.
 4. Last test: call `session_start`. If it answers, it works. After a change, the user runs `/reload-plugins` or starts
    a new session first.
 
+## Look at the memory
+
+To see how the memory stands, call `memory_list` with `what` `stats`: pages and words per area and kind, the database
+size, the longest pages, pages created per week, and the findings of the audits that read no page text (orphans, broken
+links, pages last written by someone else than the owner, empty collections, links that name a page nearly right), as
+paths. The audits that read every page (too long, no opening sentence, documents no page cites) are `left_to_cli`: the
+terminal has them in `kedalio-core audit`, and `kedalio-core stats` (`-data` for the folder). Report the numbers and the paths;
+change no page because of them without the user's yes.
+
 ## Approve a new client
 
 A new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read

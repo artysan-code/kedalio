@@ -282,6 +282,8 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core approve [-data dir] [-deny] [-yes] <code> | -list | -deny-all`,
 `kedalio-core passkeys [-data dir] list | remove <id>` (removing one also signs every browser out) and
 `kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and `kedalio-core revisions scan [-data dir]` (lists the older versions that look secret, never the value),
+`kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
+`kedalio-core audit [-data dir] [-cap n] [-json]` (orphans, broken links, long pages, pages with no opening sentence or last written by someone else than you, empty collections, documents no page cites; paths only, never text; a client gets the numbers and the audits that read no page text with `memory_list` `what=stats`),
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
 text: keep it as you keep the data) and

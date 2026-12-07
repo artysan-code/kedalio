@@ -7,14 +7,12 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-In short: pages found by other names, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
+In short: numbers and checks on the state of your memory, pages found by other names, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
 
 ### New
 
-In short: pages found by other names, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
-
-### New
-
+- `kedalio-core stats` prints pages and words per area and kind, the database size, the longest pages and weekly growth; `memory_list` `what=stats` gives a client the same, with the audits that need no page text.
+- `kedalio-core audit` lists orphans, broken links, long pages, pages with no opening sentence, pages not last written by you, empty collections and uncited documents, paths only.
 - A page can list other names in its front matter (`aka: [Qualificatore]`, up to 8); recall, search and `remember` find the page by them.
 - A named token with policy `ingest` (`kedalio-core tokens create <name> -policy ingest -collection <id>`) only adds text documents to one collection and inbox lines.
 

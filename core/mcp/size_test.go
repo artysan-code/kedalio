@@ -159,6 +159,7 @@ func TestResponseSizes(t *testing.T) {
 		{"memory_recall (recall, default budget)", "memory_recall", map[string]any{"query": "espresso kettle grinder"}, 4043},
 		{"memory_recall (search, limit 20)", "memory_recall", map[string]any{"query": "espresso", "mode": "search", "limit": 20}, 6475},
 		{"memory_list (default)", "memory_list", map[string]any{}, 2436},
+		{"memory_list (what=stats)", "memory_list", map[string]any{"what": "stats"}, 1971},
 	}
 	var out strings.Builder
 	fmt.Fprintf(&out, "%-42s %8s %8s\n", "tool / case", "chars", "max")
@@ -206,3 +207,45 @@ func TestResponseSizes(t *testing.T) {
 		}
 	}
 }
+
+// statsWorstCap is the most characters memory_list what=stats may answer when every audit is full.
+const statsWorstCap = 4000
+
+// A memory where every audit a client gets finds more than it is given paths for, with long paths and long «page: link
+// -> candidate» lines, and more areas than are listed: the answer is at its largest.
+func TestStatsAnswerStaysUnderItsCapWhenEveryAuditIsFull(t *testing.T) {
+	r := newRig(t, nil)
+	s := r.session(t)
+	long := strings.Repeat("quiet-harbour-lantern-", 3)
+	words := []string{"alphabet", "bracelet", "cinnamon", "dolphins", "evergreen", "firewood", "gardener", "hospital", "isolated", "jasmines", "kangaroo", "lavender"}
+	for i := range 12 {
+		name := words[i] + "-" + long
+		path := "projects/archive/2026/" + name
+		// no link to it (an orphan), written by the upkeep, a link to nowhere one edit from its own name
+		body := "# Page " + name + "\n\nA page whose link is mistyped: [[" + path + "x]]\n"
+		if _, err := r.store.Write(ctx, path+".md", body, "upkeep"); err != nil {
+			t.Fatal(err)
+		}
+		mustCall(t, s, "memory_sources", map[string]any{"op": "save", "name": "Empty shelf of the " + name})
+	}
+	for i := range memory.StatsAreas + 5 {
+		if _, err := r.store.Write(ctx, fmt.Sprintf("area-number-%02d/page.md", i), "# P\n\nA page.\n", "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := mustCall(t, s, "memory_list", map[string]any{"what": "stats"})
+	if clean := got["clean"].([]any); len(clean) != 0 {
+		t.Fatalf("every audit should have findings, clean: %v", clean)
+	}
+	if got["stats"].(map[string]any)["areas_more"] == nil {
+		t.Errorf("the areas were not capped")
+	}
+	n := textChars(t, s, "memory_list", map[string]any{"what": "stats"})
+	t.Logf("memory_list what=stats, every audit full: %d characters", n)
+	if n > statsWorstCap {
+		t.Errorf("answers %d characters, the cap is %d: fewer paths per audit, or fewer fields", n, statsWorstCap)
+	}
+}
+
+// StatsAreasForTest is more areas than Stats lists.
+const StatsAreasForTest = memory.StatsAreas + 5

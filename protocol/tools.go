@@ -65,7 +65,9 @@ type MemoryList struct {
 	Kind       string `json:"kind,omitempty"`
 	Limit      int    `json:"limit,omitempty"` // 1–1000
 	Collection string `json:"collection,omitempty"`
-	// What picks the listing: pages (default), collections, documents or health.
+	// What picks the listing: pages (default), collections, documents, health or stats
+	// (counts per area and kind, the database's size, the longest pages, weekly growth (Monday-based, UTC), and the findings of
+	// the audits that read no page text; the others are left to `kedalio-core audit`).
 	What string `json:"what,omitempty"`
 }
 

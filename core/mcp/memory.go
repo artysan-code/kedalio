@@ -56,9 +56,9 @@ func (s *Server) memoryTools() []*tool {
 		{
 			name: protocol.ToolMemoryList, kind: read,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "Browse: pages under a folder (newest first), collections, a collection's documents, or health (orphans, broken links, pages that look secret).",
+			description: "Pages (newest first), collections, a collection's documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
 			schema: object(nil,
-				choice("what", []string{"pages", "collections", "documents", "health"}, "default pages"),
+				choice("what", []string{"pages", "collections", "documents", "health", "stats"}, "default pages"),
 				str("folder"),
 				choice("kind", kinds),
 				integer("limit", 1, 1000),
@@ -761,6 +761,8 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 		return s.listDocuments(ctx, a.Collection, a.Limit)
 	case "health":
 		return s.health(ctx)
+	case "stats":
+		return s.stats(ctx)
 	}
 	prefix := strings.Trim(a.Folder, "/")
 	if prefix != "" {
@@ -821,6 +823,35 @@ func (s *Server) health(ctx context.Context) (any, error) {
 	// the secrets are paths only: the text stays where it is, for the owner to read and decide
 	return map[string]any{"pages": h.Pages, "orphans": h.Orphans, "broken_links": b, "too_long": l,
 		"secrets": h.Secrets, "secret_kinds": h.SecretKinds}, nil
+}
+
+// statsPaths is how many paths a client gets per audit: enough to start from, the rest is `kedalio-core audit`'s. The
+// audits that read every page's text (memory.HeavyAudits) are not run for a client, the answer names them in left_to_cli.
+const statsPaths = 3
+
+// statsLimits keep the answer short: the longest areas, pages and weeks only (the terminal gives the defaults).
+var statsLimits = memory.StatsLimits{Areas: 8, Largest: 3, Weeks: 6}
+
+// stats is the memory in numbers and the deterministic audits' findings: counts, sizes and paths, never a page's text.
+// An audit with nothing found is only named, under clean.
+func (s *Server) stats(ctx context.Context) (any, error) {
+	st, err := s.cfg.Memory.Stats(ctx, s.cfg.Search, statsLimits)
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.cfg.Memory.Audit(ctx, memory.AuditOpts{Owner: s.cfg.By, Cap: statsPaths, Index: s.cfg.Search, Light: true})
+	if err != nil {
+		return nil, err
+	}
+	audits, clean := []memory.Finding{}, []string{}
+	for _, f := range found {
+		if f.Count == 0 {
+			clean = append(clean, f.Name)
+			continue
+		}
+		audits = append(audits, f)
+	}
+	return map[string]any{"stats": st, "audits": audits, "clean": clean, "left_to_cli": memory.HeavyAudits}, nil
 }
 
 // --- write ---

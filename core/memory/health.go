@@ -48,74 +48,92 @@ func (s *Store) Health(ctx context.Context, areas Areas, maxWords func(area stri
 			return h, err
 		}
 	}
-	resolve, err := s.Resolver(ctx)
+	pages, orphans, broken, err := s.Graph(ctx, areas)
 	if err != nil {
 		return h, err
 	}
+	h.Pages, h.Orphans, h.BrokenLinks, h.TooLong = len(pages), orphans, broken, []LongPage{}
 	rows, err := s.db.QueryContext(ctx, "select path, body, coalesce(kind, '') from docs where deleted = 0 and path not like 'tasks/%' order by path")
 	if err != nil {
 		return h, err
 	}
-	type page struct {
-		path, body string
-		kind       Kind
-	}
-	var pages []page
+	defer rows.Close()
 	for rows.Next() {
-		var p page
-		if err := rows.Scan(&p.path, &p.body, &p.kind); err != nil {
-			rows.Close()
+		var path, body string
+		var kind Kind
+		if err := rows.Scan(&path, &body, &kind); err != nil {
 			return h, err
+		}
+		if n := pageWords(body); n > maxWords(strings.SplitN(path, "/", 2)[0]) {
+			h.TooLong = append(h.TooLong, LongPage{path, n, kind})
+		}
+	}
+	return h, rows.Err()
+}
+
+// Graph reads the live pages' paths and the link table, no page text: the pages (tasks left out), the ones nothing
+// links to (the self page, the diary, the inbox and the views are entry points, not orphans) and the links that lead
+// nowhere (the diary is append-only: a link it made to a page since removed is history, not a fault).
+func (s *Store) Graph(ctx context.Context, areas Areas) (pages []string, orphans []string, broken []BrokenLink, err error) {
+	resolve, err := s.Resolver(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, "select path from docs where deleted = 0 and path not like 'tasks/%' order by path")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			return nil, nil, nil, err
 		}
 		pages = append(pages, p)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return h, err
+		return nil, nil, nil, err
 	}
 	out := map[string][]string{}
 	links, err := s.db.QueryContext(ctx, "select distinct src, dst from links where src not like 'tasks/%' order by src, dst")
 	if err != nil {
-		return h, err
+		return nil, nil, nil, err
 	}
 	for links.Next() {
 		var src, dst string
 		if err := links.Scan(&src, &dst); err != nil {
 			links.Close()
-			return h, err
+			return nil, nil, nil, err
 		}
 		out[src] = append(out[src], dst)
 	}
 	links.Close()
 	if err := links.Err(); err != nil {
-		return h, err
+		return nil, nil, nil, err
 	}
 	linked := map[string]bool{}
-	h.Pages = len(pages)
-	h.Orphans, h.BrokenLinks, h.TooLong = []string{}, []BrokenLink{}, []LongPage{}
+	orphans, broken = []string{}, []BrokenLink{}
 	for _, p := range pages {
-		area := strings.SplitN(p.path, "/", 2)[0]
-		for _, target := range out[p.path] {
+		area := strings.SplitN(p, "/", 2)[0]
+		for _, target := range out[p] {
 			if to := resolve(target); to != "" {
 				linked[to] = true
 			} else if area != areas.Diary {
-				h.BrokenLinks = append(h.BrokenLinks, BrokenLink{p.path, target})
+				broken = append(broken, BrokenLink{p, target})
 			}
-		}
-		if n := len(healthWord.FindAllString(fmRe.ReplaceAllString(p.body, ""), -1)); n > maxWords(area) {
-			h.TooLong = append(h.TooLong, LongPage{p.path, n, p.kind})
 		}
 	}
 	for _, p := range pages {
-		switch area := strings.SplitN(p.path, "/", 2)[0]; area {
+		switch area := strings.SplitN(p, "/", 2)[0]; area {
 		case "views", areas.Self, areas.Diary, areas.Inbox:
 		default:
-			if !linked[p.path] {
-				h.Orphans = append(h.Orphans, p.path)
+			if !linked[p] {
+				orphans = append(orphans, p)
 			}
 		}
 	}
-	return h, nil
+	return pages, orphans, broken, nil
 }
 
 // secrets is the live pages whose stored body secret flags, in path order, with its reasons.

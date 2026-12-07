@@ -276,7 +276,16 @@ type Store struct {
 		ver dbState
 		fn  Resolver
 	}
-	pagesHit struct {
+	// statsHit is what Stats read at some state of the database, week and limits; statsReads counts those reads.
+	statsHit struct {
+		ver  dbState
+		lim  StatsLimits
+		week string
+		st   Stats
+		ok   bool
+	}
+	statsReads atomic.Int64
+	pagesHit   struct {
 		ver   dbState
 		pages []Info
 	}

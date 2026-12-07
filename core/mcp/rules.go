@@ -75,14 +75,19 @@ func areaOf(path string) string { p, _, _ := strings.Cut(path, "/"); return p }
 func (s *Server) isLog(area string) bool { return area == s.areas.Diary || area == s.areas.Inbox }
 
 // maxWords is how long a page of the area may be; the diary is a record, so nothing is refused for its size.
-func (s *Server) maxWords(area string) int {
-	switch area {
-	case s.areas.Diary:
-		return int(^uint(0) >> 1)
-	case s.areas.Inbox:
-		return maxWordsLog
+func (s *Server) maxWords(area string) int { return MaxWords(s.areas)(area) }
+
+// MaxWords is maxWords for the commands that read the memory with no server (`kedalio-core audit`).
+func MaxWords(areas memory.Areas) func(area string) int {
+	return func(area string) int {
+		switch area {
+		case areas.Diary:
+			return int(^uint(0) >> 1)
+		case areas.Inbox:
+			return maxWordsLog
+		}
+		return hardWords
 	}
-	return hardWords
 }
 
 // secret reports whether the mask would change a text: it looks like a secret, which is never kept.

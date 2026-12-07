@@ -5,7 +5,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Browse: pages under a folder (newest first), collections, a collection's documents, or health (orphans, broken links, pages that look secret).",
+    "description": "Pages (newest first), collections, a collection's documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
     "inputSchema": {
       "properties": {
         "collection": {
@@ -35,7 +35,8 @@
             "pages",
             "collections",
             "documents",
-            "health"
+            "health",
+            "stats"
           ],
           "type": "string"
         }

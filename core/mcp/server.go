@@ -425,7 +425,7 @@ func trustMark(p *policy) string {
 // cloud client could write only to the inbox and to tasks, and the upkeep that places the inbox signs as the upkeep.
 // A client name that itself ends in a bracket only makes its pages show, which is the safe side.
 func (s *Server) shownAuthor(by string) string {
-	if by == s.cfg.By || strings.HasPrefix(by, "oauth:") && !strings.HasSuffix(by, "]") {
+	if memory.OwnerAuthor(by, s.cfg.By) {
 		return ""
 	}
 	return by
