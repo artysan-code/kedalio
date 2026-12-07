@@ -22,7 +22,7 @@ deno check --quiet "${ts[@]}"
 shell=()
 for f in get.sh scripts/*.sh .githooks/* deploy/*.sh; do
   [[ -f "$f" ]] || continue
-  head -n1 "$f" | grep -Eq '^#!.*(bash|sh)$' || continue
+  grep -Eq '^#!.*(bash|sh)$' <<<"$(head -n1 "$f")" || continue
   bash -n "$f"
   shell+=("$f")
 done

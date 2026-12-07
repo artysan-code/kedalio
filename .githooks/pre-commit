@@ -37,7 +37,7 @@ deno run --quiet --allow-read --allow-run=git scripts/personal.ts >&2 || fail=1
   exit 1
 }
 
-if git diff --cached --name-only | grep -qE '\.(ts|json|sh|toml)$|^\.githooks/|^scripts/'; then
+if grep -qE '\.(ts|json|sh|toml)$|^\.githooks/|^scripts/' <<<"$(git diff --cached --name-only)"; then
   nice -n 10 bash scripts/ci.sh --quick || {
     echo "commit blocked: the quick check failed (bypass: git commit --no-verify)" >&2
     exit 1
