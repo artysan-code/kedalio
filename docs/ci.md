@@ -60,11 +60,14 @@ SemVer, X.Y.Z:
   `development`, and the `kedalio-core:development` image carries it.
 - **Patch** is fixes only (bugs, security) and can ship any time between minors.
 
+The rule applies from 1.5.0 on; earlier patches carried features.
+
 `CHANGELOG.md` is for the people who run Kedalio, so it lists user-facing changes only: development tooling, CI, test data and
 internal refactors stay in commits and `docs/`. A version section is `## X.Y.Z (YYYY-MM-DD)` (the release workflows and the
 site read that heading), then an `In short:` line of one or two sentences, then the subsections that are not empty:
 `### New`, `### Improved`, `### Fixed` (a security fix starts with "Security:") and `### Upgrading` (what to do when
-updating, or "Re-run get.sh; nothing to do by hand."). One line is one sentence of about 25 words at most. A change adds its
+updating, or "Re-run get.sh; nothing to do by hand."). The maintainer writes the `In short:` line by hand before running
+`scripts/release.ts`. One line is one sentence of about 25 words at most. A change adds its
 line under `## Unreleased` in the right subsection; `scripts/release.ts` dates the section at release.
 
 ## Branches, environments and releases

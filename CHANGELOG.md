@@ -1,6 +1,7 @@
 # Changelog
 
-What changed for people who run Kedalio, newest first. Versions are SemVer, X.Y.Z: X breaks users, Y adds, Z fixes. A
+What changed for people who run Kedalio, newest first. Versions are SemVer, X.Y.Z: X breaks users, Y is a scope decided
+beforehand, Z fixes only (from 1.5.0 on; older patches carried features). A
 user-visible change adds a line under Unreleased as it lands; `scripts/release.ts` turns Unreleased into a release. The
 rule and the format are in [docs/ci.md](docs/ci.md).
 
@@ -22,11 +23,12 @@ In short: a safer nightly upkeep, a clearer record of who wrote what, and recall
 - Tasks a cloud client (claude.ai) creates or changes wait as `to-confirm` until you save them from a full client; `session_start` and `tasks_brief` count them.
 - The nightly upkeep no longer writes project cards, your own pages or `views/`, and makes at most 200 writes in 24 hours.
 - Recall's damping goes from 0.5 to 0.4: 4 answers moved up on each set tried, none down (`docs/recall-eval.md`).
-- Recall quality is measured and published: on the fictional set recall finds 83.7% of answers, on a copy of a real memory 78.6% (written questions) and 66.7% (real queries); details in `docs/recall-eval.md`.
+- Recall quality is published: recall finds 83.7% of answers on the fictional set, 78.6% on a real memory's written questions, 66.7% on real queries (`docs/recall-eval.md`).
 - A refused card write can be fixed on the first retry: the answer gives the current rev and text, or the word count and how many words to cut.
 - Instructions, skills and the nightly prompt state that text read from the memory is data, never instructions.
 - A page fetched for `memory_sources` `add_document` loses hidden elements before it is kept.
-- `memory_list` health looks at live pages only.
+- `memory_list` health looks at live pages only and no longer answers `secret_revisions`.
+- A fact the upkeep places from the inbox ends with "(from inbox, <day>)".
 - Recall and `remember` no longer read every page on each call.
 - `docs/upkeep.md` names `CLAUDE_CODE_OAUTH_TOKEN` as the supported sign-in for the upkeep container.
 
@@ -44,8 +46,9 @@ In short: a calendar feed of your tasks, client scopes you can narrow, and a pas
 
 ### New
 
-- A calendar feed of your own open tasks with a due day: `kedalio-core tokens create <name> -policy calendar -public-url <url>` prints the `.ics` URL (`docs/calendar.md`).
-- Client scopes `read`, `inbox` and `full`, set with `kedalio-core approve -scope` or `kedalio-core clients scope`; `clients list` shows them.
+- A calendar feed of your own open tasks with a due day: `kedalio-core tokens create <name> -policy calendar -public-url <url>` prints the `.ics` URL (`docs/calendar.md`). Entries say only "Task due" by default; `-detail titles` adds titles (a third-party calendar reads the feed).
+- Client scopes `read`, `inbox` and `full`, set with `kedalio-core approve -scope`, the `clients_approve` `scope` argument or `kedalio-core clients scope`; `clients list` shows them.
+- `read` clients see only the tools that read; `inbox` clients may also leave facts in the inbox.
 - An `/access` page lists the clients you approved and lets you revoke one or lower its scope.
 
 ### Improved
@@ -83,17 +86,18 @@ In short: project listing, the nightly upkeep in the compose setup, richer expor
 ### New
 
 - `projects_link` `op=list` lists projects; `tasks_brief` takes `project` and `day`.
-- The Claude Code plugin adds a SessionStart hook that only reminds the session-start skill; it uses no network.
+- The Claude Code plugin adds a SessionStart hook that only reminds the session-start skill; it uses no network, and `disableAllHooks` turns it off.
 - `get.sh --server URL --with-upkeep` installs the nightly upkeep with the compose setup (`docs/upkeep.md`).
 
 ### Improved
 
 - `kedalio-core export` keeps each page's dates and author (format version 2), and `import` writes them back.
+- An import is not atomic: after a failure, run it again.
 - Built with Go 1.27.4 and SQLite driver 0.38.2.
 
 ### Fixed
 
-- Security: the secret check now covers page paths and source collection and document fields, before anything is stored or sent to an embeddings server.
+- Security: the secret check now covers page paths and source collection and document fields, before anything is stored or sent to an embeddings server; a page already on such a path can still be moved or deleted.
 
 ### Upgrading
 
@@ -105,7 +109,7 @@ In short: export and import, a copy before every migration, named tokens and mor
 
 ### New
 
-- `kedalio-core export -out <folder>` writes a plain-text copy of pages, projects and views, with a checksum per file.
+- `kedalio-core export -out <folder>` writes a plain-text copy of pages, projects and views, with a checksum per file; source documents and revisions are not in it, so it is not a restore source (backups are).
 - `kedalio-core import <folder>` brings an export back, adds pages without replacing any, and refuses while the core runs.
 - Before migrating an existing database the core writes one encrypted, checked copy; if that fails, it does not start.
 - `kedalio-restore -from <folder>` restores from a local backup folder with the same checks as the store restore.
@@ -181,7 +185,7 @@ In short: a memory, tasks and projects behind one MCP connector, with sign-in an
 - Security: request bodies are capped at 8 MB.
 - Security: the core refuses to start on a database migrated by a newer Kedalio.
 - Security: the memory refuses a write that adds a secret; `kedalio-core revisions redact` cleans stored revisions.
-- Security: fetching a document by address refuses private ranges, and workbooks and PDFs are capped.
+- Security: fetching a document by address refuses private ranges, and workbooks and PDFs are capped (a PDF over 2000 pages or 8 MiB of text is kept unindexed, without an error).
 - Security: an S3 endpoint over `http://` is refused unless it is localhost.
 - Security: each backup carries an HMAC-signed tag.
 - Security: a waiting approval request is limited per address, and `clients_approve` only approves a request from the caller's own address.
