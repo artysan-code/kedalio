@@ -62,13 +62,13 @@ func addNote(body, line, head string) string {
 
 func words(s string) string { return strings.TrimSpace(nonWord.ReplaceAllString(fold(s), " ")) }
 
-// namedIn is the most specific of the pages whose title or name the text names as a whole word; episodes and short
+// namedIn is the most specific of the pages whose title, name or aka the text names as a whole word; episodes and short
 // titles are not names.
 func namedIn(text string, pages []memory.Info) string {
 	t := " " + words(text) + " "
 	best, bestLen := "", 0
 	for _, p := range pages {
-		for _, name := range []string{p.Title, nameOf(p.Path)} {
+		for _, name := range append([]string{p.Title, nameOf(p.Path)}, p.Aka...) {
 			n := words(name)
 			if utf8.RuneCountInString(n) < minName || !strings.Contains(t, " "+n+" ") {
 				continue

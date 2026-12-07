@@ -89,6 +89,8 @@ type Info struct {
 	Created string
 	Updated string
 	By      string
+	// Aka is the other names the page declares; filled by LivePages only.
+	Aka []string
 }
 
 // Doc is a page.
@@ -536,7 +538,7 @@ func (s *Store) write(ctx context.Context, path, given, by string, base int, op 
 	}
 	// tasks are found by their own query, not by the search index
 	if !task && s.idx != nil {
-		if err := s.idx.IndexPage(ctx, tx, p, title, body); err != nil {
+		if err := s.idx.IndexPage(ctx, tx, p, NamesOf(title, Aka(body)), body); err != nil {
 			return nil, err
 		}
 	}
@@ -709,10 +711,39 @@ func (s *Store) LivePages(ctx context.Context) ([]Info, error) {
 	if pages == nil {
 		pages = []Info{}
 	}
+	akas, err := akasOf(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	for i := range pages {
+		pages[i].Aka = akas[pages[i].Path]
+	}
 	s.graphMu.Lock()
 	s.pagesHit.ver, s.pagesHit.pages = ver, pages
 	s.graphMu.Unlock()
 	return pages, nil
+}
+
+// akasOf is the aka of every live page that declares one. Only a body with a front matter line `aka:` is read.
+func akasOf(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) (map[string][]string, error) {
+	rows, err := q.QueryContext(ctx, "select path, body from docs where deleted = 0 and body like '---%' and instr(body, char(10) || 'aka:') > 0")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var p, b string
+		if err := rows.Scan(&p, &b); err != nil {
+			return nil, err
+		}
+		if a := Aka(b); len(a) > 0 {
+			out[p] = a
+		}
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) resolver(ctx context.Context) (Resolver, error) {

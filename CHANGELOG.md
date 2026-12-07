@@ -7,10 +7,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-In short: tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
+In short: pages found by other names, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
 
 ### New
 
+- A page can list other names in its front matter (`aka: [Qualificatore]`, up to 8); recall, search and `remember` find the page by them.
 - A named token with policy `ingest` (`kedalio-core tokens create <name> -policy ingest -collection <id>`) only adds text documents to one collection and inbox lines.
 
 ### Improved

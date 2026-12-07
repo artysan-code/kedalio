@@ -12,6 +12,8 @@ Run this when the work ends. Be short; save what a future session needs, not a d
    `tasks_list` or `tasks_brief` first.
 2. Decisions and facts worth keeping: call `memory_write`. Use `op` = `remember` for a single fact (with `about`),
    `append` for a note, `edit` or `write` to change a page (read it first with `memory_read` and pass `base_rev`).
+   When a page is known by another name (another language, a nickname), add it to the page's front matter as
+   `aka: [Other name]` so recall and search find the page by it.
 3. Project card: read the project's page, then update its card (what the project is, where it stands, what is next)
    with `memory_write` `op` = `edit`. Keep it short and current; replace stale lines rather than adding below them.
 4. Local only: say plainly what exists only on this machine and is not in Kedalio or a git remote: uncommitted or

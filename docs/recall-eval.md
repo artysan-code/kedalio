@@ -74,8 +74,8 @@ embedded and the meaning lane is dropped, as in production.
 
 ## The fictional memory, and the weights
 
-`core/recalleval/testdata` is a made-up memory for alice (64 pages, one markdown file per page whose path under
-`memory/` is the page's path) and `questions.json` (41 questions: plain, paraphrased, multi-hop, with `not`
+`core/recalleval/testdata` is a made-up memory for alice (65 pages, one markdown file per page whose path under
+`memory/` is the page's path) and `questions.json` (43 questions: plain, paraphrased, multi-hop, with `not`
 distractors). `go test ./...` asks it with words only and fails when recall falls under the floors in
 `core/cmd/kedalio-recall-eval/testdata_test.go` (the measured values are in that comment). To look at it by hand:
 

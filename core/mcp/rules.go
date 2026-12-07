@@ -364,6 +364,8 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 		title = m[1]
 	}
 	name := nameOf(path)
+	// a page's other names are names too: the new page is a duplicate of one known by the title it takes
+	mine := append([]string{title}, memory.Aka(body)...)
 	kind, is, err := s.kindFor(ctx, path, body)
 	if err != nil {
 		return v, err
@@ -375,7 +377,7 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 		return v, err
 	}
 	for _, p := range pages {
-		if (kind != "" && p.Kind != kind) || p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(similarity(title, p.Title), similarity(name, nameOf(p.Path))) < duplicate {
+		if (kind != "" && p.Kind != kind) || p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(namesSimilarity(mine, append([]string{p.Title}, p.Aka...)), similarity(name, nameOf(p.Path))) < duplicate {
 			continue
 		}
 		other, err := s.cfg.Memory.Get(ctx, p.Path)
@@ -394,6 +396,17 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 			"pages with a very similar title exist: update one of them, or pass distinct: true if this really is another subject")
 	}
 	return v, nil
+}
+
+// namesSimilarity is the best similarity between any name of one page and any name of the other.
+func namesSimilarity(a, b []string) float64 {
+	best := 0.0
+	for _, x := range a {
+		for _, y := range b {
+			best = max(best, similarity(x, y))
+		}
+	}
+	return best
 }
 
 // nameOf is a page's file name as words: `some-page`, `some page`.

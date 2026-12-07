@@ -119,7 +119,7 @@ func (s *Store) Redact(ctx context.Context, path string, rev int, redact func(st
 				}
 			}
 			if !isTaskPage(p) && s.idx != nil {
-				if err := s.idx.IndexPage(ctx, tx, p, title, clean); err != nil {
+				if err := s.idx.IndexPage(ctx, tx, p, NamesOf(title, Aka(clean)), clean); err != nil {
 					return Redacted{}, err
 				}
 			}

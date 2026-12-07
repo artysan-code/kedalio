@@ -914,7 +914,20 @@ func (r *recaller) nodeKinds() (map[string]Kind, map[string]string, error) {
 		}
 		kinds[p], titles[p] = Kind(k.String), t
 	}
-	return kinds, titles, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	// a page's other names weigh as its title does; the titles here only match, they are never shown
+	akas, err := akasOf(r.ctx, r.s.db)
+	if err != nil {
+		return nil, nil, err
+	}
+	for p, a := range akas {
+		if t, ok := titles[p]; ok {
+			titles[p] = NamesOf(t, a)
+		}
+	}
+	return kinds, titles, nil
 }
 
 // cachedGraph is a graph with what it was built from: the version of the writes, the weights, and the day (a relation
