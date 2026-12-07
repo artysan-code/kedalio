@@ -56,6 +56,7 @@ import (
 	"kedalio/core/db"
 	"kedalio/core/identity"
 	"kedalio/core/instance"
+	"kedalio/core/memory"
 	"kedalio/core/offsite"
 )
 
@@ -258,7 +259,7 @@ func run() error {
 	flag.StringVar(&o.ClientIPHeader, "client-ip-header", env("CLIENT_IP_HEADER", ""), "header a proxy in front sets with the client's address (x-forwarded-for), for the rate limits")
 	trusted := flag.String("trusted-proxies", env("TRUSTED_PROXIES", ""), "comma-separated addresses or CIDRs of the proxies in front: with them set, -client-ip-header counts only on a connection from one, and in x-forwarded-for the right-most address that is not one of them is the client")
 	flag.StringVar(&o.Owner, "owner", env("OWNER", ""), "the owner's name, for the instructions clients are given")
-	flag.StringVar(&o.Language, "language", env("LANGUAGE", ""), "the language of a NEW database (English, Italian): it picks the memory's area names (io, projects… or io, progetti…) and the answers; fixed when the database is made, English when empty")
+	flag.StringVar(&o.Language, "language", env("LANGUAGE", ""), "the language of a NEW database, a code or a name ("+memory.LanguageList()+"): it picks the memory's area names (me, projects… or io, progetti…) and the answers; fixed when the database is made, English when empty")
 	zone := env("TIMEZONE", env("ZONE", ""))
 	flag.StringVar(&o.Zone, "timezone", zone, "the time zone (IANA name): of a NEW database, else its own; for this run when it is set. Empty: the host's (TZ)")
 	flag.StringVar(&o.Zone, "zone", zone, "the same as -timezone")

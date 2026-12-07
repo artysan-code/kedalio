@@ -15,7 +15,10 @@ import (
 )
 
 // newOpsRig is newRig with the session and account tools on.
-func newOpsRig(t *testing.T) *rig {
+func newOpsRig(t *testing.T) *rig { return newLangRig(t, "English") }
+
+// newLangRig is newOpsRig for a database made in a language, as the instance makes it.
+func newLangRig(t *testing.T, language string) *rig {
 	t.Helper()
 	d, err := db.Open(":memory:")
 	if err != nil {
@@ -37,10 +40,10 @@ func newOpsRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	store := memory.New(d, ix)
-	store.Areas = memory.AreasEN
+	store.Areas = memory.LanguageNamed(language).Areas
 	book := tasks.NewBook(store, d, "owner", time.UTC, "owner")
 	srv, err := New(Config{Memory: store, Search: ix, Tasks: book,
-		Token: testToken, Zone: time.UTC, Owner: "Alice", Language: "English",
+		Token: testToken, Zone: time.UTC, Owner: "Alice", Language: language,
 		Ops: &Ops{Projects: projects.New(d)}})
 	if err != nil {
 		t.Fatal(err)

@@ -3,11 +3,9 @@ package mcp
 import (
 	"context"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
-	"kedalio/core/memory"
 	"kedalio/core/tasks"
 )
 
@@ -63,22 +61,6 @@ func withoutOrphanWhys(body string) string {
 	return strings.Join(out, "\n")
 }
 
-var (
-	daysIT   = []string{"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"}
-	daysEN   = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-	monthsIT = []string{"gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"}
-	monthsEN = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
-)
-
-// longDate is a day as the diary's lede says it: «martedì 3 novembre 2026», «Tuesday 3 November 2026».
-func longDate(t time.Time, italian bool) string {
-	days, months := daysEN, monthsEN
-	if italian {
-		days, months = daysIT, monthsIT
-	}
-	return days[t.Weekday()] + " " + strconv.Itoa(t.Day()) + " " + months[t.Month()-1] + " " + strconv.Itoa(t.Year())
-}
-
 // added is what an append answers with.
 type added struct {
 	path string
@@ -94,10 +76,10 @@ func (s *Server) appendLine(ctx context.Context, inbox bool, lines []string, now
 // appendClosure adds the closing of a task to today's diary: a lone line, or one grouped line with the closures just
 // before it (addClosure).
 func (s *Server) appendClosure(ctx context.Context, c tasks.Closed, now time.Time) (*added, []string, error) {
-	italian := s.areas == memory.AreasIT
+	lg := s.lang()
 	line := "[[" + c.ID + "]] " + c.Title
 	return s.appendWith(ctx, false, []string{line}, now, "", func(body, hhmm string) string {
-		return addClosure(body, hhmm, c, italian, func(id string) string { return s.taskTitle(ctx, id) })
+		return addClosure(body, hhmm, c, lg, func(id string) string { return s.taskTitle(ctx, id) })
 	})
 }
 
@@ -130,18 +112,13 @@ func (s *Server) appendWith(ctx context.Context, inbox bool, lines []string, now
 	if err != nil {
 		return nil, nil, err
 	}
-	italian := s.areas == memory.AreasIT
-	date := longDate(now, italian)
+	lg := s.lang()
+	date := lg.LongDate(now)
 	var head string
-	switch {
-	case inbox && italian:
-		head = "# Inbox\n\nCose dette al volo, da sistemare nelle pagine giuste e poi togliere da qui.\n"
-	case inbox:
-		head = "# Inbox\n\nThings said in passing, to sort into the right pages and then take out of here.\n"
-	case italian:
-		head = "# " + day + "\n\nCosa è successo il " + date + ".\n"
-	default:
-		head = "# " + day + "\n\nWhat happened on " + date + ".\n"
+	if inbox {
+		head = "# Inbox\n\n" + lg.InboxLede + "\n"
+	} else {
+		head = "# " + day + "\n\n" + strings.Replace(lg.DiaryLede, "{date}", date, 1) + "\n"
 	}
 	var body string
 	if inbox {

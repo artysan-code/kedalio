@@ -14,6 +14,7 @@ import (
 
 	"kedalio/core/db"
 	"kedalio/core/instance"
+	"kedalio/core/memory"
 )
 
 // defaultDataDir is where `kedalio-core stdio` keeps its database when -data is not given: the folder an application of
@@ -48,7 +49,7 @@ func runStdio(ctx context.Context, args []string) error {
 	fs.SetOutput(os.Stderr)
 	fs.StringVar(&o.Data, "data", env("DATA", ""), "folder of the database and the instance key; empty: the platform's application data folder (docs/local.md)")
 	fs.StringVar(&o.Owner, "owner", env("OWNER", ""), "the owner's name, for the instructions clients are given")
-	fs.StringVar(&o.Language, "language", env("LANGUAGE", ""), "the language of a NEW database (English, Italian)")
+	fs.StringVar(&o.Language, "language", env("LANGUAGE", ""), "the language of a NEW database, a code or a name ("+memory.LanguageList()+")")
 	zone := env("TIMEZONE", env("ZONE", ""))
 	fs.StringVar(&o.Zone, "timezone", zone, "the time zone (IANA name); empty: the computer's")
 	fs.StringVar(&o.EmbedURL, "embed-url", env("EMBED_URL", ""), "base URL of an OpenAI-compatible embeddings server; empty: search by words alone")

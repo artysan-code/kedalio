@@ -2,6 +2,7 @@ package instance
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,27 @@ func TestNewDatabaseDefaultsToEnglishAndTheHostZone(t *testing.T) {
 	t.Setenv("TZ", "America/New_York")
 	if lang, zone, _ = startWith(t, o); lang != "English" || zone != "Asia/Tokyo" {
 		t.Fatalf("second start: %q %q", lang, zone)
+	}
+}
+
+func TestNewDatabaseInEveryShippedLanguageAndRefusedOtherwise(t *testing.T) {
+	for _, l := range memory.Languages() {
+		o := testOptions(t.TempDir())
+		o.Language = strings.ToUpper(l.Code) // a code, in any case, as -language takes it
+		lang, _, areas := startWith(t, o)
+		if lang != l.Name || areas != l.Areas {
+			t.Errorf("%s: got %q %v", l.Code, lang, areas)
+		}
+		o.Language = ""
+		if lang, _, areas = startWith(t, o); lang != l.Name || areas != l.Areas {
+			t.Errorf("%s reopened: got %q %v", l.Code, lang, areas)
+		}
+	}
+	o := testOptions(t.TempDir())
+	o.Language = "Klingon"
+	_, err := o.Start(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "Klingon") || !strings.Contains(err.Error(), "Spanish (es)") {
+		t.Fatalf("an unknown language: %v", err)
 	}
 }
 

@@ -20,7 +20,7 @@
         "language": {
           "type": "string",
           "title": "Language",
-          "description": "English or Italian; used only when the database is created",
+          "description": "English, Italian, Spanish, French, German or Portuguese (or en, it, es, fr, de, pt); used only when the database is created",
           "default": "English"
         },
         "data_dir": {

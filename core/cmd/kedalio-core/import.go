@@ -97,10 +97,7 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store.Areas = memory.AreasEN
-	if language == "Italian" {
-		store.Areas = memory.AreasIT
-	}
+	store.Areas = memory.LanguageNamed(language).Areas
 	book := tasks.NewBook(store, d, "owner", loc, "owner")
 	v, err := vault.Open(ctx, d, *data)
 	if err != nil {

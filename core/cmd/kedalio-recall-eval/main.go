@@ -73,7 +73,7 @@ func run(args []string, out io.Writer) error {
 	fs.StringVar(&c.embedURL, "embed-url", "", "make-vectors: base URL of an OpenAI-compatible embeddings server")
 	fs.StringVar(&c.embedModel, "embed-model", "", "the embedding model: the one the stored chunks were embedded with (required with -vectors)")
 	fs.StringVar(&c.zone, "zone", "", "the time zone (IANA name); the database's own when empty")
-	fs.StringVar(&c.language, "language", "", "the language (English, Italian); the database's own when empty")
+	fs.StringVar(&c.language, "language", "", "the language (a code or name: "+memory.LanguageList()+"); the database's own when empty")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -312,9 +312,7 @@ func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *ve
 		return nil, nil, err
 	}
 	store := memory.New(sqldb, index)
-	if language == "Italian" {
-		store.Areas = memory.AreasIT
-	}
+	store.Areas = memory.LanguageNamed(language).Areas
 	book := tasks.NewBook(store, sqldb, "owner", loc, "owner")
 	if err := projects.Migrate(ctx, sqldb); err != nil {
 		return nil, nil, err

@@ -30,7 +30,6 @@ const (
 )
 
 var (
-	notesHead = regexp.MustCompile(`(?i)^##\s+(notes|note)\s*$`)
 	sectionRe = regexp.MustCompile(`^##\s`)
 	nonWord   = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 	whyTail   = regexp.MustCompile(`(?s)\s*[.:].*$`)
@@ -216,10 +215,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 				return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
 			}
 			line := "- " + one + " (" + day + ")"
-			head := "## Notes"
-			if s.areas == memory.AreasIT {
-				head = "## Note"
-			}
+			head := "## " + s.lang().NotesHead
 			next := addNote(cur.Body, line, head)
 			v, err := s.check(ctx, cur.Path, next, cur.Body, false, false)
 			if err != nil {

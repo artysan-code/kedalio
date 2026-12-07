@@ -28,7 +28,7 @@ claude plugin marketplace add artysan-code/kedalio
 claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.local/bin/kedalio-core --config language=English
 ```
 
-`core_path` is the full path of the binary and `language` is `English` or `Italian`; it counts only when the database
+`core_path` is the full path of the binary and `language` is `English`, `Italian`, `Spanish`, `French`, `German` or `Portuguese` (or `en`, `it`, `es`, `fr`, `de`, `pt`); it counts only when the database
 is made. `claude mcp list` then shows `plugin:kedalio-local:kedalio` as `Connected`.
 
 The plugin also installs a `SessionStart` hook (`plugin/hooks/`). At startup, resume, clear and compact it runs a
@@ -40,15 +40,15 @@ off, set `"disableAllHooks": true` in your Claude Code settings (this stops ever
 The plugin asks for these options, all but `core_path` and `language` optional; change them later in `/config` or by
 installing again with `--config`:
 
-| Option                        | What it sets                                                                       | Left empty                             |
-| ----------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------- |
-| `core_path`                   | full path of the `kedalio-core` binary                                             | `kedalio-core` from your `PATH`        |
-| `language`                    | `English` or `Italian`, counts only when the database is made                      | English                                |
-| `data_dir`                    | folder of the database and its key file (`-data`)                                  | the platform's application data folder |
-| `embed_url`, `embed_model`    | an OpenAI-compatible embeddings server and its model; both are needed              | search by words alone                  |
-| `embed_api_key`               | key for a server that wants one; secret, kept in the system credential store       | no key sent                            |
-| `backup_dir`                  | folder for encrypted copies of the database (`-backup-dir`), ideally another disk  | no backups                             |
-| `backup_every`, `backup_keep` | how often (`24h`, `30m`) and how many copies are kept; used only with `backup_dir` | `24h` and `14`                         |
+| Option                        | What it sets                                                                                                                                       | Left empty                             |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `core_path`                   | full path of the `kedalio-core` binary                                                                                                             | `kedalio-core` from your `PATH`        |
+| `language`                    | `English`, `Italian`, `Spanish`, `French`, `German` or `Portuguese` (or `en`, `it`, `es`, `fr`, `de`, `pt`), counts only when the database is made | English                                |
+| `data_dir`                    | folder of the database and its key file (`-data`)                                                                                                  | the platform's application data folder |
+| `embed_url`, `embed_model`    | an OpenAI-compatible embeddings server and its model; both are needed                                                                              | search by words alone                  |
+| `embed_api_key`               | key for a server that wants one; secret, kept in the system credential store                                                                       | no key sent                            |
+| `backup_dir`                  | folder for encrypted copies of the database (`-backup-dir`), ideally another disk                                                                  | no backups                             |
+| `backup_every`, `backup_keep` | how often (`24h`, `30m`) and how many copies are kept; used only with `backup_dir`                                                                 | `24h` and `14`                         |
 
 The plugin gives these to the core as environment variables (`KEDALIO_CORE_DATA`, `KEDALIO_CORE_EMBED_URL`,
 `KEDALIO_CORE_BACKUP_DIR`, ...), never as arguments, so the embeddings key (`KEDALIO_EMBED_API_KEY`) does not show in a

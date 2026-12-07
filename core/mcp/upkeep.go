@@ -546,10 +546,7 @@ type inboxEntry struct {
 // entry's own.
 func (s *Server) originMark(e inboxEntry) string {
 	// in the language of the installation's pages, like its area names
-	from := "from inbox"
-	if s.areas == memory.AreasIT {
-		from = "dall'inbox"
-	}
+	from := s.lang().FromInbox
 	if e.day == "" {
 		return "(" + from + ")"
 	}

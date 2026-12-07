@@ -27,8 +27,9 @@
 # Options: --server URL, --start, --with-upkeep, --no-plugin, --version V, --uninstall, --help.
 # Environment: KEDALIO_VERSION (same as --version), KEDALIO_BASE_URL (where the release files are; default the latest
 # GitHub release), KEDALIO_BIN_DIR (default ~/.local/bin), KEDALIO_DIR (server folder, default ~/kedalio),
-# KEDALIO_LANGUAGE (English or Italian) and KEDALIO_PLUGIN (yes or no) answer the plugin questions when there is no
-# terminal to ask on (the defaults are English and no).
+# KEDALIO_LANGUAGE (English, Italian, Spanish, French, German or Portuguese, or the code: en, it, es, fr, de, pt) and
+# KEDALIO_PLUGIN (yes or no) answer the plugin questions when there is no terminal to ask on (the defaults are English
+# and no); any other language is refused.
 # For tests only: KEDALIO_TEST_UNAME_S and KEDALIO_TEST_UNAME_M replace uname -s and uname -m.
 main() {
   set -eu
@@ -58,7 +59,8 @@ Usage: sh get.sh [options]
   --help            this text
 
 Environment: KEDALIO_VERSION, KEDALIO_BASE_URL, KEDALIO_BIN_DIR, KEDALIO_DIR,
-KEDALIO_LANGUAGE (English or Italian) and KEDALIO_PLUGIN (yes or no) for runs with no terminal.
+KEDALIO_LANGUAGE (English, Italian, Spanish, French, German, Portuguese, or en, it, es, fr, de, pt) and KEDALIO_PLUGIN
+(yes or no) for runs with no terminal.
 EOF
   }
 
@@ -344,11 +346,16 @@ EOF
 
   lang="${KEDALIO_LANGUAGE:-}"
   if [ -z "$lang" ] && [ "$tty" = 1 ]; then
-    lang=$(ask "Language, English or Italian? [English]")
+    lang=$(ask "Language: English, Italian, Spanish, French, German or Portuguese (or en, it, es, fr, de, pt)? [English]")
   fi
-  case "$lang" in
-    [Ii]talian | [Ii]t | [Ii]taliano | 2) lang=Italian ;;
-    *) lang=English ;;
+  case "$(printf '%s' "$lang" | tr '[:upper:]' '[:lower:]')" in
+    '' | en | english) lang=English ;;
+    it | italian | italiano | 2) lang=Italian ;;
+    es | spanish) lang=Spanish ;;
+    fr | french) lang=French ;;
+    de | german) lang=German ;;
+    pt | portuguese) lang=Portuguese ;;
+    *) die "language '$lang' is not one of: English (en), Italian (it), Spanish (es), French (fr), German (de), Portuguese (pt)" ;;
   esac
 
   want_plugin="${KEDALIO_PLUGIN:-}"

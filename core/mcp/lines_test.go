@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"kedalio/core/memory"
 	"kedalio/core/tasks"
 )
 
@@ -44,19 +45,19 @@ func TestClosureTextCountsAndLinksInBothLanguages(t *testing.T) {
 	links := []string{"[[t-1]]", "[[t-2]]", "[[t-3]]"}
 	for _, c := range []struct {
 		done, dropped int
-		italian       bool
+		lang          *memory.Language
 		want          string
 	}{
-		{2, 1, false, "closed 3 tasks: 2 done, 1 dropped — [[t-1]], [[t-2]], [[t-3]]"},
-		{3, 0, false, "closed 3 tasks: 3 done — [[t-1]], [[t-2]], [[t-3]]"},
-		{0, 3, true, "chiuse 3 task: 3 lasciate cadere — [[t-1]], [[t-2]], [[t-3]]"},
-		{1, 2, true, "chiuse 3 task: 1 completate, 2 lasciate cadere — [[t-1]], [[t-2]], [[t-3]]"},
+		{2, 1, enLang, "closed 3 tasks: 2 done, 1 dropped — [[t-1]], [[t-2]], [[t-3]]"},
+		{3, 0, enLang, "closed 3 tasks: 3 done — [[t-1]], [[t-2]], [[t-3]]"},
+		{0, 3, itLang, "chiuse 3 task: 3 lasciate cadere — [[t-1]], [[t-2]], [[t-3]]"},
+		{1, 2, itLang, "chiuse 3 task: 1 completate, 2 lasciate cadere — [[t-1]], [[t-2]], [[t-3]]"},
 	} {
-		if got := closureText(c.done, c.dropped, links, c.italian); got != c.want {
-			t.Errorf("closureText(%d, %d, italian=%v) = %q, want %q", c.done, c.dropped, c.italian, got, c.want)
+		if got := closureText(c.done, c.dropped, links, c.lang); got != c.want {
+			t.Errorf("closureText(%d, %d, %s) = %q, want %q", c.done, c.dropped, c.lang.Code, got, c.want)
 		}
 	}
-	if got := closureText(1, 0, links[:1], false); !strings.HasPrefix(got, "closed 1 tasks") {
+	if got := closureText(1, 0, links[:1], enLang); !strings.HasPrefix(got, "closed 1 tasks") {
 		t.Errorf("one task: %q", got)
 	}
 }

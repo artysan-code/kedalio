@@ -125,13 +125,13 @@ func TestCappedKeepsListMaxLinesTheLastSayingHowManyWereLeftOut(t *testing.T) {
 
 func TestLongDateSaysTheDayInEitherLanguage(t *testing.T) {
 	d := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
-	if got := longDate(d, true); got != "martedì 3 novembre 2026" {
+	if got := itLang.LongDate(d); got != "martedì 3 novembre 2026" {
 		t.Errorf("italian: %q", got)
 	}
-	if got := longDate(d, false); got != "Tuesday 3 November 2026" {
+	if got := enLang.LongDate(d); got != "Tuesday 3 November 2026" {
 		t.Errorf("english: %q", got)
 	}
-	if got := longDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), false); got != "Friday 1 January 2027" {
+	if got := enLang.LongDate(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)); got != "Friday 1 January 2027" {
 		t.Errorf("year end: %q", got)
 	}
 }

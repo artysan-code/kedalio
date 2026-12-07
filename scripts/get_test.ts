@@ -248,6 +248,22 @@ Deno.test("get.sh runs the plugin commands with the answers from the environment
   }
 });
 
+Deno.test("get.sh takes a language by name or code, and refuses one it does not ship, listing them", async () => {
+  const f = await fixture();
+  const claude = await fakeClaude();
+  try {
+    const r = await f.get([], { ...linux, KEDALIO_PLUGIN: "yes", KEDALIO_LANGUAGE: "de" }, claude.dir);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(await Deno.readTextFile(claude.log), "--config language=German");
+    const bad = await f.get([], { ...linux, KEDALIO_PLUGIN: "yes", KEDALIO_LANGUAGE: "Klingon" }, claude.dir);
+    assert(bad.code !== 0, bad.out);
+    assertStringIncludes(bad.out, "Spanish (es)");
+  } finally {
+    await Deno.remove(claude.dir, { recursive: true });
+    await f.close();
+  }
+});
+
 Deno.test("get.sh with KEDALIO_PLUGIN=no prints the plugin commands and does not call claude", async () => {
   const f = await fixture();
   const claude = await fakeClaude();

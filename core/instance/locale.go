@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"kedalio/core/memory"
 )
 
 // A database has one language and one time zone, fixed when it is made: the language picks the memory's area names
@@ -22,12 +24,20 @@ const (
 	legacyZone = "Europe/Rome"
 )
 
-// languageName is the canonical name of a language setting: Italian for "it" and "Italian…", English for the rest.
-func languageName(s string) string {
-	if l := strings.ToLower(strings.TrimSpace(s)); l == "it" || strings.HasPrefix(l, "ital") {
-		return "Italian"
+// languageName is the canonical name of a language setting (a code, a name or a locale): English when it is empty.
+// A setting that is none of the shipped languages is refused by checkLanguage before anything is written; a name read
+// from a database that is not one (the code before 1.5 read any as English) stays English.
+func languageName(s string) string { return memory.LanguageNamed(s).Name }
+
+// checkLanguage refuses a language setting that is none of the shipped ones, naming them.
+func checkLanguage(s string) error {
+	if strings.TrimSpace(s) == "" {
+		return nil
 	}
-	return "English"
+	if _, ok := memory.FindLanguage(s); !ok {
+		return fmt.Errorf("language %q is not one of: %s (a code or a name)", s, memory.LanguageList())
+	}
+	return nil
 }
 
 // hostZoneName is the IANA name of the host's zone: TZ, else /etc/localtime's target, else /etc/timezone, else UTC.
@@ -87,6 +97,9 @@ func settleLocale(ctx context.Context, sqldb *sql.DB, used bool, o Options) (lan
 		if _, err = time.LoadLocation(o.Zone); err != nil {
 			return "", "", fmt.Errorf("time zone %q: %w", o.Zone, err)
 		}
+	}
+	if err = checkLanguage(o.Language); err != nil {
+		return "", "", err
 	}
 	language, err = meta(ctx, sqldb, metaLanguage)
 	if err != nil {
@@ -149,6 +162,9 @@ func StoredLocale(ctx context.Context, sqldb *sql.DB, language, zone string) (st
 		return "", "", err
 	}
 	if language != "" {
+		if err := checkLanguage(language); err != nil {
+			return "", "", err
+		}
 		l = language
 	}
 	if zone != "" {

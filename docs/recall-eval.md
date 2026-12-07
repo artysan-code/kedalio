@@ -51,20 +51,20 @@ cd core && go run ./cmd/kedalio-recall-eval \
   -vectors <vectors.json> -mode both -now 2026-01-01T00:00:00Z -json <out.json>
 ```
 
-| Flag                 | Meaning                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| `-data`              | a folder with `core.db` and `kek`: it is copied, never opened                                 |
-| `-questions`         | the questions file                                                                            |
-| `-vectors`           | JSON map query text to vector; none: words only                                               |
-| `-mode`              | `recall`, `search` or `both` (default)                                                        |
-| `-now`               | RFC 3339; pins recall's clock (default: not pinned)                                           |
-| `-budget`, `-limit`  | recall's token budget (2000), search's limit (10)                                             |
-| `-weights`           | override recall's weights, `Name=value,...` (see below)                                       |
-| `-sweep`             | weight by weight report (see below)                                                           |
-| `-testdata`          | the fictional memory in place of `-data` (see below)                                          |
-| `-json`              | write the full result: totals per mode, ranks per question, the meaning lane's notes          |
-| `-embed-model`       | the model the stored chunks were embedded with (required with `-vectors` and `-make-vectors`) |
-| `-zone`, `-language` | override what the copy stores (a database that stores none is read as English, `Europe/Rome`) |
+| Flag                                                   | Meaning                                                                                       |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `-data`                                                | a folder with `core.db` and `kek`: it is copied, never opened                                 |
+| `-questions`                                           | the questions file                                                                            |
+| `-vectors`                                             | JSON map query text to vector; none: words only                                               |
+| `-mode`                                                | `recall`, `search` or `both` (default)                                                        |
+| `-now`                                                 | RFC 3339; pins recall's clock (default: not pinned)                                           |
+| `-budget`, `-limit`                                    | recall's token budget (2000), search's limit (10)                                             |
+| `-weights`                                             | override recall's weights, `Name=value,...` (see below)                                       |
+| `-sweep`                                               | weight by weight report (see below)                                                           |
+| `-testdata`                                            | the fictional memory in place of `-data` (see below)                                          |
+| `-json`                                                | write the full result: totals per mode, ranks per question, the meaning lane's notes          |
+| `-embed-model`                                         | the model the stored chunks were embedded with (required with `-vectors` and `-make-vectors`) |
+| `-zone`, `-language` (a code or name, as for the core) | override what the copy stores (a database that stores none is read as English, `Europe/Rome`) |
 
 It prints a short summary (vectors used or not, whether `now` was pinned, the totals per mode) and exits 1 only on an
 error, never on a miss.

@@ -44,7 +44,6 @@ var (
 	notPlain  = regexp.MustCompile("^\\s*([#>|-]|\\*|\\d+\\.|```)")
 	fenceRe   = regexp.MustCompile("^\\s*```")
 	diaryRest = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	weekRest  = regexp.MustCompile(`(?i)^(settimane|weeks)/\d{4}-w(0[1-9]|[1-4]\d|5[0-3])$`)
 )
 
 // slugPath is a path in the form the memory keeps: lower case, no accents, dashes for spaces. A segment with letters of
@@ -301,10 +300,7 @@ func diaryRewriteErrors(cur, next string) []string {
 }
 
 func (s *Server) weeksDir() string {
-	if s.areas == memory.AreasIT {
-		return "settimane"
-	}
-	return "weeks"
+	return s.lang().Weeks
 }
 
 func isDiaryRest(rest string) bool { return diaryRest.MatchString(rest) || weekRest.MatchString(rest) }
