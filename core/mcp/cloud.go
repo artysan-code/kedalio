@@ -23,8 +23,15 @@ const cloudMayList = "memory_recall, memory_read, memory_list, memory_write (rem
 // read. Nothing else writes a why that starts so: the other reasons are remember's, in its own words.
 const cloudWhyPrefix = "cloud: "
 
+// tokenWhyPrefix is the same mark for an ingest token's line; nothing else writes a why that starts so either.
+const tokenWhyPrefix = "token: "
+
 // cloudWhy is the why line of a cloud client's inbox entry: who left it, and that it is the owner's to place.
 func (s *Server) cloudWhy(ctx context.Context) string {
+	// an ingest token is no cloud client: its mark says whose line it is, and is still the mark the upkeep reads
+	if s.policyOf(ctx) == ingestPolicy {
+		return tokenWhyPrefix + "from " + strings.TrimPrefix(s.by(ctx), namedAuthorPrefix) + ", waits for the owner"
+	}
 	// a token keeps its marker: an OAuth client and a token may both be named alice
 	from := strings.TrimPrefix(s.by(ctx), "oauth:")
 	// the trust mark says what the client is; the line already says «cloud»
@@ -37,7 +44,8 @@ func (s *Server) cloudWhy(ctx context.Context) string {
 
 // isCloudWhy is whether the text of a why line (after «why:») is a cloud client's mark.
 func isCloudWhy(text string) bool {
-	return strings.HasPrefix(strings.TrimSpace(text), strings.TrimSpace(cloudWhyPrefix))
+	t := strings.TrimSpace(text)
+	return strings.HasPrefix(t, strings.TrimSpace(cloudWhyPrefix)) || strings.HasPrefix(t, strings.TrimSpace(tokenWhyPrefix))
 }
 
 // cloudWrite is what memory_write allows a cloud client before the op runs: remember (which lands in the inbox, never on

@@ -47,8 +47,27 @@ func TestIngestTokenAddsTextToItsCollectionAndAppendsAnInboxLineAsItself(t *test
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("%v %v", entries, err)
 	}
-	if !strings.Contains(doc.Body, "from token alice") {
+	if !strings.Contains(doc.Body, "why: token: from alice, waits for the owner") || strings.Contains(doc.Body, "cloud") {
 		t.Errorf("the line does not name the token:\n%s", doc.Body)
+	}
+	if !entries[0].cloud {
+		t.Error("the upkeep would place the ingest token's line")
+	}
+}
+
+func TestIngestTokenDoesNotReplaceADocumentButTheOwnerStillCan(t *testing.T) {
+	_, owner, s, mine, _ := ingestRig(t)
+	add := func(s *sdk.ClientSession, text string) (map[string]any, bool) {
+		return call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": "call-1.md", "text": text})
+	}
+	if out, failed := add(s, "first"); failed {
+		t.Fatalf("first add: %v", out)
+	}
+	if out, failed := add(s, "second"); !denied(out, failed) {
+		t.Errorf("the ingest token replaced a document: %v", out)
+	}
+	if out, failed := add(owner, "second"); failed || out["change"] == "added" {
+		t.Errorf("the owner's replace changed: %v", out)
 	}
 }
 

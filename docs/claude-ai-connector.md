@@ -126,8 +126,7 @@ docker exec <container> kedalio-core tokens create recorder -policy ingest -coll
 
 It may call `memory_sources` `add_document` with `file_name` and `text` into that collection, and `memory_write` `append`
 to the inbox (one line, waiting for the owner). Everything else is refused, reads included, and `tools/list` shows only
-those two tools. A url, base64, another collection or `op save` is refused; a document with the same name replaces the
-earlier one. `-collection` is for this policy only.
+those two tools. A url, base64, another collection or `op save` is refused, and so is a `file_name` already in the collection (an ingest token never replaces a document). `-collection` is for this policy only.
 
 ## Limits
 

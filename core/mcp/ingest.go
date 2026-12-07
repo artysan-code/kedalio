@@ -58,5 +58,17 @@ func (s *Server) ingestSource(ctx context.Context, a protocol.MemorySources) err
 	if a.Text == nil {
 		return refusal("text", "an ingest token sends text", "give file_name and text")
 	}
+	// the same name would replace a document: an ingest token drops things in, it does not overwrite
+	ds, err := s.collections.Documents(ctx, a.Collection)
+	if err != nil {
+		return err
+	}
+	name := strings.TrimSpace(a.FileName)
+	for _, d := range ds {
+		if d.Origin == name {
+			return refusal("file_name", "a document named "+name+" is already in the collection, and an ingest token does not replace one",
+				"use another file_name, for example with the date")
+		}
+	}
 	return nil
 }
