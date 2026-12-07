@@ -5,7 +5,8 @@
  *
  *   deno run --allow-read --allow-write scripts/release.ts X.Y.Z
  *
- * X.Y.Z is SemVer: X breaks users, Y adds, Z fixes. It must be greater than the last release in the changelog.
+ * X.Y.Z is SemVer: X breaks users, Y is a scope decided beforehand, Z fixes only (docs/ci.md, Versions).
+ * It must be greater than the last release in the changelog.
  */
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
