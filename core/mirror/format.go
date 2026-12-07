@@ -183,6 +183,28 @@ func PageFile(page string) (string, error) {
 	return page, nil
 }
 
+// ObsidianProblem says why Obsidian, opening an export folder as a vault, would hide a page file or could not link to
+// it, "" when the name is fine. The file is still written under the page's path (the import reads the path back), so
+// this is a warning, not a rename. Obsidian's links use # ^ and | for headings, blocks and labels and [ ] for the link
+// itself, so no [[link]] can name a file with them; a name that starts with a dot is hidden by Obsidian; one that ends
+// in a dot or a space is not kept by Windows; the characters \ : * ? " < > | cannot be in a name on every system (the
+// memory refuses most of them already).
+func ObsidianProblem(file string) string {
+	for _, seg := range strings.Split(file, "/") {
+		switch {
+		case strings.ContainsAny(seg, `\:*?"<>|`):
+			return "a character a file name cannot hold on every system"
+		case strings.ContainsAny(seg, "#^[]"):
+			return "# ^ [ or ] in the name, which no link can write"
+		case strings.HasPrefix(seg, "."):
+			return "the name starts with a dot, so Obsidian hides it"
+		case strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " "):
+			return "the name ends in a dot or a space"
+		}
+	}
+	return ""
+}
+
 // FilePage is the reverse of PageFile: a file path found in an export (or in a manifest) back to a page path. A
 // path that PageFile would not have produced is refused, so a hand-edited manifest cannot point outside the folder.
 func FilePage(file string) (string, error) {

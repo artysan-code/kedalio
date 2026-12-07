@@ -180,6 +180,25 @@ not brought back: revisions (a page starts again at its first one) and the docum
 is not atomic: all checks run before the first write, but a failure after that (a full disk, a killed process) leaves the
 pages already written in place. Run it again: pages that are there with the same text are nothing to do.
 
+### Open the export in Obsidian
+
+The export is a vault as it is: Markdown files, `[[links]]` as Obsidian writes them, nothing to convert.
+
+1. Make the export (`kedalio-core export -data <folder> -out <new-folder>`).
+2. In Obsidian, choose "Open folder as vault" and pick the new folder. It adds its own `.obsidian` folder there; the next
+   export goes into another new folder, so open that one as a new vault (or copy the `.obsidian` folder over).
+3. Open the graph view. Every page is a node: notes, people, projects, and the tasks and the diary days too, since they
+   are pages. Every `[[link]]` is an edge, and so is each relation line (`- accountant [[people/bob-keller]]`), which
+   Obsidian shows as a plain link. A link to a page that does not exist is a faint node (the graph's "Existing files
+   only" switch hides them); `projects.json` and `kedalio-export.json` are not Markdown and do not show.
+
+Links written as a full path (`[[notes/alpha]]`) or as a bare name (`[[alpha]]`) both open the right file, whatever
+Obsidian's "New link format" setting says. Two things do not carry over, because the file keeps the page's name (an import
+reads the name back from it): a page whose name has `#`, `^`, `[` or `]` is a file Obsidian shows, but no link can point at
+it, and one whose name starts with a dot is hidden by Obsidian. The `export` command lists such pages after it
+finishes. Obsidian only reads the export: edits made in the vault do not go back to the memory, except through
+`kedalio-core import`, which never replaces a page.
+
 ## Moving to a server later
 
 Close every client, then copy the whole folder (`core.db` and `kek`, plus a `core.db-wal` or `-shm` if one is left) to

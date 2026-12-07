@@ -54,5 +54,12 @@ func runExport(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "exported %d files to %s\n", len(m.Files), *dir)
+	// the files keep the pages' names (an import needs that); say which ones a vault in Obsidian would hide or could
+	// not link to
+	for _, f := range m.Files {
+		if why := mirror.ObsidianProblem(f.Path); why != "" && f.Path != mirror.ProjectsName {
+			fmt.Fprintf(out, "note: %s: %s (in Obsidian)\n", f.Path, why)
+		}
+	}
 	return nil
 }

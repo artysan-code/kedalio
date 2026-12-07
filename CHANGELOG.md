@@ -7,6 +7,12 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: the export opens as a graph in Obsidian.
+
+### Improved
+
+- `kedalio-core export` lists the pages Obsidian would hide or could not link to (a name with `#`, `^`, `[` `]` or a leading dot), and the docs say how to open an export as an Obsidian vault.
+
 ## 1.4.0 (2026-12-04)
 
 In short: a safer nightly upkeep, a clearer record of who wrote what, and recall that answers a little better.
