@@ -20,3 +20,15 @@ func TestAkaIsAnotherNameForRememberAndTheSimilarTitleCheck(t *testing.T) {
 		t.Errorf("a page under the alias was accepted: %v", out)
 	}
 }
+
+// Two pages may share a nickname: a new page's aka is compared with the titles of the others, not with their aka.
+func TestSharedAkaDoesNotMakeADuplicate(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/lead-qualificator.md", "base_rev": 0,
+		"body": "---\naka: [Qualifier Engine]\n---\n# Lead Qualificator\n\nScores incoming leads.\n"})
+	out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/liquid-queue.md", "base_rev": 0,
+		"body": "---\naka: [Qualifier Engine]\n---\n# Liquid Queue\n\nSomething else.\n"})
+	if failed || out["refused"] == true {
+		t.Errorf("a shared nickname blocked the page: %v", out)
+	}
+}

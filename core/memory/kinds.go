@@ -3,6 +3,7 @@ package memory
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // Kind is what a page is: a `kind` in its front matter, one of five. `task` is a task page's own.
@@ -67,12 +68,18 @@ func Aka(body string) []string {
 	}
 	var out []string
 	add := func(s string) {
-		if s = strings.TrimSpace(quoted.ReplaceAllString(strings.TrimSpace(s), "$1")); s != "" {
+		s = strings.TrimSpace(quoted.ReplaceAllString(strings.TrimSpace(s), "$1"))
+		if s != "" && len(out) < maxAka && utf8.RuneCountInString(s) <= maxAkaLen {
 			out = append(out, s)
 		}
 	}
-	inBlock := false
+	inBlock, inFlow := false, false
 	for _, l := range strings.Split(m[1], "\n") {
+		// a flow list over several lines is not read: its lines are skipped up to the closing bracket, never taken as names
+		if inFlow {
+			inFlow = !strings.Contains(l, "]")
+			continue
+		}
 		if kv := fmLine.FindStringSubmatch(l); kv != nil {
 			inBlock = false
 			if kv[1] != "aka" {
@@ -83,9 +90,11 @@ func Aka(body string) []string {
 			case v == "":
 				inBlock = true
 			case strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]"):
-				for _, n := range strings.Split(v[1:len(v)-1], ",") {
+				for _, n := range splitList(v[1 : len(v)-1]) {
 					add(n)
 				}
+			case strings.HasPrefix(v, "["):
+				inFlow = true
 			default:
 				add(v)
 			}
@@ -94,6 +103,45 @@ func Aka(body string) []string {
 		}
 	}
 	return out
+}
+
+// maxAka and maxAkaLen bound what a page can declare: a name is a handle, not a paragraph, and the list is read on every
+// recall.
+const (
+	maxAka    = 8
+	maxAkaLen = 80
+)
+
+// splitList cuts a flow list at its commas, except inside quotes: `"A, B", C` is two names.
+func splitList(s string) []string {
+	var out []string
+	var quote rune
+	start := 0
+	for i, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case r == ',':
+			out = append(out, s[start:i])
+			start = i + 1
+		}
+	}
+	return append(out, s[start:])
+}
+
+// indexedBody is body as the search index reads it: the aka as a line opening the text, since the front matter is not
+// indexed and the title it keeps must stay the plain one (it is shown, and starts every breadcrumb).
+func indexedBody(body string) string {
+	aka := Aka(body)
+	if len(aka) == 0 {
+		return body
+	}
+	end := len(fmRe.FindString(body))
+	return body[:end] + "aka: " + strings.Join(aka, ", ") + "\n\n" + body[end:]
 }
 
 // NamesOf is what a page is called, for matching: its title, then its aka. The title alone is what is shown.

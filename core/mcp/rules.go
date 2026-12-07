@@ -364,7 +364,7 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 		title = m[1]
 	}
 	name := nameOf(path)
-	// a page's other names are names too: the new page is a duplicate of one known by the title it takes
+	// a page's other names are names too, but only against titles (and its title against the others' aka): a nickname two pages share does not make them one
 	mine := append([]string{title}, memory.Aka(body)...)
 	kind, is, err := s.kindFor(ctx, path, body)
 	if err != nil {
@@ -377,7 +377,7 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 		return v, err
 	}
 	for _, p := range pages {
-		if (kind != "" && p.Kind != kind) || p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(namesSimilarity(mine, append([]string{p.Title}, p.Aka...)), similarity(name, nameOf(p.Path))) < duplicate {
+		if (kind != "" && p.Kind != kind) || p.Path == path || strings.HasPrefix(p.Path, "tasks/") || max(namesSimilarity(mine, []string{p.Title}), namesSimilarity(mine[:1], p.Aka), similarity(name, nameOf(p.Path))) < duplicate {
 			continue
 		}
 		other, err := s.cfg.Memory.Get(ctx, p.Path)

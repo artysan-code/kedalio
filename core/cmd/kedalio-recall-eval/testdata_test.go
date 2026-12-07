@@ -12,8 +12,8 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 43 questions with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 84.3%, MRR 0.700, rank-1 60.5%, noise 2
-//	search: hit rate 88.2%, MRR 0.797, rank-1 72.1%, noise 4
+//	recall: hit rate 84.3%, MRR 0.686, rank-1 58.1%, noise 2
+//	search: hit rate 88.2%, MRR 0.786, rank-1 69.8%, noise 4
 //
 // The floors sit about five points below. A change that lowers recall under them is a regression, or a trade that
 // deserves a look at the per-question ranks (-json) before the floor is moved; raise the floors when recall gets better.

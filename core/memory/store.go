@@ -538,7 +538,7 @@ func (s *Store) write(ctx context.Context, path, given, by string, base int, op 
 	}
 	// tasks are found by their own query, not by the search index
 	if !task && s.idx != nil {
-		if err := s.idx.IndexPage(ctx, tx, p, NamesOf(title, Aka(body)), body); err != nil {
+		if err := s.idx.IndexPage(ctx, tx, p, title, indexedBody(body)); err != nil {
 			return nil, err
 		}
 	}
