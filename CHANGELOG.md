@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.5.0 (2026-12-07)
+
 In short: databases in Spanish, French, German and Portuguese, numbers and checks on the state of your memory, pages found by other names, readable paths for titles in any script, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
 
 ### New
