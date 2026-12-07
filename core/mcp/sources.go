@@ -158,7 +158,11 @@ func (s *Server) sources(ctx context.Context, raw []byte) (any, error) {
 		}
 		in.File = file
 	}
-	added, err := s.collections.AddDocument(ctx, s.by(ctx), a.Collection, in)
+	add := s.collections.AddDocument
+	if ctx.Value(ingestKey{}) != nil {
+		add = s.collections.AddNewDocument // a token that only drops things in never replaces
+	}
+	added, err := add(ctx, s.by(ctx), a.Collection, in)
 	if err != nil {
 		return refusedOrFailed(err)
 	}

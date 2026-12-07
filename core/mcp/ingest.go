@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"strings"
+	"unicode"
 
 	"kedalio/protocol"
 )
@@ -25,11 +26,18 @@ func (s *Server) ingestWrite(ctx context.Context, a protocol.MemoryWrite) error 
 	if a.Op != "append" || a.Where != "inbox" {
 		return refusal("op", "an ingest token only appends one line to the inbox", "use op append with where inbox")
 	}
-	if strings.Contains(strings.TrimSpace(a.Text), "\n") {
-		return refusal("text", "an ingest token appends one line", "send one line per call")
+	if strings.IndexFunc(strings.TrimSpace(a.Text), isLineBreakOrControl) >= 0 {
+		return refusal("text", "an ingest token appends one line, with no line break or control character", "send one plain line per call")
 	}
 	return s.cloudWrite(ctx, a)
 }
+
+// IngestMaxText is the most text one ingest call may carry, in bytes.
+const IngestMaxText = 1 << 20
+
+// isLineBreakOrControl is true for what could start a new line or forge structure in a page: \n, \r, the other control
+// characters (tab included), U+2028 and U+2029.
+func isLineBreakOrControl(r rune) bool { return unicode.IsControl(r) || r == ' ' || r == ' ' }
 
 // checkSource is the policy's judgement of a memory_sources call, nil when it lets it through.
 func (s *Server) checkSource(ctx context.Context, a protocol.MemorySources) error {
@@ -58,17 +66,13 @@ func (s *Server) ingestSource(ctx context.Context, a protocol.MemorySources) err
 	if a.Text == nil {
 		return refusal("text", "an ingest token sends text", "give file_name and text")
 	}
-	// the same name would replace a document: an ingest token drops things in, it does not overwrite
-	ds, err := s.collections.Documents(ctx, a.Collection)
-	if err != nil {
-		return err
+	if len(*a.Text) > IngestMaxText {
+		return refusal("text", "an ingest token sends at most 1 MB of text per document", "split the text in parts, each with its own file_name")
 	}
-	name := strings.TrimSpace(a.FileName)
-	for _, d := range ds {
-		if d.Origin == name {
-			return refusal("file_name", "a document named "+name+" is already in the collection, and an ingest token does not replace one",
-				"use another file_name, for example with the date")
-		}
+	// the title is written on the collection's hub page: one plain line
+	if strings.IndexFunc(a.Title, isLineBreakOrControl) >= 0 {
+		return refusal("title", "an ingest token's title is one plain line, with no line break or control character", "send a title on one line")
 	}
+	// a name already in the collection is refused where the document is added (Collections.AddNewDocument), atomically
 	return nil
 }

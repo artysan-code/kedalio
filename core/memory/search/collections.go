@@ -87,6 +87,8 @@ type NewDocument struct {
 	Origin     string
 	Sections   []Section
 	Original   *Original
+	// NoReplace refuses a live document of the same origin, in the same transaction that would replace it.
+	NoReplace bool
 }
 
 // Change says what AddDocument did.
@@ -113,6 +115,8 @@ var ErrNoCollection = errors.New("no such collection")
 var (
 	ErrExists = errors.New("exists already")
 	ErrNoText = errors.New("no text found")
+	// ErrOriginTaken is a NoReplace add of an origin that a live document has already.
+	ErrOriginTaken = errors.New("origin taken")
 )
 
 const stamp = "2006-01-02T15:04:05.000Z"
@@ -301,6 +305,9 @@ func (ix *Index) AddDocument(ctx context.Context, d NewDocument) (AddedDocument,
 		return AddedDocument{}, err
 	}
 	exists := err == nil
+	if exists && d.NoReplace {
+		return AddedDocument{}, ErrOriginTaken
+	}
 	if exists && curHash == hash {
 		var n int
 		if err := tx.QueryRowContext(ctx, "select count(*) from search_chunks where path = ?", DocSource(curID)).Scan(&n); err != nil {

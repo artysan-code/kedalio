@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"kedalio/core/memory/docs"
 	"kedalio/core/memory/search"
@@ -80,6 +81,11 @@ func hubBody(c search.Collection, description string) string {
 // HubListed is how many documents the hub names; past it, the count of the rest. A big collection is searched, not listed.
 const HubListed = 30
 
+// oneLine collapses every run of whitespace and control characters (line breaks, U+2028, U+2029, NUL) to one space.
+func oneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
+
 // DocumentsSection is the hub's documents section for these documents, or "" when there are none.
 func DocumentsSection(ds []search.Document) string {
 	if len(ds) == 0 {
@@ -87,7 +93,8 @@ func DocumentsSection(ds []search.Document) string {
 	}
 	var lines []string
 	for _, d := range ds[:min(len(ds), HubListed)] {
-		lines = append(lines, fmt.Sprintf("- %s (%s)", d.Title, d.Kind))
+		// a title is the caller's text: on the hub it is one line, never a heading or a second line
+		lines = append(lines, fmt.Sprintf("- %s (%s)", oneLine(d.Title), d.Kind))
 	}
 	if len(ds) > HubListed {
 		lines = append(lines, fmt.Sprintf("- and %d more: memory_list lists them all", len(ds)-HubListed))
@@ -293,6 +300,16 @@ type Added struct {
 // AddDocument adds a document to a collection, or replaces it when the same file name or URL is already there. The
 // error says why it was refused, in words for the caller.
 func (c *Collections) AddDocument(ctx context.Context, by, collection string, in docs.Source) (Added, error) {
+	return c.addDocument(ctx, by, collection, in, false)
+}
+
+// AddNewDocument is AddDocument that never replaces: a name the collection already has is refused, decided in the same
+// transaction as the add, so two callers racing for one new name cannot overwrite each other.
+func (c *Collections) AddNewDocument(ctx context.Context, by, collection string, in docs.Source) (Added, error) {
+	return c.addDocument(ctx, by, collection, in, true)
+}
+
+func (c *Collections) addDocument(ctx context.Context, by, collection string, in docs.Source, noReplace bool) (Added, error) {
 	col, err := c.Index.Collection(ctx, collection)
 	if err != nil {
 		return Added{}, err
@@ -320,8 +337,12 @@ func (c *Collections) AddDocument(ctx context.Context, by, collection string, in
 		}
 	}
 	r, err := c.Index.AddDocument(ctx, search.NewDocument{
-		Collection: collection, Kind: p.Kind, Title: p.Title, Origin: p.Origin, Sections: p.Sections, Original: p.Original,
+		Collection: collection, Kind: p.Kind, Title: p.Title, Origin: p.Origin, Sections: p.Sections, Original: p.Original, NoReplace: noReplace,
 	})
+	if errors.Is(err, search.ErrOriginTaken) {
+		// generic on purpose: the refusal must not tell a caller that may not read which names exist
+		return Added{}, refusedf("this token may only add new documents")
+	}
 	if err != nil {
 		return Added{}, err
 	}

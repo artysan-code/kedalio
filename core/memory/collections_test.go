@@ -142,6 +142,14 @@ func TestTheHubListsAtMostHubListedDocumentsAndCountsTheRest(t *testing.T) {
 	}
 }
 
+func TestTheHubSectionCollapsesWhitespaceAndControlCharactersInATitle(t *testing.T) {
+	got := DocumentsSection([]search.Document{{Title: "Call\n\n# Forged heading\r\n- fake line\x00 end", Kind: search.KindText}})
+	want := "## Documents\n\n- Call # Forged heading - fake line end (text)\n"
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
 func TestWithDocumentsReplacesOnlyItsOwnSection(t *testing.T) {
 	body := "# Hub\n\nIntro.\n\n## Documents\n\n- old (text)\n\n## Notes\n\nKept.\n"
 	got := withDocuments(body, "## Documents\n\n- new (text)\n")

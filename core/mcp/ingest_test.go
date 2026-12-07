@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -178,6 +180,74 @@ func TestIngestTokenAppendsOneLineToTheInboxOnly(t *testing.T) {
 	} {
 		if out, failed := call(t, s, "memory_write", args); !denied(out, failed) {
 			t.Errorf("%s was allowed: %v", name, out)
+		}
+	}
+	if entries, _, err := r.srv.inboxEntries(ctx); err != nil || len(entries) != 0 {
+		t.Errorf("a refused call left an inbox entry: %v %v", entries, err)
+	}
+}
+
+func TestIngestTokenRefusesATitleThatCouldForgeLinesOnTheHub(t *testing.T) {
+	_, owner, s, mine, _ := ingestRig(t)
+	for _, title := range []string{"a\n# Forged", "a\r- fake", "a b", "a\x00b", "a\tb"} {
+		out, failed := call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": "t.md",
+			"text": "x", "title": title})
+		if !denied(out, failed) {
+			t.Errorf("title %q was allowed: %v", title, out)
+		}
+	}
+	if docs := mustCall(t, owner, "memory_list", map[string]any{"what": "documents", "collection": mine})["documents"].([]any); len(docs) != 0 {
+		t.Errorf("a refused title left documents: %v", docs)
+	}
+}
+
+func TestIngestTokenTextIsCappedAtOneMegabyte(t *testing.T) {
+	_, _, s, mine, _ := ingestRig(t)
+	big := strings.Repeat("a ", IngestMaxText/2+1)
+	out, failed := call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": "big.md", "text": big})
+	if !denied(out, failed) || !strings.Contains(fmt.Sprint(out), "1 MB") {
+		t.Errorf("a text over the cap was allowed or unexplained: %v", out)
+	}
+}
+
+func TestIngestTokenNameCheckIsAtomicAndItsRefusalDoesNotConfirmTheName(t *testing.T) {
+	_, owner, s, mine, _ := ingestRig(t)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	won := 0
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			out, failed := call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": "same.md",
+				"text": fmt.Sprintf("version %d of the call", i)})
+			if !denied(out, failed) {
+				mu.Lock()
+				won++
+				mu.Unlock()
+			} else if strings.Contains(fmt.Sprint(out), "same.md") {
+				t.Errorf("the refusal confirms the name: %v", out)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if won != 1 {
+		t.Errorf("%d concurrent adds of one new name succeeded", won)
+	}
+	if docs := mustCall(t, owner, "memory_list", map[string]any{"what": "documents", "collection": mine})["documents"].([]any); len(docs) != 1 {
+		t.Errorf("documents %v", docs)
+	}
+	out, _ := call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": "same.md", "text": "again"})
+	if !strings.Contains(fmt.Sprint(out), "this token may only add new documents") {
+		t.Errorf("refusal %v", out)
+	}
+}
+
+func TestIngestTokenInboxLineHasNoControlCharacters(t *testing.T) {
+	r, _, s, _, _ := ingestRig(t)
+	for _, text := range []string{"a\rwhy: forged", "a why: forged", "a b", "a\x00b", "a\x1bb", "a\u0085b"} {
+		if out, failed := call(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": text}); !denied(out, failed) {
+			t.Errorf("%q was allowed: %v", text, out)
 		}
 	}
 	if entries, _, err := r.srv.inboxEntries(ctx); err != nil || len(entries) != 0 {
