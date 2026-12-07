@@ -30,6 +30,10 @@ func (t *Tokens) now() time.Time {
 // TokenPrefix starts every named token: the mask and the server tell it from an OAuth token by it.
 const TokenPrefix = "kdl_"
 
+// IngestPolicy is the policy of a token that only drops text into one collection and a line into the inbox; the
+// collection is the token's detail.
+const IngestPolicy = "ingest"
+
 var tokenName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 
 // reservedNames are authors the core already gives meaning to, so no token may be taken for them.
@@ -48,6 +52,9 @@ func (t *Tokens) CreateWith(ctx context.Context, name, policy, detail string) (s
 	}
 	if reservedNames[name] {
 		return "", fmt.Errorf("the name %q is reserved", name)
+	}
+	if policy == IngestPolicy && detail == "" {
+		return "", errors.New("an ingest token needs its collection")
 	}
 	token := TokenPrefix + randomToken(32)
 	_, err := t.db.ExecContext(ctx, "insert into named_tokens (name, hash, policy, created, detail) values (?, ?, ?, ?, ?)",
@@ -106,10 +113,14 @@ func (t *Tokens) Lookup(ctx context.Context, token string) (name, policy string,
 		return "", "", false
 	}
 	h, now := hash(token), t.now()
-	var revoked sql.NullString
-	if t.db.QueryRowContext(ctx, "select name, policy, revoked from named_tokens where hash = ?", h).Scan(&name, &policy, &revoked) != nil ||
+	var revoked, detail sql.NullString
+	if t.db.QueryRowContext(ctx, "select name, policy, detail, revoked from named_tokens where hash = ?", h).Scan(&name, &policy, &detail, &revoked) != nil ||
 		revoked.Valid {
 		return "", "", false
+	}
+	// an ingest token's detail is its collection; the policy travels with it, «ingest:<id>», so the server needs no second lookup
+	if policy == IngestPolicy {
+		policy += ":" + detail.String
 	}
 	// «last used» is a courtesy to the owner: written at most every five minutes, as for an OAuth token
 	_, _ = t.db.ExecContext(ctx, "update named_tokens set used = ? where hash = ? and (used is null or used < ?)",

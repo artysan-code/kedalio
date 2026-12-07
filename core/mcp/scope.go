@@ -161,7 +161,9 @@ func init() {
 	cloudPolicy.uses = "a cloud client uses " + cloudMayList
 	upkeepPolicy = &policy{who: "the upkeep token", may: upkeepMay, uses: "the upkeep uses " + upkeepMayList, level: levelFull,
 		write: (*Server).upkeepWrite}
-	tokenPolicies = map[string]*policy{"cloud": cloudPolicy}
+	ingestPolicy = &policy{who: "an ingest token", may: map[string]bool{protocol.ToolMemorySources: true, protocol.ToolMemoryWrite: true},
+		uses: ingestMayList, level: levelFull, ownAuthor: true, waits: true, write: (*Server).ingestWrite, source: (*Server).ingestSource}
+	tokenPolicies = map[string]*policy{"cloud": cloudPolicy, IngestPolicy: ingestPolicy}
 }
 
 // compose is the policy of a client at a level: it may call the tools that have an operation at or below the level, and

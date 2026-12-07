@@ -130,6 +130,9 @@ func (s *Server) sources(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkSource(ctx, a); err != nil {
+		return nil, err
+	}
 	if field := s.sourceSecret(a); field != "" {
 		return refuse([]string{field + sourceSecretReason}), nil
 	}

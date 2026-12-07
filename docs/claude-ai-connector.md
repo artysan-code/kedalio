@@ -117,6 +117,18 @@ Its writes are recorded as `token:alice`. `list` shows name, policy, creation, l
 A revoked token's next call is refused, and its name is never reused. The names `owner`, `upkeep` and `client` are
 reserved.
 
+For a tool that only drops things in (a call recorder), make an ingest token for one collection (its id is in
+`memory_list what=collections`):
+
+```sh
+docker exec <container> kedalio-core tokens create recorder -policy ingest -collection <id>
+```
+
+It may call `memory_sources` `add_document` with `file_name` and `text` into that collection, and `memory_write` `append`
+to the inbox (one line, waiting for the owner). Everything else is refused, reads included, and `tools/list` shows only
+those two tools. A url, base64, another collection or `op save` is refused; a document with the same name replaces the
+earlier one. `-collection` is for this policy only.
+
 ## Limits
 
 - Revoking is a command on the server, not a button in a page.

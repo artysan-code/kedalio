@@ -188,3 +188,20 @@ func TestLookupFailsClosedWhenTheDatabaseIsGone(t *testing.T) {
 		t.Errorf("Lookup on a closed database = %q %q %v", name, policy, ok)
 	}
 }
+
+func TestAnIngestTokenCarriesItsCollectionInItsPolicyAndOpensNoCalendar(t *testing.T) {
+	tk, _ := testTokens(t)
+	if _, err := tk.CreateWith(ctx, "recorder", IngestPolicy, ""); err == nil {
+		t.Fatal("an ingest token without a collection was made")
+	}
+	token, err := tk.CreateWith(ctx, "recorder", IngestPolicy, "col-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, pol, ok := tk.Lookup(ctx, token); !ok || name != "recorder" || pol != "ingest:col-1" {
+		t.Errorf("Lookup = %q %q %v", name, pol, ok)
+	}
+	if _, ok := tk.LookupCalendar(ctx, token); ok {
+		t.Error("an ingest token opened a calendar feed")
+	}
+}

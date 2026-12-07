@@ -7,7 +7,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-In short: the export opens as a graph in Obsidian.
+In short: tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
+
+### New
+
+- A named token with policy `ingest` (`kedalio-core tokens create <name> -policy ingest -collection <id>`) only adds text documents to one collection and inbox lines.
 
 ### Improved
 

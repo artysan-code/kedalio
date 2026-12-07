@@ -24,11 +24,13 @@ type policy struct {
 	waits bool
 	// write and task, when set, judge memory_write and tasks_save before they run: nil lets everything through
 	write func(s *Server, ctx context.Context, a protocol.MemoryWrite) error
-	task  func(s *Server, ctx context.Context, q protocol.TasksSave) error
+	// source judges memory_sources before it runs (ingest only: the other policies may call it whole or not at all)
+	source func(s *Server, ctx context.Context, a protocol.MemorySources) error
+	task   func(s *Server, ctx context.Context, q protocol.TasksSave) error
 }
 
 // The policies are composed once, by init (scope.go), from what the tools declare.
-var upkeepPolicy, cloudPolicy *policy
+var upkeepPolicy, cloudPolicy, ingestPolicy *policy
 
 // tokenPolicies are the policies a named token (Config.Named) may be bound to, by the name the operator gives on the
 // command line. The only place that maps a name to a policy. The short tool list (Server.servers) and the inbox's mark
