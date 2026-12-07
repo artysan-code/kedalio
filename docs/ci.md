@@ -39,9 +39,7 @@ both, together with the Go modules.
   signed in with the job's OIDC token).
   `kedalio-recall-eval` is a development tool and is not shipped. The notes are the tag's section of `CHANGELOG.md`
   (the heading starts with the version, `## 1.2.0 …` or `## [1.2.0] …`). A tag without one fails the release; only a
-  prerelease (a `-` in the tag) falls back to GitHub's generated notes. To release: `deno run --allow-read --allow-write
-  scripts/release.ts 1.2.0` (turns `## Unreleased` into `## 1.2.0 (date)`, sets the plugin versions), commit that to
-  `development`, then `git tag v1.2.0 && git push origin v1.2.0` on the green commit.
+  prerelease (a `-` in the tag) falls back to GitHub's generated notes. To release: see Releases below.
 
 ## Secrets
 
@@ -78,5 +76,14 @@ line under `## Unreleased` in the right subsection; `scripts/release.ts` dates t
 - Environments: `development` (used by `deploy.yml`; deployment branches `development` only; the Coolify secrets above) and
   `release` (used by the job of `release.yml` that publishes the GitHub Release; deployment refs: tags `v*` only).
   `image.yml` uses none.
-- Release: run `scripts/release.ts X.Y.Z` and commit it, then tag the green `development` commit `vX.Y.Z` and push the tag. When `release.yml` and the tag's image are green,
-  fast-forward `release` to it: `git push origin vX.Y.Z^{commit}:refs/heads/release`. No workflow pushes `release`.
+- Release: one command, run locally by the owner (or on the owner's go) from a clean checkout of `development`:
+  `deno run -A scripts/cut.ts X.Y.Z`, `--dry-run` first. It refuses unless the branch is `development`, the tree is clean, HEAD
+  is `origin/development`, HEAD's `ci` run is green (`scripts/ci-green.sh`), the tag is free, X.Y.Z is greater than the last release
+  and `## Unreleased` has an `In short:` line and an entry. Then it runs `scripts/release.ts` (the dated section, the plugin and
+  `server.json` versions), commits `chore(release): X.Y.Z` (the hooks run), tags it (lightweight), pushes the commit and the tag in one
+  `git push --atomic`, waits for the `release.yml` and `image.yml` runs of the tag (`gh run watch --interval 30`, one list call per
+  try), and only when both are green fast-forwards `release` (`git push origin vX.Y.Z^{commit}:refs/heads/release`). `--dry-run`
+  does the checks and the edits in memory, prints the notes and the commands, and pushes and changes nothing. `release.yml`
+  does not re-run the tests: its `verify` job waits for the tag commit's `ci` gate job (`scripts/ci-green.sh <sha> gate`), and
+  the notes are `scripts/release.ts --notes X.Y.Z` (the In short line, «To update: re-run get.sh.», the section). No workflow
+  pushes `release` and none starts a release: it needs the owner's go, and no token beyond the owner's own login.

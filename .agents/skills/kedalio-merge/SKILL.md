@@ -32,11 +32,13 @@ builds the image and redeploys the instance (ci.yml: gate, then images, then dep
 
 Only when the owner asks. `release` is the default branch and always the latest release; `development` is development.
 
-0. Run `deno run --allow-read --allow-write scripts/release.ts X.Y.Z` (Unreleased becomes the dated heading, the plugin
-   versions follow), commit it to `development` and wait for green CI; a tag without its CHANGELOG section fails the release.
-1. Tag that green `development` commit and push the tag: `git tag vX.Y.Z <sha> && git push origin vX.Y.Z`.
-2. Wait for `release.yml` and the tag's image run to be green (`gh run watch <id> --exit-status`).
-3. Fast-forward `release` to the tag: `git push origin vX.Y.Z^{commit}:refs/heads/release`. No workflow pushes `release`.
+1. In the main folder, on `development`, clean and equal to `origin/development` with a green `ci` run (Unreleased has its
+   `In short:` line): `deno run -A scripts/cut.ts X.Y.Z --dry-run`, read the notes and the commands.
+2. `deno run -A scripts/cut.ts X.Y.Z`: it commits `chore(release): X.Y.Z`, tags, pushes both atomically, waits for
+   `release.yml` and `image.yml` on the tag (long: run it in the background) and only then fast-forwards `release`.
+   It stops with a message at the first failed check or red run; `release` has not moved then.
+3. If it stops after the push, fix forward on `development`; do not re-tag. Nothing here is done by hand unless the script
+   cannot be run: `git push origin vX.Y.Z^{commit}:refs/heads/release` after both runs are green.
 
 Asking the owner stays for force pushes, deleting remote branches, a release, a tag or a package, a deploy by hand,
 deleting a deployed resource and changing the repository's visibility or settings (see AGENTS.md).

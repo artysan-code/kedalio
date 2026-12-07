@@ -4,6 +4,7 @@ import {
   lastRelease,
   localDate,
   prepareChangelog,
+  releaseNotes,
   setPluginVersions,
   setServerVersions,
 } from "./release.ts";
@@ -12,13 +13,15 @@ const changelog = `# Changelog
 
 ## Unreleased
 
+In short: a thing is fixed.
+
 ### Fixed
 
 - A thing.
 
 ## 1.0.0 (2026-11-24)
 
-The first release.
+In short: the first release.
 
 ### Added
 
@@ -51,8 +54,29 @@ Deno.test("refuses a version that is not X.Y.Z", () => {
   assertThrows(() => prepareChangelog(changelog, "1.1", "2026-12-01"), Error, "X.Y.Z");
 });
 
+Deno.test("refuses an Unreleased with no In short line", () => {
+  const bare = changelog.replace("In short: a thing is fixed.\n\n", "");
+  assertThrows(() => prepareChangelog(bare, "1.1.0", "2026-12-01"), Error, "In short");
+  const blank = changelog.replace("In short: a thing is fixed.", "In short:");
+  assertThrows(() => prepareChangelog(blank, "1.1.0", "2026-12-01"), Error, "In short");
+});
+
+Deno.test("release notes: the In short line, the way to update, then the rest of the section", () => {
+  const out = prepareChangelog(changelog, "1.0.1", "2026-12-01");
+  assertEquals(
+    releaseNotes(out, "1.0.1"),
+    "In short: a thing is fixed.\n\nTo update: re-run get.sh.\n\n### Fixed\n\n- A thing.\n",
+  );
+  assertEquals(releaseNotes(out, "1.0.0").startsWith("In short: the first release.\n\nTo update:"), true);
+});
+
+Deno.test("release notes: a version that is not a heading, or a prefix of one, has none", () => {
+  assertThrows(() => releaseNotes(changelog, "2.0.0"), Error, "2.0.0");
+  assertThrows(() => releaseNotes(changelog, "1.0"), Error, "1.0");
+});
+
 Deno.test("refuses an empty Unreleased", () => {
-  const empty = changelog.replace(/## Unreleased\n[\s\S]*?(?=## 1\.0\.0)/, "## Unreleased\n\n");
+  const empty = changelog.replace(/## Unreleased\n[\s\S]*?(?=## 1\.0\.0)/, "## Unreleased\n\nIn short: x.\n\n");
   assertThrows(() => prepareChangelog(empty, "1.1.0", "2026-12-01"), Error, "empty");
 });
 
