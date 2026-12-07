@@ -51,6 +51,22 @@ uses two optional secrets, `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` (a self-hoster'
 `deploy.yml` does nothing and succeeds.
 Secrets are read from the environment and are never printed.
 
+## Versions
+
+SemVer, X.Y.Z:
+
+- **Major** breaks users: their data, the protocol, or their configuration.
+- **Minor** is a release with a scope decided beforehand; it ships when that list is done. Between minors the work is on
+  `development`, and the `kedalio-core:development` image carries it.
+- **Patch** is fixes only (bugs, security) and can ship any time between minors.
+
+`CHANGELOG.md` is for the people who run Kedalio, so it lists user-facing changes only: development tooling, CI, test data and
+internal refactors stay in commits and `docs/`. A version section is `## X.Y.Z (YYYY-MM-DD)` (the release workflows and the
+site read that heading), then an `In short:` line of one or two sentences, then the subsections that are not empty:
+`### New`, `### Improved`, `### Fixed` (a security fix starts with "Security:") and `### Upgrading` (what to do when
+updating, or "Re-run get.sh; nothing to do by hand."). One line is one sentence of about 25 words at most. A change adds its
+line under `## Unreleased` in the right subsection; `scripts/release.ts` dates the section at release.
+
 ## Branches, environments and releases
 
 - `release` is the default branch and always points at the latest release. `development` is development: a green push to it builds

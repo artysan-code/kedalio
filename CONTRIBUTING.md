@@ -26,8 +26,10 @@ and a bug fix gets the test that would have caught it.
   version.
 - Nothing personal in the tree: no names, hostnames, e-mails or home paths; examples use `example.com` and `alice`.
 - Secrets never go in a file, an argument, a fixture or a log.
-- A user-visible change adds a line under `## Unreleased` in `CHANGELOG.md` in the same commit. Versions are SemVer
-  (X.Y.Z: X breaks users, Y adds, Z fixes); the maintainer cuts a release with `scripts/release.ts`.
+- A user-visible change adds one sentence under `## Unreleased` in `CHANGELOG.md`, in the right subsection, in the same
+  commit. Versions are SemVer (X.Y.Z: X breaks users, Y is a planned scope, Z fixes); the rule and the line format are in
+  [docs/ci.md](docs/ci.md#versions). The maintainer cuts a release with `scripts/release.ts`.
+- Open pull requests against `development`, not `release`: `release` is the default branch but only points at the latest release.
 - Comments say why. Standard library first; a new dependency needs its reason in the commit body.
 - Enable the hooks with `git config core.hooksPath .githooks`.
 
