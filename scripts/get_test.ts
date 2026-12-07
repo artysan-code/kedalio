@@ -252,12 +252,14 @@ Deno.test("get.sh takes a language by name or code, and refuses one it does not 
   const f = await fixture();
   const claude = await fakeClaude();
   try {
-    const r = await f.get([], { ...linux, KEDALIO_PLUGIN: "yes", KEDALIO_LANGUAGE: "de" }, claude.dir);
-    assertEquals(r.code, 0, r.out);
-    assertStringIncludes(await Deno.readTextFile(claude.log), "--config language=German");
     const bad = await f.get([], { ...linux, KEDALIO_PLUGIN: "yes", KEDALIO_LANGUAGE: "Klingon" }, claude.dir);
     assert(bad.code !== 0, bad.out);
     assertStringIncludes(bad.out, "Spanish (es)");
+    // refused before anything is fetched or installed
+    assert(!await exists(`${f.bin}/kedalio-core`), "binaries installed before the language was checked");
+    const r = await f.get([], { ...linux, KEDALIO_PLUGIN: "yes", KEDALIO_LANGUAGE: "de" }, claude.dir);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(await Deno.readTextFile(claude.log), "--config language=German");
   } finally {
     await Deno.remove(claude.dir, { recursive: true });
     await f.close();

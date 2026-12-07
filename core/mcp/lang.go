@@ -62,9 +62,14 @@ func closedHeads(n string) string {
 	return strings.Join(alts, "|")
 }
 
-// closedHead is a language's grouped closure head as a pattern, its {n} replaced by n.
+// pluralEnd is the last letter, s or n, of a word of the head after the number: «tasks», «tareas», «Aufgaben».
+var pluralEnd = regexp.MustCompile(`([sn])([ :]|$)`)
+
+// closedHead is a language's grouped closure head as a pattern, its {n} replaced by n. The words after the number may
+// lose their plural ending, as the code before 1.5 read «closed 1 task:» as well as «closed 2 tasks:».
 func closedHead(l *memory.Language, n string) string {
-	return strings.Replace(regexp.QuoteMeta(l.Closed), regexp.QuoteMeta("{n}"), n, 1)
+	pre, post, _ := strings.Cut(l.Closed, "{n}")
+	return regexp.QuoteMeta(pre) + n + pluralEnd.ReplaceAllString(regexp.QuoteMeta(post), "${1}?${2}")
 }
 
 // closedCount is the number of tasks a grouped line's text says it closed (0 when none of the languages' heads fits).

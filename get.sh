@@ -129,6 +129,48 @@ EOF
     die "--with-upkeep goes with --server: the upkeep runs next to a core in docker compose"
   fi
 
+  # the terminal, when there is one, even if the script itself comes from a pipe
+  tty=0
+  if (: </dev/tty) 2>/dev/null; then tty=1; fi
+
+  # ask QUESTION: prints the answer read from the terminal
+  ask() {
+    printf '%s ' "$1" >/dev/tty
+    ans=""
+    read -r ans </dev/tty || ans=""
+    printf '%s' "$ans"
+  }
+
+  # the language is settled before anything is downloaded: a refused value must not leave binaries behind. Asked on the
+  # terminal, a wrong answer is asked again; from the environment it ends the run.
+  lang_names="English (en), Italian (it), Spanish (es), French (fr), German (de), Portuguese (pt)"
+  canon_lang() {
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+      '' | en | english) echo English ;;
+      it | italian | italiano | 2) echo Italian ;;
+      es | spanish) echo Spanish ;;
+      fr | french) echo French ;;
+      de | german) echo German ;;
+      pt | portuguese) echo Portuguese ;;
+      *) return 1 ;;
+    esac
+  }
+
+  lang="${KEDALIO_LANGUAGE:-}"
+  if [ "$plugin" = 1 ]; then
+    if [ -z "$lang" ] && [ "$tty" = 1 ]; then
+      while :; do
+        lang=$(ask "Language: English, Italian, Spanish, French, German or Portuguese (or en, it, es, fr, de, pt)? [English]")
+        canon_lang "$lang" >/dev/null && break
+        say "'$lang' is not one of: $lang_names"
+      done
+    fi
+    asked="$lang"
+    lang=$(canon_lang "$asked") || die "language '$asked' is not one of: $lang_names"
+  else
+    lang=English
+  fi
+
   command -v curl >/dev/null 2>&1 || die "curl is needed"
 
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/kedalio-get.XXXXXX") || die "cannot make a temporary folder"
@@ -328,35 +370,9 @@ EOF
     say ""
     say "Claude Code is not installed here. When it is, connect Kedalio with:"
     say "  claude plugin marketplace add $REPO"
-    say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=English"
+    say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=$lang"
     exit 0
   fi
-
-  # the terminal, when there is one, even if the script itself comes from a pipe
-  tty=0
-  if (: </dev/tty) 2>/dev/null; then tty=1; fi
-
-  # ask QUESTION: prints the answer read from the terminal
-  ask() {
-    printf '%s ' "$1" >/dev/tty
-    ans=""
-    read -r ans </dev/tty || ans=""
-    printf '%s' "$ans"
-  }
-
-  lang="${KEDALIO_LANGUAGE:-}"
-  if [ -z "$lang" ] && [ "$tty" = 1 ]; then
-    lang=$(ask "Language: English, Italian, Spanish, French, German or Portuguese (or en, it, es, fr, de, pt)? [English]")
-  fi
-  case "$(printf '%s' "$lang" | tr '[:upper:]' '[:lower:]')" in
-    '' | en | english) lang=English ;;
-    it | italian | italiano | 2) lang=Italian ;;
-    es | spanish) lang=Spanish ;;
-    fr | french) lang=French ;;
-    de | german) lang=German ;;
-    pt | portuguese) lang=Portuguese ;;
-    *) die "language '$lang' is not one of: English (en), Italian (it), Spanish (es), French (fr), German (de), Portuguese (pt)" ;;
-  esac
 
   want_plugin="${KEDALIO_PLUGIN:-}"
   if [ -z "$want_plugin" ] && [ "$tty" = 1 ]; then

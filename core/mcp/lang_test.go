@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,54 @@ func TestClosuresRoundTripInEveryLanguage(t *testing.T) {
 		if lone := addClosure(dayHead, "10:00", closing("t-a", false), l, titles); !strings.HasSuffix(lone, "[[t-a]] Title of t-a: "+l.Dropped+"\n") {
 			t.Errorf("%s: lone closure %q", l.Code, lone)
 		}
+	}
+}
+
+// Version 1.4.0 read a grouped line of one task as well as of many («closed 1 task: …», a line a person may write).
+func TestGroupedClosureOfOneTaskIsReadInSingularAndPlural(t *testing.T) {
+	titles := func(id string) string { return "Title of " + id }
+	for _, c := range []struct {
+		line string
+		l    *memory.Language
+	}{
+		{"closed 1 task: 1 done — [[t-a]]", enLang},
+		{"chiuse 1 task: 1 completate — [[t-a]]", itLang},
+	} {
+		if done, dropped, links, ok := closureOf(c.line, titles); !ok || done != 1 || dropped != 0 || len(links) != 1 {
+			t.Errorf("%q: %d %d %v %v", c.line, done, dropped, links, ok)
+		}
+	}
+	// the singular of the head is its plural without the last letter of each word after the number
+	for _, l := range memory.Languages() {
+		if !closedHeadFits(l, strings.Replace(l.Closed, "{n}", "2", 1)) {
+			t.Errorf("%s: the plural head %q is not read", l.Code, l.Closed)
+		}
+	}
+	for _, c := range []struct{ code, head string }{
+		{"es", "1 tarea cerrada: "}, {"fr", "1 tâche clôturée : "}, {"pt", "1 tarefa fechada: "}, {"de", "1 Aufgabe abgeschlossen: "},
+	} {
+		l := memory.LanguageNamed(c.code)
+		if !closedHeadFits(l, c.head) {
+			t.Errorf("%s: %q is not read", c.code, c.head)
+		}
+	}
+}
+
+func closedHeadFits(l *memory.Language, head string) bool {
+	return closedCount(head) > 0 && regexp.MustCompile(`^`+closedHead(l, `\d+`)).MatchString(head)
+}
+
+// The grouped head says the number first, as a Spanish, French or Portuguese sentence does.
+func TestClosedHeadsAreWrittenInTheLanguage(t *testing.T) {
+	for code, want := range map[string]string{
+		"es": "{n} tareas cerradas: ", "fr": "{n} tâches clôturées : ", "pt": "{n} tarefas fechadas: ",
+	} {
+		if got := memory.LanguageNamed(code).Closed; got != want {
+			t.Errorf("%s: %q, want %q", code, got, want)
+		}
+	}
+	if got := memory.LanguageNamed("de").FromInbox; got != "aus der Inbox" {
+		t.Errorf("de FromInbox: %q", got)
 	}
 }
 

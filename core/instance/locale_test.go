@@ -1,7 +1,9 @@
 package instance
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -111,6 +113,45 @@ func TestUnknownZoneIsRefused(t *testing.T) {
 	o.Zone = "Mars/Olympus"
 	if _, err := o.Start(context.Background()); err == nil {
 		t.Fatal("started on an unknown zone")
+	}
+}
+
+// The plugin and the compose file pass the language on every start, and a shell may hold a value that is none of the
+// shipped ones ("C.UTF-8"): a database that stores its language must start anyway.
+func TestStoredLanguageStartsWhateverTheSettingIsAndWarns(t *testing.T) {
+	for _, asked := range []string{"C.UTF-8", "POSIX", "Deutsch", "Klingon"} {
+		o := testOptions(t.TempDir())
+		o.Language = "Italian"
+		startWith(t, o)
+		var logs bytes.Buffer
+		old := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+		o.Language = asked
+		lang, _, areas := startWith(t, o)
+		slog.SetDefault(old)
+		if lang != "Italian" || areas != memory.AreasIT {
+			t.Errorf("%q: got %q %v", asked, lang, areas)
+		}
+		if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), asked) {
+			t.Errorf("%q: no warning in %q", asked, logs.String())
+		}
+	}
+}
+
+// A database from before the language was stored is decided as 1.4.0 did: Italian for "it" and "Italian…", English
+// for anything else, never one of the languages added since.
+func TestLegacyDatabaseWithoutLanguageDecidesAsBefore(t *testing.T) {
+	for _, c := range []struct{ asked, want string }{
+		{"C.UTF-8", "English"}, {"Deutsch", "English"}, {"de", "English"}, {"es", "English"}, {"", "English"},
+		{"it", "Italian"}, {"Italian", "Italian"},
+	} {
+		o := testOptions(t.TempDir())
+		startWith(t, o)
+		forgetLocale(t, o)
+		o.Language = c.asked
+		if lang, _, _ := startWith(t, o); lang != c.want {
+			t.Errorf("%q: got %q, want %q", c.asked, lang, c.want)
+		}
 	}
 }
 

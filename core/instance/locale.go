@@ -29,6 +29,15 @@ const (
 // from a database that is not one (the code before 1.5 read any as English) stays English.
 func languageName(s string) string { return memory.LanguageNamed(s).Name }
 
+// legacyLanguageName is how the code before 1.5 named the language of a database that stores none: Italian for "it"
+// and "Italian…", English for everything else. That database is never moved to a language added since.
+func legacyLanguageName(s string) string {
+	if l := strings.ToLower(strings.TrimSpace(s)); l == "it" || strings.HasPrefix(l, "ital") {
+		return "Italian"
+	}
+	return "English"
+}
+
 // checkLanguage refuses a language setting that is none of the shipped ones, naming them.
 func checkLanguage(s string) error {
 	if strings.TrimSpace(s) == "" {
@@ -98,14 +107,18 @@ func settleLocale(ctx context.Context, sqldb *sql.DB, used bool, o Options) (lan
 			return "", "", fmt.Errorf("time zone %q: %w", o.Zone, err)
 		}
 	}
-	if err = checkLanguage(o.Language); err != nil {
-		return "", "", err
-	}
 	language, err = meta(ctx, sqldb, metaLanguage)
 	if err != nil {
 		return "", "", err
 	}
 	had := language != ""
+	// The setting is judged only where it decides something: a database that stores its language ignores it, and the
+	// plugin or a shell may pass any value on every start ("C.UTF-8").
+	if !had && !used {
+		if err = checkLanguage(o.Language); err != nil {
+			return "", "", err
+		}
+	}
 	stored, err := meta(ctx, sqldb, metaZone)
 	if err != nil {
 		return "", "", err
@@ -113,6 +126,9 @@ func settleLocale(ctx context.Context, sqldb *sql.DB, used bool, o Options) (lan
 	if language == "" || stored == "" {
 		if language == "" {
 			language = languageName(o.Language)
+			if used {
+				language = legacyLanguageName(o.Language)
+			}
 		}
 		if stored == "" {
 			switch {
@@ -138,7 +154,7 @@ func settleLocale(ctx context.Context, sqldb *sql.DB, used bool, o Options) (lan
 			return "", "", err
 		}
 	}
-	if had && o.Language != "" && languageName(o.Language) != language {
+	if had && o.Language != "" && (checkLanguage(o.Language) != nil || languageName(o.Language) != language) {
 		slog.Warn("the language asked for is not this database's: it keeps its own, its pages are in its area names",
 			"asked", o.Language, "database", language)
 	}
@@ -162,10 +178,14 @@ func StoredLocale(ctx context.Context, sqldb *sql.DB, language, zone string) (st
 		return "", "", err
 	}
 	if language != "" {
-		if err := checkLanguage(language); err != nil {
-			return "", "", err
+		switch {
+		case checkLanguage(language) == nil:
+			l = language
+		case l == "":
+			l = legacyLanguageName(language)
+		default:
+			slog.Warn("the language asked for is none of the shipped ones: the database's own is read", "asked", language, "database", l)
 		}
-		l = language
 	}
 	if zone != "" {
 		z = zone

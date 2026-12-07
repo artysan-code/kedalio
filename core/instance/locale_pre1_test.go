@@ -57,6 +57,7 @@ func TestStoredLocaleReadsTheDatabaseFlagsOverrideAndNothingIsWritten(t *testing
 	defer inst.Close()
 	for _, c := range []struct{ lang, zone, wantLang, wantZone string }{
 		{"", "", "Italian", "Asia/Tokyo"}, {"English", "UTC", "English", "UTC"},
+		{"C.UTF-8", "", "Italian", "Asia/Tokyo"}, // a refused setting leaves the stored language
 	} {
 		l, z, err := StoredLocale(ctx, inst.DB, c.lang, c.zone)
 		if err != nil || l != c.wantLang || z != c.wantZone {
