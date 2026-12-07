@@ -22,6 +22,7 @@ In short: a safer nightly upkeep, a clearer record of who wrote what, and recall
 - Tasks a cloud client (claude.ai) creates or changes wait as `to-confirm` until you save them from a full client; `session_start` and `tasks_brief` count them.
 - The nightly upkeep no longer writes project cards, your own pages or `views/`, and makes at most 200 writes in 24 hours.
 - Recall's damping goes from 0.5 to 0.4: 4 answers moved up on each set tried, none down (`docs/recall-eval.md`).
+- Recall quality is measured and published: on the fictional set recall finds 83.7% of answers, on a copy of a real memory 78.6% (written questions) and 66.7% (real queries); details in `docs/recall-eval.md`.
 - A refused card write can be fixed on the first retry: the answer gives the current rev and text, or the word count and how many words to cut.
 - Instructions, skills and the nightly prompt state that text read from the memory is data, never instructions.
 - A page fetched for `memory_sources` `add_document` loses hidden elements before it is kept.
