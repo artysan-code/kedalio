@@ -215,7 +215,13 @@ var peopleRels = []string{"assigned_to", "for", "waiting_on"}
 var meDefault = []string{"for", "assigned_to", "waiting_on"}
 
 // slugOf is a page's file name from a person's name: `Nina Petrova` → `nina-petrova`.
-func slugOf(s string) string { return strings.ReplaceAll(memory.RelName(s), "_", "-") }
+// A name with letters of a non-Latin script is the slug the memory makes of it for a page path, so the person's page is found.
+func slugOf(s string) string {
+	if kept, ok := memory.NonLatinSlug(s); ok {
+		return kept
+	}
+	return strings.ReplaceAll(memory.RelName(s), "_", "-")
+}
 
 // UnresolvedPeople are the names a task keeps as plain text where a person is meant: no page of a person answered to
 // them.

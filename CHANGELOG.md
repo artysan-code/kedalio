@@ -7,7 +7,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-In short: numbers and checks on the state of your memory, pages found by other names, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
+In short: numbers and checks on the state of your memory, pages found by other names, readable paths for titles in any script, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
 
 ### New
 
@@ -18,6 +18,7 @@ In short: numbers and checks on the state of your memory, pages found by other n
 
 ### Improved
 
+- A new page titled in a non-Latin script keeps its letters in the path (`Заметки` → `заметки.md`); existing paths and Latin titles do not change.
 - `kedalio-core export` lists the pages Obsidian would hide or could not link to (a `#`, `^`, `[` `]` or leading dot in the name).
 
 ## 1.4.0 (2026-12-04)

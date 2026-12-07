@@ -118,6 +118,22 @@ func TestSlugOfProjectDropsTheProjectsAreaInEitherLanguage(t *testing.T) {
 	}
 }
 
+func TestSlugOfNamesInANonLatinScript(t *testing.T) {
+	for in, want := range map[string]string{
+		"Nina Petrova": "nina-petrova", // as it always was
+		"Zoë O'Brien":  "zoe-o-brien",
+		"Нина Петрова": "нина-петрова",
+		"НИНА ПЕТРОВА": "нина-петрова",
+		"李小龍":          "李小龍",
+		"Nina Петрова": "nina-петрова",
+		"!!!":          "",
+	} {
+		if got := slugOf(in); got != want {
+			t.Errorf("slugOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestDeriveSetsTheOldFieldsFromTheRelationsAndClearsThemWhenThereAreNone(t *testing.T) {
 	task := &Task{
 		Project: "stale", Parent: "t-stale", Owner: "stale", BlockedBy: []string{"t-stale"},

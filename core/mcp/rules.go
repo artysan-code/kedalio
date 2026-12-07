@@ -47,7 +47,8 @@ var (
 	weekRest  = regexp.MustCompile(`(?i)^(settimane|weeks)/\d{4}-w(0[1-9]|[1-4]\d|5[0-3])$`)
 )
 
-// slugPath is a path in the form the memory keeps: lower case, no accents, dashes for spaces.
+// slugPath is a path in the form the memory keeps: lower case, no accents, dashes for spaces. A segment with letters of
+// a non-Latin script keeps them (memory.NonLatinSlug); any other segment is what it has always been.
 func slugPath(p string) string {
 	s := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
 	s = strings.TrimLeft(s, "/")
@@ -56,8 +57,12 @@ func slugPath(p string) string {
 	}
 	var segs []string
 	for _, seg := range strings.Split(s, "/") {
-		seg = notSlug.ReplaceAllString(fold(seg), "-")
-		seg = strings.Trim(dashes.ReplaceAllString(seg, "-"), "-")
+		if kept, ok := memory.NonLatinSlug(seg); ok {
+			seg = kept
+		} else {
+			seg = notSlug.ReplaceAllString(fold(seg), "-")
+			seg = strings.Trim(dashes.ReplaceAllString(seg, "-"), "-")
+		}
 		if seg != "" {
 			segs = append(segs, seg)
 		}

@@ -109,3 +109,67 @@ func TestSchemaValidation(t *testing.T) {
 }
 
 func json_n(s string) json.Number { return json.Number(s) }
+
+// legacySlugPath is slugPath as it was before non-Latin titles were kept: the paths it made are in owners' databases and
+// every title that is not in a non-Latin script must still become the same path.
+func legacySlugPath(p string) string {
+	s := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	s = strings.TrimLeft(s, "/")
+	if len(s) >= 3 && strings.EqualFold(s[len(s)-3:], ".md") {
+		s = s[:len(s)-3]
+	}
+	var segs []string
+	for _, seg := range strings.Split(s, "/") {
+		seg = notSlug.ReplaceAllString(fold(seg), "-")
+		seg = strings.Trim(dashes.ReplaceAllString(seg, "-"), "-")
+		if seg != "" {
+			segs = append(segs, seg)
+		}
+	}
+	return strings.Join(segs, "/") + ".md"
+}
+
+func TestSlugPathKeepsLatinTitlesAsTheyWere(t *testing.T) {
+	for _, in := range []string{
+		"Progetti/Città Nuova.md", "/notes//Some  Page", `a\B\C.MD`, "me/Ünï–cöde ✓", "Straße Übung", "Việt Nam", "Łódź 2026",
+		"people/Nina Petrova", "v1.2_final-notes", "  ", "✓", "naïve café", "école", "tasks/2026-01-02 weekly", "Ærø og Øresund",
+	} {
+		if got, want := slugPath(in), legacySlugPath(in); got != want {
+			t.Errorf("slugPath(%q) = %q, the old function made %q", in, got, want)
+		}
+	}
+}
+
+func TestSlugPathNonLatinScripts(t *testing.T) {
+	for in, want := range map[string]string{
+		"Заметки о проекте":                                       "заметки-о-проекте.md",
+		"ЗАМЕТКИ О ПРОЕКТЕ":                                       "заметки-о-проекте.md",
+		"Идёт Йод":                                                "идёт-йод.md",
+		"\u0418\u0434\u0435\u0308\u0442 \u0418\u0306\u043e\u0434": "идёт-йод.md", // ё and й as letter + combining mark
+		"Αθήνα: Σχέδιο":                                           "αθηνα-σχεδιο.md",
+		"ΑΘΗΝΑ ΣΑΣ":                                               "αθηνα-σασ.md",
+		"σας":                                                     "σασ.md",
+		"مرحبا بالعالم":                                           "مرحبا-بالعالم.md",
+		"كِتَاب ٢٠٢٦":                                             "كتاب-٢٠٢٦.md",
+		"项目笔记 2026":                                               "项目笔记-2026.md",
+		"プロジェクト・ノート":                                              "プロジェクト-ノート.md",
+		"がき":                                                     "がき.md",
+		"한국어 메모":                                                  "한국어-메모.md",
+		"한국어":                                                     "한국어.md",
+		"Заметка Project":                                         "заметка-project.md",
+		"Проекты/Заметка 1.md":                                    "проекты/заметка-1.md",
+		"привет, мир!":                                            "привет-мир.md",
+	} {
+		if got := slugPath(in); got != want {
+			t.Errorf("slugPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// two titles in one script no longer fall on one path, and a title with no Latin letter is never empty
+	if slugPath("Привет") == slugPath("Мир") || slugPath("Привет") == ".md" {
+		t.Error("non-Latin titles collide or come out empty")
+	}
+	long := slugPath(strings.Repeat("я", 400))
+	if n := len(strings.TrimSuffix(long, ".md")); n > 200 {
+		t.Errorf("a path segment of %d bytes does not fit a file name", n)
+	}
+}
