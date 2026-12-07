@@ -544,7 +544,8 @@ func (s *Server) find(ctx context.Context, path string) (*memory.Doc, error) {
 	if p := resolve(strings.TrimSuffix(path, ".md")); p != "" {
 		return s.cfg.Memory.Get(ctx, p)
 	}
-	return nil, nil
+	// a title, as the write of it would path it
+	return s.getPage(ctx, path)
 }
 
 func (s *Server) readPage(ctx context.Context, raw []byte) (any, error) {
@@ -865,7 +866,10 @@ type written struct {
 // writePage writes a page by the memory's rules: what memory_write op write does. The reasons come in the verdict
 // when a rule refuses it; a base that is no longer the page's is an error.
 func (s *Server) writePage(ctx context.Context, path, body string, base *int, distinct bool, keptIn []string) (*written, verdict, error) {
-	p := slugPath(path)
+	p, err := s.pagePath(ctx, path)
+	if err != nil {
+		return nil, verdict{}, err
+	}
 	cur, err := s.cfg.Memory.Get(ctx, p)
 	if err != nil {
 		return nil, verdict{}, err
@@ -1017,10 +1021,7 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if isTaskBookPage(path) {
 		return refuse([]string{tasksOnly}), nil
 	}
-	d, err := s.cfg.Memory.Get(ctx, path)
-	if err == nil && d == nil {
-		d, err = s.cfg.Memory.Get(ctx, slugPath(path))
-	}
+	d, err := s.getPage(ctx, path)
 	if err != nil {
 		return nil, err
 	}
@@ -1068,17 +1069,17 @@ func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if isTask(a.From) || isTask(a.To) {
 		return refuse([]string{tasksOnly}), nil
 	}
-	d, err := s.cfg.Memory.Get(ctx, a.From)
-	if err == nil && d == nil {
-		d, err = s.cfg.Memory.Get(ctx, slugPath(a.From))
-	}
+	d, err := s.getPage(ctx, a.From)
 	if err != nil {
 		return nil, err
 	}
 	if d == nil {
 		return nil, clientErrorf("no document %s", a.From)
 	}
-	dest := slugPath(a.To)
+	dest, err := s.pagePath(ctx, a.To)
+	if err != nil {
+		return nil, err
+	}
 	if isTaskBookPage(d.Path) || isTask(dest) {
 		return refuse([]string{tasksOnly}), nil
 	}
@@ -1198,10 +1199,7 @@ func (s *Server) deletePage(ctx context.Context, raw []byte) (any, error) {
 			}
 			// the check needs the page: found as editPage finds it, and that path is the one removed, so the check
 			// and the removal are of one page
-			cur, err := s.cfg.Memory.Get(ctx, a.Path)
-			if err == nil && cur == nil {
-				cur, err = s.cfg.Memory.Get(ctx, slugPath(a.Path))
-			}
+			cur, err := s.getPage(ctx, a.Path)
 			if err != nil {
 				return nil, err
 			}

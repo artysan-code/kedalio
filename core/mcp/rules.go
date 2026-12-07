@@ -70,6 +70,55 @@ func slugPath(p string) string {
 	return strings.Join(segs, "/") + ".md"
 }
 
+// legacySlugPath is slugPath as it was before non-Latin titles were kept: the paths it made are in owners' databases, so
+// a title that has a page there still means that page (see pagePath), and a title with no non-Latin letter becomes this path.
+func legacySlugPath(p string) string {
+	s := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	s = strings.TrimLeft(s, "/")
+	if len(s) >= 3 && strings.EqualFold(s[len(s)-3:], ".md") {
+		s = s[:len(s)-3]
+	}
+	var segs []string
+	for _, seg := range strings.Split(s, "/") {
+		seg = notSlug.ReplaceAllString(fold(seg), "-")
+		seg = strings.Trim(dashes.ReplaceAllString(seg, "-"), "-")
+		if seg != "" {
+			segs = append(segs, seg)
+		}
+	}
+	return strings.Join(segs, "/") + ".md"
+}
+
+// getPage is the live page a path names as written, or else as pagePath reads it; nil when there is none.
+func (s *Server) getPage(ctx context.Context, path string) (*memory.Doc, error) {
+	d, err := s.cfg.Memory.Get(ctx, path)
+	if err != nil || d != nil {
+		return d, err
+	}
+	p, err := s.pagePath(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return s.cfg.Memory.Get(ctx, p)
+}
+
+// pagePath is the path a title or path means: the one the old slug made when a live page is there (a mixed title like
+// "Заметка Project" used to become project.md, and that page is not lost nor duplicated), else the slug. No page is renamed.
+func (s *Server) pagePath(ctx context.Context, p string) (string, error) {
+	n, l := slugPath(p), legacySlugPath(p)
+	if l == n || l == ".md" {
+		return n, nil
+	}
+	d, err := s.cfg.Memory.Get(ctx, l)
+	if err != nil {
+		return "", err
+	}
+	if d != nil {
+		return l, nil
+	}
+	return n, nil
+}
+
 func withoutFront(body string) string { return frontRe.ReplaceAllString(body, "") }
 
 // pageWords is the words of a page, its front matter left out.

@@ -64,7 +64,7 @@ func (s *Server) upkeepKeepsOut(path string) string {
 	if path == "" {
 		return ""
 	}
-	for _, p := range []string{path, slugPath(path)} {
+	for _, p := range []string{path, slugPath(path), legacySlugPath(path)} {
 		p = strings.ToLower(strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "/"))
 		parts := strings.Split(p, "/")
 		switch {

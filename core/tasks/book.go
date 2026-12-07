@@ -220,8 +220,12 @@ func slugOf(s string) string {
 	if kept, ok := memory.NonLatinSlug(s); ok {
 		return kept
 	}
-	return strings.ReplaceAll(memory.RelName(s), "_", "-")
+	return legacySlugOf(s)
 }
+
+// legacySlugOf is slugOf as it was before non-Latin names were kept: a mixed name (`Нина Smith`) gave `smith`, and a
+// person's page may be at that slug, where peopleResolver looks for it first.
+func legacySlugOf(s string) string { return strings.ReplaceAll(memory.RelName(s), "_", "-") }
 
 // UnresolvedPeople are the names a task keeps as plain text where a person is meant: no page of a person answered to
 // them.
@@ -393,8 +397,10 @@ func (b *Book) peopleResolver(ctx context.Context) (func(name string) string, er
 		path := strings.TrimSuffix(d.Path, ".md")
 		c := cand{path: path, slug: lastPart(path), inArea: inArea}
 		for _, a := range strings.Split(fm["aka"], ",") {
-			if s := slugOf(a); s != "" {
-				c.aka = append(c.aka, s)
+			for _, s := range []string{slugOf(a), legacySlugOf(a)} {
+				if s != "" && !slices.Contains(c.aka, s) {
+					c.aka = append(c.aka, s)
+				}
 			}
 		}
 		cands = append(cands, c)
@@ -414,6 +420,14 @@ func (b *Book) peopleResolver(ctx context.Context) (func(name string) string, er
 		s := slugOf(name)
 		if s == "" {
 			return ""
+		}
+		// the page the old slug made is the one, when it is there; no page is renamed
+		if l := legacySlugOf(name); l != "" && l != s {
+			for _, c := range cands {
+				if c.slug == l {
+					return c.path
+				}
+			}
 		}
 		for _, c := range cands {
 			if c.slug == s {

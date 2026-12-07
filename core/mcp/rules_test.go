@@ -110,25 +110,6 @@ func TestSchemaValidation(t *testing.T) {
 
 func json_n(s string) json.Number { return json.Number(s) }
 
-// legacySlugPath is slugPath as it was before non-Latin titles were kept: the paths it made are in owners' databases and
-// every title that is not in a non-Latin script must still become the same path.
-func legacySlugPath(p string) string {
-	s := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
-	s = strings.TrimLeft(s, "/")
-	if len(s) >= 3 && strings.EqualFold(s[len(s)-3:], ".md") {
-		s = s[:len(s)-3]
-	}
-	var segs []string
-	for _, seg := range strings.Split(s, "/") {
-		seg = notSlug.ReplaceAllString(fold(seg), "-")
-		seg = strings.Trim(dashes.ReplaceAllString(seg, "-"), "-")
-		if seg != "" {
-			segs = append(segs, seg)
-		}
-	}
-	return strings.Join(segs, "/") + ".md"
-}
-
 func TestSlugPathKeepsLatinTitlesAsTheyWere(t *testing.T) {
 	for _, in := range []string{
 		"Progetti/Città Nuova.md", "/notes//Some  Page", `a\B\C.MD`, "me/Ünï–cöde ✓", "Straße Übung", "Việt Nam", "Łódź 2026",

@@ -141,14 +141,18 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		if err != nil {
 			return nil, nil, err
 		}
+		aboutPath, err := s.pagePath(ctx, about)
+		if err != nil {
+			return nil, nil, err
+		}
 		p := resolve(about)
 		if p == "" {
-			p = resolve(strings.TrimSuffix(slugPath(about), ".md"))
+			p = resolve(strings.TrimSuffix(aboutPath, ".md"))
 		}
 		if p != "" && isTask(p) {
 			return nil, []string{about + " is a task: write its notes with tasks_save"}, nil
 		}
-		if what := s.upkeepKeepsOutAs(ctx, p, slugPath(about)); what != "" {
+		if what := s.upkeepKeepsOutAs(ctx, p, aboutPath); what != "" {
 			return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
 		}
 		switch {
@@ -156,7 +160,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 			tgt = &target{path: p, how: "about"}
 		default:
 			// a name with no page yet: the page is made, with the text as its first sentence
-			path := slugPath(about)
+			path := aboutPath
 			title := strings.Join(strings.Fields(about), " ")
 			r, n := utf8.DecodeRuneInString(title)
 			body := "# " + string(unicode.ToUpper(r)) + title[n:] + "\n\n" + one + "\n"

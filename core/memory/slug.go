@@ -4,18 +4,48 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // maxSlugBytes keeps a path segment under the 255 bytes a file name may have on Linux and macOS (the export writes one file
 // per page); the memory's own limit counts the whole path.
 const maxSlugBytes = 200
 
-// nonLatinLetter reports whether r is a letter or digit of a script that is not Latin: one a slug used to drop.
-func nonLatinLetter(r rune) bool {
-	return r >= 0x80 && (unicode.IsLetter(r) || unicode.IsNumber(r)) && !unicode.Is(unicode.Latin, r)
+// slugScripts are the scripts a slug keeps as they are: the letter scripts whose titles the slug used to drop to nothing.
+// An explicit list, not "anything but Latin": µ, ², ½, fullwidth digits and ʻokina are no letter of these scripts and keep
+// the slug they always had.
+var slugScripts = []*unicode.RangeTable{
+	unicode.Cyrillic, unicode.Greek, unicode.Armenian, unicode.Georgian, unicode.Arabic, unicode.Hebrew,
+	unicode.Devanagari, unicode.Bengali, unicode.Gurmukhi, unicode.Gujarati, unicode.Oriya, unicode.Tamil, unicode.Telugu,
+	unicode.Kannada, unicode.Malayalam, unicode.Sinhala, unicode.Thai, unicode.Lao, unicode.Tibetan, unicode.Myanmar,
+	unicode.Khmer, unicode.Ethiopic, unicode.Mongolian, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul,
 }
 
-// HasNonLatin reports whether a text holds a letter or digit of a script other than Latin.
+func inSlugScript(r rune) bool { return r >= 0x80 && unicode.In(r, slugScripts...) }
+
+// nonLatinLetter reports whether r is a letter or digit of one of the slugScripts.
+func nonLatinLetter(r rune) bool {
+	return inSlugScript(r) && (unicode.IsLetter(r) || unicode.IsNumber(r))
+}
+
+// keptLetter is a letter the slug keeps: those of the scripts and the Japanese prolonged sound mark, which belongs to no
+// script of its own but ends katakana words (ノート).
+func keptLetter(r rune) bool { return nonLatinLetter(r) || r == 0x30FC || r == 0xFF70 }
+
+// vowelMark reports the Arabic and Hebrew combining marks (vowel signs, points, cantillation) that are no letter of their
+// own: text is written with or without them. Every other script keeps its marks, for there they change the word (की is
+// not क, and the virama of नमस्ते joins its consonants).
+func vowelMark(r rune) bool {
+	return r >= 0x610 && r <= 0x61A || r >= 0x64B && r <= 0x65F || r == 0x670 || r >= 0x6D6 && r <= 0x6ED || r >= 0x591 && r <= 0x5C7
+}
+
+// keptMark reports a combining mark of a slug script that the slug keeps.
+func keptMark(r rune) bool {
+	return inSlugScript(r) && unicode.In(r, unicode.Mn, unicode.Mc) && !vowelMark(r)
+}
+
+// HasNonLatin reports whether a text holds a letter or digit of one of the scripts a slug keeps (not Latin).
 func HasNonLatin(s string) bool { return strings.IndexFunc(s, nonLatinLetter) >= 0 }
 
 // greekFold drops the tonos and the dialytika, which capitals are written without, and the final sigma, which lower
@@ -24,64 +54,31 @@ var greekFold = strings.NewReplacer(
 	"ά", "α", "έ", "ε", "ή", "η", "ί", "ι", "ό", "ο", "ύ", "υ", "ώ", "ω", "ϊ", "ι", "ΐ", "ι", "ϋ", "υ", "ΰ", "υ", "ς", "σ",
 )
 
-// composed is the letters that are written as a base and a combining mark and that are a letter of their own in
-// their alphabet (й is not и), so the two spellings, which a Mac and a keyboard make differently, give one slug.
-var composed = map[[2]rune]rune{
-	{'и', 0x306}: 'й', {'е', 0x308}: 'ё', {'і', 0x308}: 'ї', {'у', 0x306}: 'ў', {'г', 0x301}: 'ѓ', {'к', 0x301}: 'ќ',
-}
-
-const voicedKana = "かきくけこさしすせそたちつてとはひふへほカキクケコサシスセソタチツテトハヒフヘホ"
-
-// compose is the NFC composition of the sequences a slug of a non-Latin title meets: the Cyrillic letters above, the
-// kana with a dakuten or handakuten, the Hangul jamo. Other marks are dropped by the caller.
-func compose(rs []rune) []rune {
-	out := make([]rune, 0, len(rs))
-	for _, r := range rs {
-		if n := len(out); n > 0 {
-			prev := out[n-1]
-			switch {
-			case composed[[2]rune{prev, r}] != 0:
-				out[n-1] = composed[[2]rune{prev, r}]
-				continue
-			case r == 0x3099 && strings.ContainsRune(voicedKana, prev):
-				out[n-1] = prev + 1
-				continue
-			case r == 0x309A && strings.ContainsRune("はひふへほハヒフヘホ", prev):
-				out[n-1] = prev + 2
-				continue
-			case prev >= 0x1100 && prev <= 0x1112 && r >= 0x1161 && r <= 0x1175: // lead + vowel
-				out[n-1] = 0xAC00 + ((prev-0x1100)*21+(r-0x1161))*28
-				continue
-			case prev >= 0xAC00 && prev <= 0xD7A3 && (prev-0xAC00)%28 == 0 && r >= 0x11A8 && r <= 0x11C2: // + trailing
-				out[n-1] = prev + (r - 0x11A7)
-				continue
-			}
-		}
-		out = append(out, r)
-	}
-	return out
-}
-
-// NonLatinSlug is a path segment made from a title with a letter or digit in a script other than Latin, and false for a
+// NonLatinSlug is a path segment made from a title with a letter or digit in one of the slugScripts, and false for a
 // title without one (which keeps the slug it always had). Letters and digits stay as they are, lower cased where the script has
-// case, in NFC; anything else is one dash; the combining marks that are no letter of their own (Arabic vowel signs,
-// Hebrew points) are dropped. Latin letters outside the accent table are what they were: a dash.
+// case, in NFC; anything else is one dash; the Arabic vowel signs and Hebrew points are dropped, the marks of every other
+// script kept. Latin letters outside the accent table are what they were: a dash.
+//
+// A word that mixes Latin and Cyrillic look-alikes (a Latin "a" in a Russian word) gives a slug of its own: it is not
+// folded to one script. The memory is one person's, who types it in one layout, so a collision made by homoglyphs is not
+// worth the table it would need.
 func NonLatinSlug(seg string) (string, bool) {
 	if !HasNonLatin(seg) {
 		return "", false
 	}
-	rs := compose([]rune(greekFold.Replace(Fold(seg))))
+	// NFC first, complete: a Mac's file names (NFD) and a keyboard's text give one path
+	folded := greekFold.Replace(Fold(norm.NFC.String(seg)))
 	var b strings.Builder
 	dash := false
-	for _, r := range rs {
+	for _, r := range folded {
 		switch {
 		case r < 0x80 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '_'):
 			b.WriteRune(r)
 			dash = false
-		case nonLatinLetter(r):
+		case keptLetter(r) || keptMark(r):
 			b.WriteRune(r)
 			dash = false
-		case unicode.In(r, unicode.Mn, unicode.Me):
+		case vowelMark(r) || unicode.In(r, unicode.Mn, unicode.Me):
 			// a mark with no letter of its own: nothing, not a separator
 		case !dash:
 			b.WriteByte('-')

@@ -677,14 +677,18 @@ func (s *Server) inboxPlaced(ctx context.Context, a protocol.MemoryUpkeep) (any,
 func (s *Server) keptBodies(ctx context.Context, paths []string, self string) ([]string, error) {
 	var out []string
 	for _, p := range paths {
-		d, err := s.cfg.Memory.Get(ctx, slugPath(p))
+		path, err := s.pagePath(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		d, err := s.cfg.Memory.Get(ctx, path)
 		if err != nil {
 			return nil, err
 		}
 		if d == nil {
 			return nil, refusal("kept_in", p+" does not exist", "write the destination page first, then name it")
 		}
-		if d.Path == self || slugPath(p) == slugPath(self) {
+		if d.Path == self || path == slugPath(self) {
 			return nil, refusal("kept_in", p+" is the page being changed", "name the page the text goes to, not this one")
 		}
 		if s.isLogDay(d.Path) {

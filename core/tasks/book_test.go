@@ -343,6 +343,20 @@ func TestTheProjectItsSlugFindsTheProjectsPageInTheProjectsAreaAndStaysTheSlugIn
 	eq(t, strings.Contains(must(b.Store.Get(ctx, "tasks/"+a.ID+".md")).Body, "- part_of [[work/acme]]"), true)
 }
 
+// A name that mixes scripts gave `smith` before non-Latin names were kept: the person's page at that slug is still the one.
+func TestAMixedNameStillFindsThePersonPageTheOldSlugMade(t *testing.T) {
+	b := newBook(t)
+	write(t, b, b.Store.Areas.People+"/smith.md", page("Smith"))
+	write(t, b, b.Store.Areas.People+"/нина-jones.md", page("Нина Jones"))
+	people, err := b.peopleResolver(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, people("Нина Smith"), b.Store.Areas.People+"/smith")
+	eq(t, people("Нина Jones"), b.Store.Areas.People+"/нина-jones")
+	eq(t, people("Нина Brown"), "")
+}
+
 func TestResolversReportAPageListThatFailsInsteadOfGuessing(t *testing.T) {
 	b := newBook(t)
 	gone, cancel := context.WithCancel(ctx)

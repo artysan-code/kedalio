@@ -30,3 +30,30 @@ func TestPagesInANonLatinScriptKeepTheirTitlesAndOldPathsStillRead(t *testing.T)
 		t.Errorf("remember new = %v", rem)
 	}
 }
+
+// A mixed title gave `project.md` before non-Latin titles were kept: the page at that path is still the one the title means,
+// and no duplicate is made beside it.
+func TestAMixedTitleStillMeansThePageTheOldSlugMade(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "project.md", "base_rev": 0, "body": "# Project\n\nThe old page.\n"})
+	rem := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "text": "Moved to Turin", "about": "Заметка Project"})
+	if rem["remembered"] != "project.md" {
+		t.Fatalf("remember(about) = %v, want the page at the old path", rem)
+	}
+	if r := mustCall(t, s, "memory_read", map[string]any{"path": "Заметка Project"}); !strings.Contains(r["body"].(string), "Turin") {
+		t.Errorf("read by title = %v", r)
+	}
+	r := mustCall(t, s, "memory_read", map[string]any{"path": "project.md"})
+	w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "Заметка Project", "base_rev": r["rev"], "body": "# Project\n\nRewritten.\n"})
+	if w["written"] != "project.md" {
+		t.Errorf("write by title = %v, want project.md", w)
+	}
+	mv := mustCall(t, s, "memory_write", map[string]any{"op": "move", "from": "Заметка Project", "to": "Заметка Other"})
+	if !strings.Contains(fmt.Sprint(mv), "заметка-other.md") {
+		t.Errorf("move by title = %v", mv)
+	}
+	// with no page at the old path the title gets its own slug
+	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "Заметка Fresh", "base_rev": 0, "body": "# Fresh\n\nA page with its own slug.\n"}); w["written"] != "заметка-fresh.md" {
+		t.Errorf("a new mixed title = %v", w)
+	}
+}
