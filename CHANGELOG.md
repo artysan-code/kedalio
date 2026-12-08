@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: links now reach a page by its other names too, and moving a page still rewrites every link that needs it.
+
 ### Improved
 
 - A `[[link]]` now reaches the page that lists its text as another name (`aka`); a name two pages share stays unresolved.
