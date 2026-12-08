@@ -1,7 +1,8 @@
 # Contributing
 
 Issues and pull requests are welcome. There is no SLA, and a change may be declined if it does not fit the project
-([docs/adr/0006-public-release.md](docs/adr/0006-public-release.md)). For a larger change, open an issue first.
+([docs/adr/0006-public-release.md](docs/adr/0006-public-release.md)). For a larger change, open an issue first. Taking
+part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Build and test
 
