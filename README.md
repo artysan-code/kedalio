@@ -284,6 +284,7 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and `kedalio-core revisions scan [-data dir]` (lists the older versions that look secret, never the value),
 `kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
 `kedalio-core audit [-data dir] [-cap n] [-json]` (orphans, broken links, long pages, pages with no opening sentence or last written by someone else than you, empty collections, documents no page cites; paths only, never text; a client gets the numbers and the audits that read no page text with `memory_list` `what=stats`),
+`kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` (read your memory in a terminal, read only: [docs/browse.md](docs/browse.md)),
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
 text: keep it as you keep the data) and
@@ -344,6 +345,7 @@ vulnerability privately: [SECURITY.md](SECURITY.md).
 - [docs/install.md](docs/install.md): the guide an agent follows to install Kedalio.
 - [docs/upkeep.md](docs/upkeep.md): the optional nightly memory upkeep (what it sends to Anthropic, how to install and turn it off).
 - [docs/local.md](docs/local.md): on your own computer, with no server.
+- [docs/browse.md](docs/browse.md): `kedalio-core browse`, a read-only terminal browser for the memory.
 - [docs/clients.md](docs/clients.md): connecting Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally or remotely.
 - [docs/claude-ai-connector.md](docs/claude-ai-connector.md): a public address, tunnels and claude.ai.
 - [docs/integrations.md](docs/integrations.md): an outside tool (a call recorder) dropping text in with plain HTTP and an ingest token.

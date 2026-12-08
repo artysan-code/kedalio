@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- `kedalio-core browse` reads your memory in a terminal, read only: search, open pages, follow links and backlinks, stats and audits.
+
 ### Improved
 
 - Recall: a hub page's other names (`aka`) also lift its folder's subpages that hold the question's remaining words.
