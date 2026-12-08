@@ -108,11 +108,13 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 			return fmt.Errorf("pages %q and %q differ only in case: a folder that ignores case cannot hold both", other, file)
 		}
 		seen[folded] = file
-		if err := write(file, []byte(body)); err != nil {
+		// Obsidian reads `aliases:`; the memory's `aka:` stays the source and the import takes the added line away
+		out := []byte(withAliases(body))
+		if err := write(file, out); err != nil {
 			rows.Close()
 			return err
 		}
-		mf := HashBytes(file, []byte(body))
+		mf := HashBytes(file, out)
 		mf.Created, mf.Updated, mf.By = created, updated, by
 		m.Files = append(m.Files, mf)
 		if rest, ok := strings.CutPrefix(page, "views/"); ok && strings.HasSuffix(rest, ".md") {

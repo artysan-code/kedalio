@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Improved
+
+- `kedalio-core export` writes a page's `aka:` names also as `aliases:`, so Obsidian links and finds the page by them; an import takes that line away again and the page comes back unchanged.
+
 ## 1.5.0 (2026-12-07)
 
 In short: databases in Spanish, French, German and Portuguese, numbers and checks on the state of your memory, pages found by other names, readable paths for titles in any script, tokens for outside tools that can only drop things in, and an export that opens as a graph in Obsidian.
