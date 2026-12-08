@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -477,7 +478,10 @@ func relink(body, from, to string, resolve memory.Resolver) string {
 	target := strings.TrimSuffix(to, ".md")
 	return linkTarget.ReplaceAllStringFunc(body, func(m string) string {
 		g := linkTarget.FindStringSubmatch(m)
-		if resolve(strings.TrimSpace(g[1])) == from {
+		t := strings.TrimSpace(g[1])
+		// a link that reached `from` through an aka keeps its text: the aka moves with the page
+		sameName := strings.EqualFold(path.Base(strings.TrimSuffix(t, ".md")), path.Base(strings.TrimSuffix(from, ".md")))
+		if sameName && resolve(t) == from {
 			return "[[" + target + g[2] + g[3] + "]]"
 		}
 		return m

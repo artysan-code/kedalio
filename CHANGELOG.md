@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Improved
+
+- A `[[link]]` now reaches the page that lists its text as another name (`aka`); a name two pages share stays unresolved.
+
 ## 1.6.0 (2026-12-08)
 
 In short: browse your memory from a terminal, pages found through their hub's other names, and an Obsidian export that knows those names too.

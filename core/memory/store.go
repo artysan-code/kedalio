@@ -150,7 +150,32 @@ func isTaskPage(p string) bool { return strings.HasPrefix(p, "tasks/") && !isLog
 
 // MakeResolver returns a resolver over a set of live paths: the exact path, else the shallowest page with that name
 // (ties by path order). Built once, it answers each target without touching the database.
-func MakeResolver(paths []string) Resolver {
+func MakeResolver(paths []string) Resolver { return MakeAkaResolver(paths, nil) }
+
+// MakeAkaResolver is MakeResolver that also resolves a plain name (no "/") to the page that has it in its aka, last,
+// so a page's own file name beats another page's aka. The match folds case with Unicode rules. A name that two pages
+// share as aka resolves to none: guessing would send the link to the wrong page, and the audit reports it as broken.
+func MakeAkaResolver(paths []string, akas map[string][]string) Resolver {
+	byAka := map[string]string{}
+	for p, names := range akas {
+		seen := map[string]bool{}
+		for _, n := range names {
+			k := strings.ToLower(strings.TrimSpace(n))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			if _, dup := byAka[k]; dup {
+				byAka[k] = ""
+			} else {
+				byAka[k] = p
+			}
+		}
+	}
+	live := map[string]bool{}
+	for _, p := range paths {
+		live[p] = true
+	}
 	exact := map[string]bool{}
 	byName := map[string]string{}
 	depth := func(p string) int { return strings.Count(p, "/") }
@@ -167,7 +192,16 @@ func MakeResolver(paths []string) Resolver {
 		if exact[t+".md"] {
 			return t + ".md"
 		}
-		return byName[strings.ToLower(lastSegment(t))+".md"]
+		if p := byName[strings.ToLower(lastSegment(t))+".md"]; p != "" {
+			return p
+		}
+		if strings.Contains(t, "/") {
+			return ""
+		}
+		if p := byAka[strings.ToLower(strings.TrimSpace(t))]; live[p] {
+			return p
+		}
+		return ""
 	}
 }
 
@@ -769,7 +803,14 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 		}
 		paths = append(paths, p)
 	}
-	return MakeResolver(paths), rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	akas, err := akasOf(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	return MakeAkaResolver(paths, akas), nil
 }
 
 // Link is an outgoing link: its target as written, the path it resolves to ("" if none) and its relation ("" if plain).
@@ -823,11 +864,19 @@ func (s *Store) Links(ctx context.Context, path string, resolve Resolver) (Links
 	if err := rows.Err(); err != nil {
 		return res, err
 	}
-	// a link reaches this page when it names it (by path or by name) and resolves to it
+	// a link reaches this page when it names it (by path, by name or by an aka) and resolves to it
 	name := strings.ToLower(lastSegment(strings.TrimSuffix(p, ".md")))
-	cands, err := s.db.QueryContext(ctx,
-		`select src, dst, rel from links where lower(dst) = ? or lower(dst) like ? escape '\'`,
-		name, "%/"+likeEscaper.Replace(name))
+	query, args := `select src, dst, rel from links where lower(dst) = ? or lower(dst) like ? escape '\'`,
+		[]any{name, "%/" + likeEscaper.Replace(name)}
+	var body string
+	if err := s.db.QueryRowContext(ctx, "select body from docs where path = ? and deleted = 0", p).Scan(&body); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return res, err
+	}
+	if len(Aka(body)) > 0 {
+		// SQLite folds ASCII only, so with an aka every plain-name link is a candidate and resolve() decides
+		query, args = `select src, dst, rel from links where dst not like '%/%'`, nil
+	}
+	cands, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return res, err
 	}
