@@ -1805,13 +1805,14 @@ func (run *recallRun) liftChildren() error {
 				if err != nil {
 					return err
 				}
-				own := 0
+				own, lacking := 0, false
 				for t := range sk {
 					if !inherit[t] {
 						own++
+						lacking = lacking || !has[t]
 					}
 				}
-				if own > 0 && own == len(run.terms)-len(inherit) {
+				if lacking && own == len(run.terms)-len(inherit) {
 					extra = append(extra, k)
 					viaAka[k] = own + len(inherit)
 				}
@@ -1828,7 +1829,9 @@ func (run *recallRun) liftChildren() error {
 				}
 			}
 		}
-		// among them the ones that hold the most of the question: a sibling that shares one stray word is no answer
+		// among them the ones that hold the most of the question: a sibling that shares one stray word is no answer.
+		// A child brought in by the aka counts as holding every term, so a less specific sibling the search found is
+		// dropped next to it, by design.
 		best := 0
 		count := func(k int) int {
 			if n, ok := viaAka[k]; ok {

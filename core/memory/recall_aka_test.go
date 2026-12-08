@@ -76,3 +76,19 @@ func TestRecallTheAkaAloneNamesTheHubAndFloodsNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestRecallTheFolderAkaSettingDecidesWhetherTheSubpageIsLifted(t *testing.T) {
+	s, ix := akaHub(t)
+	sub := "projects/acme/lead-tool/decisions-pricing.md"
+	// one seed only: the hub, so the subpage is no search seed and only the aka can bring it in
+	w := DefaultRecallWeights
+	w.Seeds = 1
+	on := shown(recall(t, s, ix, "Qualifier pricing decision", RecallOptions{Budget: 4000, Weights: &w}))
+	if i := slices.Index(on, sub); i < 0 || i > 1 {
+		t.Errorf("default: %v", on)
+	}
+	w.FolderAka = 0
+	if off := shown(recall(t, s, ix, "Qualifier pricing decision", RecallOptions{Budget: 4000, Weights: &w})); slices.Contains(off, sub) {
+		t.Errorf("FolderAka=0: %v", off)
+	}
+}
