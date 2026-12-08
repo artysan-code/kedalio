@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.7.0 (2026-12-09)
+
 In short: a [[link]] now reaches a page by its other names too, not only by its path or file name.
 
 ### Improved
