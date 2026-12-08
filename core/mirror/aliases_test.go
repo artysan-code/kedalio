@@ -25,6 +25,9 @@ func TestWithAliases(t *testing.T) {
 			"---\naka:\n  - Alfa\n  - \"Beta\"\naliases: [Alfa, Beta]\nkind: x\n---\nbody\n"},
 		{"aliases there already", "---\naka: [Alfa]\naliases: [Other]\n---\n", "---\naka: [Alfa]\naliases: [Other]\n---\n"},
 		{"alias there already", "---\naka: [Alfa]\nalias: Other\n---\n", "---\naka: [Alfa]\nalias: Other\n---\n"},
+		{"names YAML would read as other types", "---\naka: [\"true\", \"null\", \"2024\", Yes2]\n---\n",
+			"---\naka: [\"true\", \"null\", \"2024\", Yes2]\naliases: [\"true\", \"null\", \"2024\", Yes2]\n---\n"},
+		{"CRLF page left alone", "---\r\naka: [Alfa]\r\n---\r\n", "---\r\naka: [Alfa]\r\n---\r\n"},
 		{"empty aka", "---\naka: []\n---\n", "---\naka: []\n---\n"},
 		{"aka only in the body", "# A\n\naka: [x]\n", "# A\n\naka: [x]\n"},
 	} {

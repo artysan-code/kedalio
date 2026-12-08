@@ -15,6 +15,8 @@ import (
 var (
 	keyLine   = regexp.MustCompile(`^([A-Za-z_][\w-]*):`)
 	needQuote = regexp.MustCompile(`^[\s\-?&*!|>%@` + "`" + `]|[,\[\]{}:#"']|\s$`)
+	// A plain name YAML reads as a bool, null or number would reach Obsidian as that type, not as text.
+	notText = regexp.MustCompile(`(?i)^(true|false|yes|no|on|off|y|n|null|~|[-+.]?\d[\d._eE+-]*|[-+]?\.(inf|nan))$`)
 )
 
 // frontMatter finds the lines of the page's front matter: the first line is `---` and the next `---` closes it. It
@@ -57,7 +59,7 @@ func aliasesLine(names []string) string {
 	q := make([]string, len(names))
 	for i, n := range names {
 		q[i] = n
-		if needQuote.MatchString(n) {
+		if needQuote.MatchString(n) || notText.MatchString(n) {
 			q[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(n) + `"`
 		}
 	}

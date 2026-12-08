@@ -9,7 +9,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### Improved
 
-- `kedalio-core export` writes a page's `aka:` names also as `aliases:`, so Obsidian links and finds the page by them; an import takes that line away again and the page comes back unchanged.
+- `kedalio-core export` also writes a page's `aka:` names as `aliases:` for Obsidian; an import removes that line again.
 
 ## 1.5.0 (2026-12-07)
 
