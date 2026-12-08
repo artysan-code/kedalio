@@ -318,7 +318,7 @@ func taskID(saved map[string]any) string {
 // session reads first (urgent in session_start, the debrief), and the client cannot clear the mark itself.
 func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
 	_, cloud, local, _ := cloudRig(t)
-	today := time.Now().Format("2006-01-02")
+	today := time.Now().UTC().Format("2006-01-02") // the server's day is UTC, as in server_test.go
 	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Wire the money", "priority": 1, "due": today, "project": "elsewhere"}))
 	shown := func(tool string) bool {
 		b, _ := json.Marshal(mustCall(t, local, tool, map[string]any{}))
@@ -351,7 +351,7 @@ func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
 // for it.
 func TestCloudUpdateOfAnOwnerTaskMarksItAndCannotPromoteSteps(t *testing.T) {
 	_, cloud, local, _ := cloudRig(t)
-	today := time.Now().Format("2006-01-02")
+	today := time.Now().UTC().Format("2006-01-02") // the server's day is UTC, as in server_test.go
 	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Water plants", "notes": "## Steps\n\n- [ ] one\n"}))
 	urgent := func() string {
 		b, _ := json.Marshal(mustCall(t, local, "session_start", map[string]any{}))
