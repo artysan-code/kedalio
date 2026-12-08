@@ -7,7 +7,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-In short: links now reach a page by its other names too, and moving a page still rewrites every link that needs it.
+In short: a [[link]] now reaches a page by its other names too, not only by its path or file name.
 
 ### Improved
 
