@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.6.0 (2026-12-08)
+
 In short: browse your memory from a terminal, pages found through their hub's other names, and an Obsidian export that knows those names too.
 
 ### New
