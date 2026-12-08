@@ -21,7 +21,7 @@ ARG TARGETOS TARGETARCH
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags timetzdata -ldflags="-s -w -X main.version=${VERSION}" -o /out/kedalio-core ./core/cmd/kedalio-core \
   && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags timetzdata -ldflags="-s -w" -o /out/kedalio-restore ./core/cmd/kedalio-restore
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 # the MCP registry reads this label to check that the image belongs to the server named in server.json
 LABEL io.modelcontextprotocol.server.name="io.github.artysan-code/kedalio"
 # CA certificates: the core calls the offsite backup store over TLS.
