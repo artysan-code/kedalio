@@ -76,6 +76,7 @@
     { "q": "what do I pack for the trip", "expect": ["notes/travel-checklist.md"] },
     { "q": "tomato blight", "expect": ["notes/tomato-blight.md"], "mode": "search" },
     { "q": "a che punto è il Qualificatore", "expect": ["projects/lead-qualificator.md"] },
-    { "q": "regole di punteggio del Qualificatore", "expect": ["projects/lead-qualificator.md"] }
+    { "q": "regole di punteggio del Qualificatore", "expect": ["projects/lead-qualificator.md"] },
+    { "q": "Qualificatore pricing decision", "expect": ["projects/lead-qualificator/pricing-decision.md"] }
   ]
 }

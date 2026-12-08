@@ -71,7 +71,10 @@ type RecallWeights struct {
 	CoverageWeight float64
 	// HubFocus: 1: when a page linked to a seed hub holds more of the question's words than the hub, the hub's plain
 	// links to pages that hold fewer stay out; 0: off.
-	HubFocus                   float64
+	HubFocus float64
+	// FolderAka: a hub's aka that the question holds counts as held by the pages of the hub's folder, which lifts the
+	// ones that hold the question's other words; the share of the hub's weight such a page starts from (0: off).
+	FolderAka                  float64
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -97,6 +100,7 @@ var DefaultRecallWeights = RecallWeights{
 	ChildSpread:    0.8,
 	CoverageWeight: 0.5,
 	HubFocus:       1,
+	FolderAka:      0.9,
 	Seeds:          15,
 	FullMax:        4,
 	RelatedMax:     6,
@@ -1498,6 +1502,35 @@ func (run *recallRun) said(i int) (map[string]bool, error) {
 	return m, nil
 }
 
+// akaOf is the query's words the hub's aka holds; none when FolderAka is off.
+func (run *recallRun) akaOf(hub int) (map[string]bool, error) {
+	if run.w.FolderAka == 0 {
+		return nil, nil
+	}
+	d, err := run.rc.get(run.g.nodes[hub])
+	if err != nil || d == nil {
+		return nil, err
+	}
+	return inheritedTerms(Aka(d.Body), run.terms), nil
+}
+
+// inheritedTerms are the query's terms that a hub's aka holds (as coveredTerms reads a page).
+func inheritedTerms(hubAka []string, terms []string) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range hubAka {
+		for t := range coveredTerms(a, terms) {
+			out[t] = true
+		}
+	}
+	return out
+}
+
+// folderChild: the hub x.md holds the pages x/*.md (folderRe), its immediate folder and no deeper.
+func folderChild(hub, child string) bool {
+	m := folderRe.FindStringSubmatch(child)
+	return m != nil && m[1]+".md" == hub
+}
+
 func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return len(m), err }
 
 // searchSeeds runs the search and turns its hits into seeds, the documents that lead the pack and the cited passages.
@@ -1752,11 +1785,36 @@ func (run *recallRun) liftChildren() error {
 		if err != nil {
 			return err
 		}
+		inherit, err := run.akaOf(hub)
+		if err != nil {
+			return err
+		}
 		var extra []int
+		// the words a folder child holds through the hub's aka, for the children the search missed
+		viaAka := map[int]int{}
 		for _, k := range all[:min(childrenMax, len(all))] {
 			// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
-			// no evidence that the question is about that child
+			// no evidence that the question is about that child. The exception is a folder child of a hub whose
+			// aka the question holds: the child never says the hub's other name, so the question's other words
+			// are what it can hold.
 			if !bySearch[k] {
+				if len(inherit) == 0 || !folderChild(g.nodes[hub], g.nodes[k]) {
+					continue
+				}
+				sk, err := run.said(k)
+				if err != nil {
+					return err
+				}
+				own := 0
+				for t := range sk {
+					if !inherit[t] {
+						own++
+					}
+				}
+				if own > 0 && own == len(run.terms)-len(inherit) {
+					extra = append(extra, k)
+					viaAka[k] = own + len(inherit)
+				}
 				continue
 			}
 			sk, err := run.said(k)
@@ -1772,13 +1830,19 @@ func (run *recallRun) liftChildren() error {
 		}
 		// among them the ones that hold the most of the question: a sibling that shares one stray word is no answer
 		best := 0
-		for _, k := range extra {
+		count := func(k int) int {
+			if n, ok := viaAka[k]; ok {
+				return n
+			}
 			n, _ := run.saidN(k)
-			best = max(best, n)
+			return n
+		}
+		for _, k := range extra {
+			best = max(best, count(k))
 		}
 		var specific []int
 		for _, k := range extra {
-			if n, _ := run.saidN(k); n == best {
+			if count(k) == best {
 				specific = append(specific, k)
 			}
 		}
@@ -1794,7 +1858,11 @@ func (run *recallRun) liftChildren() error {
 				}
 			}
 			for _, k := range specific {
-				seeds.set(k, math.Max(seeds.w[k], weight*childShare))
+				share := childShare
+				if _, ok := viaAka[k]; ok {
+					share = w.FolderAka
+				}
+				seeds.set(k, math.Max(seeds.w[k], weight*share))
 			}
 		}
 		if len(specific) > 0 || weight/top < w.ChildSpread {

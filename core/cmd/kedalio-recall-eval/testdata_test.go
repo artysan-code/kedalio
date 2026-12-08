@@ -28,7 +28,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]
-		if got.Count != 43 || got.Errors != 0 {
+		if got.Count != 44 || got.Errors != 0 {
 			t.Errorf("%s: %d questions, %d errors", mode, got.Count, got.Errors)
 		}
 		if got.HitRate < f.hit || got.MRR < f.mrr || got.Rank1Share < f.rank1 || got.Noise > f.noise {
