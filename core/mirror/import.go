@@ -86,7 +86,7 @@ func ReadFolder(dir string) (Manifest, map[string]string, Projects, error) {
 			havePJ = true
 			continue
 		}
-		pages[f.Path] = string(b)
+		pages[f.Path] = withoutAliases(string(b))
 	}
 	if !havePJ {
 		return Manifest{}, nil, Projects{}, fmt.Errorf("%s lists no %s", ManifestName, ProjectsName)

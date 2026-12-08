@@ -10,6 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Improved
 
 - Recall: a hub page's other names (`aka`) also lift its folder's subpages that hold the question's remaining words.
+- `kedalio-core export` also writes a page's `aka:` names as `aliases:` for Obsidian; an import removes that line again.
 
 ## 1.5.0 (2026-12-07)
 
