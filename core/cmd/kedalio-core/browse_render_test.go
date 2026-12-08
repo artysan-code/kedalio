@@ -117,7 +117,7 @@ func TestRenderMarkdownPlain(t *testing.T) {
 				"Before",
 				"",
 				"    ```go",
-				"    func a() { return [[not|link]] } // " + strings.Repeat("w ", 20),
+				"    func a() { retu…",
 				"        indented",
 				"    ```",
 				"",
@@ -129,7 +129,7 @@ func TestRenderMarkdownPlain(t *testing.T) {
 			name:  "table as is",
 			md:    "| a | b |\n|---|---|\n| [[x]] | a very long cell that would wrap if it were text |",
 			width: 20,
-			lines: []string{"| a | b |", "|---|---|", "| [[x]] | a very long cell that would wrap if it were text |"},
+			lines: []string{"| a | b |", "|---|---|", "| [[x]] | a very lo…"},
 		},
 		{
 			name:  "block quote",

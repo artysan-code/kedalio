@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Rendering of a memory page for the terminal (kedalio-core browse). Pure: the caller decides colour (TTY, NO_COLOR).
@@ -59,7 +60,7 @@ func renderMarkdown(md string, width int, color bool) (lines []string, links []s
 		width = minRenderWidth
 	}
 	r := &renderer{width: width, color: color, index: map[string]int{}}
-	md = strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n")
+	md = cleanText(strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n"))
 	src := strings.Split(md, "\n")
 	src = r.frontMatter(src)
 
@@ -69,7 +70,7 @@ func renderMarkdown(md string, width int, color bool) (lines []string, links []s
 			if fenceRe.MatchString(l) {
 				inFence = false
 			}
-			r.out = append(r.out, "    "+l) // verbatim: no wrapping, no inline processing
+			r.out = append(r.out, r.cut("    "+l)) // verbatim: no inline processing, cut so the width holds
 			continue
 		}
 		trimmed := strings.TrimSpace(l)
@@ -77,13 +78,13 @@ func renderMarkdown(md string, width int, color bool) (lines []string, links []s
 		case fenceRe.MatchString(l):
 			r.flush()
 			inFence = true
-			r.out = append(r.out, "    "+l)
+			r.out = append(r.out, r.cut("    "+l))
 		case trimmed == "":
 			r.flush()
 			r.blank()
 		case strings.HasPrefix(trimmed, "|"):
 			r.flush()
-			r.out = append(r.out, l) // tables as they are; wrapping would break the columns
+			r.out = append(r.out, r.cut(l)) // tables as they are, cut at the width: wrapping would break the columns
 		case ruleRe.MatchString(l):
 			r.flush()
 			r.out = append(r.out, r.style(strings.Repeat("-", min(r.width, 40)), sgrDim))
@@ -227,10 +228,10 @@ func (r *renderer) inline(s string) string {
 		if g[4] != "" {
 			return g[3] + " <" + g[4] + ">"
 		}
-		target := strings.TrimSpace(g[1])
+		target := linkTarget(g[1])
 		label := strings.TrimSpace(g[2])
 		if label == "" {
-			label = target
+			label = strings.TrimSpace(g[1])
 		}
 		n, ok := r.index[target]
 		if !ok {
@@ -241,6 +242,49 @@ func (r *renderer) inline(s string) string {
 		num := "[" + strconv.Itoa(n) + "]"
 		return label + r.style(num, sgrAccent)
 	})
+}
+
+// cleanText replaces every control rune (ESC, BEL, DEL, the C1 range with U+009B) with U+FFFD, keeping tab and newline, so
+// text from a page can never drive the terminal. It runs on everything that reaches the screen before the renderer adds
+// its own SGR.
+func cleanText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\t' && r != '\n' {
+			return '�'
+		}
+		return r
+	}, s)
+}
+
+// cleanLine is cleanText for a value that must stay on one line (a title, a path): tab and newline become spaces.
+func cleanLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' {
+			return ' '
+		}
+		return r
+	}, cleanText(s))
+}
+
+// linkTarget is a link's target as the store reads it (memory.LinksIn, linkRe and stripMD in memory/store.go): cut at
+// "#heading", trimmed, without ".md", so the number opens the page the link names.
+func linkTarget(s string) string {
+	s, _, _ = strings.Cut(s, "#")
+	s = strings.TrimSpace(s)
+	if len(s) >= 3 && strings.EqualFold(s[len(s)-3:], ".md") {
+		s = s[:len(s)-3]
+	}
+	return s
+}
+
+// cut limits a verbatim line to the width with a trailing ellipsis; a tab counts as four spaces.
+func (r *renderer) cut(l string) string {
+	l = strings.ReplaceAll(l, "\t", "    ")
+	if runeLen(l) <= r.width {
+		return l
+	}
+	head, _ := cutVisible(l, r.width-1)
+	return head + "…"
 }
 
 // visibleLen counts runes outside ANSI SGR sequences.

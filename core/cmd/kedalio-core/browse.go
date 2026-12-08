@@ -36,7 +36,7 @@ func (b storeSource) List(prefix string, limit int) ([]browseItem, error) {
 	}
 	items := make([]browseItem, 0, len(infos))
 	for _, i := range infos {
-		items = append(items, browseItem{Path: i.Path, Title: i.Title})
+		items = append(items, browseItem{Path: cleanLine(i.Path), Title: cleanLine(i.Title)})
 	}
 	return items, nil
 }
@@ -49,11 +49,11 @@ func (b storeSource) Search(query string, limit int) ([]browseItem, error) {
 	}
 	items := make([]browseItem, 0, len(ans.Results))
 	for _, r := range ans.Results {
-		title := r.Title
+		title := cleanLine(r.Title)
 		if strings.HasPrefix(r.Path, "doc:") {
 			title = "[document] " + title
 		}
-		items = append(items, browseItem{Path: r.Path, Title: title})
+		items = append(items, browseItem{Path: cleanLine(r.Path), Title: title})
 	}
 	return items, nil
 }
@@ -69,7 +69,7 @@ func (b storeSource) Page(path string) (browsePage, error) {
 	if d == nil {
 		return browsePage{}, fmt.Errorf("no page %q", path)
 	}
-	return browsePage{Title: d.Title, Body: d.Body}, nil
+	return browsePage{Title: cleanLine(d.Title), Body: d.Body}, nil // the renderer cleans the body, nil
 }
 
 func (b storeSource) Links(path string) (browseLinks, error) {
@@ -77,12 +77,15 @@ func (b storeSource) Links(path string) (browseLinks, error) {
 	if err != nil {
 		return browseLinks{}, err
 	}
-	out := browseLinks{Back: l.Back}
+	var out browseLinks
+	for _, p := range l.Back {
+		out.Back = append(out.Back, cleanLine(p))
+	}
 	for _, o := range l.Out {
-		out.Out = append(out.Out, browseLink{Target: o.Target, Path: o.Path, Rel: o.Rel})
+		out.Out = append(out.Out, browseLink{Target: cleanLine(o.Target), Path: cleanLine(o.Path), Rel: cleanLine(o.Rel)})
 	}
 	for _, r := range l.Related {
-		out.Related = append(out.Related, browseRelated{From: r.From, Rel: r.Rel})
+		out.Related = append(out.Related, browseRelated{From: cleanLine(r.From), Rel: cleanLine(r.Rel)})
 	}
 	return out, nil
 }
@@ -94,10 +97,10 @@ func (b storeSource) Stats() (browseStats, error) {
 	}
 	out := browseStats{Pages: st.Pages, Words: st.Words, Tasks: st.Tasks, DatabaseBytes: st.DatabaseBytes}
 	for _, a := range st.Areas {
-		out.Areas = append(out.Areas, browseArea{Area: a.Area, Pages: a.Pages, Words: a.Words})
+		out.Areas = append(out.Areas, browseArea{Area: cleanLine(a.Area), Pages: a.Pages, Words: a.Words})
 	}
 	for _, l := range st.Largest {
-		out.Largest = append(out.Largest, browseItem{Path: l.Path, Title: strconv.Itoa(l.Words) + " words"})
+		out.Largest = append(out.Largest, browseItem{Path: cleanLine(l.Path), Title: strconv.Itoa(l.Words) + " words"})
 	}
 	return out, nil
 }
@@ -109,7 +112,11 @@ func (b storeSource) Audit() ([]browseFinding, error) {
 	}
 	out := make([]browseFinding, 0, len(found))
 	for _, f := range found {
-		out = append(out, browseFinding{Name: f.Name, Count: f.Count, Paths: f.Paths, More: f.More})
+		paths := make([]string, 0, len(f.Paths))
+		for _, p := range f.Paths {
+			paths = append(paths, cleanLine(p))
+		}
+		out = append(out, browseFinding{Name: f.Name, Count: f.Count, Paths: paths, More: f.More})
 	}
 	return out, nil
 }
@@ -150,6 +157,9 @@ func runBrowse(ctx context.Context, args []string, stdin io.Reader, stdout, stde
 	height := fs.Int("height", 0, "lines per screen (default $LINES, else 24)")
 	noColor := fs.Bool("no-color", false, "no colour")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		if err == nil {
+			err = fmt.Errorf("unexpected argument %q", fs.Arg(0))
+		}
 		return fmt.Errorf("%v; %s", err, browseUsage)
 	}
 	d, s, ix, err := openMemory(ctx, *data)
