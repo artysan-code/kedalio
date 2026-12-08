@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: browse your memory from a terminal, pages found through their hub's other names, and an Obsidian export that knows those names too.
+
 ### New
 
 - `kedalio-core browse` reads your memory in a terminal, read only: search, open pages, follow links and backlinks, stats and audits.
