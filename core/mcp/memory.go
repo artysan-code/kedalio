@@ -1114,28 +1114,34 @@ func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if err != nil {
 		return nil, err
 	}
-	if s.by(ctx) == upkeepAuthor {
-		// the call was counted as one write, but the relink writes every page that links here too
-		if err := s.upkeepWithinCap(ctx, len(links.Back)); err != nil {
-			return nil, err
-		}
-	}
 	type rewrite struct{ src, body string }
 	var rewritten []rewrite
 	for _, src := range links.Back {
+		b, err := s.cfg.Memory.Get(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		if b == nil {
+			continue
+		}
+		// a page that links here only through an aka does not change: it is neither written nor counted
+		body := relink(b.Body, d.Path, dest, resolveOld)
+		if body == b.Body {
+			continue
+		}
 		if s.by(ctx) == upkeepAuthor {
-			// the relink would rewrite the page: a protected one is not the upkeep's to rewrite, so the move is not made
+			// a protected page is not the upkeep's to rewrite, so the move is not made
 			if what := s.upkeepKeepsOut(src); what != "" {
 				return nil, refusal("from", "moving it would rewrite "+what+" ("+src+") that links to it",
 					"leave this move to the owner; the upkeep does not write that page")
 			}
 		}
-		b, err := s.cfg.Memory.Get(ctx, src)
-		if err != nil {
+		rewritten = append(rewritten, rewrite{src, body})
+	}
+	if s.by(ctx) == upkeepAuthor {
+		// the call was counted as one write, but the relink writes every page it changes too
+		if err := s.upkeepWithinCap(ctx, len(rewritten)); err != nil {
 			return nil, err
-		}
-		if b != nil {
-			rewritten = append(rewritten, rewrite{src, relink(b.Body, d.Path, dest, resolveOld)})
 		}
 	}
 	if _, err := s.cfg.Memory.Write(ctx, dest, d.Body, s.by(ctx)); err != nil {

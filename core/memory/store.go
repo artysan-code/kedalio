@@ -140,6 +140,9 @@ var (
 
 func stripMD(s string) string { return mdExt.ReplaceAllString(s, "") }
 
+// StripMD drops a trailing .md in any case, as the resolver does.
+func StripMD(s string) string { return stripMD(s) }
+
 func lastSegment(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
 // isLogPath reports whether a path is a task's log episode, which is a page, not a task.
@@ -874,7 +877,7 @@ func (s *Store) Links(ctx context.Context, path string, resolve Resolver) (Links
 	}
 	if len(Aka(body)) > 0 {
 		// SQLite folds ASCII only, so with an aka every plain-name link is a candidate and resolve() decides
-		query, args = `select src, dst, rel from links where dst not like '%/%'`, nil
+		query += ` or dst not like '%/%'`
 	}
 	cands, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

@@ -480,7 +480,7 @@ func relink(body, from, to string, resolve memory.Resolver) string {
 		g := linkTarget.FindStringSubmatch(m)
 		t := strings.TrimSpace(g[1])
 		// a link that reached `from` through an aka keeps its text: the aka moves with the page
-		sameName := strings.EqualFold(path.Base(strings.TrimSuffix(t, ".md")), path.Base(strings.TrimSuffix(from, ".md")))
+		sameName := strings.EqualFold(path.Base(memory.StripMD(t)), path.Base(memory.StripMD(from)))
 		if sameName && resolve(t) == from {
 			return "[[" + target + g[2] + g[3] + "]]"
 		}
