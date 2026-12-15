@@ -206,7 +206,8 @@ Once one local client is connected, you can also ask it to approve the code of a
 
 A passkey is optional. To make one, open `/setup` on your server's address, press the button and approve the code it
 shows with the same command; you may make more than one. With a passkey, the approval page offers "Sign in with a
-passkey instead", and a browser signed in that way connects clients with one click. `kedalio-core approve -list` shows
+passkey instead"; a browser signed in that way connects a client from the consent page, and the passkey confirms each
+connection. `kedalio-core approve -list` shows
 the requests waiting (never their codes), `-deny-all` refuses them, and `kedalio-core passkeys list | remove <id>` shows
 and removes passkeys: a passkey is added with an approval code, so look at the list if you did not expect one.
 

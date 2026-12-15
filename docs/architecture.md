@@ -2,8 +2,8 @@
 
 Kedalio is one Go program, `core/cmd/kedalio-core`, and one encrypted SQLite database. It gives its owner's agents a
 memory, a task list and a list of projects through one MCP connector. Nothing else runs: there is no app and no second
-service. The decisions are [0005](adr/0005-memory-and-tasks.md) and [0006](adr/0006-public-release.md); the older ADRs
-are kept as history.
+service. The decisions are [0005](adr/0005-memory-and-tasks.md), [0006](adr/0006-public-release.md) and, for where it
+goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept as history.
 
 ## The pieces
 
@@ -32,9 +32,12 @@ updates them in the same commit; `protocol/skills_test.go` checks the names.
 ## The tools
 
 `memory_recall`, `memory_read`, `memory_list`, `memory_write`, `memory_delete`, `memory_sources`, `tasks_brief`,
-`tasks_list`, `tasks_get`, `tasks_save`, `session_start`, `projects_link`, `settings_get`, `settings_set`, and
-`memory_upkeep` (loaded only when asked for). Tool schemas are flat at the root (an operation choice is an `op` enum),
-and a wrong argument is answered as `{errors: [{field, problem, fix}]}`.
+`tasks_list`, `tasks_get`, `tasks_save`, `session_start`, `projects_link`, `settings_get`, `settings_set`,
+`clients_approve` (local clients only), and `memory_upkeep` (loaded only when asked for). Tool schemas are flat at the root (an operation choice is an `op` enum),
+and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The whole list is held to a size in bytes
+(`core/mcp/weight_test.go`), because every client pays for it in every session: a new argument makes room by shortening
+another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
+tokens.
 
 ## Upkeep
 
@@ -94,8 +97,8 @@ A client reaches `/mcp` with a bearer token: the static `KEDALIO_CORE_TOKEN`, th
 (see Upkeep), a named `kdl_` token an operator made (see Cloud clients), or an access token the core issued through OAuth. With `-public-url` set the core is also an OAuth
 authorization server: a client registers itself, sends the owner to `/oauth/authorize`, the page shows a short
 code, the owner approves it with `kedalio-core approve` (or, for a local client, the `clients_approve` tool), and the
-client trades its code at `/oauth/token`. A browser with a passkey session sees the consent page instead and agrees in one
-click. A passkey is optional and made at `/setup` with an approval code. Pending approvals are rows in the `approvals`
+client trades its code at `/oauth/token`. A browser with a passkey session sees the consent page instead, and the passkey
+confirms that very connection (ADR 0008). A passkey is optional and made at `/setup` with an approval code. Pending approvals are rows in the `approvals`
 table, which is how the command, a separate process, reaches the running core (ADR 0007). The pages are Go templates in
 `core/identity`; they need nothing else served. A passkey proves who the owner is; it does not unlock anything. A code does not prove who started the request: see SECURITY.md.
 
