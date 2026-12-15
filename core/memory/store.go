@@ -24,6 +24,7 @@ import (
 	"unicode/utf16"
 
 	"kedalio/core/db"
+	"kedalio/core/frontmatter"
 )
 
 // Migrations are the memory's tables, one step each, only ever appended to.
@@ -127,7 +128,6 @@ type Resolver func(target string) string
 var (
 	linkRe    = regexp.MustCompile(`\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]`)
 	mdExt     = regexp.MustCompile(`(?i)\.md$`)
-	fmBlock   = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	fmTitle   = regexp.MustCompile(`(?m)^title:\s*["']?(.+?)["']?\s*$`)
 	heading   = regexp.MustCompile(`(?m)^#\s+(.+)$`)
 	labelLink = regexp.MustCompile(`\[\[([^\]|#]+)(?:#[^\]|]*)?\|([^\]]*)\]\]`)
@@ -237,12 +237,12 @@ func CleanPath(p string) (string, error) {
 
 // TitleOf returns the title of a page: its front matter `title`, else its first heading, else its name.
 func TitleOf(path, body string) string {
-	if m := fmRe.FindStringSubmatch(body); m != nil {
-		if t := fmTitle.FindStringSubmatch(m[1]); t != nil {
+	if inner, _, ok := frontmatter.Split(body); ok {
+		if t := fmTitle.FindStringSubmatch(inner); t != nil {
 			return strings.TrimSpace(t[1])
 		}
 	}
-	if h := heading.FindStringSubmatch(fmBlock.ReplaceAllString(body, "")); h != nil {
+	if h := heading.FindStringSubmatch(frontmatter.Text(body)); h != nil {
 		return strings.TrimSpace(h[1])
 	}
 	return strings.TrimSpace(stripMD(lastSegment(path)))
@@ -264,7 +264,7 @@ func LinksIn(body string) []string {
 
 // LedeOf returns the sentence under the title that says what a page is, without Markdown links.
 func LedeOf(body string) string {
-	lines := strings.Split(strings.TrimSpace(fmBlock.ReplaceAllString(body, "")), "\n")
+	lines := strings.Split(strings.TrimSpace(frontmatter.Text(body)), "\n")
 	if strings.HasPrefix(lines[0], "# ") {
 		lines = lines[1:]
 	}

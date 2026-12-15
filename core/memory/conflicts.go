@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
 )
 
@@ -41,7 +42,6 @@ var (
 	sectionOut  = regexp.MustCompile(`(?i)^##\s+(storia|history|earlier|relazioni|relations)\s*$`)
 	headingRe   = regexp.MustCompile(`^#{1,6}\s`)
 	listMark    = regexp.MustCompile(`^\s*[-*]\s+`)
-	frontRe     = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	// stamp is what a line may end with, `(2026-10-26)` or `(26/10)`: when it was said, not what.
 	stamp = regexp.MustCompile(`\s*\((?:\d{4}-\d{2}(?:-\d{2})?|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\)\s*$`)
 	// leadStamp is what a line may open with, `2026-11-04 20:54` as an inbox entry placed word for word does: when it
@@ -58,7 +58,7 @@ var (
 func FactLines(body string) []string {
 	var out []string
 	skip := false
-	for _, raw := range strings.Split(frontRe.ReplaceAllString(body, ""), "\n") {
+	for _, raw := range strings.Split(frontmatter.Text(body), "\n") {
 		if headingRe.MatchString(raw) {
 			skip = sectionOut.MatchString(raw)
 			continue

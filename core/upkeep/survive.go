@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"kedalio/core/frontmatter"
 )
 
 // minUnitWords is the words a sentence needs to count as something that can be lost; a list item counts from two.
@@ -12,7 +14,6 @@ const minUnitWords = 4
 
 var (
 	link     = regexp.MustCompile(`\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]`)
-	frontRe  = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	marks    = regexp.MustCompile("[*_`>#|\\[\\]]")
 	spaces   = regexp.MustCompile(`\s+`)
 	itemRe   = regexp.MustCompile(`^(?:[-*]\s+|\d+\.\s+)`)
@@ -68,7 +69,7 @@ type unit struct{ raw, n string }
 func units(body string) []unit {
 	var out []unit
 	inRel := false
-	for _, line := range strings.Split(frontRe.ReplaceAllString(body, ""), "\n") {
+	for _, line := range strings.Split(frontmatter.Text(body), "\n") {
 		l := strings.TrimSpace(line)
 		if strings.HasPrefix(l, "#") {
 			inRel = relHead.MatchString(l)
@@ -100,7 +101,7 @@ func units(body string) []unit {
 // relationLines are the lines of the Relations section of body that link somewhere, with the targets of each.
 func relationLines(body string) (lines []string, targets [][]string) {
 	inRel := false
-	for _, line := range strings.Split(frontRe.ReplaceAllString(body, ""), "\n") {
+	for _, line := range strings.Split(frontmatter.Text(body), "\n") {
 		l := strings.TrimSpace(line)
 		if strings.HasPrefix(l, "#") {
 			inRel = relHead.MatchString(l)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory"
 	"kedalio/core/tasks"
 	"kedalio/core/vault"
@@ -37,7 +38,6 @@ func fold(s string) string { return memory.Fold(s) }
 var (
 	notSlug   = regexp.MustCompile(`[^a-z0-9._-]+`)
 	dashes    = regexp.MustCompile(`-{2,}`)
-	frontRe   = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	wordRe    = regexp.MustCompile(`[\p{L}\p{N}]+`)
 	linkRe    = regexp.MustCompile(`\[\[[^\]]*\]\]`)
 	titleRe   = regexp.MustCompile(`(?m)^# (.+)$`)
@@ -119,7 +119,7 @@ func (s *Server) pagePath(ctx context.Context, p string) (string, error) {
 	return n, nil
 }
 
-func withoutFront(body string) string { return frontRe.ReplaceAllString(body, "") }
+func withoutFront(body string) string { return frontmatter.Text(body) }
 
 // pageWords is the words of a page, its front matter left out.
 func pageWords(s string) int { return len(wordRe.FindAllString(withoutFront(s), -1)) }

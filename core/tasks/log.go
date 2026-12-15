@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"kedalio/core/frontmatter"
 )
 
 // A task's log is an episode page: `tasks/<id>/log.md`, kind episode, part_of the task. What happened to the task is an
@@ -18,7 +20,6 @@ var (
 	taskPathRe  = regexp.MustCompile(`^tasks/(t-[\w-]+)\.md$`)
 	summaryHead = regexp.MustCompile(`(?i)^##\s+(riassunto|summary)\s*$`)
 	entriesHead = regexp.MustCompile(`(?i)^##\s+(registro|log)\s*$`)
-	frontStrip  = regexp.MustCompile(`^---\n(?s:.*?)\n---\n?`)
 	h2Re        = regexp.MustCompile(`^##\s`)
 	bulletRe    = regexp.MustCompile(`^\s*[-*]\s+(.+)$`)
 	dayLineRe   = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\s*·\s*(.+)$`)
@@ -38,7 +39,7 @@ func TaskIDOf(path string) string {
 // summaryOf is the log page's summary section as written (heading and lines, no trailing blank), or "" when it has
 // none. It sits above the entries; the entries below stay as they are.
 func summaryOf(body string) string {
-	lines := strings.Split(frontStrip.ReplaceAllString(body, ""), "\n")
+	lines := strings.Split(frontmatter.Text(body), "\n")
 	from := -1
 	for i, l := range lines {
 		if summaryHead.MatchString(strings.TrimSpace(l)) {
@@ -81,7 +82,7 @@ func logBody(id, title string, lines []string, summary string) (string, error) {
 func logLines(body string) []string {
 	var out []string
 	skip := false
-	for _, l := range strings.Split(frontStrip.ReplaceAllString(body, ""), "\n") {
+	for _, l := range strings.Split(frontmatter.Text(body), "\n") {
 		if h2Re.MatchString(l) {
 			h := strings.TrimSpace(l)
 			switch {

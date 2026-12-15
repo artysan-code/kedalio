@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
 )
 
@@ -55,7 +56,7 @@ var notPlain = regexp.MustCompile("^\\s*([#>|-]|\\*|\\d+\\.|```)")
 // HasOpening reports whether the page says, in the first line under its title, what it is: a plain line, not a heading,
 // a list, a table, a quote or a code block. A page written before the rule, or by a tool that skips it, may have none.
 func HasOpening(body string) bool {
-	body = fmRe.ReplaceAllString(body, "")
+	body = frontmatter.Text(body)
 	first := true
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)

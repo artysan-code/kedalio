@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
 )
 
@@ -2146,7 +2147,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			continue
 		}
 		room := int(math.Floor(float64(run.budget)*w.FullShare)) - used
-		body := fmBlock.ReplaceAllString(d.Body, "")
+		body := frontmatter.Text(d.Body)
 		// over the share, what held before goes first, unless the question looks back
 		if Tokens(body) > room && !run.isPast {
 			body, _ = withoutHistory(body)

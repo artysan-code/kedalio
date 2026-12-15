@@ -1,9 +1,9 @@
 package memory
 
 import (
-	"regexp"
 	"strings"
-	"unicode/utf8"
+
+	"kedalio/core/frontmatter"
 )
 
 // Kind is what a page is: a `kind` in its front matter, one of five. `task` is a task page's own.
@@ -38,100 +38,12 @@ var (
 	AreasEN = Areas{"me", "projects", "clients", "people", "notes", "diary", "inbox"}
 )
 
-var (
-	fmRe   = regexp.MustCompile(`^---\n((?s:.*?))\n---\n?`)
-	fmLine = regexp.MustCompile(`^([A-Za-z_][\w-]*):\s*(.*?)\s*$`)
-	quoted = regexp.MustCompile(`^["'](.*)["']$`)
-)
-
 // FrontMatter returns the front matter's `key: value` lines, values as written (quotes taken off).
-func FrontMatter(body string) map[string]string {
-	out := map[string]string{}
-	m := fmRe.FindStringSubmatch(body)
-	if m == nil {
-		return out
-	}
-	for _, l := range strings.Split(m[1], "\n") {
-		if kv := fmLine.FindStringSubmatch(l); kv != nil {
-			out[kv[1]] = quoted.ReplaceAllString(kv[2], "$1")
-		}
-	}
-	return out
-}
+func FrontMatter(body string) map[string]string { return frontmatter.Fields(body) }
 
 // Aka returns the other names a page declares in its front matter `aka`: a list inline (`[a, b]`), a block list
 // (`- a` lines) or one name. A page known as "Qualificatore" under an English title is found by it.
-func Aka(body string) []string {
-	m := fmRe.FindStringSubmatch(body)
-	if m == nil {
-		return nil
-	}
-	var out []string
-	add := func(s string) {
-		s = strings.TrimSpace(quoted.ReplaceAllString(strings.TrimSpace(s), "$1"))
-		if s != "" && len(out) < maxAka && utf8.RuneCountInString(s) <= maxAkaLen {
-			out = append(out, s)
-		}
-	}
-	inBlock, inFlow := false, false
-	for _, l := range strings.Split(m[1], "\n") {
-		// a flow list over several lines is not read: its lines are skipped up to the closing bracket, never taken as names
-		if inFlow {
-			inFlow = !strings.Contains(l, "]")
-			continue
-		}
-		if kv := fmLine.FindStringSubmatch(l); kv != nil {
-			inBlock = false
-			if kv[1] != "aka" {
-				continue
-			}
-			v := kv[2]
-			switch {
-			case v == "":
-				inBlock = true
-			case strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]"):
-				for _, n := range splitList(v[1 : len(v)-1]) {
-					add(n)
-				}
-			case strings.HasPrefix(v, "["):
-				inFlow = true
-			default:
-				add(v)
-			}
-		} else if t := strings.TrimSpace(l); inBlock && strings.HasPrefix(t, "-") {
-			add(strings.TrimPrefix(t, "-"))
-		}
-	}
-	return out
-}
-
-// maxAka and maxAkaLen bound what a page can declare: a name is a handle, not a paragraph, and the list is read on every
-// recall.
-const (
-	maxAka    = 8
-	maxAkaLen = 80
-)
-
-// splitList cuts a flow list at its commas, except inside quotes: `"A, B", C` is two names.
-func splitList(s string) []string {
-	var out []string
-	var quote rune
-	start := 0
-	for i, r := range s {
-		switch {
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			}
-		case r == '"' || r == '\'':
-			quote = r
-		case r == ',':
-			out = append(out, s[start:i])
-			start = i + 1
-		}
-	}
-	return append(out, s[start:])
-}
+func Aka(body string) []string { return frontmatter.Aka(body) }
 
 // indexedBody is body as the search index reads it: the aka as a line opening the text, since the front matter is not
 // indexed and the title it keeps must stay the plain one (it is shown, and starts every breadcrumb).
@@ -140,7 +52,7 @@ func indexedBody(body string) string {
 	if len(aka) == 0 {
 		return body
 	}
-	end := len(fmRe.FindString(body))
+	end := frontmatter.End(body)
 	return body[:end] + "aka: " + strings.Join(aka, ", ") + "\n\n" + body[end:]
 }
 
@@ -158,29 +70,11 @@ type FMValue struct{ Key, Value string }
 // SetFrontMatter returns the body with the values set in its front matter (added, or replaced in place), the rest
 // untouched.
 func SetFrontMatter(body string, values ...FMValue) string {
-	m := fmRe.FindString(body)
-	var lines []string
-	if m != "" {
-		lines = strings.Split(fmRe.FindStringSubmatch(body)[1], "\n")
+	kv := make([]frontmatter.KV, len(values))
+	for i, v := range values {
+		kv[i] = frontmatter.KV(v)
 	}
-	for _, v := range values {
-		found := false
-		for i, l := range lines {
-			if strings.HasPrefix(l, v.Key+":") {
-				lines[i] = v.Key + ": " + v.Value
-				found = true
-				break
-			}
-		}
-		if !found {
-			lines = append(lines, v.Key+": "+v.Value)
-		}
-	}
-	rest := strings.TrimLeft(body, "\n")
-	if m != "" {
-		rest = body[len(m):]
-	}
-	return "---\n" + strings.Join(lines, "\n") + "\n---\n" + rest
+	return frontmatter.Set(body, kv...)
 }
 
 // KindIs is a kind with the optional free word that says what an entity is (person, project, organization…).

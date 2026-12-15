@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
 )
 
@@ -99,7 +100,7 @@ func weekCounts(stamps []string, now time.Time, weeks int) []int {
 
 // pageWords is the words of a page body, its front matter left out.
 func pageWords(body string) int {
-	return len(healthWord.FindAllString(fmRe.ReplaceAllString(body, ""), -1))
+	return len(healthWord.FindAllString(frontmatter.Text(body), -1))
 }
 
 // areaOf is the top folder of a path.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory"
 )
 
@@ -235,7 +236,7 @@ func ParseView(name, body string) (ViewQuery, error) {
 		limit = n
 	}
 	title := name
-	if m := viewTitle.FindStringSubmatch(frontStrip.ReplaceAllString(body, "")); m != nil {
+	if m := viewTitle.FindStringSubmatch(frontmatter.Text(body)); m != nil {
 		title = strings.TrimSpace(m[1])
 	}
 	return ViewQuery{

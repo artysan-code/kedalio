@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"kedalio/core/frontmatter"
 )
 
 // A task as its Markdown document, and back.
@@ -20,7 +22,6 @@ import (
 var notFront = []string{"notes", "rels", "relExtra"}
 
 var (
-	frontRe    = regexp.MustCompile(`^---\n((?s:.*?))\n---\n?((?s:.*))$`)
 	kvRe       = regexp.MustCompile(`^(\w+):\s*(.*)$`)
 	crlfRe     = regexp.MustCompile(`\r\n?`)
 	titleLine  = regexp.MustCompile(`^\s*#\s.*\n?`)
@@ -100,7 +101,12 @@ func ToFile(t Task) string {
 }
 
 func frontOf(text string) []string {
-	return frontRe.FindStringSubmatch(crlfRe.ReplaceAllString(text, "\n"))
+	text = crlfRe.ReplaceAllString(text, "\n")
+	inner, rest, ok := frontmatter.Split(text)
+	if !ok {
+		return nil
+	}
+	return []string{text, inner, rest}
 }
 
 func str(v any) (string, bool) { s, ok := v.(string); return s, ok }
