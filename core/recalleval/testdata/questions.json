@@ -77,6 +77,34 @@
     { "q": "tomato blight", "expect": ["notes/tomato-blight.md"], "mode": "search" },
     { "q": "a che punto è il Qualificatore", "expect": ["projects/lead-qualificator.md"] },
     { "q": "regole di punteggio del Qualificatore", "expect": ["projects/lead-qualificator.md"] },
-    { "q": "Qualificatore pricing decision", "expect": ["projects/lead-qualificator/pricing-decision.md"] }
+    { "q": "Qualificatore pricing decision", "expect": ["projects/lead-qualificator/pricing-decision.md"] },
+    { "q": "what is the tax deadline now", "expect": ["projects/tax-2025.md"], "kind": "update" },
+    { "q": "how do I bill a project today", "expect": ["notes/pricing-model.md"], "kind": "update" },
+    {
+      "q": "where does the scanner app keep its queue now",
+      "expect": ["clients/harbor-logistics.md"],
+      "kind": "update"
+    },
+    {
+      "q": "what is the current plan for the shop launch",
+      "expect": ["projects/website-redesign.md"],
+      "kind": "update"
+    },
+    { "q": "what happened on 17 October", "expect": ["diary/2026-10-17.md"], "kind": "time" },
+    { "q": "what did I write on 28 October", "expect": ["diary/2026-10-28.md"], "kind": "time" },
+    {
+      "q": "what happened in the first days of November",
+      "expect": ["diary/2026-11-02.md", "diary/2026-11-04.md"],
+      "kind": "time"
+    },
+    {
+      "q": "what was believed about the tax deadline before June 2026",
+      "expect": ["projects/tax-2025.md"],
+      "kind": "time"
+    },
+    { "q": "what is Alice's favourite opera", "expect": [], "kind": "none" },
+    { "q": "Zanzibar visa requirements", "expect": [], "kind": "none" },
+    { "q": "how much does the dentist charge", "expect": [], "kind": "none" },
+    { "q": "who is Dana Whitfield", "expect": [], "kind": "none" }
   ]
 }

@@ -168,6 +168,7 @@ func run(args []string, out io.Writer) error {
 		outcomes = append(outcomes, r.Outcome)
 	}
 	res.Totals = recalleval.ByMode(outcomes)
+	res.Kinds, res.None = recalleval.ByKind(outcomes), recalleval.NoneByMode(outcomes)
 	if c.sweep {
 		res.Sweep = sweep(base, &w8, func() []Asked { return askAll(h, qs, c) }, res.Questions)
 	}
@@ -202,6 +203,10 @@ type Result struct {
 	Limit     int    `json:"limit"`
 	// Totals are per mode.
 	Totals map[string]recalleval.Totals `json:"totals"`
+	// Kinds are the totals of the questions of a kind (update, time), by kind and mode; None those of kind none, by mode,
+	// left out of Totals.
+	Kinds map[string]map[string]recalleval.Totals `json:"kinds,omitempty"`
+	None  map[string]recalleval.NoneTotals        `json:"none,omitempty"`
 	// Weights are the overrides of -weights; none: recall's defaults.
 	Weights map[string]float64 `json:"weights,omitempty"`
 	// Sweep is the weight-by-weight report (-sweep).
@@ -235,6 +240,20 @@ func (r Result) summary(w io.Writer) {
 		t := r.Totals[m]
 		fmt.Fprintf(w, "%s: %d questions, %d errors, hit rate %.1f%%, MRR %.3f, rank-1 %.1f%%, noise %d\n",
 			m, t.Count, t.Errors, t.HitRate*100, t.MRR, t.Rank1Share*100, t.Noise)
+	}
+	for _, k := range []string{recalleval.KindUpdate, recalleval.KindTime} {
+		for _, m := range modes {
+			if t, ok := r.Kinds[k][m]; ok {
+				fmt.Fprintf(w, "%s %s: %d questions, %d errors, hit rate %.1f%%, MRR %.3f, rank-1 %.1f%%, noise %d\n",
+					k, m, t.Count, t.Errors, t.HitRate*100, t.MRR, t.Rank1Share*100, t.Noise)
+			}
+		}
+	}
+	for _, m := range modes {
+		if t, ok := r.None[m]; ok {
+			fmt.Fprintf(w, "none %s: %d questions, %d errors, %d passed (no page returned), %d answered\n",
+				m, t.Count, t.Errors, t.Passed, t.Answered)
+		}
 	}
 	if len(r.Weights) > 0 {
 		fmt.Fprintf(w, "weights overridden: %s\n", formatWeights(r.Weights))

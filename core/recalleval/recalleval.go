@@ -25,9 +25,23 @@ type Question struct {
 	Not []string `json:"not,omitempty"`
 	// Mode limits the question to one mode (recall or search); empty runs it in every mode asked for.
 	Mode string `json:"mode,omitempty"`
+	// Kind says what the question is about, so a change can be judged on the questions it is meant for: KindUpdate,
+	// KindTime, KindNone or empty. A KindNone question has an empty Expect.
+	Kind string `json:"kind,omitempty"`
 }
 
-// ParseQuestions reads {"questions": [{q, expect, not?, mode?}]}, the format of the archived harness.
+// The kinds of question.
+const (
+	// KindUpdate: the answer changed over time and the current one is expected.
+	KindUpdate = "update"
+	// KindTime: the question asks about a moment or a period.
+	KindTime = "time"
+	// KindNone: the memory holds no answer, so nothing should be returned as one. It is totalled apart (NoneTotals)
+	// and left out of Totals, so adding such questions moves no hit rate or MRR.
+	KindNone = "none"
+)
+
+// ParseQuestions reads {"questions": [{q, expect, not?, mode?, kind?}]}, the format of the archived harness.
 func ParseQuestions(raw []byte) ([]Question, error) {
 	var f struct {
 		Questions []Question `json:"questions"`
@@ -44,6 +58,10 @@ func ParseQuestions(raw []byte) ([]Question, error) {
 			return nil, fmt.Errorf("question %d lacks q or expect", i+1)
 		case q.Mode != "" && q.Mode != ModeRecall && q.Mode != ModeSearch:
 			return nil, fmt.Errorf("question %d: mode %q is neither %s nor %s", i+1, q.Mode, ModeRecall, ModeSearch)
+		case q.Kind != "" && q.Kind != KindUpdate && q.Kind != KindTime && q.Kind != KindNone:
+			return nil, fmt.Errorf("question %d: kind %q is not %s, %s or %s", i+1, q.Kind, KindUpdate, KindTime, KindNone)
+		case q.Kind == KindNone && len(q.Expect) > 0:
+			return nil, fmt.Errorf("question %d: a %s question expects no page", i+1, KindNone)
 		}
 	}
 	return f.Questions, nil
@@ -85,7 +103,11 @@ type Found struct {
 type Outcome struct {
 	Q     string  `json:"q"`
 	Mode  string  `json:"mode"`
+	Kind  string  `json:"kind,omitempty"`
 	Found []Found `json:"found"`
+	// Returned are, for a KindNone question, the pages the answer gave (in full or related; the nearest fallback is
+	// not an answer). None returned is a pass.
+	Returned []string `json:"returned,omitempty"`
 	// Noise are the `not` pages that came back.
 	Noise []string `json:"noise,omitempty"`
 	// Err is why the question could not be asked; an errored question is left out of the totals' rates.
@@ -109,7 +131,10 @@ func Score(q Question, mode string, a Answer) Outcome {
 	at := func(path string) int {
 		return slices.IndexFunc(order, func(s slot) bool { return s.path == path })
 	}
-	out := Outcome{Q: q.Q, Mode: mode, Found: []Found{}}
+	out := Outcome{Q: q.Q, Mode: mode, Kind: q.Kind, Found: []Found{}}
+	if q.Kind == KindNone {
+		out.Returned = append(append(out.Returned, a.Pages...), a.Related...)
+	}
 	for _, path := range q.Expect {
 		f := Found{Path: path}
 		if i := at(path); i >= 0 {
@@ -144,6 +169,7 @@ type Totals struct {
 func TotalsOf(outcomes []Outcome) Totals {
 	var expected, hit, noise, first1, ok int
 	var rr float64
+	outcomes = slices.DeleteFunc(slices.Clone(outcomes), func(o Outcome) bool { return o.Kind == KindNone })
 	for _, o := range outcomes {
 		if o.Err != "" {
 			continue
@@ -182,11 +208,69 @@ func TotalsOf(outcomes []Outcome) Totals {
 func ByMode(outcomes []Outcome) map[string]Totals {
 	groups := map[string][]Outcome{}
 	for _, o := range outcomes {
-		groups[o.Mode] = append(groups[o.Mode], o)
+		if o.Kind != KindNone {
+			groups[o.Mode] = append(groups[o.Mode], o)
+		}
 	}
 	out := map[string]Totals{}
 	for m, g := range groups {
 		out[m] = TotalsOf(g)
+	}
+	return out
+}
+
+// ByKind groups the totals of the questions that have a kind other than KindNone, by kind and then by mode. Nil when
+// there are none, so a file without kinds reports nothing more.
+func ByKind(outcomes []Outcome) map[string]map[string]Totals {
+	var out map[string]map[string]Totals
+	for _, k := range []string{KindUpdate, KindTime} {
+		var of []Outcome
+		for _, o := range outcomes {
+			if o.Kind == k {
+				of = append(of, o)
+			}
+		}
+		if len(of) == 0 {
+			continue
+		}
+		if out == nil {
+			out = map[string]map[string]Totals{}
+		}
+		out[k] = ByMode(of)
+	}
+	return out
+}
+
+// NoneTotals are what the eval reports for the KindNone questions of one mode.
+type NoneTotals struct {
+	Count  int `json:"count"`
+	Errors int `json:"errors"`
+	// Passed are the questions that returned no page as an answer, Answered those that returned at least one.
+	Passed   int `json:"passed"`
+	Answered int `json:"answered"`
+}
+
+// NoneByMode totals the KindNone outcomes by mode; nil when there are none.
+func NoneByMode(outcomes []Outcome) map[string]NoneTotals {
+	var out map[string]NoneTotals
+	for _, o := range outcomes {
+		if o.Kind != KindNone {
+			continue
+		}
+		if out == nil {
+			out = map[string]NoneTotals{}
+		}
+		t := out[o.Mode]
+		t.Count++
+		switch {
+		case o.Err != "":
+			t.Errors++
+		case len(o.Returned) == 0:
+			t.Passed++
+		default:
+			t.Answered++
+		}
+		out[o.Mode] = t
 	}
 	return out
 }

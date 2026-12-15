@@ -102,3 +102,42 @@ func TestByMode(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 }
+
+func TestParseQuestionsKind(t *testing.T) {
+	qs, err := ParseQuestions([]byte(`{"questions":[
+		{"q":"a","expect":["x.md"],"kind":"update"},{"q":"b","expect":["x.md"],"kind":"time"},
+		{"q":"c","expect":[],"kind":"none"},{"q":"d","expect":["x.md"]}]}`))
+	if err != nil || qs[0].Kind != KindUpdate || qs[1].Kind != KindTime || qs[2].Kind != KindNone || qs[3].Kind != "" {
+		t.Fatalf("got %+v, %v", qs, err)
+	}
+	for _, bad := range []string{`{"questions":[{"q":"x","expect":["a.md"],"kind":"other"}]}`,
+		`{"questions":[{"q":"x","expect":["a.md"],"kind":"none"}]}`} {
+		if _, err := ParseQuestions([]byte(bad)); err == nil {
+			t.Errorf("%s: want an error", bad)
+		}
+	}
+}
+
+func TestKindNoneIsTotalledApart(t *testing.T) {
+	none := Question{Q: "n", Expect: []string{}, Kind: KindNone}
+	upd := Question{Q: "u", Expect: []string{"a.md"}, Kind: KindUpdate}
+	outs := []Outcome{
+		Score(upd, ModeRecall, Answer{Pages: []string{"a.md"}}),
+		Score(none, ModeRecall, Answer{Nearest: []string{"b.md"}}),                // the fallback is not an answer
+		Score(none, ModeRecall, Answer{Pages: []string{"b.md"}}),                  // an answer: fails
+		Score(none, ModeRecall, Answer{Related: []string{"c.md"}}),                // an answer: fails
+		{Q: "e", Mode: ModeRecall, Kind: KindNone, Err: "boom", Found: []Found{}}, // errored
+	}
+	if got := ByMode(outs)[ModeRecall]; got.Count != 1 || got.HitRate != 1 || got.MRR != 1 {
+		t.Errorf("none questions moved the totals: %+v", got)
+	}
+	if got := NoneByMode(outs)[ModeRecall]; got != (NoneTotals{Count: 4, Errors: 1, Passed: 1, Answered: 2}) {
+		t.Errorf("none totals %+v", got)
+	}
+	if got := ByKind(outs)[KindUpdate][ModeRecall]; got.Count != 1 || got.HitRate != 1 {
+		t.Errorf("update totals %+v", got)
+	}
+	if ByKind(outs[:0]) != nil || NoneByMode(outs[:1]) != nil {
+		t.Error("a file without the kind reports totals for it")
+	}
+}

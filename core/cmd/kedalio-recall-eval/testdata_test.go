@@ -9,11 +9,14 @@ import (
 const fictionalMemory = "../../recalleval/testdata"
 
 // TestFictionalMemoryRecallStaysAboveItsFloor is the one check of recall's quality that CI runs: the made-up memory of
-// alice (core/recalleval/testdata) asked 43 questions with words only, so the result is the same on every machine.
+// alice (core/recalleval/testdata) asked 52 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 84.3%, MRR 0.686, rank-1 58.1%, noise 2
-//	search: hit rate 88.2%, MRR 0.786, rank-1 69.8%, noise 4
+//	recall: hit rate 82.0%, MRR 0.687, rank-1 59.6%, noise 2
+//	search: hit rate 85.2%, MRR 0.765, rank-1 67.3%, noise 4
+//
+// (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
+// were added)
 //
 // The floors sit about five points below. A change that lowers recall under them is a regression, or a trade that
 // deserves a look at the per-question ranks (-json) before the floor is moved; raise the floors when recall gets better.
@@ -28,12 +31,29 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]
-		if got.Count != 44 || got.Errors != 0 {
+		if got.Count != 52 || got.Errors != 0 {
 			t.Errorf("%s: %d questions, %d errors", mode, got.Count, got.Errors)
 		}
 		if got.HitRate < f.hit || got.MRR < f.mrr || got.Rank1Share < f.rank1 || got.Noise > f.noise {
 			t.Errorf("%s fell under its floor: hit %.3f (min %.2f), MRR %.3f (min %.2f), rank-1 %.3f (min %.2f), noise %d (max %d)",
 				mode, got.HitRate, f.hit, got.MRR, f.mrr, got.Rank1Share, f.rank1, got.Noise, f.noise)
+		}
+	}
+}
+
+// TestFictionalMemoryReportsTotalsPerKind checks that the kinds are totalled and that kind none stays out of the
+// totals above. Today recall wrongly answers one of the four questions that have no answer and search three (the
+// nearest fallback is not counted): that weakness is why they are in the set, so only the counts are checked here.
+func TestFictionalMemoryReportsTotalsPerKind(t *testing.T) {
+	_, res, _ := evalRun(t, "-testdata", fictionalMemory)
+	for _, mode := range []string{"recall", "search"} {
+		for _, k := range []string{"update", "time"} {
+			if got := res.Kinds[k][mode]; got.Count != 4 || got.Errors != 0 || got.HitRate < 0.5 {
+				t.Errorf("%s %s: %+v", k, mode, got)
+			}
+		}
+		if got := res.None[mode]; got.Count != 4 || got.Errors != 0 || got.Passed+got.Answered != 4 {
+			t.Errorf("none %s: %+v", mode, got)
 		}
 	}
 }

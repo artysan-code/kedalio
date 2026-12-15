@@ -18,7 +18,9 @@ func askAll(h http.Handler, qs []recalleval.Question, c config) []Asked {
 	var out []Asked
 	for _, q := range qs {
 		for _, mode := range recalleval.Modes(q, c.mode) {
-			out = append(out, ask(h, q, mode, c))
+			a := ask(h, q, mode, c)
+			a.Kind = q.Kind // an errored question has no Score to carry it
+			out = append(out, a)
 		}
 	}
 	return out

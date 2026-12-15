@@ -43,6 +43,15 @@ search the results. A document of a collection takes its place too, as `doc:<id>
 pages after it rank where the tool shows them. A question of time is searched without its time words, so its vector is the one of what remains:
 if it is missing, the run lists the text under `missing_vectors`, and you add it to the vectors file by hand.
 
+`kind` is optional too and says what the question is about, so a change is judged on the questions it is meant for:
+`update` (the answer changed over time and the current one is expected), `time` (it asks about a moment or a period), or
+`none` (the memory has no answer, so `expect` must be empty). Any other value is an error when the file is read. The
+summary and the JSON add the totals of `update` and `time` per mode (`kinds` in the JSON), laid out like the totals
+above. A `none` question is totalled apart (`none` in the JSON) and left out of the totals above, so it moves no hit
+rate or MRR: it passes when no page comes back as an answer (the pages in full and the related ones for recall, the
+results for search; the nearest fallback is not an answer), and the totals count `passed` and `answered`. The questions
+that return pages are listed under `returned` in the JSON. A file with no kinds gives the same output as before.
+
 ## Running it
 
 ```sh
