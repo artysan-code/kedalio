@@ -443,10 +443,9 @@
     }
     if (!m || mode !== "map") return;
     if (e.key === "Escape") {
-      if (pv && !pv.hidden) {
-        m.select(null);
-        canvas.focus({ preventScroll: true });
-      } else goChat();
+      // one Esc back to the question: it closes the preview too
+      if (pv && !pv.hidden) m.select(null);
+      goChat();
       e.preventDefault();
       return;
     }
@@ -524,6 +523,7 @@
   const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   function render() {
     plist.replaceChildren();
+    let group = "";
     items.forEach((it, i) => {
       const li = el("li", i === cur ? "on" : "");
       li.id = "pi-" + i;
@@ -531,6 +531,12 @@
       li.setAttribute("aria-selected", i === cur ? "true" : "false");
       li.append(el("span", "", it.label), el("small", "", it.hint || ""));
       li.addEventListener("click", () => run(it));
+      if (it.group && it.group !== group) {
+        group = it.group;
+        const gh = el("li", "grp", group);
+        gh.setAttribute("role", "presentation");
+        plist.append(gh);
+      }
       plist.append(li);
     });
     if (!items.length) plist.append(el("li", "none", t("shell.pal.none")));
@@ -560,12 +566,12 @@
     const f = fold(text);
     const dest = destinations()
       .filter((d) => !f || fold(d[0]).includes(f))
-      .map((d) => ({ label: d[0], hint: d[1], run: d[2] }));
+      .map((d) => ({ label: d[0], group: d[1], run: d[2] }));
     items = dest.concat(found);
     if ([...text].length >= 2 && text !== searched) {
       items.push({
         label: t("shell.pal.search", text),
-        hint: t("shell.pal.pages"),
+        group: t("shell.pal.actions"),
         run: () => searchPages(),
         stay: true,
       });
@@ -589,7 +595,7 @@
       return refresh();
     }
     if (n !== searchN || !d || d.status !== "ready") return refresh();
-    found = d.hits.slice(0, 8).map((h) => ({ label: h.title, hint: h.area, run: () => (location.href = h.href) }));
+    found = d.hits.slice(0, 8).map((h) => ({ label: h.title, group: t("shell.pal.pages"), hint: h.area, run: () => (location.href = h.href) }));
     cur = 0;
     refresh();
   }

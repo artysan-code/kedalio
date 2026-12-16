@@ -55,6 +55,7 @@ var shellWords = map[string][2]string{
 	"shell.pal.ph":          {"Go to… or find a page…", "Vai a… o trova una pagina…"},
 	"shell.pal.go":          {"Go to", "Vai a"},
 	"shell.pal.pages":       {"Pages", "Pagine"},
+	"shell.pal.actions":     {"Actions", "Azioni"},
 	"shell.pal.none":        {"Nothing found", "Non ho trovato niente"},
 	"shell.pal.keys":        {"↑ ↓ choose · Enter open · Esc close", "↑ ↓ scegli · Invio apri · Esc chiudi"},
 	"shell.pal.searching":   {"Searching the pages…", "Cerco tra le pagine…"},
@@ -77,7 +78,7 @@ var shellJSKeys = []string{
 	"shell.map.nowebgl", "shell.map.error", "shell.map.slow", "shell.ask.hint.nomap",
 	"shell.found.one", "shell.found.other", "shell.found.none", "shell.found.more", "shell.found.fail", "shell.searching",
 	"shell.pv", "shell.pv.open", "shell.pv.close", "shell.pv.links", "shell.pv.none", "shell.pv.near", "shell.pv.updated",
-	"shell.pal", "shell.pal.input", "shell.pal.ph", "shell.pal.go", "shell.pal.pages", "shell.pal.none", "shell.pal.searching", "shell.pal.search", "shell.pal.count.one", "shell.pal.count.other",
+	"shell.pal", "shell.pal.input", "shell.pal.ph", "shell.pal.go", "shell.pal.pages", "shell.pal.actions", "shell.pal.none", "shell.pal.searching", "shell.pal.search", "shell.pal.count.one", "shell.pal.count.other",
 	"shell.list.none", "shell.list.close", "shell.live", "shell.home", "shell.fullmap", "shell.list", "map.nolinks", "map.area.root",
 	"nav.pages", "nav.due", "nav.unanswered", "nav.activity", "nav.map",
 }

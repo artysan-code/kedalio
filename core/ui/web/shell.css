@@ -37,7 +37,28 @@
   flex-direction: column;
 }
 #palette::backdrop {
-  background: rgba(10, 10, 14, 0.4);
+  background: rgba(245, 245, 247, 0.4);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #palette::backdrop {
+    background: rgba(8, 8, 12, 0.4);
+  }
+}
+:root[data-theme="dark"] #palette::backdrop {
+  background: rgba(8, 8, 12, 0.4);
+}
+:root[data-theme="light"] #palette::backdrop {
+  background: rgba(245, 245, 247, 0.4);
+}
+#plist li.grp {
+  min-height: 28px;
+  padding: var(--s3) var(--s3) 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: default;
 }
 .pal-in {
   display: flex;
@@ -398,17 +419,27 @@ body.map #maphint {
 }
 .pv-actions .btn,
 .links button {
-  min-height: 44px;
-  padding: 0 var(--s4);
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--surface);
-  color: var(--text);
-  font: 500 14px/1 var(--sans);
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 14px/1.4 var(--sans);
+  text-align: left;
   cursor: pointer;
 }
+.pv-actions .btn:hover,
 .links button:hover {
-  background: var(--accent-soft);
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .pv-actions .btn,
+  .links button {
+    min-height: 44px;
+  }
 }
 #mapnote {
   position: fixed;
@@ -474,13 +505,13 @@ body.map #maphint {
 }
 .links {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
+  flex-direction: column;
+  align-items: flex-start;
 }
 .pv-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2);
+  gap: var(--s2) var(--s5);
   margin-top: var(--s4);
 }
 .pv-actions .btn {
@@ -489,9 +520,8 @@ body.map #maphint {
   text-decoration: none;
 }
 .pv-actions .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 /* the pages as a list: on top of everything when asked for, in the page when the Map is not there */
