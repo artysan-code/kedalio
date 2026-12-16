@@ -389,7 +389,8 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, erro
 		}
 		results = append(results, found...)
 	}
-	if len(results) == 0 {
+	// a search narrowed to a version that finds nothing is no unanswered question
+	if len(results) == 0 && a.Version == "" {
 		noteOf(ctx).unanswered(a.Query)
 	}
 	out := struct {

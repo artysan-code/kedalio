@@ -245,7 +245,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	}
 	// the log of calls: its own tables under its own name, so a database this opens still starts under the release before
 	mask := maskWith(v.Mask, o.EmbedAPIKey)
-	if inst.act, err = activity.New(ctx, sqldb, mask); err != nil {
+	if inst.act, err = activity.New(ctx, sqldb, mask, nil); err != nil {
 		return nil, err
 	}
 	if o.Stdio && o.Token == "" {

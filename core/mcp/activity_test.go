@@ -19,7 +19,7 @@ func logRig(t *testing.T, r *rig, mask func(string) string) (*activity.Log, *sql
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := activity.New(ctx, d, mask)
+	l, err := activity.New(ctx, d, mask, r.srv.questionSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,22 +178,76 @@ func TestActivityIsTheOwnersOnly(t *testing.T) {
 	}
 }
 
-// The log must not slow a read: run with `go test ./core/mcp -run xxx -bench MemoryRead`; the two differ by less than the noise.
-func benchRead(b *testing.B, logged bool) {
-	t := &testing.T{}
+// The log must not slow a read: the two timings are logged (go test ./core/mcp -run ReadWithLog -v); they differ by less
+// than the noise.
+func timeRead(t *testing.T, logged bool) testing.BenchmarkResult {
 	r := newOpsRig(t)
 	if logged {
 		logRig(t, r, nil)
 	}
 	s := r.session(t)
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/a.md", "body": "# A\n\nsome text\n", "base_rev": 0})
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if _, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_read", Arguments: map[string]any{"path": "notes/a.md"}}); err != nil {
-			b.Fatal(err)
+	return testing.Benchmark(func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			if _, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_read", Arguments: map[string]any{"path": "notes/a.md"}}); err != nil {
+				b.Fatal(err)
+			}
 		}
+	})
+}
+
+func TestReadWithLogTiming(t *testing.T) {
+	without, with := timeRead(t, false), timeRead(t, true)
+	t.Logf("memory_read: %d ns/op without the log, %d with it", without.NsPerOp(), with.NsPerOp())
+}
+
+func TestSecretsAndCallersTextStayOutOfTheLog(t *testing.T) {
+	r := newOpsRig(t)
+	l, d := logRig(t, r, nil)
+	s := r.session(t)
+	for _, q := range []string{"pass" + "word: hunter2 quetzal", "what is api_" + "key=Abcd" + "1234efgh for", "gh" + "p_" + strings.Repeat("a1", 18) + " where"} {
+		mustCall(t, s, "memory_recall", map[string]any{"query": q})
+	}
+	mustCall(t, s, "memory_recall", map[string]any{"query": "plain unknown quetzal"})
+	call(t, s, "memory_read", map[string]any{"path": "pass" + "word: hunter2 secret sentence"})
+	call(t, s, "memory_read", map[string]any{"path": "notes/missing.md"})
+	call(t, s, "memory_write", map[string]any{"op": "move", "from": "notes/a.md", "to": "notes/b.md"})
+	call(t, s, "tasks_list", map[string]any{"from": "2026-01-01", "to": "2026-02-01"})
+	call(t, s, "memory_recall", map[string]any{"mode": "search", "query": "nothing at all zzv", "version": "9"})
+	l.Flush()
+	var all string
+	if err := d.QueryRow(`select group_concat(paths || '|' || coalesce(question, ''), char(10)) from activity`).Scan(&all); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"hunter2", "Abcd" + "1234", "gh" + "p_", "secret sentence", "2026-01-01", "2026-02-01", "zzv"} {
+		if strings.Contains(all, bad) {
+			t.Errorf("%q is in the log:\n%s", bad, all)
+		}
+	}
+	if rows(t, d, "question = 'plain unknown quetzal'") != 1 || rows(t, d, "paths = 'notes/missing.md'") != 1 || rows(t, d, "paths = 'notes/a.md\nnotes/b.md'") != 1 {
+		t.Errorf("what is plain was not kept:\n%s", all)
+	}
+	if rows(t, d, "tool = 'memory_recall' and op = 'search'") != 1 || rows(t, d, "op = 'search' and outcome = 'nothing'") != 0 {
+		t.Error("a search narrowed by a version counts as unanswered")
 	}
 }
 
-func BenchmarkMemoryReadNoLog(b *testing.B)   { benchRead(b, false) }
-func BenchmarkMemoryReadWithLog(b *testing.B) { benchRead(b, true) }
+func TestAPanickingCallLeavesAnErrorRow(t *testing.T) {
+	r := newOpsRig(t)
+	l, d := logRig(t, r, nil)
+	h := r.srv.recorded(r.srv.tools["memory_read"], func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		panic("boom")
+	})
+	func() {
+		defer func() {
+			if recover() != "boom" {
+				t.Error("the panic did not go on")
+			}
+		}()
+		h(ctx, &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: "memory_read", Arguments: []byte(`{}`)}})
+	}()
+	l.Flush()
+	if rows(t, d, "tool = 'memory_read' and outcome = 'error'") != 1 {
+		t.Fatal("no error row")
+	}
+}

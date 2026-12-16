@@ -88,8 +88,9 @@ var Defaults = Settings{Log: true, Questions: true, Days: 90}
 
 // Log is the log of one database. Several processes may share the database, each with its own Log.
 type Log struct {
-	db   *sql.DB
-	mask func(string) string
+	db     *sql.DB
+	mask   func(string) string
+	secret func(string) bool
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 
@@ -109,12 +110,13 @@ type Log struct {
 	lastPurge time.Time
 }
 
-// New migrates the tables and starts the writer. mask hides secrets in a question; nil leaves it as it is.
-func New(ctx context.Context, d *sql.DB, mask func(string) string) (*Log, error) {
+// New migrates the tables and starts the writer. mask hides secrets in a path; secret says whether a question looks like
+// one (the rules of the memory's own writes, and stricter): such a question keeps no text. Either may be nil.
+func New(ctx context.Context, d *sql.DB, mask func(string) string, secret func(string) bool) (*Log, error) {
 	if err := Migrate(ctx, d); err != nil {
 		return nil, err
 	}
-	l := &Log{db: d, mask: mask, queue: make(chan Entry, queueSize), wake: make(chan struct{}, 1), done: make(chan struct{})}
+	l := &Log{db: d, mask: mask, secret: secret, queue: make(chan Entry, queueSize), wake: make(chan struct{}, 1), done: make(chan struct{})}
 	s, err := l.Settings(ctx)
 	if err != nil {
 		return nil, err
@@ -125,6 +127,9 @@ func New(ctx context.Context, d *sql.DB, mask func(string) string) (*Log, error)
 	go l.run()
 	return l, nil
 }
+
+// SetSecret sets the rule that keeps a question's text out (mcp.New does, with the memory's own); before any call is recorded.
+func (l *Log) SetSecret(f func(string) bool) { l.secret = f }
 
 func (l *Log) now() time.Time {
 	if l.Now != nil {
@@ -165,7 +170,7 @@ func (l *Log) cleanQuestion(q string, keep bool) string {
 	if q == "" || !keep {
 		return ""
 	}
-	if l.mask != nil && l.mask(q) != q {
+	if l.mask != nil && l.mask(q) != q || l.secret != nil && l.secret(q) {
 		return ""
 	}
 	if utf8.RuneCountInString(q) > QuestionChars {
@@ -408,6 +413,11 @@ func (l *Log) Set(ctx context.Context, p Patch) (Settings, error) {
 	}
 	if p.Days != nil {
 		if err := put("days", strconv.Itoa(*p.Days)); err != nil {
+			return Settings{}, err
+		}
+		// a shorter time clears the older texts at once
+		if _, err := tx.ExecContext(ctx, "update activity set question = null where question is not null and at < ?",
+			l.now().Add(-time.Duration(*p.Days)*24*time.Hour).UnixMilli()); err != nil {
 			return Settings{}, err
 		}
 	}

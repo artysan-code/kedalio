@@ -3,11 +3,14 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"kedalio/core/activity"
+	"kedalio/core/memory"
+	"kedalio/core/vault"
 	"kedalio/protocol"
 )
 
@@ -51,7 +54,16 @@ func (s *Server) recorded(t *tool, dispatch sdk.ToolHandler) sdk.ToolHandler {
 		}
 		n := &callNote{}
 		start := time.Now()
+		finished := false
+		// a call that panics leaves its row (an error) and the panic goes on as before
+		defer func() {
+			if !finished {
+				n.core = true
+				s.recordCall(ctx, t, req.Params.Arguments, n, nil, nil, time.Since(start))
+			}
+		}()
 		res, err := dispatch(context.WithValue(ctx, noteKey{}, n), req)
+		finished = true
 		s.recordCall(ctx, t, req.Params.Arguments, n, res, err, time.Since(start))
 		return res, err
 	}
@@ -93,7 +105,20 @@ func (s *Server) recordCall(ctx context.Context, t *tool, raw json.RawMessage, n
 	if s.cfg.Mask != nil {
 		by = s.cfg.Mask(by)
 	}
-	s.cfg.Activity.Record(activity.Entry{By: by, Tool: t.name, Op: op, Paths: []string{a.Path, a.From, a.To},
+	var paths []string
+	switch {
+	case t.name == protocol.ToolMemoryWrite && op == "move":
+		paths = []string{a.From, a.To}
+	case t.name == protocol.ToolMemoryWrite, t.name == protocol.ToolMemoryRead, t.name == protocol.ToolMemoryDelete && op == "page":
+		paths = []string{a.Path}
+	}
+	kept := paths[:0]
+	for _, p := range paths {
+		if s.recordablePath(p) {
+			kept = append(kept, p)
+		}
+	}
+	s.cfg.Activity.Record(activity.Entry{By: by, Tool: t.name, Op: op, Paths: kept,
 		Outcome: outcome, MS: int(took.Milliseconds()), Question: n.question})
 }
 
@@ -140,4 +165,30 @@ func (s *Server) activitySetting(ctx context.Context, value json.RawMessage) (an
 		}
 	}
 	return map[string]any{"key": keyActivity, "value": cur}, err
+}
+
+// recordablePath is whether a path the caller gave is kept in the log: the shape of a page path (no spaces, no «name: value»
+// or «name=value») that the memory would accept and that holds no secret. Anything else is a caller's text and is left out.
+func (s *Server) recordablePath(p string) bool {
+	if p == "" || strings.ContainsAny(p, " \t\r\n:=") {
+		return false
+	}
+	if _, err := memory.CleanPath(p); err != nil {
+		return false
+	}
+	return !s.pathSecret(p)
+}
+
+// questionSecret is whether a question may hold a secret: the rules of what the memory refuses to keep, and stricter, a
+// word shaped like a token counts. A question that may keeps no text.
+func (s *Server) questionSecret(q string) bool {
+	if s.looksSecret(q) || s.pathSecret(q) {
+		return true
+	}
+	for _, w := range strings.Fields(q) {
+		if vault.TokenLike(w) {
+			return true
+		}
+	}
+	return false
 }

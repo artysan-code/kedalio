@@ -153,6 +153,9 @@ func New(cfg Config) (*Server, error) {
 		s.servers[p] = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsFor(p)})
 	}
 	s.servers[ingestPolicy] = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsFor(ingestPolicy)})
+	if cfg.Activity != nil {
+		cfg.Activity.SetSecret(s.questionSecret)
+	}
 	// a task closed leaves its line in the diary
 	if cfg.Tasks.Diary == nil {
 		cfg.Tasks.Diary = s.diaryLine

@@ -14,12 +14,16 @@ import (
 var ctx = context.Background()
 
 func openAt(t *testing.T, path string, mask func(string) string) (*Log, *sql.DB) {
+	return openSecret(t, path, mask, nil)
+}
+
+func openSecret(t *testing.T, path string, mask func(string) string, secret func(string) bool) (*Log, *sql.DB) {
 	t.Helper()
 	d, err := db.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := New(ctx, d, mask)
+	l, err := New(ctx, d, mask, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +274,7 @@ func BenchmarkRecord(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer d.Close()
-	l, err := New(ctx, d, nil)
+	l, err := New(ctx, d, nil, nil)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -278,5 +282,32 @@ func BenchmarkRecord(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		l.Record(Entry{By: "owner", Tool: "memory_read", Paths: []string{"notes/a.md"}, Outcome: OK})
+	}
+}
+
+func TestSecretRuleKeepsNoText(t *testing.T) {
+	secret := func(s string) bool { return strings.Contains(s, "pass" + "word:") || strings.Contains(s, "api_" + "key=") }
+	l, d := openSecret(t, filepath.Join(t.TempDir(), "a.db"), nil, secret)
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "pass" + "word: hunter2 quetzal"})
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "the api_" + "key=Abcd" + "1234efgh thing"})
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "plain"})
+	l.Flush()
+	if n := count(t, d, "question is not null"); n != 1 || count(t, d, "1") != 3 {
+		t.Fatalf("%d texts", n)
+	}
+}
+
+func TestLoweringDaysClearsOlderTextsAtOnce(t *testing.T) {
+	l, d := open(t)
+	now := time.Now()
+	l.Record(Entry{At: now.Add(-10 * 24 * time.Hour), Tool: "q", Outcome: Nothing, Question: "old"})
+	l.Record(Entry{At: now.Add(-time.Hour), Tool: "q", Outcome: Nothing, Question: "new"})
+	l.Flush()
+	three := 3
+	if _, err := l.Set(ctx, Patch{Days: &three}); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, d, "question = 'old'") != 0 || count(t, d, "question = 'new'") != 1 {
+		t.Fatal("the older text stayed")
 	}
 }
