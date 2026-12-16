@@ -5,4 +5,5 @@ package features
 // until the owner turns it on, and while off it shows in no tool list and no instructions.
 var Registry = []Feature{
 	{Name: "asof", Line: "memory_recall can answer from the memory as it was on a past day (words only, no collection documents).", Instruction: "memory_recall takes as_of (YYYY-MM-DD) in modes recall and search: the memory as it was at the end of that day, from its saved revisions, by words only and without collection documents; use it only when asked how things stood then, and say the day in the answer."},
+	{Name: "reminders", Line: "An open task comes back with a recall that talks about what the task is about, at most three.", Instruction: "While reminders is on, a memory_recall answer may carry reminders (open tasks about the pages it returned): tell the owner about them, do not act on them unasked."},
 }

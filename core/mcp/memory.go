@@ -264,6 +264,10 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	s.fitRecall(&out, a.Budget)
 	// said last: the budget's cut counts the notes it has, this one is not cut
 	out.Notes = append(out.Notes, v.notes...)
+	// a past day has no reminders: the tasks asked about are today's
+	if v.asOf == "" {
+		out.Reminders = s.remindersFor(ctx, a.Query, out.Pages)
+	}
 	return out, nil
 }
 
@@ -279,6 +283,8 @@ type recallOut struct {
 	Nearest   []foundOut         `json:"nearest,omitempty"`
 	// AsOf is the day and zone of a past day's answer (the feature asof); absent for the live memory
 	AsOf string `json:"as_of,omitempty"`
+	// Reminders are the open tasks about the pages above, only while the feature reminders is on (reminders.go).
+	Reminders []tasks.Reminder `json:"reminders,omitempty"`
 }
 
 // maxBudget is the most tokens memory_recall answers with whatever the caller asks: 12000 was 48k characters into the

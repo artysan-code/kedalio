@@ -207,8 +207,17 @@ deletion (highest revision, not latest stamp: `SetStamps` moves the time of a re
 index and the tasks' tables, so the unchanged recall and search run over it. It has no vectors (words only) and no collection
 documents, and the answer says so, with the day in `as_of`. `AsOfCache` keeps at most two snapshots, builds each once however
 many ask, drops one after ten minutes idle or an hour of life, and rebuilds a snapshot of today on every write and of a past
-day after a redaction or a stamp, from any process (a one-row table `asof_epoch`, under its own migration name «asof», is bumped in that transaction). The ages of pages are approximate: a page's created day is its first saved revision. Builds run two at a time. No table is added to the live database. Measured on a copy of a real memory (4.7k pages,
+day after a redaction or a stamp, from any process (a one-row table `asof_epoch`, under its own migration name «asof», is bumped in that transaction). The ages of pages are approximate: a page's created day is its first saved revision. Builds run two at a time. Measured on a copy of a real memory (4.7k pages,
 184 MB): the first question of a day takes about a second, later ones 20 ms, peak memory 67 MB (`docs/recall-eval.md`).
+
+**Reminders** (feature `reminders`): while on, a `memory_recall` answer (not the search mode, not an empty question) adds a
+`reminders` key built after the pages are fixed and the budget applied, so it changes neither ranking nor pages. It holds at
+most three open tasks (todo, doing, waiting; not snoozed) whose `about` names a page of the answer (`tasks.Book.Reminders`,
+one indexed query on `task_rels`, the overdue first, then by day, then by id); a task that is itself a page of the answer is
+repeated only when its day is today or past. No task about those pages: no key. A narrowed client gets them only if its
+policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not counted in `tokens` (about 200 characters each, so a
+very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
+aliases and hubs are not followed.
 
 ## Migrations
 
