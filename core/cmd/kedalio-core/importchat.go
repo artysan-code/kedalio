@@ -41,7 +41,7 @@ const (
 	waitsForOwnerLine = "why: token: from import-chat, waits for the owner"
 )
 
-const importChatUsage = "usage: kedalio-core import-chat [-data dir] [-chats N|all] [-source chatgpt|claude] [-write] <export> [<export> ...]"
+const importChatUsage = "usage: kedalio-core import-chat [-data dir] [-chats N|all] [-source chatgpt|claude] [-write] <export> [<export> ...]\n       kedalio-core import-chat [-data dir] -clear [-discard]"
 
 // runImportChat is `kedalio-core import-chat`: what ChatGPT and Claude give a person who asks for their data (the zip
 // of the export, the memories copied from their settings as a text or CSV file) goes into the inbox, where the owner
@@ -56,10 +56,18 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	chats := fs.String("chats", "50", "how many conversations to bring, the newest first (a number, or all); memories are always all")
 	source := fs.String("source", "", "where a plain text or CSV file comes from (chatgpt or claude), when its name does not say")
 	write := fs.Bool("write", false, "add the lines to the inbox; without it nothing is written")
+	clear := fs.Bool("clear", false, "take out of the inbox the lines this command brought that now stand on a page")
+	discard := fs.Bool("discard", false, "with -clear: also the lines that are not on a page (the person chose not to keep them)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w; %s", err, importChatUsage)
 	}
-	if fs.NArg() == 0 {
+	if *discard && !*clear {
+		return fmt.Errorf("-discard goes with -clear; %s", importChatUsage)
+	}
+	if *clear && fs.NArg() > 0 {
+		return errNoClearPaths
+	}
+	if fs.NArg() == 0 && !*clear {
 		return errors.New(importChatUsage)
 	}
 	n := -1
@@ -78,6 +86,14 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 		*data = dir
+	}
+	if *clear {
+		w, err := openChatImport(ctx, *data, true)
+		if err != nil {
+			return err
+		}
+		defer w.close()
+		return clearInbox(ctx, w, *discard, out)
 	}
 	res, err := chatimport.Load(fs.Args(), chatimport.Options{Chats: n, Source: *source})
 	if err != nil {

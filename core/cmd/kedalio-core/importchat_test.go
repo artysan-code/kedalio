@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -218,3 +219,68 @@ func TestImportChatBringsWhatFitsAndTheRestOnTheNextRun(t *testing.T) {
 		t.Fatalf("after the rounds %d of 300 lines came in", len(seen))
 	}
 }
+
+func TestImportChatClearTakesOutWhatStandsOnAPageAndOnlyThat(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	ctx := context.Background()
+	inbox := memory.LanguageNamed("English").Areas.Inbox + "/inbox.md"
+	// a line of the owner's own, which must stay whatever happens
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := memory.New(d, nil).WriteAt(ctx, inbox, "# Inbox\n\nLines wait here.\n\n- 2026-12-16 10:00 Buy milk\n", "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if out, err := runChat(t, "-data", data, "-write", chatExport(t)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// the assistant copies two lines to a page as they stand (the head, day and time, is the inbox's)
+	var copied []string
+	for _, l := range strings.Split(inboxBody(t, data), "\n") {
+		if strings.Contains(l, "import:") && (strings.Contains(l, "Prefers tea") || strings.Contains(l, "Miso")) {
+			copied = append(copied, strings.TrimSpace(inboxHeadForTest.ReplaceAllString(l, "")))
+		}
+	}
+	if len(copied) != 2 {
+		t.Fatalf("expected two lines to copy, got %v", copied)
+	}
+	d, err = openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := "# About Mara\n\nWhat Mara said about herself.\n\n- " + strings.Join(copied, "\n- ") + "\n"
+	if _, err := memory.New(d, nil).WriteAt(ctx, "me/about-mara.md", page, "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+
+	out, err := runChat(t, "-data", data, "-clear")
+	if err != nil || !strings.Contains(out, "Took 2 lines out of the inbox") || !strings.Contains(out, "2 lines brought by import-chat still wait") {
+		t.Fatalf("clear: %v\n%s", err, out)
+	}
+	body := inboxBody(t, data)
+	if !strings.Contains(body, "Buy milk") || strings.Contains(body, "Prefers tea") || !strings.Contains(body, "«Trip»") {
+		t.Fatalf("the owner's line stays, the placed ones go, the others wait:\n%s", body)
+	}
+	if out, err = runChat(t, "-data", data, "-clear"); err != nil || !strings.Contains(out, "Nothing to take out") {
+		t.Fatalf("a second clear: %v\n%s", err, out)
+	}
+	if out, err = runChat(t, "-data", data, "-clear", "-discard"); err != nil || !strings.Contains(out, "2 you chose not to keep") {
+		t.Fatalf("discard: %v\n%s", err, out)
+	}
+	if b := inboxBody(t, data); strings.Contains(b, "import:") || !strings.Contains(b, "Buy milk") {
+		t.Fatalf("after discard only the owner's line is left:\n%s", b)
+	}
+	// and none of them comes back
+	if out, err = runChat(t, "-data", data, "-write", chatExport(t)); err != nil || !strings.Contains(out, "Already brought before: 4") {
+		t.Fatalf("a run after clearing: %v\n%s", err, out)
+	}
+	if _, err := runChat(t, "-clear", "somefile"); err == nil {
+		t.Fatal("-clear with a file is a mistake")
+	}
+}
+
+var inboxHeadForTest = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} `)

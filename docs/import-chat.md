@@ -39,8 +39,9 @@ kedalio-core import-chat -write ~/Downloads/chatgpt-export.zip ~/Downloads/chatg
   new session of the assistant afterwards, so that it sees the new lines.
 - **The inbox is small on purpose** (about 1000 words: what waits there must be sorted, not pile up). A run fills it to
   about half, so that what your assistants save in passing still has room, memories first, and says how many wait. Sort
-  the inbox (your assistant helps: what is worth keeping goes to pages, line by line as it stands, and the line leaves the
-  inbox), then run the same command again: it adds the next lines and never one it added before.
+  the inbox (your assistant helps: what is worth keeping goes to pages, line by line as it stands), then
+  `kedalio-core import-chat -clear` takes out the lines that now stand on a page (and `-clear -discard` the ones you chose
+  not to keep, which do not come back), and the same command as before adds the next lines, never one it added before.
 - If `kedalio-core` is not found by name, use the full path the installer printed.
 
 ## 3. What it never does

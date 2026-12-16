@@ -59,13 +59,15 @@ Then run the command, which is the program's own, from a terminal:
    - Look first (`memory_recall`, `memory_list`) so as not to make a second page of a subject. The person's own facts go under
      the first area of the language (`me` in English: the areas are in `docs/install.md`, 2.5), work under `projects`.
    - A new page is `memory_write` with `op` `write`, a `path` like `me/about-mara.md`, and a body that starts with a title
-     and one sentence saying what the page is, then the lines. An existing page takes the lines with `op` `edit`.
+     and one sentence saying what the page is, then the lines as a plain list (no blank line between them). To add lines
+     to a page that exists, `op` `edit` with `find` (a line of the page, for instance its last) and `replace` (that line,
+     then the new ones): `op` `append` is not for pages, it writes to the diary or the inbox.
    - Copy each kept line **as it stands**, ending included: it keeps where the fact came from, and it is what lets the
-     inbox give the line up. Do not rely on `remember` here: on a memory with no page near in meaning it puts the text back
-     in the inbox, which does not help. Never write a secret.
-   - Then take the sorted lines out of the inbox: `memory_upkeep` with `op` `worklist` and `job` `inbox` gives each line a
-     key, and `op` `inbox_placed` with those `items` and the pages in `kept_in` removes them (it checks that every sentence
-     is on those pages). If a line does not show in the worklist, or is refused, leave it, say so, and go on.
+     line leave the inbox. Keep the person's own words and language. Do not rely on `remember` here: on a memory with no
+     page near in meaning it puts the text back in the inbox, which does not help. Never write a secret.
+   - Then clear the inbox with the program: `kedalio-core import-chat -clear` takes out the lines that now stand on a page,
+     and says how many still wait. Lines the person chose **not** to keep leave with `kedalio-core import-chat -clear
+     -discard` (they were brought once and do not come back). Nothing of the owner's own in the inbox is touched.
 5. If the preview said lines are waiting, run the same command with `-write` again now that there is room, and repeat
    from 4; stop when the person has had enough: it can be done any day, and a line already brought never comes twice.
 
@@ -85,8 +87,10 @@ words), or add it to the page of step 3 that is about them. Then read it back wi
 was kept. (`remember` works once pages exist: with none, it goes to the inbox.)
 
 Then the check that matters: ask them to open a **second assistant** (another one on this computer: Claude Desktop, Cursor,
-Gemini CLI, Codex, a new Claude Code session) and ask it «what do you know about me?». If it is not connected yet, help:
-the configuration for each is in `docs/clients.md`, with the full path of `kedalio-core`.
+Gemini CLI, Codex, a new Claude Code session) and ask it about the memory in a way that is near what was saved («how does
+Mara like her answers?», with their own name and subject): a general «what do you know about me?» finds little on a small
+memory, and the second assistant can then be told to read the page, `me/about-<name>.md`. If it is not connected yet,
+help: the configuration for each is in `docs/clients.md`, with the full path of `kedalio-core`.
 
 ## Closing
 
