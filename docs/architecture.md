@@ -154,6 +154,20 @@ unsigned copy is as trusted as the store it came from. A tag left in the store w
 `-allow-older` until the next backup. The tag authenticates the file, not the owner's data: a bad import made by the
 core itself is signed as well.
 
+## Activity log
+
+The core keeps a small log of what its clients read and wrote ([ADR 0009](adr/0009-a-memory-that-learns.md)), package
+`core/activity`, tables `activity` and `activity_settings` under their own migration name «activity». A row is the time, the
+author, the tool, the operation, up to three page paths, the outcome (ok, refused, error, or nothing for a recall that found
+nothing relevant) and the milliseconds. **Never** the arguments or the text of a page. The one text kept is the question of a
+`memory_recall` (either mode) the memory had no answer for: masked first, none at all if the mask would change it, cut to 200
+characters, cleared after `days` days. Rows go after 90 days or beyond 50,000. The log is in the encrypted database, so also in
+its backups. Recording is a bounded queue written in batches by one goroutine and dropped when full: it never slows or fails a
+call. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
+upkeep, named tokens and narrower scopes are refused) and sets it with `settings_set` key `activity`
+(`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
+and the offline commands run without a log and write nothing.
+
 ## Migrations
 
 Each package that owns tables migrates itself under its own name in `schema_versions` (`core/db`), in order, appending

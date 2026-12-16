@@ -263,3 +263,20 @@ func versions(t *testing.T, d *sql.DB) map[string]int {
 	}
 	return m
 }
+
+func BenchmarkRecord(b *testing.B) {
+	d, err := db.Open(filepath.Join(b.TempDir(), "b.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer d.Close()
+	l, err := New(ctx, d, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer l.Close()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		l.Record(Entry{By: "owner", Tool: "memory_read", Paths: []string{"notes/a.md"}, Outcome: OK})
+	}
+}

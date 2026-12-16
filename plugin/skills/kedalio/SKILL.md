@@ -35,6 +35,11 @@ paths. The audits that read every page (too long, no opening sentence, documents
 terminal has them in `kedalio-core audit`, and `kedalio-core stats` (`-data` for the folder). Report the numbers and the paths;
 change no page because of them without the user's yes.
 
+To see what the memory could not answer, call `memory_list` with `what` `unanswered`: the questions of recalls that found nothing,
+equal ones grouped with their count and last day. `what` `activity` lists the latest calls of the core's log (who, tool, pages,
+outcome, never any content). Both are for the owner's own client only. The user turns it off with `settings_set` key
+`activity`: `{"log": false}` stops the log and clears it, `{"questions": false}` clears the stored questions and keeps no more.
+
 ## Approve a new client
 
 A new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read

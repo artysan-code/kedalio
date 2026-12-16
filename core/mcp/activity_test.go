@@ -177,3 +177,23 @@ func TestActivityIsTheOwnersOnly(t *testing.T) {
 		t.Error("a cloud client is told the shape of the activity setting")
 	}
 }
+
+// The log must not slow a read: run with `go test ./core/mcp -run xxx -bench MemoryRead`; the two differ by less than the noise.
+func benchRead(b *testing.B, logged bool) {
+	t := &testing.T{}
+	r := newOpsRig(t)
+	if logged {
+		logRig(t, r, nil)
+	}
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/a.md", "body": "# A\n\nsome text\n", "base_rev": 0})
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_read", Arguments: map[string]any{"path": "notes/a.md"}}); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkMemoryReadNoLog(b *testing.B)   { benchRead(b, false) }
+func BenchmarkMemoryReadWithLog(b *testing.B) { benchRead(b, true) }
