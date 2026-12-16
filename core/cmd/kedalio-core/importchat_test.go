@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,5 +140,81 @@ func TestImportChatUsageAndMissingDatabase(t *testing.T) {
 	}
 	if _, err := runChat(t, "-data", empty, "-write", src); err == nil {
 		t.Fatal("-write without a database must fail")
+	}
+}
+
+func TestImportChatLinesWaitForTheOwnerLikeAnIngestTokensDo(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	if out, err := runChat(t, "-data", data, "-write", chatExport(t)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	body := inboxBody(t, data)
+	if got := strings.Count(body, "why: token: from import-chat, waits for the owner"); got != 4 {
+		t.Fatalf("every line carries the mark the nightly upkeep leaves alone, got %d:\n%s", got, body)
+	}
+}
+
+func TestImportChatPreviewLeavesTheDatabaseAsItWas(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	before, err := os.ReadFile(filepath.Join(data, "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runChat(t, "-data", data, chatExport(t)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	after, err := os.ReadFile(filepath.Join(data, "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("a preview changed the database file")
+	}
+	if _, err := os.Stat(filepath.Join(data, "before-migration")); err == nil {
+		t.Fatal("a preview made a copy before a migration it did not run")
+	}
+}
+
+func TestImportChatBringsWhatFitsAndTheRestOnTheNextRun(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	src := t.TempDir()
+	var lines []string
+	for i := 0; i < 300; i++ {
+		lines = append(lines, fmt.Sprintf("- Fact number %03d about the owner, said once", i))
+	}
+	if err := os.WriteFile(filepath.Join(src, "memories.txt"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for round := 0; round < 20 && len(seen) < 300; round++ {
+		out, err := runChat(t, "-data", data, "-write", src)
+		if err != nil {
+			t.Fatalf("round %d: %v\n%s", round, err, out)
+		}
+		if round == 0 && !strings.Contains(out, "did not fit") {
+			t.Fatalf("the first round says what did not fit:\n%s", out)
+		}
+		body := inboxBody(t, data)
+		for i := 0; i < 300; i++ {
+			k := fmt.Sprintf("Fact number %03d", i)
+			if strings.Contains(body, k) {
+				seen[k] = true
+			}
+		}
+		// the owner sorts the inbox: it is emptied
+		d, err := openData(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := memory.New(d, nil).Remove(context.Background(), memory.LanguageNamed("English").Areas.Inbox+"/inbox.md", "owner"); err != nil {
+			t.Fatal(err)
+		}
+		d.Close()
+	}
+	if len(seen) != 300 {
+		t.Fatalf("after the rounds %d of 300 lines came in", len(seen))
 	}
 }

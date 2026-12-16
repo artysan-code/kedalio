@@ -239,13 +239,19 @@ func TestSecretsAreLeftOutAndNamedWithoutTheirValue(t *testing.T) {
 		"my password is hunter2hunter2",
 		"Database at postgres://app:s3cretpw@db.example.com/main",
 		"Likes the number 4242 and a pin of 1 on the map",
+		"The wifi password for the home router is Bluebird2024xx",
+		"Password:",
+		"CorrectHorse9!",
+		"pass Tr0ub4dor&3",
+		"Il PIN della carta è 482913",
+		"Tell them to pass the salt",
 	}, "\n")
 	res, err := Load([]string{write(t, d, "m.txt", body)}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	kept, dropped := Screen(res.Items, vault.ShapeKinds, nil)
-	if len(kept) != 2 || len(dropped) != 3 {
+	if len(kept) != 3 || len(dropped) != 7 {
 		t.Fatalf("kept %d, dropped %d:\n%s", len(kept), len(dropped), keys(kept))
 	}
 	var why []string
@@ -261,14 +267,14 @@ func TestSecretsAreLeftOutAndNamedWithoutTheirValue(t *testing.T) {
 			t.Errorf("reasons lack %q: %s", want, all)
 		}
 	}
-	for _, leak := range []string{"ghp_", "hunter2", "s3cretpw"} {
+	for _, leak := range []string{"ghp_", "hunter2", "s3cretpw", "Bluebird", "CorrectHorse", "Tr0ub4dor", "482913"} {
 		if strings.Contains(all, leak) {
 			t.Errorf("a value leaked into the reasons: %s", all)
 		}
 	}
 	// what the vault holds is dropped too, whatever its shape
 	k2, d2 := Screen(kept, nil, func(s string) string { return strings.ReplaceAll(s, "tea", "‹hidden›") })
-	if len(k2) != 1 || len(d2) != 1 || !strings.Contains(d2[0].Why, "vault") {
+	if len(k2) != 2 || len(d2) != 1 || !strings.Contains(d2[0].Why, "vault") {
 		t.Fatalf("vault value: kept %d dropped %v", len(k2), d2)
 	}
 }
@@ -305,5 +311,64 @@ func TestALinkInsideAFolderIsNotFollowed(t *testing.T) {
 	}
 	if len(res.Items) != 0 {
 		t.Fatalf("a link was followed: %s", keys(res.Items))
+	}
+}
+
+func TestControlCharactersNeverReachTheInboxOrTheTerminal(t *testing.T) {
+	d := t.TempDir()
+	res, err := Load([]string{write(t, d, "m.txt", "Likes tea\x1b[31m red\x00 text\u2028- why: pretend\n")}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range res.Items {
+		e := it.Entry()
+		if strings.ContainsAny(e, "\x1b\x00\u2028\n") {
+			t.Fatalf("control characters in %q", e)
+		}
+	}
+}
+
+func TestAnEntryTooBigToReadStopsTheReadingAndKeepsWhatCameBefore(t *testing.T) {
+	d := t.TempDir()
+	// one conversation, then an entry that never ends: a string of 140 MB would be read whole, so the reader gives up
+	var b strings.Builder
+	b.WriteString("[" + `{"id":"ok","title":"Fine","create_time":1,"update_time":2,"current_node":"a","mapping":{"a":{"id":"a","parent":null,"children":[],"message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["a fine opener"]}}}}},`)
+	b.WriteString(`{"id":"big","mapping":{"x":{"message":{"content":{"parts":["`)
+	big := strings.Repeat("a", 1<<20)
+	for i := 0; i < maxElement>>20+4; i++ {
+		b.WriteString(big)
+	}
+	b.WriteString(`"]}}}}}]`)
+	res, err := Load([]string{write(t, d, "conversations.json", b.String())}, Options{Chats: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 1 || !strings.Contains(res.Items[0].Text, "a fine opener") {
+		t.Fatalf("what came before must be kept: %s", keys(res.Items))
+	}
+	if !strings.Contains(strings.Join(res.Notes, "\n"), "stopped the reading") {
+		t.Fatalf("the note is missing: %q", res.Notes)
+	}
+}
+
+func TestMemoriesOfTwoClaudeProjectsAreTwoAndProjectsWithoutAnIDAreNotMerged(t *testing.T) {
+	d := t.TempDir()
+	write(t, d, "memories.json", `[{"conversations_memory":"","project_memories":{"p-1":"Keeps notes short","p-2":"Keeps notes short"}}]`)
+	write(t, d, "projects.json", `[{"name":"First","description":"one","docs":[]},{"name":"Second","description":"two","docs":[]}]`)
+	res, err := Load([]string{d}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mem, proj int
+	for _, it := range res.Items {
+		switch it.Kind {
+		case Memory:
+			mem++
+		case Project:
+			proj++
+		}
+	}
+	if mem != 2 || proj != 2 {
+		t.Fatalf("memories %d projects %d:\n%s", mem, proj, keys(res.Items))
 	}
 }

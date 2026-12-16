@@ -15,6 +15,7 @@ import (
 	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -24,6 +25,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -68,12 +70,13 @@ type Result struct {
 
 // Limits against a file that is not what it says: nothing is extracted to disk, but a stream is not read without end.
 const (
-	maxFileBytes  = 8 << 30
+	maxFileBytes  = 4 << 30
+	maxElement    = 128 << 20 // one conversation, one memory file: read whole, so its size is the memory it costs ×4
 	maxFiles      = 20000
 	maxTextBytes  = 64 << 20
 	maxLineRunes  = 900
 	maxOpener     = 300
-	maxEntryRunes = 1000
+	maxEntryRunes = 900 // an inbox line is 1000 characters at most, and the line that says it waits for the owner is added
 )
 
 type file struct {
@@ -130,6 +133,9 @@ func Load(paths []string, o Options) (*Result, error) {
 					continue
 				}
 				f := f
+				if f.UncompressedSize64 > maxFileBytes {
+					continue // declared too big to be a file of ours; the note is made when the loader meets its kind
+				}
 				files = append(files, file{name: p + "!" + f.Name, open: func() (io.ReadCloser, error) { return f.Open() }})
 			}
 		default:
@@ -244,8 +250,10 @@ func (l *loader) jsonFile(f file, base string) error {
 		return err
 	}
 	defer r.Close()
-	br := bufio.NewReaderSize(io.LimitReader(r, maxFileBytes), 1<<20)
+	lr := &elementReader{r: io.LimitReader(r, maxFileBytes)}
+	br := bufio.NewReaderSize(lr, 1<<20)
 	dec := json.NewDecoder(br)
+	lr.dec, lr.br = dec, br
 	unknown := 0
 	one := func(raw json.RawMessage) {
 		if !l.element(raw) {
@@ -261,16 +269,22 @@ func (l *loader) jsonFile(f file, base string) error {
 		}
 		for dec.More() {
 			var raw json.RawMessage
+			lr.mark()
 			if err := dec.Decode(&raw); err != nil {
-				l.note(fmt.Sprintf("%s is cut short or damaged: what was read before the damage is used", base))
+				if errors.Is(err, errElementTooBig) {
+					l.note(fmt.Sprintf("%s: an entry over %d MB stopped the reading there; what came before is used", base, maxElement>>20))
+				} else {
+					l.note(fmt.Sprintf("%s is cut short or damaged: what was read before the damage is used", base))
+				}
 				break
 			}
 			one(raw)
 		}
 	case '{':
 		var raw json.RawMessage
+		lr.mark()
 		if err := dec.Decode(&raw); err != nil {
-			l.note(fmt.Sprintf("%s left out: not JSON", base))
+			l.note(fmt.Sprintf("%s left out: not JSON, or an object over %d MB", base, maxElement>>20))
 			return nil
 		}
 		one(raw)
@@ -298,7 +312,7 @@ func (l *loader) element(raw json.RawMessage) bool {
 		l.claudeChat(raw)
 	case has("conversations_memory") || has("project_memories"):
 		l.claudeMemory(raw)
-	case has("uuid") && has("name") && (has("prompt_template") || has("docs") || has("description")) && !has("email_address"):
+	case has("name") && (has("prompt_template") || has("docs") || (has("uuid") && has("description"))) && !has("email_address"):
 		l.claudeProject(raw)
 	default:
 		return false
@@ -529,7 +543,8 @@ func (l *loader) claudeProject(raw json.RawMessage) {
 	if t := clean(p.PromptTemplate); t != "" {
 		text += " (its instructions begin: " + cut(t, maxOpener) + ")"
 	}
-	l.add(Item{Key: "claude:project:" + p.UUID, Source: "Claude", Kind: Project, Text: text})
+	id := firstNonEmpty(p.UUID, hash(p.Name))
+	l.add(Item{Key: "claude:project:" + id, Source: "Claude", Kind: Project, Text: text})
 }
 
 // ---- text and CSV
@@ -597,7 +612,15 @@ var (
 func memoryLines(text string) []memLine {
 	var out []memLine
 	inCode := false
+	label := ""
 	for _, ln := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		// a line that only names a secret goes with the line after it, so that the two are judged together
+		if label != "" && strings.TrimSpace(ln) != "" {
+			ln, label = label+" "+strings.TrimSpace(ln), ""
+		} else if secretLabel.MatchString(ln) {
+			label = strings.TrimSpace(ln)
+			continue
+		}
 		if strings.HasPrefix(strings.TrimSpace(ln), "```") {
 			inCode = !inCode
 			continue
@@ -726,7 +749,7 @@ func csvLines(data []byte) ([]memLine, error) {
 // ---- items
 
 func memoryItem(source string, m memLine, project string) Item {
-	key := strings.ToLower(source) + ":memory:" + hash(strings.ToLower(m.text))
+	key := strings.ToLower(source) + ":memory:" + hash(project+"|"+strings.ToLower(m.text))
 	return Item{Key: key, Source: source, Kind: Memory, Text: m.text, When: m.when, project: project}
 }
 
@@ -775,7 +798,15 @@ type Drop struct {
 	Why  string
 }
 
-var statedSecret = regexp.MustCompile(`(?i)\b(?:password|passwd|passphrase|pwd|parola d'ordine|passwort|contrase[ñn]a|mot de passe|senha|api[ _-]?key|secret key|private key|chiave privata|recovery code|codice di recupero|pin)\b\s*(?:is|are|was|è|ist|es|est|é|:|=|-|–)\s*\S{4,}`)
+// secretWord names a password or a key in the languages Kedalio ships in.
+const secretWord = `(?:password|passwd|passphrase|pwd|parola d'ordine|passwort|kennwort|contrase[ñn]a|clave|mot de passe|mdp|senha|api[ _-]?key|secret key|private key|chiave privata|recovery code|codice di recupero|pin|pass)`
+
+// statedSecret is a password or key said in words: the word, up to five words later «is», «è», a colon or an equals sign
+// and a value; or the word directly followed by something with a digit or a symbol in it («pass Tr0ub4dor&3»).
+var statedSecret = regexp.MustCompile(`(?i)\b` + secretWord + `\b(?:[\s\p{P}]+[\p{L}\p{N}']+){0,5}?(?:\s+(?:is|are|was|è|ist|es|est|é)\s+|\s*[:=]\s*)\S{4,}|\b` + secretWord + `\b[\s:=]+\S*[0-9!@#$%^&*]\S{3,}`)
+
+// secretLabel is a line that only names a secret («Password:»): the value is on the next line, which goes with it.
+var secretLabel = regexp.MustCompile(`(?i)^\W*` + secretWord + `\W*$`)
 
 // Screen splits the items into those safe to offer and those that look like a secret. shapes names the kinds of
 // secret a text holds by its shape (vault.ShapeKinds) and mask hides what the owner's vault holds: a text either would
@@ -804,7 +835,17 @@ func Screen(items []Item, shapes func(string) []string, mask func(string) string
 
 // ---- small helpers
 
-func clean(s string) string { return strings.Join(strings.Fields(s), " ") }
+// clean is a text as one line of printable characters: a line break, an escape or a NUL becomes a space, so that nothing
+// in a conversation can start a new inbox entry or write to the terminal that shows the preview.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
 
 func cut(s string, n int) string {
 	if n < 1 {
@@ -888,4 +929,29 @@ func firstByte(br *bufio.Reader) byte {
 		}
 		return b[0]
 	}
+}
+
+var errElementTooBig = errors.New("one entry is too big to read")
+
+// elementReader fails a read once more than maxElement bytes have gone through since the last mark, the decoder's own
+// read-ahead included (a buffer of a megabyte): the decoder holds one whole entry, and an entry with no end is how a
+// small file costs all the memory there is.
+type elementReader struct {
+	r     io.Reader
+	dec   *json.Decoder
+	br    *bufio.Reader
+	read  int64
+	since int64 // the decoder's offset at the mark
+}
+
+func (e *elementReader) mark() { e.since = e.dec.InputOffset() }
+
+func (e *elementReader) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	e.read += int64(n)
+	if e.read-e.since > maxElement+(2<<20) {
+		// no bytes with the error: a decoder that is handed the end of an entry together with an error takes the entry
+		return 0, errElementTooBig
+	}
+	return n, err
 }

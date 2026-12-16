@@ -35,11 +35,17 @@ kedalio-core import-chat -write ~/Downloads/chatgpt-export.zip ~/Downloads/chatg
 - `-chats N` brings the newest N conversations (50 by default; `-chats all` for every one, `-chats 0` for none). A
   conversation becomes one line: its title, its date, how many messages, and how it began. The memories are always all.
 - `-source chatgpt` or `-source claude` says where a text file comes from when its name does not.
-- It may run while an assistant is connected; it needs Kedalio to have started once (the assistant does that).
+- It may run while an assistant is connected; it needs Kedalio to have started once (the assistant does that). Open a
+  new session of the assistant afterwards, so that it sees the new lines.
+- **The inbox is small on purpose** (about 1000 words: what waits there must be sorted, not pile up). A run adds what
+  fits, memories first, and says how many wait. Sort the inbox (your assistant helps: what is worth keeping goes to
+  pages), then run the same command again: it adds the next lines and never one it added before.
 
 ## 3. What it never does
 
-- **It does not write pages.** Every line goes to the inbox through the same rule check as any assistant's write.
+- **It does not write pages.** Every line goes to the inbox through the same rule check as any assistant's write, and
+  carries the mark an ingest token's lines carry (`why: token: from import-chat, waits for the owner`): the nightly
+  upkeep leaves such a line for you, because what a chat said is not something to act on unseen.
 - **Secrets are left out and counted.** A line that holds a token of a known kind (a key, a JWT, a Bearer header), the
   password of an address, a password or key stated in words, or a value your vault holds is not brought; the preview
   says how many and of what kind, never the value.

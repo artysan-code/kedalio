@@ -29,6 +29,16 @@ import (
 	"kedalio/protocol"
 )
 
+// The inbox takes about this many words (core/mcp/rules.go, maxWordsLog): what is said in passing waits there to be sorted
+// and does not pile up. A run adds what fits; the rest comes with the next run, after the inbox has been sorted. The
+// numbers are estimates with a margin: the memory's own check has the last word, and a refusal for length ends the run.
+const (
+	inboxWords        = 1000
+	inboxMargin       = 25
+	entryOverhead     = 3 + 9 // the day and time the inbox puts before a line, and the line that says it waits for the owner
+	waitsForOwnerLine = "why: token: from import-chat, waits for the owner"
+)
+
 const importChatUsage = "usage: kedalio-core import-chat [-data dir] [-chats N|all] [-source chatgpt|claude] [-write] <export> [<export> ...]"
 
 // runImportChat is `kedalio-core import-chat`: what ChatGPT and Claude give a person who asks for their data (the zip
@@ -73,7 +83,7 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	}
 
 	// the database is needed to know what is there already, and to write; a preview goes on without it
-	w, dberr := openChatImport(ctx, *data)
+	w, dberr := openChatImport(ctx, *data, *write)
 	if dberr != nil && *write {
 		return dberr
 	}
@@ -93,10 +103,24 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 			fresh = append(fresh, it)
 		}
 	}
-	report(out, res, kept, dropped, fresh, already, n, dberr)
+	// what fits in the inbox now, in order; the rest waits for the next run
+	room := inboxWords - inboxMargin
+	if w != nil {
+		room -= w.inboxWords(ctx)
+	}
+	fits := 0
+	for _, it := range fresh {
+		cost := len(strings.Fields(it.Entry())) + entryOverhead
+		if cost > room {
+			break
+		}
+		room -= cost
+		fits++
+	}
+	report(out, res, dropped, fresh, fits, already, dberr)
 	if !*write {
-		if len(fresh) > 0 {
-			fmt.Fprintf(out, "\nNothing was written. Run it again with -write to add these %d lines to the inbox.\n", len(fresh))
+		if fits > 0 {
+			fmt.Fprintf(out, "\nNothing was written. Run it again with -write to add the first %d lines to the inbox.\n", fits)
 		}
 		return nil
 	}
@@ -106,12 +130,17 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	}
 	added, refused := 0, 0
 	reasons := map[string]int{}
-	for _, it := range fresh {
+	full := false
+	for _, it := range fresh[:fits] {
 		why, err := w.append(ctx, it)
 		if err != nil {
 			return fmt.Errorf("after %d lines: %w", added, err)
 		}
 		if why != "" {
+			if strings.Contains(why, "words") { // the inbox is full: the lines left are for the next run
+				full = true
+				break
+			}
 			refused++
 			reasons[why]++
 			continue
@@ -119,6 +148,9 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 		added++
 	}
 	fmt.Fprintf(out, "\nAdded %d lines to the inbox. They wait there: nothing became a page.\n", added)
+	if left := len(fresh) - added - refused; left > 0 && (full || fits < len(fresh)) {
+		fmt.Fprintf(out, "%d lines did not fit: the inbox holds about %d words. Sort the inbox (move what is worth keeping to pages), then run this again: it adds the rest and never the same line twice.\n", left, inboxWords)
+	}
 	if refused > 0 {
 		var rs []string
 		for r, c := range reasons {
@@ -131,7 +163,7 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func report(out io.Writer, res *chatimport.Result, kept []chatimport.Item, dropped []chatimport.Drop, fresh, already []chatimport.Item, chatsAsked int, dberr error) {
+func report(out io.Writer, res *chatimport.Result, dropped []chatimport.Drop, fresh []chatimport.Item, fits int, already []chatimport.Item, dberr error) {
 	count := func(items []chatimport.Item) (m, c, p int) {
 		for _, it := range items {
 			switch it.Kind {
@@ -173,6 +205,9 @@ func report(out io.Writer, res *chatimport.Result, kept []chatimport.Item, dropp
 		fmt.Fprintf(out, "Already brought before: %d, they are not added again.\n", len(already))
 	}
 	fmt.Fprintf(out, "New for the inbox: %d.\n", len(fresh))
+	if fits < len(fresh) {
+		fmt.Fprintf(out, "The inbox holds about %d words, so %d of them go in this run and %d wait for the next, after the inbox is sorted.\n", inboxWords, fits, len(fresh)-fits)
+	}
 	const show = 8
 	for i, it := range fresh {
 		if i == show {
@@ -221,14 +256,32 @@ func (w *chatImporter) has(ctx context.Context, it chatimport.Item) bool {
 		return true
 	}
 	cur, err := w.store.Get(ctx, w.inbox)
-	return err == nil && cur != nil && strings.Contains(cur.Body, "(import:"+it.Tag()+")")
+	if err != nil || cur == nil {
+		return false
+	}
+	// the mark closes a line: the same words in the middle of a text are not a line of ours
+	for _, l := range strings.Split(cur.Body, "\n") {
+		if strings.HasSuffix(strings.TrimSpace(l), "(import:"+it.Tag()+")") {
+			return true
+		}
+	}
+	return false
+}
+
+// inboxWords is how many words the inbox holds now.
+func (w *chatImporter) inboxWords(ctx context.Context) int {
+	cur, err := w.store.Get(ctx, w.inbox)
+	if err != nil || cur == nil {
+		return 0
+	}
+	return len(strings.Fields(cur.Body))
 }
 
 // append adds the item's line to the inbox as memory_write op append would for an assistant. A line the memory's rules
 // refuse is not an error of the run: it comes back as the reason.
 func (w *chatImporter) append(ctx context.Context, it chatimport.Item) (refusedBecause string, err error) {
 	res, err := w.cs.CallTool(ctx, &sdk.CallToolParams{Name: protocol.ToolMemoryWrite,
-		Arguments: map[string]any{"op": "append", "where": "inbox", "text": it.Entry()}})
+		Arguments: map[string]any{"op": "append", "where": "inbox", "text": it.Entry() + "\n" + waitsForOwnerLine}})
 	if err != nil {
 		return "", err
 	}
@@ -254,12 +307,26 @@ func (w *chatImporter) append(ctx context.Context, it chatimport.Item) (refusedB
 
 // openChatImport opens the instance's database as the other offline commands do (it can be open next to a running core)
 // and starts the memory server in this process, with a client on the other end of a pipe.
-func openChatImport(ctx context.Context, data string) (*chatImporter, error) {
+func openChatImport(ctx context.Context, data string, write bool) (*chatImporter, error) {
 	d, err := openData(data)
 	if err != nil {
 		return nil, err
 	}
 	fail := func(err error) (*chatImporter, error) { d.Close(); return nil, err }
+	meta := chatMeta{d}
+	if !write {
+		// a preview only reads: no migration (so no copy of the database before one), no server, nothing written
+		w := &chatImporter{d: d, store: memory.New(d, nil), metaHas: meta.has}
+		var language string
+		if err := d.QueryRowContext(ctx, "select v from memory_meta where k = 'language'").Scan(&language); err != nil {
+			return fail(errors.New("this database has not been started yet: connect an assistant once, then run this again"))
+		}
+		w.inbox = memory.LanguageNamed(language).Areas.Inbox + "/inbox.md"
+		if v, err := vault.Open(ctx, d, data); err == nil {
+			w.mask = v.Mask
+		}
+		return w, nil
+	}
 	for _, m := range []func(context.Context, *sql.DB) error{memory.Migrate, vault.Migrate, tasks.Migrate, projects.Migrate} {
 		if err := m(ctx, d); err != nil {
 			return fail(err)
@@ -304,13 +371,20 @@ func openChatImport(ctx context.Context, data string) (*chatImporter, error) {
 	}
 	return &chatImporter{
 		d: d, store: store, areas: areas, mask: v.Mask, cs: cs, cancel: cancel, inbox: areas.Inbox + "/inbox.md",
-		metaHas: func(ctx context.Context, k string) bool {
-			var x string
-			return d.QueryRowContext(ctx, "select v from memory_meta where k = ?", k).Scan(&x) == nil
-		},
-		metaPut: func(ctx context.Context, k string) error {
-			_, err := d.ExecContext(ctx, "insert or ignore into memory_meta (k, v) values (?, ?)", k, time.Now().UTC().Format(time.RFC3339))
-			return err
-		},
+		metaHas: meta.has, metaPut: meta.put,
 	}, nil
+}
+
+// chatMeta is the record of what was brought, in memory_meta, which every version of the core already has: a key
+// «import-chat:<tag>» a version that does not know it never reads.
+type chatMeta struct{ d *sql.DB }
+
+func (m chatMeta) has(ctx context.Context, k string) bool {
+	var x string
+	return m.d.QueryRowContext(ctx, "select v from memory_meta where k = ?", k).Scan(&x) == nil
+}
+
+func (m chatMeta) put(ctx context.Context, k string) error {
+	_, err := m.d.ExecContext(ctx, "insert or ignore into memory_meta (k, v) values (?, ?)", k, time.Now().UTC().Format(time.RFC3339))
+	return err
 }
