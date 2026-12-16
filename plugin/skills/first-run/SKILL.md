@@ -25,7 +25,12 @@ Ask: only on this computer, or also from the phone, another computer, or with so
   memory; connecting another one is in `docs/clients.md`.
 - **Phone, other computers**: that needs Kedalio on a server, section 3 of `docs/install.md`. Say so and do not start it
   now; offer a task (`tasks_save`) to do it later.
-- **Another person**: Kedalio is one person's memory. They install their own; the two do not share pages.
+- **Another person**: Kedalio is one person's memory. They install their own; the two do not share pages. If instead
+  two people use the same assistant account and the same memory, there is the `people` feature (step 4): it keeps their
+  memories apart but hides nothing, so two who need secrets from each other need two Kedalios. If they want it, turn it on
+  in step 4 and write its page with them, one question at a time: who they are, what each usually talks about, where each
+  one's pages are (for example «Alice: chemistry, the university; her pages are under people/alice/»), in plain words, at
+  `me/who-is-speaking` (`io/chi-parla`); show the draft and write it after their yes.
 
 ## 2. Language
 

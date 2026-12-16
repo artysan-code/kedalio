@@ -1,6 +1,6 @@
 # 0011 — Who is speaking: one memory, two people on one account
 
-- Status: proposed (direction agreed with the owner on 2026-12-16; nothing built yet)
+- Status: accepted (agreed with the owner on 2026-12-16; built as the feature `people`, page `memory.PeoplePage`)
 - Date: 2026-12-16
 - Builds on [0009](0009-a-memory-that-learns.md). It replaces an earlier draft of this number, which divided the memory
   into enforced areas for guests and clients: too much machinery for what is needed. That draft is in the git history.

@@ -147,6 +147,21 @@ func (s *Server) keepForSession(ctx context.Context) (map[string]any, error) {
 	return out, nil
 }
 
+// peopleForSession is the page of who uses the account, handed over only while `people` is on, cut like the rules page and
+// to every client that gets session_start, as keep is: a client limited in scope reads the same page, since the page
+// holds no secret and the instruction is the owner's own client's. Without the page, one hint to write it with the owner.
+func (s *Server) peopleForSession(ctx context.Context) (map[string]any, error) {
+	page := memory.PeoplePage(s.areas) + ".md"
+	d, err := s.cfg.Memory.Get(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	if d == nil {
+		return map[string]any{"hint": "people is on but " + page + " is missing: write it with the owner (who uses this account, what each talks about, where their pages are)"}, nil
+	}
+	return map[string]any{"page": d.Path, "text": cutWords(strings.TrimSpace(withoutFront(d.Body)), keepTextWords)}, nil
+}
+
 // profileForSession is the owner's profile, as the page says it.
 func (s *Server) profileForSession(ctx context.Context) (any, error) {
 	d, err := s.cfg.Memory.Get(ctx, s.profilePath())

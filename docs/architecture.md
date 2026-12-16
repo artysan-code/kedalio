@@ -54,7 +54,12 @@ a short profile (`me/short-profile`, `io/profilo-breve`). `session_start` hands 
 profile and the skills linked to the project. The core refuses a write, a task included, that brings one of the words the
 rules list in their front matter `block` (whole words, case and accents ignored); the meaning of the rest is the assistant's
 to judge, and it says in a line what it left out. `kedalio-core skills export` writes skills as Agent Skill folders after
-listing the names they cite.
+listing the names they cite. A third page, `me/who-is-speaking` (`io/chi-parla`, `memory.PeoplePage`), is read only while the feature
+`people` is on ([0011](adr/0011-who-is-speaking.md)): plain words saying who uses the account, handed over in the `people` key of
+`session_start` (cut at the same 400 words, to every client that gets `session_start`, as the rules are; the feature's
+instruction goes to the owner's own client only), or a one-line hint when it is missing. While off the answer is byte for byte
+what it was. It keeps two people's memories from being mixed up and hides nothing; `remember` is not changed: the instruction has
+the assistant pass `about` with the person's page.
 
 ## Upkeep
 

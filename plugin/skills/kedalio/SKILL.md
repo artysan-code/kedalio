@@ -55,7 +55,7 @@ on how they speak, what they aim at and how they like to work, and `what-not-to-
 their words, with a front matter `block: [word, "a phrase"]` of the exact words the server refuses everywhere. To make the
 profile, interview them: one question at a time, in their language, then show the draft and write it only after their
 yes. Keep to what they said about how they work; no judgement on their character. They can ask you to change either page
-at any time.
+at any time. While the `people` feature is on, `session_start` also carries `people` (the page `who-is-speaking`, `chi-parla`): follow the instruction the memory gave.
 
 Skills leave the memory as Agent Skill folders with `kedalio-core skills export -out <folder>`: it lists the people, clients
 and projects the skills cite and writes nothing until run again with `-yes`; show the owner that list first.
