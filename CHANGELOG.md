@@ -32,7 +32,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### Fixed
 
-- A program run on this computer (`kedalio-core stdio`) told assistants it was version 0.0.0; it now tells its real version.
+- The core (on this computer with `kedalio-core stdio`, and on a server) told assistants it was version 0.0.0; it now tells its real version.
 
 ## 1.7.0 (2026-12-09)
 
