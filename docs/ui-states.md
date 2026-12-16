@@ -133,7 +133,7 @@ refused and failed ones are not events. A parameter is a number or a short text 
 
 **How it moves.** The layout is made once, in a Web Worker (`map-worker.js`, same origin), from a seed that is a hash of each
 path: the same memory gives the same map on every opening, nothing wanders when the page opens. It is kept in
-`localStorage` (key = fingerprint of the pages and links, the last three) as 16-bit numbers. The picture is a canvas: links
+`sessionStorage` (per tab: the port changes at every start; key = fingerprint of the pages and links, the last three) as 16-bit numbers. The picture is a canvas: links
 and points are drawn into an off-screen picture a little larger than the view; while the camera moves the picture is only
 moved and scaled, so a frame costs the same with 600 pages as with 5000, and at rest it is drawn again, crisp. A pointer
 finds its point through a grid of cells, not by looking at all of them. Names appear as you come closer (the best linked
@@ -150,8 +150,9 @@ content with real links: every page of an area opens from «All the pages of thi
 **Safety (ADR 0010).** The content security policy is the one of every screen: the worker falls under `script-src 'self'`
 (`worker-src` falls back to it). No inline script or style; titles reach the page only through `textContent` and the
 canvas's `fillText`, never as markup; no request leaves the page's own address; each of the three endpoints makes one
-read of the core (a line of its log), the script asks for events every 3 s while the tab is visible and slows to 8 s and
-15 s when nothing happens.
+read of the core (a line of its log), the script asks for events every 10 s while the tab is visible and slows to 60 s after
+about six answers with nothing new (30 s when the answer is not ready; it stops for `needs-full` and `too-old`). Typing
+filters titles and paths at once, locally; the text search (a recall, a line in the log and in «Unanswered») runs only on Enter.
 
 **Measured** (Chromium headless, software canvas, 1280 by 800, invented memories; the method and the numbers are in the
 notes of the change): the camera holds 60 frames a second while zooming and dragging with 600, 2000 and 5000 pages, and the

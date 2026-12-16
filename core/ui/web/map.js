@@ -32,7 +32,7 @@
   });
   function t(key) {
     let s = words[key] || key, i = 1;
-    for (; i < arguments.length; i++) s = s.replace(/%[sd]/, String(arguments[i]));
+    for (; i < arguments.length; i++) s = s.replace(/%[sd]/, () => String(arguments[i])); // a function: `$&` in a value is not read as a pattern
     return s;
   }
 
@@ -276,20 +276,20 @@
   }
   function remember(key, pos) {
     try {
-      const idx = JSON.parse(localStorage.getItem("kedalio.map.keys") || "[]").filter(function (k) {
+      const idx = JSON.parse(sessionStorage.getItem("kedalio.map.keys") || "[]").filter(function (k) {
         return k !== key;
       });
       idx.push(key);
-      while (idx.length > 3) localStorage.removeItem(idx.shift());
-      localStorage.setItem(key, packPos(pos));
-      localStorage.setItem("kedalio.map.keys", JSON.stringify(idx));
+      while (idx.length > 3) sessionStorage.removeItem(idx.shift());
+      sessionStorage.setItem(key, packPos(pos));
+      sessionStorage.setItem("kedalio.map.keys", JSON.stringify(idx));
     } catch { /* a full or closed store: the layout is made again next time */ }
   }
 
   function layoutFor(g) {
     const key = fingerprint(g);
     try {
-      const v = localStorage.getItem(key), pos = v && unpackPos(v, g.n);
+      const v = sessionStorage.getItem(key), pos = v && unpackPos(v, g.n);
       if (pos) {
         ready(g, pos);
         return;
@@ -1312,18 +1312,12 @@
         show(b, false);
       });
     });
-    let timer = 0;
     qIn.addEventListener("input", function () {
-      clearTimeout(timer);
       const q = qIn.value.trim();
       if (q && sel >= 0) select(-1, false, false); // a search lights its own points, not the old selection's
       serverHits = null;
       searchLocal(q);
-      if (q.length >= 2) {
-        timer = setTimeout(function () {
-          searchServer(q);
-        }, 420);
-      }
+      // the server is asked only on Enter: a search of the text is a recall, and every one is kept in the core's log
     });
     qIn.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
@@ -1334,6 +1328,8 @@
         } else canvas.focus();
       } else if (e.key === "Enter") {
         e.preventDefault();
+        const q = qIn.value.trim();
+        if (q.length >= 2) searchServer(q);
         if (matchN > 0) {
           const ids = [];
           for (let i = 0; i < G.n; i++) if (match[i]) ids.push(i);
@@ -1407,7 +1403,7 @@
       }).catch(function () {/* the words in the titles are already shown */});
   }
 
-  // ---- the live pulse: the pages the assistants touch, asked every 3 s while the tab is seen ----
+  // ---- the live pulse: the pages the assistants touch, asked every 10 s while the tab is seen (60 s when quiet) ----
   let cursor = 0, polls = 0, quiet = 0, timer = 0, polling = false, seen = new Set(), toastTimer = 0, toast = null;
   function startEvents() {
     if (!polling) {
@@ -1423,10 +1419,14 @@
         return r.json();
       })
       .then(function (j) {
-        if (j.status !== "ready" && j.status !== "empty") {
+        if (j.status === "needs-full" || j.status === "too-old") {
           polling = false;
           return;
         } // not for this client: no more asking
+        if (j.status !== "ready" && j.status !== "empty") {
+          timer = setTimeout(poll, 30000);
+          return;
+        }
         cursor = j.cursor || cursor;
         let any = false;
         (j.events || []).forEach(function (ev) {
@@ -1439,12 +1439,13 @@
           touched(i, ev);
         });
         if (seen.size > 400) seen = new Set(Array.from(seen).slice(-100));
-        quiet = any ? 0 : quiet + 1;
         polls++;
-        timer = setTimeout(poll, quiet < 20 ? 3000 : quiet < 100 ? 8000 : 15000);
+        // every poll is a line in the core's log: the same pace as the activity screen
+        quiet = any ? 0 : quiet + 1;
+        timer = setTimeout(poll, quiet > 6 ? 60000 : 10000);
       })
       .catch(function () {
-        timer = setTimeout(poll, 15000);
+        timer = setTimeout(poll, 30000);
       });
   }
   document.addEventListener("visibilitychange", function () {

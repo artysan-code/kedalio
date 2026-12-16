@@ -469,3 +469,36 @@ func TestMapDemo(t *testing.T) {
 		time.Sleep(200 * time.Millisecond)
 	}
 }
+
+func TestMapEventsKeepOnlyPagesOfTheMapAndAcceptTheOwner(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	at := func(s int) string { return now.Add(time.Duration(s) * time.Second).Format(time.RFC3339) }
+	m := &mapCaller{graph: mapSample, activity: []Activity{
+		{At: at(-1), By: "oauth:Claude Code", Tool: "memory_read", Paths: []string{"not/on/the/map.md", "garden.md"}, Outcome: "ok"},
+		// locally every author is the owner, the page's own reads included: accepted, shown as a pulse like any other
+		{At: at(-2), By: "owner", Tool: "memory_read", Paths: []string{"people/alice.md"}, Outcome: "ok"},
+	}}
+	p := mapServer(t, m)
+	var out struct {
+		Events []struct{ Path, By string }
+	}
+	json.Unmarshal(p.get("/map/events?since="+fmt.Sprint(now.Add(-5*time.Second).Unix())).Body.Bytes(), &out)
+	if len(out.Events) != 2 || out.Events[0].Path != "garden.md" || out.Events[1].Path != "people/alice.md" {
+		t.Errorf("events: %+v", out.Events)
+	}
+}
+
+func TestReaderGraphRefusesTooManyLinks(t *testing.T) {
+	raw := `{"nodes":[["a.md","A","2026-01-01",1],["b.md","B","2026-01-01",1]],"links":[` + strings.Repeat("[0,1],", maxLinks) + `[1,0]],"total":2}`
+	r := &Reader{c: &mapCaller{graph: raw}, Caps: Caps{Graph: true}}
+	_, err := r.Graph(context.Background(), "")
+	if err == nil || !strings.Contains(err.Error(), "too large for this page") {
+		t.Fatalf("err: %v", err)
+	}
+	p := mapServer(t, &mapCaller{graph: raw})
+	var out struct{ Status string }
+	json.Unmarshal(p.get("/map/data").Body.Bytes(), &out)
+	if out.Status != "error" {
+		t.Errorf("status %q", out.Status)
+	}
+}

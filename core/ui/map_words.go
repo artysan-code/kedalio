@@ -22,7 +22,7 @@ var mapWords = map[string][2]string{
 	"map.nowork":      {"This browser cannot prepare the map. The list below has every page.", "Questo browser non riesce a preparare la mappa. L'elenco qui sotto ha tutte le pagine."},
 
 	"map.search.label": {"Search the map", "Cerca nella mappa"},
-	"map.search.hint":  {"Find a page", "Trova una pagina"},
+	"map.search.hint":  {"Find a page (Enter: search the text too)", "Trova una pagina (Invio: cerca anche nel testo)"},
 	"map.search.none":  {"Nothing found", "Non ho trovato niente"},
 	"map.search.one":   {"%d page found", "%d pagina trovata"},
 	"map.search.other": {"%d pages found", "%d pagine trovate"},

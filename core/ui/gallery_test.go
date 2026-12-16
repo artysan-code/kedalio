@@ -228,7 +228,7 @@ func TestGallery(t *testing.T) {
 	graphErr := map[*Reader]error{needFull: ErrNeedsFull, old: ErrTooOld}
 	oldGraph := readGraph
 	defer func() { readGraph = oldGraph }()
-	readGraph = func(ctx context.Context, rd *Reader, folder string) (*GraphData, error) {
+	readGraph = func(ctx context.Context, s *Server, rd *Reader, folder string) (*GraphData, error) {
 		if err := graphErr[rd]; err != nil {
 			return nil, err
 		}

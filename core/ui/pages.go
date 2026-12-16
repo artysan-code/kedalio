@@ -14,10 +14,10 @@ const pagesLimit = 200
 // neverChecked stands for the days since a page that was never checked: older than any real one.
 const neverChecked = 100000
 
-// readGraph is the graph of the memory, whose degree is «Most linked». It is a variable so a test can stand in for a core
-// that answers it.
-var readGraph = func(ctx context.Context, rd *Reader, folder string) (*GraphData, error) {
-	return rd.Graph(ctx, folder)
+// readGraph is the graph of the memory, whose degree is «Most linked». It goes through the server's own cache (the Map's),
+// so the list and the Map do not each read it. It is a variable so a test can stand in for a core that answers it.
+var readGraph = func(ctx context.Context, s *Server, rd *Reader, folder string) (*GraphData, error) {
+	return s.graph(ctx, rd, folder)
 }
 
 // pageRow is one page of the list, with what the script needs to order it (the markup carries it as data-* attributes).
@@ -84,7 +84,10 @@ func (s *Server) pagesFill(ctx context.Context, rd *Reader, r *http.Request, v *
 	pv.More = len(f) >= pagesLimit
 
 	degree := map[string]int{}
-	switch g, err := readGraph(ctx, rd, ""); {
+	switch g, err := readGraph(ctx, s, rd, ""); {
+	case err == nil && g.More:
+		// the graph is cut: a page beyond the cut would show 0 links, which is false
+		pv.DegreeOff, pv.DegreeNote = true, l.T("sort.degree.part")
 	case err == nil:
 		for _, n := range g.Nodes {
 			degree[n.Path] = n.Degree

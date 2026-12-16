@@ -13,6 +13,9 @@ import (
 // maxGraph is the most nodes the page asks for and accepts: what the core's tool allows.
 const maxGraph = 6000
 
+// maxLinks is the most links accepted: a bound on what one answer makes the page hold and send on.
+const maxLinks = 200000
+
 // GNode is a page of the graph of the whole memory: its path, title, day of the last change and number of links.
 type GNode struct {
 	Path, Title, Updated string
@@ -51,6 +54,9 @@ func (r *Reader) Graph(ctx context.Context, folder string) (*GraphData, error) {
 	}
 	if len(raw.Nodes) > maxGraph {
 		return nil, bad("too many nodes")
+	}
+	if len(raw.Links) > maxLinks {
+		return nil, errors.New("the answer is too large for this page")
 	}
 	g := &GraphData{Nodes: make([]GNode, len(raw.Nodes)), Total: max(raw.Total, len(raw.Nodes)), More: raw.More}
 	for i, row := range raw.Nodes {

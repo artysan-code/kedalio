@@ -193,6 +193,14 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, "", err
 		}
+		g, err := s.graph(ctx, rd, "")
+		if err != nil {
+			return nil, "", err
+		}
+		onMap := make(map[string]bool, len(g.Nodes))
+		for _, n := range g.Nodes {
+			onMap[n.Path] = true
+		}
 		l := s.loc(Snapshot{Reader: rd})
 		titles := s.titles(ctx, rd)
 		title := func(p string) string {
@@ -221,12 +229,18 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 			if since == 0 || ts < since || kind == "" || a.Outcome == "refused" || a.Outcome == "error" || a.Outcome == "failed" || strings.HasPrefix(a.By, "oauth:Kedalio page") {
 				continue
 			}
+			// Locally every sign-in is the owner, so the author is «you» and a read made by this page itself (a click on
+			// «Open the page») is told from other readers only where the core names it (the filter above). Accepted: no
+			// other filter is invented.
 			who, _ := whoIs(l, a.By)
 			var text strings.Builder
 			for _, p := range sentence(l, s.base, a, title) {
 				text.WriteString(p.Text)
 			}
 			for _, p := range a.Paths {
+				if !onMap[p] {
+					continue // a page the map does not draw has nothing to pulse (and its path is not sent)
+				}
 				if k := kind + "|" + p + "|" + a.At + "|" + a.By; !seen[k] && len(events) < 50 {
 					seen[k] = true
 					events = append(events, mapEvent{Path: p, Kind: kind, By: who, At: ts, Text: text.String()})

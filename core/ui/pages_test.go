@@ -23,7 +23,7 @@ func writePage(t *testing.T, r *Reader, path, body string) {
 func withGraph(t *testing.T, g *GraphData, err error) {
 	t.Helper()
 	old := readGraph
-	readGraph = func(ctx context.Context, rd *Reader, folder string) (*GraphData, error) { return g, err }
+	readGraph = func(ctx context.Context, s *Server, rd *Reader, folder string) (*GraphData, error) { return g, err }
 	t.Cleanup(func() { readGraph = old })
 }
 
@@ -214,5 +214,17 @@ func TestThePagesScriptIsOnlyOnThePagesScreen(t *testing.T) {
 		if got := strings.Contains(p.get(path).Body.String(), "/static/pages.js"); got != want {
 			t.Errorf("%s: pages.js is loaded = %v, want %v", path, got, want)
 		}
+	}
+}
+
+func TestPagesMostLinkedIsOffWhenTheGraphIsCut(t *testing.T) {
+	r := startCoreIn(t, "italian")
+	writePage(t, r, "projects/alpha.md", "# Alpha\n\nfirst\n")
+	withGraph(t, &GraphData{Nodes: []GNode{{Path: "projects/alpha.md", Degree: 7}}, More: true}, nil)
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	b := p.get("/pages").Body.String()
+	if !strings.Contains(b, `value="degree" disabled`) || !strings.Contains(b, "più grande") || strings.Contains(b, `class="deg"`) {
+		t.Errorf("a cut graph must not show degrees:\n%s", b)
 	}
 }

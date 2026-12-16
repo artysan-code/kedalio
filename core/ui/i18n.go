@@ -181,6 +181,7 @@ var cat = map[string][2]string{
 	"sort.due":             {"To check again", "Da ricontrollare"},
 	"sort.degree.old":      {"“Most linked” needs a newer core.", "«Più collegate» chiede un core più recente."},
 	"sort.degree.full":     {"“Most linked” is for a sign-in with full access.", "«Più collegate» si vede con un accesso completo."},
+	"sort.degree.part":     {"“Most linked” is not shown: the memory is larger than what is read.", "«Più collegate» non si mostra: la memoria è più grande di quanto si legge."},
 	"sort.degree.na":       {"“Most linked” could not be read now.", "«Più collegate» ora non si riesce a leggere."},
 	"sort.due.old":         {"“To check again” needs a newer core.", "«Da ricontrollare» chiede un core più recente."},
 	"sort.due.na":          {"“To check again” could not be read now.", "«Da ricontrollare» ora non si riesce a leggere."},
