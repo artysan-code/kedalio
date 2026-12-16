@@ -1,0 +1,143 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"kedalio/core/memory"
+)
+
+// An export of invented people and words, in both vendors' shapes, plus the memories one copies by hand.
+func chatExport(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	files := map[string]string{
+		"conversations.json": `[{"id":"c1","title":"Trip","create_time":1712345678,"update_time":1712349999,"current_node":"n2",
+		  "mapping":{"n1":{"id":"n1","parent":null,"children":["n2"],"message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["Plan three days in Lisbon."]}}},
+		             "n2":{"id":"n2","parent":"n1","children":[],"message":{"author":{"role":"assistant"},"content":{"content_type":"text","parts":["Day one: Alfama."]}}}}}]`,
+		"claude/conversations.json": `[{"uuid":"u-1","name":"Garden","created_at":"2025-02-01T10:00:00Z","updated_at":"2025-02-03T11:00:00Z",
+		  "chat_messages":[{"uuid":"m1","sender":"human","text":"Which herbs grow in shade?"}]}]`,
+		"chatgpt-memories.txt": "- Prefers tea to coffee\n- The api key is " + "sk-" + "ant-abcdefghijklmnop0123456789\n- Has a cat called Miso\n",
+		"users.json":           `[{"uuid":"a","full_name":"Alice Example","email_address":"alice@example.com"}]`,
+	}
+	for name, body := range files {
+		p := filepath.Join(d, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return d
+}
+
+func inboxBody(t *testing.T, data string) string {
+	t.Helper()
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	cur, err := memory.New(d, nil).Get(context.Background(), memory.LanguageNamed("English").Areas.Inbox+"/inbox.md")
+	if err != nil || cur == nil {
+		return ""
+	}
+	return cur.Body
+}
+
+func runChat(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := runImportChat(context.Background(), args, &out)
+	return out.String(), err
+}
+
+func TestImportChatPreviewWritesNothing(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	out, err := runChat(t, "-data", data, chatExport(t))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{"Found: 3 memories, 2 conversations", "Note: users.json left out: account data", "look like secrets", "token of a known prefix", "New for the inbox: 4", "Nothing was written"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("preview lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "sk-ant") || strings.Contains(out, "alice@example.com") {
+		t.Errorf("a secret or account data in the preview:\n%s", out)
+	}
+	if b := inboxBody(t, data); strings.Contains(b, "import:") {
+		t.Errorf("the preview wrote to the inbox:\n%s", b)
+	}
+}
+
+func TestImportChatWritesToTheInboxOnceNotTwice(t *testing.T) {
+	data := t.TempDir()
+	started(t, testOptions(data))
+	src := chatExport(t)
+	out, err := runChat(t, "-data", data, "-write", src)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Added 4 lines to the inbox") {
+		t.Fatalf("first run:\n%s", out)
+	}
+	first := inboxBody(t, data)
+	for _, want := range []string{"[ChatGPT memory] Prefers tea to coffee", "[ChatGPT memory] Has a cat called Miso", "[ChatGPT chat] «Trip»", "[Claude chat] «Garden»"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("inbox lacks %q:\n%s", want, first)
+		}
+	}
+	if strings.Contains(first, "sk-ant") || strings.Contains(first, "Alice") {
+		t.Errorf("a secret or account data reached the inbox:\n%s", first)
+	}
+	out, err = runChat(t, "-data", data, "-write", src)
+	if err != nil {
+		t.Fatalf("second run: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Already brought before: 4") || !strings.Contains(out, "Nothing new to add") {
+		t.Fatalf("second run:\n%s", out)
+	}
+	if again := inboxBody(t, data); again != first {
+		t.Fatalf("a second run changed the inbox:\n%s\n---\n%s", first, again)
+	}
+	// the owner has taken everything out of the inbox: the run still does not bring it back
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := memory.New(d, nil)
+	if err := store.Remove(context.Background(), memory.LanguageNamed("English").Areas.Inbox+"/inbox.md", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	out, err = runChat(t, "-data", data, "-write", src)
+	if err != nil || !strings.Contains(out, "Already brought before: 4") {
+		t.Fatalf("after the inbox was cleared: %v\n%s", err, out)
+	}
+	if b := inboxBody(t, data); strings.Contains(b, "import:") {
+		t.Fatalf("lines came back:\n%s", b)
+	}
+}
+
+func TestImportChatUsageAndMissingDatabase(t *testing.T) {
+	if _, err := runChat(t); err == nil || !strings.Contains(err.Error(), "usage") {
+		t.Fatalf("no path: %v", err)
+	}
+	if _, err := runChat(t, "-chats", "many", "x"); err == nil {
+		t.Fatal("-chats many")
+	}
+	src := chatExport(t)
+	empty := t.TempDir()
+	out, err := runChat(t, "-data", empty, src)
+	if err != nil || !strings.Contains(out, "No database to compare with") {
+		t.Fatalf("a preview goes on without a database: %v\n%s", err, out)
+	}
+	if _, err := runChat(t, "-data", empty, "-write", src); err == nil {
+		t.Fatal("-write without a database must fail")
+	}
+}
