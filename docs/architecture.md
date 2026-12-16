@@ -197,6 +197,15 @@ only then, and a call that still carries it while off is refused. The server a r
 features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
 all or none; owner's own client only).
 
+**Reminders** (feature `reminders`): while on, a `memory_recall` answer (not the search mode, not an empty question) adds a
+`reminders` key built after the pages are fixed and the budget applied, so it changes neither ranking nor pages. It holds at
+most three open tasks (todo, doing, waiting; not snoozed) whose `about` names a page of the answer (`tasks.Book.Reminders`,
+one indexed query on `task_rels`, the overdue first, then by day, then by id); a task that is itself a page of the answer is
+repeated only when its day is today or past. No task about those pages: no key. A narrowed client gets them only if its
+policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not counted in `tokens` (about 200 characters each, so a
+very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
+aliases and hubs are not followed.
+
 ## Migrations
 
 Each package that owns tables migrates itself under its own name in `schema_versions` (`core/db`), in order, appending

@@ -250,6 +250,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 		noteOf(ctx).unanswered(a.Query)
 	}
 	s.fitRecall(&out, a.Budget)
+	out.Reminders = s.remindersFor(ctx, a.Query, out.Pages)
 	return out, nil
 }
 
@@ -263,6 +264,8 @@ type recallOut struct {
 	Meaning   bool               `json:"meaning"`
 	Notes     []string           `json:"notes,omitempty"`
 	Nearest   []foundOut         `json:"nearest,omitempty"`
+	// Reminders are the open tasks about the pages above, only while the feature reminders is on (reminders.go).
+	Reminders []tasks.Reminder `json:"reminders,omitempty"`
 }
 
 // maxBudget is the most tokens memory_recall answers with whatever the caller asks: 12000 was 48k characters into the
