@@ -30,6 +30,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
 - Recall puts a page of the skills area of any language (`skills`, `competenze`, ...) the search found ahead of the pages of a project that link to one another, so a general question asked from a new project finds the know-how first.
 
+### Fixed
+
+- A program run on this computer (`kedalio-core stdio`) told assistants it was version 0.0.0; it now tells its real version.
+
 ## 1.7.0 (2026-12-09)
 
 In short: a [[link]] now reaches a page by its other names too, not only by its path or file name.
