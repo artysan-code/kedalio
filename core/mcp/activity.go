@@ -3,8 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -179,14 +182,39 @@ func (s *Server) recordablePath(p string) bool {
 	return !s.pathSecret(p)
 }
 
-// questionSecret is whether a question may hold a secret: the rules of what the memory refuses to keep, and stricter, a
-// word shaped like a token counts. A question that may keeps no text.
+var (
+	// askedForSecret are the words, in the languages a database can have, of a question about a password: whatever else it
+	// says, its text is not kept, since «the password is X» in plain words has no shape to recognise.
+	askedForSecret = regexp.MustCompile(`(?i)(^|[^\p{L}])(password|passwords|passwd|passphrase|passcode|pin|cvv|contraseña|mot de passe|passwort|kennwort|senha)([^\p{L}]|$)`)
+	// nearSecret are weaker words: with a digit anywhere in the question its text is not kept.
+	nearSecret = regexp.MustCompile(`(?i)(^|[^\p{L}])(token|secret|key|apikey|credentials?|code|segreto|chiave|credenziali|codice|secreto|clave|código|clé|code|jeton|geheimnis|schlüssel|segredo|chave|iban)([^\p{L}]|$)`)
+	// plainPlace is a word that may mix letters and digits and is no secret: a date, a page path, an address.
+	plainPlace = regexp.MustCompile(`^(https?://\S+|[\p{L}\p{N}_.-]+(/[\p{L}\p{N}_.-]+)+|\d{1,4}[-/.]\d{1,2}([-/.]\d{1,4})?)$`)
+)
+
+// longWord is the length from which a word that is no place reads as a key rather than as language.
+const longWord = 28
+
+// questionSecret is whether a question may hold a secret. It is stricter than the rule for a page, because nobody asked
+// for the question to be kept: when in doubt its text is lost and only the count stays.
 func (s *Server) questionSecret(q string) bool {
-	if s.looksSecret(q) || s.pathSecret(q) {
+	if s.looksSecret(q) || s.pathSecret(q) || askedForSecret.MatchString(q) {
+		return true
+	}
+	if nearSecret.MatchString(q) && strings.ContainsFunc(q, unicode.IsDigit) {
 		return true
 	}
 	for _, w := range strings.Fields(q) {
+		w = strings.Trim(w, `.,;:!?"'()«»`)
 		if vault.TokenLike(w) {
+			return true
+		}
+		if plainPlace.MatchString(w) {
+			continue
+		}
+		n := utf8.RuneCountInString(w)
+		mixed := strings.ContainsFunc(w, unicode.IsLetter) && strings.ContainsFunc(w, unicode.IsDigit)
+		if n >= longWord || (mixed && n >= 8) {
 			return true
 		}
 	}
