@@ -49,6 +49,8 @@ type MemoryRead struct {
 	Card    string `json:"card,omitempty"` // a project's path: its card page
 	Rev     int    `json:"rev,omitempty"`  // an older version
 	History bool   `json:"history,omitempty"`
+	// Authors answers who wrote each line of the page and on what day, in runs, from its last revisions.
+	Authors bool `json:"authors,omitempty"`
 	// Offset and Section read a long page in pieces: the body from that character, or the one section under that
 	// heading. MaxChars caps the body (default 4000 characters; 0 is all of it).
 	Offset   int    `json:"offset,omitempty"`

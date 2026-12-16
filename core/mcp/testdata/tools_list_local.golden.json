@@ -98,9 +98,12 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "A page (path) or project card (card): Markdown, rev (base_rev of a write), links both ways. rev: an old version; history: list them. Cut at ~4000 chars with the length; read on with offset, section or max_chars 0. Once per session; for a subject memory_recall is shorter.",
+    "description": "A page (path) or project card (card), rev (base_rev of a write), links both ways. rev: old version; history: list; authors: who wrote each line. Cut at ~4000 chars; read on with offset or section. Once per session; for a subject memory_recall.",
     "inputSchema": {
       "properties": {
+        "authors": {
+          "type": "boolean"
+        },
         "card": {
           "description": "project path",
           "type": "string"

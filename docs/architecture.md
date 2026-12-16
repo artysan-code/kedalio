@@ -37,7 +37,7 @@ updates them in the same commit; `protocol/skills_test.go` checks the names.
 and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The whole list is held to a size in bytes
 (`core/mcp/weight_test.go`), because every client pays for it in every session: a new argument makes room by shortening
 another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
-tokens.
+tokens. `memory_read` with `authors` works out who wrote each line of a page, and when, from the revisions already kept (the last 200).
 
 ## Upkeep
 

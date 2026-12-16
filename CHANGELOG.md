@@ -12,6 +12,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
+- Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
 
 ## 1.7.0 (2026-12-09)
 

@@ -45,8 +45,8 @@ func (s *Server) memoryTools() []*tool {
 		{
 			name: protocol.ToolMemoryRead, kind: read,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "A page (path) or project card (card): Markdown, rev (base_rev of a write), links both ways. rev: an old version; history: list them. Cut at ~4000 chars with the length; read on with offset, section or max_chars 0. Once per session; for a subject memory_recall is shorter.",
-			schema: object(nil, pathArg, cardArg, integer("rev", 1, 0), boolean("history"),
+			description: "A page (path) or project card (card), rev (base_rev of a write), links both ways. rev: old version; history: list; authors: who wrote each line. Cut at ~4000 chars; read on with offset or section. Once per session; for a subject memory_recall.",
+			schema: object(nil, pathArg, cardArg, integer("rev", 1, 0), boolean("history"), boolean("authors"),
 				integer("offset", 0, 0, "from character"),
 				str("section", "part under this heading"),
 				integer("max_chars", 0, 0, "default 4000; 0 all"),
@@ -586,6 +586,9 @@ func (s *Server) readPage(ctx context.Context, raw []byte) (any, error) {
 			versions = append(versions, version{e.Path, e.Rev, e.At, e.By, e.Op})
 		}
 		return map[string]any{"path": path, "versions": versions}, nil
+	}
+	if a.Authors {
+		return s.readAuthors(ctx, a, path)
 	}
 	if a.Rev > 0 {
 		r, err := s.cfg.Memory.Revision(ctx, path, a.Rev)
