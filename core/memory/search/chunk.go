@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"kedalio/core/frontmatter"
 )
 
 // crumb is the marker between the parts of a breadcrumb.
@@ -55,7 +57,6 @@ type Section struct {
 }
 
 var (
-	frontMatter = regexp.MustCompile(`(?s)^---\n.*?\n---\n?`)
 	sentenceEnd = regexp.MustCompile(`[.!?…]["')\]]*[\s\p{Z}]+`)
 	gap         = regexp.MustCompile(`[\s\p{Z}]+`)
 	paragraphs  = regexp.MustCompile(`\n{2,}`)
@@ -157,7 +158,7 @@ func chunkSections(sections []Section, size int, title string) []piece {
 	at := func() string { return hashPrefix.ReplaceAllString(heading, "") }
 
 	for _, sec := range sections {
-		text := strings.TrimSpace(frontMatter.ReplaceAllString(strings.ReplaceAll(sec.Text, "\r\n", "\n"), ""))
+		text := strings.TrimSpace(frontmatter.Text(strings.ReplaceAll(sec.Text, "\r\n", "\n")))
 		text = separateHeadings(text)
 		if text == "" {
 			continue
