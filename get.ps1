@@ -68,7 +68,7 @@
     function Show-OtherAssistants([string]$Core) {
         $json = '{"mcpServers": {"kedalio": {"command": "' + $Core.Replace('\', '\\') + '", "args": ["stdio"]}}}'
         Say 'Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts Kedalio from its configuration. Put this in it'
-        Say '(Claude Desktop: Settings, Developer, Edit Config):'
+        Say '(Claude Desktop: Settings, Developer, Edit Config; then quit it and open it again):'
         Say "  $json"
         Say "How, for each assistant: $ClientsDoc"
         Say "Then tell it: `"Set up Kedalio with me`" and let it follow $FirstRunDoc"

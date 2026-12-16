@@ -389,7 +389,7 @@ EOF
   # what any assistant other than Claude Code needs: the line for its configuration, and where to read more
   other_assistants() {
     say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts Kedalio from its configuration. Put this in it"
-    say "(Claude Desktop: Settings, Developer, Edit Config):"
+    say "(Claude Desktop: Settings, Developer, Edit Config; then quit it and open it again):"
     say "  {\"mcpServers\": {\"kedalio\": {\"command\": \"$core\", \"args\": [\"stdio\"]}}}"
     say "How, for each assistant: $CLIENTS_DOC"
     say "Then tell it: \"Set up Kedalio with me\" and let it follow $FIRSTRUN_DOC"

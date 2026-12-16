@@ -64,7 +64,7 @@ func TestImportChatPreviewWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, want := range []string{"Found: 3 memories, 2 conversations", "Note: users.json left out: account data", "look like secrets", "token of a known prefix", "New for the inbox: 4", "Nothing was written"} {
+	for _, want := range []string{"Found: 3 memories, 2 chats", "Note: users.json left out: account data", "look like secrets", "token of a known prefix", "New for the inbox: 4", "Nothing was written"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("preview lacks %q:\n%s", want, out)
 		}
@@ -268,7 +268,7 @@ func TestImportChatClearTakesOutWhatStandsOnAPageAndOnlyThat(t *testing.T) {
 	if out, err = runChat(t, "-data", data, "-clear"); err != nil || !strings.Contains(out, "Nothing to take out") {
 		t.Fatalf("a second clear: %v\n%s", err, out)
 	}
-	if out, err = runChat(t, "-data", data, "-clear", "-discard"); err != nil || !strings.Contains(out, "2 you chose not to keep") {
+	if out, err = runChat(t, "-data", data, "-clear", "-discard"); err != nil || !strings.Contains(out, "Removed 2 lines you chose not to keep") {
 		t.Fatalf("discard: %v\n%s", err, out)
 	}
 	if b := inboxBody(t, data); strings.Contains(b, "import:") || !strings.Contains(b, "Buy milk") {

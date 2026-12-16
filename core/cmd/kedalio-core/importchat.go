@@ -196,9 +196,9 @@ func report(out io.Writer, res *chatimport.Result, dropped []chatimport.Drop, fr
 		return
 	}
 	m, c, p := count(res.Items)
-	fmt.Fprintf(out, "Found: %d memories, %d conversations (%d brought", m, res.ChatsFound, c)
+	fmt.Fprintf(out, "Found: %d memories, %d chats (%d taken", m, res.ChatsFound, c)
 	if res.ChatsFound > c {
-		fmt.Fprintf(out, "; -chats all brings the other %d", res.ChatsFound-c)
+		fmt.Fprintf(out, "; -chats all takes the other %d", res.ChatsFound-c)
 	}
 	fmt.Fprintf(out, "), %d projects.\n", p)
 	for _, n := range res.Notes {

@@ -98,11 +98,15 @@ func clearInbox(ctx context.Context, w *chatImporter, discard bool, out io.Write
 	if _, err := w.store.WriteAt(ctx, w.inbox, strings.Join(keep, "\n"), "import-chat", cur.Rev); err != nil {
 		return fmt.Errorf("the inbox changed while it was being cleared: run it again (%w)", err)
 	}
-	fmt.Fprintf(out, "Took %d lines out of the inbox because they stand on pages now", placed)
-	if dropped > 0 {
-		fmt.Fprintf(out, ", and %d you chose not to keep", dropped)
+	switch {
+	case placed > 0 && dropped > 0:
+		fmt.Fprintf(out, "Took %d lines out of the inbox because they stand on pages now, and %d you chose not to keep.", placed, dropped)
+	case placed > 0:
+		fmt.Fprintf(out, "Took %d lines out of the inbox because they stand on pages now.", placed)
+	default:
+		fmt.Fprintf(out, "Removed %d lines you chose not to keep.", dropped)
 	}
-	fmt.Fprintf(out, ". %d lines brought by import-chat still wait there.\n", waiting)
+	fmt.Fprintf(out, " %d lines brought by import-chat still wait there.\n", waiting)
 	return nil
 }
 
