@@ -1,0 +1,85 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Kedalio</title>
+{{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
+<link rel="stylesheet" href="{{.Base}}/static/ui.css">
+{{if eq .Screen "activity"}}<script src="{{.Base}}/static/app.js" defer></script>{{end}}
+</head>
+<body data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}">
+<header>
+<nav>
+<a href="{{.Base}}/">Search</a>
+<a href="{{.Base}}/due">To check</a>
+<a href="{{.Base}}/unanswered">Unanswered</a>
+<a href="{{.Base}}/activity">Activity</a>
+</nav>
+<p id="connection" data-connection="{{.Conn.State}}">{{.Conn.Where}}: {{.Conn.State}}</p>
+</header>
+<main>
+<h1>{{.Title}}</h1>
+{{template "status" .}}
+{{if eq .Status "ready"}}{{template "screen" .}}{{else if eq .Status "empty"}}{{template "screen" .}}{{end}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "status"}}{{with .Message}}<p id="status" role="status">{{.}}</p>{{end}}
+{{if .Conn.CanSignIn}}<form method="post" action="{{.Base}}/signin"><button>Sign in</button></form>{{end}}
+{{with .Conn.AuthURL}}<p>If no window opened: <a href="{{.}}" rel="noreferrer noopener" target="_blank">open the sign-in page</a>{{with $.Conn.Code}}; it must say “Kedalio page {{.}}”{{end}}.</p>{{end}}{{end}}
+
+{{define "screen"}}{{if eq .Screen "home"}}{{template "home" .}}
+{{else if eq .Screen "search"}}{{template "search" .}}
+{{else if eq .Screen "page"}}{{template "page" .}}
+{{else if eq .Screen "neighbors"}}{{template "neighbors" .}}
+{{else if eq .Screen "due"}}{{template "due" .}}
+{{else if eq .Screen "unanswered"}}{{template "unanswered" .}}
+{{else if eq .Screen "activity"}}{{template "activity" .}}{{end}}{{end}}
+
+{{define "searchform"}}<form method="get" action="{{.Base}}/search"><input type="search" name="q" value="{{.Q}}" maxlength="300" required><button>Search</button></form>{{end}}
+
+{{define "hits"}}<ul>{{range .Found}}<li>{{if .Path}}<a href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a> <code>{{.Path}}</code>{{else}}{{.Title}} <em>(a document of {{if .Collection}}{{.Collection}}{{else}}a collection{{end}}: read it through the connector)</em>{{end}}{{with .Excerpt}}<div class="line">{{.}}</div>{{end}}{{with .Updated}} <small>{{.}}</small>{{end}}</li>{{end}}</ul>{{end}}
+
+{{define "home"}}{{template "searchform" .}}<h2>Recent pages</h2>{{template "hits" .}}{{end}}
+{{define "search"}}{{template "searchform" .}}{{template "hits" .}}{{end}}
+
+{{define "page"}}{{with .Page}}
+<p><code>{{.Path}}</code> · rev {{.Rev}} · {{.Updated}}{{with .Kind}} · {{.}}{{end}}{{with .By}} · by {{.}}{{end}}</p>
+<p><a href="{{$.Base}}/neighbors?path={{.Path}}">Neighbours</a></p>
+<article id="body">{{range $.Lines}}<div class="line">{{range .}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</div>
+{{end}}</article>
+{{with .Cut}}<p>{{.}}</p>{{end}}
+{{end}}
+<section id="authors" data-state="{{.AuthorsStatus}}"><h2>Who wrote it</h2>
+{{if .AuthorsMessage}}<p>{{.AuthorsMessage}}</p>{{end}}
+{{with .Authors}}{{with .Note}}<p>{{.}}</p>{{end}}
+<table><thead><tr><th>Lines</th><th>By</th><th>Day</th><th>Rev</th><th>Starts with</th></tr></thead><tbody>
+{{range .Runs}}<tr><td>{{.Lines}}</td><td>{{if .UnknownBefore}}unknown before {{.UnknownBefore}}{{else}}{{.By}}{{end}}</td><td>{{.Day}}</td><td>{{.Rev}}</td><td>{{.Text}}{{with .Path}} <small>(from {{.}})</small>{{end}}</td></tr>
+{{end}}</tbody></table>{{end}}
+</section>{{end}}
+
+{{define "neighbors"}}{{with .Page}}
+<p><a href="{{$.Base}}/page?path={{.Path}}"><code>{{.Path}}</code></a> · <a href="{{$.Base}}/neighbors.json?path={{.Path}}">as data</a></p>
+<h2>Links to</h2>{{template "links" (links $ .Out)}}
+<h2>Linked from</h2>{{template "links" (links $ .Back)}}
+<h2>Related</h2>{{template "links" (links $ .Rel)}}
+{{with .More}}<p>Left out of the lists: {{range $k, $v := .}}{{$k}} {{$v}}; {{end}}</p>{{end}}
+{{end}}{{end}}
+
+{{define "links"}}<ul>{{range .Items}}<li>{{if .Path}}<a href="{{$.Base}}/page?path={{.Path}}">{{.Path}}</a>{{else}}<em>{{.Target}}</em> (no such page){{end}}{{with .Rel}} <small>{{.}}</small>{{end}}</li>{{else}}<li><em>none</em></li>{{end}}</ul>{{end}}
+
+{{define "due"}}{{with .Due}}
+<h2>Past their date</h2><ul>{{range .Expired}}<li><a href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a> <code>{{.Path}}</code> until {{.Until}}</li>{{else}}<li><em>none</em></li>{{end}}</ul>
+<h2>Not checked for long</h2><ul>{{range .ToCheck}}<li><a href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a> <code>{{.Path}}</code>{{with .Checked}} checked {{.}}{{end}}{{with .Days}} ({{.}} days){{end}}{{with .Origin}} · {{.}}{{end}}</li>{{else}}<li><em>none</em></li>{{end}}</ul>
+{{with .More}}<p>{{.}}</p>{{end}}{{end}}{{end}}
+
+{{define "unanswered"}}<table><thead><tr><th>Question</th><th>Asked</th><th>Last day</th></tr></thead><tbody>
+{{range .Unanswered}}<tr><td>{{.Question}}</td><td>{{.Count}}</td><td>{{.LastDay}}</td></tr>
+{{end}}</tbody></table>{{end}}
+
+{{define "activity"}}<p id="live-status" role="status">loading</p>
+<table><thead><tr><th>At</th><th>By</th><th>Tool</th><th>Op</th><th>Pages</th><th>Outcome</th><th>ms</th></tr></thead><tbody id="activity-rows">
+{{range .Activity}}<tr><td>{{.At}}</td><td>{{.By}}</td><td>{{.Tool}}</td><td>{{.Op}}</td><td>{{range $i, $p := .Paths}}{{if $i}}, {{end}}{{$p}}{{end}}</td><td>{{.Outcome}}</td><td>{{.MS}}</td></tr>
+{{end}}</tbody></table>{{end}}
