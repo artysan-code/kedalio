@@ -84,6 +84,9 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'build'
           go build -o "$out\kedalio-core.exe" ./core/cmd/kedalio-core
           go build -o "$out\kedalio-restore.exe" ./core/cmd/kedalio-restore
+          # an older release, for the smoke's `update`: it replaces itself while it runs, which only Windows makes hard
+          go build -ldflags "-X main.version=1.7.0" -o "$out\old\kedalio-core.exe" ./core/cmd/kedalio-core
+          go build -ldflags "-X main.version=1.7.0" -o "$out\old\kedalio-restore.exe" ./core/cmd/kedalio-restore
           "KEDALIO_BUILD=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # Only what has no Unix file permissions in it: the vault and db tests check owner-only modes, which Windows does not

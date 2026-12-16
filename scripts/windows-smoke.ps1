@@ -1,5 +1,5 @@
 # windows-smoke.ps1 - what the `windows` job of ci.yml runs on a Windows runner: the installer (get.ps1) against a release
-# made right here, then the installed program: a first start, an MCP handshake and import-chat. No network but localhost.
+# made right here, then the installed program: a first start, an MCP handshake and import-chat. Only `update` leaves localhost: it fetches the latest release.
 #   pwsh scripts/windows-smoke.ps1 -Build <folder with kedalio-core.exe and kedalio-restore.exe>
 param([Parameter(Mandatory = $true)][string]$Build)
 $ErrorActionPreference = 'Stop'
@@ -106,6 +106,16 @@ Write-Host ('leaked: ' + ((@($after | Where-Object { $_ -notin $before -and $_ -
     Expect ($LASTEXITCODE -eq 0 -and $w -match 'Added 2 lines') "import-chat -write:`n$w"
     $w2 = & $core import-chat -data $data -write $fx | Out-String
     Expect ($LASTEXITCODE -eq 0 -and $w2 -match 'Already brought before: 2') "import-chat second run:`n$w2"
+
+    # update: a build that calls itself 1.7.0 replaces itself, while running, with the latest public release
+    $old = Join-Path $work 'old'
+    Copy-Item -Recurse (Join-Path $Build 'old') $old
+    $oldCore = Join-Path $old 'kedalio-core.exe'
+    $up = & $oldCore update -yes 2>&1 | Out-String
+    Expect ($LASTEXITCODE -eq 0 -and $up -match 'Updated kedalio-core and kedalio-restore') "update:`n$up"
+    $now = & $oldCore -version
+    Expect ($now -match '^kedalio-core \d+\.\d+\.\d+$' -and $now -ne 'kedalio-core 1.7.0') "after the update -version said: $now"
+    Expect (Test-Path (Join-Path $old 'kedalio-restore.exe')) 'the update left no kedalio-restore.exe'
 
     # remove: the programs go, the data stays
     & pwsh -NoProfile -File $get -Uninstall | Out-Null
