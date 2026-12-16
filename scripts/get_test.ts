@@ -403,3 +403,78 @@ Deno.test("get.sh --with-upkeep without --server is refused, and a release with 
     await f.close();
   }
 });
+
+Deno.test("get.sh says an install is an install, and a second run an update or nothing to do", async () => {
+  const f = await fixture();
+  try {
+    let r = await f.get(["--no-plugin"], linux);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "Installed kedalio-core and kedalio-restore");
+    r = await f.get(["--no-plugin"], linux);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "Already up to date: kedalio-core 9.9.9");
+    // an older binary there: this is an update, and it says from which version
+    await Deno.writeTextFile(`${f.bin}/kedalio-core`, `#!/bin/sh\necho "kedalio-core 1.0.0"\n`);
+    r = await f.get(["--no-plugin"], linux);
+    assertEquals(r.code, 0, r.out);
+    assertStringIncludes(r.out, "Updated: kedalio-core 1.0.0 -> kedalio-core 9.9.9");
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh tells how to put the folder on PATH, and that the full path works without it", async () => {
+  const f = await fixture();
+  try {
+    const r = await f.get(["--no-plugin"], linux);
+    assertStringIncludes(r.out, `echo 'export PATH="${f.bin}:$PATH"' >> ~/.profile`);
+    assertStringIncludes(r.out, `give them the full path, ${f.bin}/kedalio-core`);
+    // on PATH already: no note
+    const on = await f.get(["--no-plugin"], linux, f.bin);
+    assert(!on.out.includes("is not on your PATH"), on.out);
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh sends Git Bash on Windows to PowerShell instead of to a compiler", async () => {
+  const f = await fixture();
+  try {
+    const r = await f.get(["--no-plugin"], {
+      KEDALIO_TEST_UNAME_S: "MINGW64_NT-10.0-22631",
+      KEDALIO_TEST_UNAME_M: "x86_64",
+    });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "this is Windows");
+    assertStringIncludes(r.out, "get.ps1");
+    assert(!r.out.includes("go build"), r.out);
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh names KEDALIO_BIN_DIR when it cannot write where it should", async () => {
+  const f = await fixture();
+  try {
+    await Deno.mkdir(`${f.home}/ro`, { mode: 0o555 });
+    const r = await f.get(["--no-plugin"], { ...linux, KEDALIO_BIN_DIR: `${f.home}/ro/bin` });
+    assertEquals(r.code, 1, r.out);
+    assertStringIncludes(r.out, "KEDALIO_BIN_DIR");
+    await Deno.chmod(`${f.home}/ro`, 0o755);
+  } finally {
+    await f.close();
+  }
+});
+
+Deno.test("get.sh without Claude Code or with --no-plugin points to the other assistants", async () => {
+  const f = await fixture();
+  try {
+    const without = await f.get([], linux);
+    assertStringIncludes(without.out, "Claude Desktop, Cursor, Gemini CLI, Codex");
+    assertStringIncludes(without.out, "docs/clients.md");
+    const no = await f.get(["--no-plugin"], linux);
+    assertStringIncludes(no.out, "docs/clients.md");
+  } finally {
+    await f.close();
+  }
+});

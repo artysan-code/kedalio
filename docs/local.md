@@ -84,17 +84,17 @@ Do not put the recovery code or any key in that file; there is nothing secret in
 
 Edit `claude_desktop_config.json` (Settings, Developer, Edit Config opens it) and restart Claude Desktop:
 
-| System  | File                                                              |
-| ------- | ----------------------------------------------------------------- |
-| macOS   | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%AppData%\Claude\claude_desktop_config.json`                     |
-| Linux   | `~/.config/Claude/claude_desktop_config.json`                     |
+| System  | File                                                                |
+| ------- | ------------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/Claude/claude_desktop_config.json`   |
+| Windows | `%AppData%\Claude\claude_desktop_config.json`                       |
+| Linux   | `~/.config/Claude/claude_desktop_config.json` (not an official app) |
 
 ```json
 {
   "mcpServers": {
     "kedalio": {
-      "command": "/Users/alice/bin/kedalio-core",
+      "command": "/Users/alice/.local/bin/kedalio-core",
       "args": ["stdio"]
     }
   }

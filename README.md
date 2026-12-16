@@ -47,7 +47,12 @@ On this computer (Linux or macOS):
 curl -fsSL https://kedalio.com/get.sh | sh
 ```
 
-It downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
+On Windows, in PowerShell (not Git Bash): `irm https://github.com/artysan-code/kedalio/releases/latest/download/get.ps1 | iex`,
+the same in `%LOCALAPPDATA%\Programs\Kedalio`. A line that ends with `Installed …` or `Updated …` means it worked; if you
+see nothing like that, it did not (a missing `curl` or certificate store looks like silence under `| sh`), and
+`kedalio-core version` tells what you have.
+
+The Linux and macOS script downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
 `kedalio-restore` in `~/.local/bin` (no sudo) and, if Claude Code is installed, offers its plugin. Run again, it replaces the binaries with the latest release (that is how you upgrade); it never
 touches your data folder. To read the script
 before it runs, download it, read it, then run it:

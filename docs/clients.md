@@ -24,8 +24,9 @@ documentation if it fails. None of these clients was run against Kedalio for thi
 | Gemini CLI        | `mcpServers` in settings.json    | `httpUrl` in settings.json        | verified        |
 | ChatGPT           | no                               | custom app/plugin, OAuth          | verified        |
 
-In every snippet `kedalio-core` may be a full path (`/home/alice/.local/bin/kedalio-core`), and
-`https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
+In every snippet put **the full path the installer printed** where it says `kedalio-core` or `/home/alice/.local/bin/kedalio-core`
+(on Windows `C:\\Users\\alice\\AppData\\Local\\Programs\\Kedalio\\kedalio-core.exe`): an app you open from a menu does not read your shell's
+`PATH`, and a bare name then does not start. `https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
 you commit.
 
 ## Seeing and narrowing what is connected
@@ -65,7 +66,7 @@ the following is from memory of Cursor's `mcp.json` (`~/.cursor/mcp.json` for al
 ```json
 {
   "mcpServers": {
-    "kedalio": { "command": "kedalio-core", "args": ["stdio"] },
+    "kedalio": { "command": "/home/alice/.local/bin/kedalio-core", "args": ["stdio"] },
     "kedalio-remote": {
       "url": "https://core.example.com/mcp",
       "headers": { "Authorization": "Bearer ${env:KEDALIO_CORE_TOKEN}" }
@@ -84,7 +85,7 @@ key is `servers`, not `mcpServers`. Local:
 ```json
 {
   "servers": {
-    "kedalio": { "type": "stdio", "command": "kedalio-core", "args": ["stdio"] }
+    "kedalio": { "type": "stdio", "command": "/home/alice/.local/bin/kedalio-core", "args": ["stdio"] }
   }
 }
 ```
@@ -114,7 +115,7 @@ read in the reference this time; the `servers`, `type`, `url`, `headers` and `${
 
 ```toml
 [mcp_servers.kedalio]
-command = "kedalio-core"
+command = "/home/alice/.local/bin/kedalio-core"
 args = ["stdio"]
 ```
 
@@ -136,7 +137,7 @@ without one). `codex mcp add kedalio --url https://core.example.com/mcp` writes 
 ```json
 {
   "mcpServers": {
-    "kedalio": { "command": "kedalio-core", "args": ["stdio"] }
+    "kedalio": { "command": "/home/alice/.local/bin/kedalio-core", "args": ["stdio"] }
   }
 }
 ```

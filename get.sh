@@ -35,6 +35,8 @@ main() {
   set -eu
 
   REPO=artysan-code/kedalio
+  INSTALL_DOC="https://github.com/$REPO/blob/HEAD/docs/install.md#windows-powershell"
+  CLIENTS_DOC="https://github.com/$REPO/blob/HEAD/docs/clients.md"
 
   say() { printf '%s\n' "$*"; }
   die() {
@@ -122,6 +124,7 @@ EOF
       fi
     done
     say "The data folder is kept, with your memory and the recovery file: $data_hint"
+    say "To remove the Claude Code plugin too: claude plugin uninstall kedalio-local@kedalio"
     exit 0
   fi
 
@@ -171,7 +174,7 @@ EOF
     lang=English
   fi
 
-  command -v curl >/dev/null 2>&1 || die "curl is needed"
+  command -v curl >/dev/null 2>&1 || die "curl is needed and was not found. Install it (Debian or Ubuntu: sudo apt install curl; Alpine: apk add curl; macOS has it) and run this again."
 
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/kedalio-get.XXXXXX") || die "cannot make a temporary folder"
   trap 'rm -rf "$tmp"' EXIT
@@ -315,12 +318,13 @@ EOF
   case "$os_name" in
     Linux) os=linux ;; # WSL reports Linux: the data then lives inside WSL
     Darwin) os=darwin ;;
+    MINGW* | MSYS* | CYGWIN*) die "this is Windows, and this script is for Linux and macOS. Open PowerShell (not Git Bash) and run the Windows installer, get.ps1: see $INSTALL_DOC" ;;
     *) die "no released binary for $os_name. Build from source: see the README (go build ./core/cmd/kedalio-core)." ;;
   esac
   case "$arch_name" in
     x86_64 | amd64) arch=amd64 ;;
     aarch64 | arm64) arch=arm64 ;;
-    *) die "no released binary for $arch_name. Build from source: see the README (go build ./core/cmd/kedalio-core)." ;;
+    *) die "no released binary for $arch_name (only 64-bit Intel/AMD and ARM computers have one). Build from source: see the README (go build ./core/cmd/kedalio-core)." ;;
   esac
   # an Intel-reported shell on Apple silicon (Rosetta) would fetch the wrong binary; sysctl says what the machine is
   if [ "$os" = darwin ] && [ -z "${KEDALIO_TEST_UNAME_M:-}" ] && [ "$arch" = amd64 ] &&
@@ -338,7 +342,10 @@ EOF
 
   mkdir "$tmp/x"
   tar -xzf "$tmp/$archive" -C "$tmp/x" || die "could not unpack $archive"
-  mkdir -p "$bin_dir"
+  mkdir -p "$bin_dir" 2>/dev/null || die "cannot make or write $bin_dir. Pick a folder you own: KEDALIO_BIN_DIR=\$HOME/bin sh get.sh"
+  [ -w "$bin_dir" ] || die "cannot write to $bin_dir. Pick a folder you own: KEDALIO_BIN_DIR=\$HOME/bin sh get.sh"
+  # what is there already, for the line that says whether this is an install or an update
+  previous=$("$bin_dir/kedalio-core" -version 2>/dev/null || true)
   for f in kedalio-core kedalio-restore; do
     src=$(find "$tmp/x" -type f -name "$f" | head -n 1)
     [ -n "$src" ] || die "$archive has no $f; nothing more was installed"
@@ -346,16 +353,28 @@ EOF
     chmod 755 "$bin_dir/$f.new"
     mv -f "$bin_dir/$f.new" "$bin_dir/$f"
   done
-  say "Installed kedalio-core and kedalio-restore in $bin_dir"
-  "$bin_dir/kedalio-core" -version || say "(could not run kedalio-core -version on this system)"
+  now=$("$bin_dir/kedalio-core" -version 2>/dev/null || true)
+  if [ -n "$previous" ] && [ "$previous" != "$now" ]; then
+    say "Updated: $previous -> $now (kedalio-core and kedalio-restore are in $bin_dir)"
+  elif [ -n "$previous" ]; then
+    say "Already up to date: $now (kedalio-core and kedalio-restore reinstalled in $bin_dir)"
+  else
+    say "Installed kedalio-core and kedalio-restore in $bin_dir"
+  fi
+  [ -n "$now" ] && say "$now" || say "(could not run kedalio-core -version on this system)"
 
   case ":${PATH:-}:" in
     *":$bin_dir:"*) ;;
-    *) say "Note: $bin_dir is not on your PATH. Add it to your shell profile to run kedalio-core by name." ;;
+    *)
+      say "Note: $bin_dir is not on your PATH, so a new terminal will not find kedalio-core by name. To fix that:"
+      say "  echo 'export PATH=\"$bin_dir:\$PATH\"' >> ~/.profile"
+      say "Your assistants work without it: give them the full path, $bin_dir/kedalio-core."
+      ;;
   esac
 
   if [ "$plugin" = 0 ]; then
     say "Your data stays in $data_hint (created on the first start, never touched here)."
+    say "To connect an assistant (Claude Desktop, Cursor, Gemini CLI, Codex...): $CLIENTS_DOC"
     exit 0
   fi
 
@@ -371,6 +390,7 @@ EOF
     say "Claude Code is not installed here. When it is, connect Kedalio with:"
     say "  claude plugin marketplace add $REPO"
     say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=$lang"
+    say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts \"$core\" stdio by itself: $CLIENTS_DOC"
     exit 0
   fi
 
@@ -385,6 +405,7 @@ EOF
       say "Claude Code plugin not installed. To add it later:"
       say "  claude plugin marketplace add $REPO"
       say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=$lang"
+      say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts \"$core\" stdio by itself: $CLIENTS_DOC"
       exit 0
       ;;
   esac

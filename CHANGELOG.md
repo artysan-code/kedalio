@@ -10,6 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### New
 
 - `kedalio-core import-chat` brings what ChatGPT and Claude know about you (their export zips, the memories you copy from their settings) into the inbox, after a preview that writes nothing; secrets are left out and counted, and a second run adds nothing twice ([docs/import-chat.md](docs/import-chat.md)).
+- `get.ps1`, the installer for Windows (PowerShell, no administrator rights), and `kedalio-core version` as well as `-version`. The installers say whether they installed or updated, how to put the folder on `PATH`, and where the guides for other assistants are.
 - A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
