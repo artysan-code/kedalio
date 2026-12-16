@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"kedalio/core/frontmatter"
@@ -48,8 +49,9 @@ func (s *Server) blockedWords(ctx context.Context) ([]string, error) {
 // blockedIn are the blocked words a text brings: the ones it holds that the text before it did not.
 func blockedIn(words []string, was, text string) []string {
 	var hit []string
+	mine, old := memory.MentionsIn(text), memory.MentionsIn(was)
 	for _, w := range words {
-		if memory.Mentions(text, w) && !memory.Mentions(was, w) {
+		if mine(w) && !old(w) {
 			hit = append(hit, w)
 		}
 	}
@@ -65,11 +67,17 @@ func blockedError(hit []string, rules string) string {
 // only pages with their own rule.
 func (s *Server) keepErrors(ctx context.Context, p, was, body string) ([]string, error) {
 	var errs []string
-	if p == s.profilePath() && pageWords(body) > profileWords {
+	// a longer page that was there before stays editable: only a write that makes it longer, or brings it over the limit, is refused
+	if p == s.profilePath() && pageWords(body) > profileWords && pageWords(body) > pageWords(was) {
 		errs = append(errs, fmt.Sprintf("%d words: the profile stays short, at most %d: how the owner speaks, what they aim at, how they like to work. "+
 			"No judgement on their character", pageWords(body), profileWords))
 	}
 	if p == s.keepPath() {
+		for _, w := range frontmatter.List(body, "block") {
+			if len(memory.NormName(w)) < 3 {
+				errs = append(errs, fmt.Sprintf("«%s» is too short to block: the server compares whole words of at least 3 letters; leave it to the rules' text, which the assistant reads", w))
+			}
+		}
 		return errs, nil
 	}
 	words, err := s.blockedWords(ctx)
@@ -82,18 +90,41 @@ func (s *Server) keepErrors(ctx context.Context, p, was, body string) ([]string,
 	return errs, nil
 }
 
-// taskKeep refuses a tasks_save that brings a blocked word, in any text it writes.
+// taskKeep refuses a tasks_save that brings a blocked word, in any text it writes (the fields taskSecrets reads too); the
+// notes are judged by what they bring, as a page is.
 func (s *Server) taskKeep(ctx context.Context, q protocol.TasksSave) error {
 	words, err := s.blockedWords(ctx)
 	if err != nil || len(words) == 0 {
 		return err
 	}
-	text := []string{q.Title, q.Log, q.Decision, q.Replace, q.AttachLabel}
+	text := []string{q.Title, q.Log, q.Decision, q.AttachLabel, q.Attach, derefString(q.Stage), derefString(q.WaitingOn),
+		derefString(q.For), derefString(q.AssignedTo), derefString(q.Ref)}
 	text = append(text, q.StepsAdd...)
-	if q.Notes != nil {
-		text = append(text, *q.Notes)
+	if q.Labels != nil {
+		text = append(text, *q.Labels...)
 	}
-	if hit := blockedIn(words, "", strings.Join(text, "\n")); len(hit) > 0 {
+	hit := blockedIn(words, "", strings.Join(text, "\n"))
+	if q.Notes != nil || q.Find != "" {
+		was := ""
+		if q.ID != "" {
+			if t, err := s.cfg.Tasks.Find(ctx, q.ID, derefString(q.Project)); err == nil {
+				was = t.Notes
+			}
+		}
+		notes := was
+		if q.Notes != nil {
+			notes = *q.Notes
+		}
+		if q.Find != "" {
+			notes = strings.Replace(notes, q.Find, q.Replace, 1)
+		}
+		for _, w := range blockedIn(words, was, notes) {
+			if !slices.Contains(hit, w) {
+				hit = append(hit, w)
+			}
+		}
+	}
+	if len(hit) > 0 {
 		return refusal("text", blockedError(hit, s.keepPath()), "leave the word out and tell the owner in one line what you left out")
 	}
 	return nil

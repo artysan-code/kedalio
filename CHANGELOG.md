@@ -17,7 +17,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
 
 - A page of rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`): its text reaches the assistant at a session start, and the exact words listed in its front matter `block` stop any write, task included. A refused write says why, and the assistant tells you in a line.
-- A short profile (`me/profile`, `io/profilo`, at most 250 words) comes with a session start, and so do the skills linked to the project and how many skills there are.
+- A short profile (`me/profile`, `io/profilo`, at most 250 words; a page of that name you already have is read as the profile, and stays editable) comes with a session start, and so do the skills linked to the project and how many skills there are.
 
 ### Improved
 

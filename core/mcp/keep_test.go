@@ -88,3 +88,45 @@ func TestSessionStartHandsOverTheRulesTheProfileAndTheSkills(t *testing.T) {
 		t.Errorf("no project, linked = %v", out["skills"])
 	}
 }
+
+func TestKeepRulesFieldsOldPagesAndShortWords(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/what-not-to-keep.md", "base_rev": 0, "body": keepRules})
+	// the fields that are not the title count too
+	for _, args := range []map[string]any{
+		{"title": "Call", "labels": []any{"Bluebird"}},
+		{"title": "Call", "waiting_on": "Bluebird"},
+		{"title": "Call", "notes": "# Call\n\nAbout Bluebird.\n"},
+	} {
+		if out, failed := call(t, s, "tasks_save", args); !wasRefused(out, failed) || !strings.Contains(problems(out), "Bluebird") {
+			t.Errorf("%v: %v", args, out)
+		}
+	}
+	// a word is at least three letters
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/what-not-to-keep.md", "find": "Bluebird, \"salary", "replace": "Bluebird, ab, \"salary"}); !wasRefused(out, failed) || !strings.Contains(problems(out), "too short") {
+		t.Errorf("a short word: %v", out)
+	}
+	// a profile that was longer already stays editable, and may not grow
+	long := strings.Repeat("word ", 300)
+	if _, err := r.store.Write(ctx, "me/profile.md", "# Profile\n\nHow the owner works.\n\n"+long+"\n", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/profile.md", "find": "How the owner works.", "replace": "How the owner works, said better."})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/profile.md", "find": "How the owner works.", "replace": "How the owner works. " + strings.Repeat("more ", 30)}); !wasRefused(out, failed) {
+		t.Errorf("a longer profile: %v", out)
+	}
+}
+
+func TestKeepPagesOfAnItalianMemory(t *testing.T) {
+	r := newLangRig(t, "Italian")
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "io/cosa-non-tenere.md", "base_rev": 0, "body": "---\nblock: [Gabbiano]\n---\n# Cosa non tenere\n\nNiente sulla salute.\n"})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "path": "note/x.md", "base_rev": 0, "body": "# X\n\nIl cliente Gabbiano.\n"}); !wasRefused(out, failed) || !strings.Contains(problems(out), "Gabbiano") {
+		t.Errorf("italian block: %v", out)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "io/profilo.md", "base_rev": 0, "body": "# Profilo\n\nCome lavora.\n"})
+	if out := mustCall(t, s, "session_start", map[string]any{}); out["keep"] == nil || out["profile"] == nil {
+		t.Errorf("italian session_start: %v", out)
+	}
+}
