@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"kedalio/core/features"
 	"kedalio/core/memory"
 	"kedalio/core/projects"
 	"kedalio/core/tasks"
@@ -41,7 +42,9 @@ type tool struct {
 	// call the tool at all. Declared here, beside the schema, so a new tool is decided where it is written.
 	scope         scope
 	cloud, upkeep bool
-	run           func(ctx context.Context, args []byte) (any, error)
+	// feature, when set, is the switch (core/features) the whole tool belongs to: off, the tool is not offered or served
+	feature string
+	run     func(ctx context.Context, args []byte) (any, error)
 }
 
 // issue is one thing wrong with a call.
@@ -94,6 +97,8 @@ type schema struct {
 type prop struct {
 	name string
 	def  map[string]any
+	// feature, when set, is the switch the argument belongs to (gated)
+	feature string
 }
 
 func object(required []string, props ...prop) schema { return schema{props, required} }
@@ -323,6 +328,11 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err := dec.Decode(&args); err != nil {
 			return failure([]issue{{"(arguments)", "not a JSON object", "give the arguments as an object"}}), nil
 		}
+		if t.feature != "" || t.schema.hasGated() {
+			if err := featureOff(t, args, s.enabled(ctx)); err != nil {
+				return s.refused(err.(*callError).issues), nil
+			}
+		}
 		if issues := t.schema.validate(args); len(issues) > 0 {
 			return failure(issues), nil
 		}
@@ -406,12 +416,12 @@ func knownFix(err error) (string, bool) {
 func ptr[T any](v T) *T { return &v }
 
 // add registers a tool on the SDK server.
-func (s *Server) add(srv *sdk.Server, t *tool) {
+func (s *Server) add(srv *sdk.Server, t *tool, set features.Set) {
 	ann := &sdk.ToolAnnotations{ReadOnlyHint: t.kind == read, OpenWorldHint: ptr(false)}
 	if t.kind != read {
 		ann.DestructiveHint = ptr(t.kind == destroy)
 	}
-	st := &sdk.Tool{Name: t.name, Description: t.description, InputSchema: t.schema, Annotations: ann}
+	st := &sdk.Tool{Name: t.name, Description: t.description, InputSchema: t.schema.without(set), Annotations: ann}
 	if t.upFront {
 		st.Meta = sdk.Meta{"anthropic/alwaysLoad": true}
 	}

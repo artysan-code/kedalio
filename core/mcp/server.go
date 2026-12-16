@@ -14,11 +14,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"kedalio/core/activity"
+	"kedalio/core/features"
 	"kedalio/core/memory"
 	"kedalio/core/memory/docs"
 	"kedalio/core/memory/search"
@@ -84,6 +86,9 @@ type Config struct {
 	// or the recall evaluation.
 	Activity *activity.Log
 
+	// Features are the owner's switches for optional features (features.go); nil: every feature is off.
+	Features *features.Store
+
 	// Ops are the stores of the session tools (ops.go); nil: those tools are not offered.
 	Ops *Ops
 
@@ -113,10 +118,12 @@ type Server struct {
 	areas memory.Areas
 	zone  *time.Location
 	tools map[string]*tool
-	sdk   *sdk.Server
-	// servers are the same server with only the tools a narrowed caller may call, one per composed policy, built once in
-	// New (the cloud policy's is the short list a cloud client has always had)
-	servers map[*policy]*sdk.Server
+	// order is the tools as declared; servers are built from it (features.go)
+	order []*tool
+	// built are the SDK servers, one per policy and set of features that are on, made when first asked for: a narrowed
+	// caller is shown only the tools it may call (the cloud policy's is the short list a cloud client has always had)
+	built sync.Map
+	known map[*policy]bool
 	// collections are the collections of documents memory_sources and the memory tools work on.
 	collections *memory.Collections
 }
@@ -146,15 +153,10 @@ func New(cfg Config) (*Server, error) {
 	if s.areas == (memory.Areas{}) {
 		s.areas = memory.AreasEN
 	}
-	impl := &sdk.Implementation{Name: "kedalio-core", Title: s.identity(), Version: cfg.Version}
-	s.sdk = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructions()})
-	// a narrowed caller is shown only the tools it may call: a shorter tools/list in every one of its threads, and no
-	// tool it would be refused (the handler refuses them all the same)
-	s.servers = map[*policy]*sdk.Server{}
+	s.known = map[*policy]bool{ingestPolicy: true}
 	for _, p := range composed {
-		s.servers[p] = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsFor(p)})
+		s.known[p] = true
 	}
-	s.servers[ingestPolicy] = sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsFor(ingestPolicy)})
 	if cfg.Activity != nil {
 		cfg.Activity.SetSecret(s.questionSecret)
 	}
@@ -166,12 +168,7 @@ func New(cfg Config) (*Server, error) {
 	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(), s.opsTools(), s.approvalTools(), {s.upkeepTool()}} {
 		for _, t := range group {
 			s.tools[t.name] = t
-			s.add(s.sdk, t)
-			for p, srv := range s.servers {
-				if p.may[t.name] {
-					s.add(srv, t)
-				}
-			}
+			s.order = append(s.order, t)
 		}
 	}
 	return s, nil
@@ -256,10 +253,7 @@ func (s *Server) instructionsFor(p *policy) string {
 // Handler serves /mcp (behind the bearer token) and /health.
 func (s *Server) Handler() http.Handler {
 	mcp := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
-		if srv := s.servers[s.policyOf(r.Context())]; srv != nil {
-			return srv
-		}
-		return s.sdk
+		return s.serverFor(s.policyOf(r.Context()), s.enabled(r.Context()))
 	}, &sdk.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
@@ -278,7 +272,10 @@ func (s *Server) Handler() http.Handler {
 
 // Run serves the tools over one transport (stdio: a client that started this process) as the owner, until the
 // client hangs up or ctx ends. There is no bearer token here: whoever started the process owns it.
-func (s *Server) Run(ctx context.Context, t sdk.Transport) error { return s.sdk.Run(ctx, t) }
+// The tools a stdio client sees are those of the features on when it connected.
+func (s *Server) Run(ctx context.Context, t sdk.Transport) error {
+	return s.serverFor(nil, s.enabled(ctx)).Run(ctx, t)
+}
 
 // authorized lets a request through when it carries the static token or, with OAuth on, an access token. The static
 // token is compared as a hash with a constant-time compare, so neither the content nor the length of the token shows in

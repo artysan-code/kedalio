@@ -170,6 +170,16 @@ upkeep, named tokens and narrower scopes are refused) and sets it with `settings
 (`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
 and the offline commands run without a log and write nothing.
 
+## Feature switches
+
+Memory, tasks and projects are always on; every other feature is a named switch in `core/features` (`Registry`, one entry
+each, with a one-line explanation), **off** until the owner turns it on, so an upgrade turns nothing on. The switches are the
+table `features` under the migration name «features». A tool or an argument marked with a feature (`tool.feature`,
+`gated(...)` in `core/mcp`) is in `tools/list` only while it is on, a feature's instruction sentence is in the instructions
+only then, and a call that still carries it while off is refused. The server a request gets is built per policy and set of
+features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
+all or none; owner's own client only).
+
 ## Migrations
 
 Each package that owns tables migrates itself under its own name in `schema_versions` (`core/db`), in order, appending
