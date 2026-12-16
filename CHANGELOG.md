@@ -13,6 +13,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 - Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
+- A `skills` area (`competenze` in an Italian memory) for what was learned and holds anywhere: a page about a subject, never titled as a person, a client or a project, citing names and results freely, keeping no e-mail address, phone number, chat or account. It says where it comes from (`origin`). The core only compares words and recognises these shapes; the assistant judges the meaning.
 
 ### Improved
 

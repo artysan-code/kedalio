@@ -39,6 +39,15 @@ and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The who
 another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
 tokens. `memory_read` with `authors` works out who wrote each line of a page, and when, from the revisions already kept (the last 200).
 
+## Skills
+
+What an assistant learns while working and holds anywhere lives in the `skills` area (`competenze` in an Italian memory),
+one page a subject, as [0009](adr/0009-a-memory-that-learns.md) says. The core has no model, so its guard is words and
+shapes: a page there is refused when its title (or file name) is the name or another name of a page of kind entity or of a
+project, when it has no `origin`, and when it holds an e-mail address, a phone number, an account or tax code, or three
+lines of a chat. Whether a page really is about a subject, and what else is private, is for the assistant to judge and the
+owner to confirm.
+
 ## Upkeep
 
 The core does the upkeep that needs no model; a nightly `claude -p` job does the rest through `memory_upkeep`.
