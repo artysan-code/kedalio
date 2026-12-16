@@ -286,7 +286,7 @@ func BenchmarkRecord(b *testing.B) {
 }
 
 func TestSecretRuleKeepsNoText(t *testing.T) {
-	secret := func(s string) bool { return strings.Contains(s, "pass" + "word:") || strings.Contains(s, "api_" + "key=") }
+	secret := func(s string) bool { return strings.Contains(s, "pass"+"word:") || strings.Contains(s, "api_"+"key=") }
 	l, d := openSecret(t, filepath.Join(t.TempDir(), "a.db"), nil, secret)
 	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "pass" + "word: hunter2 quetzal"})
 	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "the api_" + "key=Abcd" + "1234efgh thing"})
