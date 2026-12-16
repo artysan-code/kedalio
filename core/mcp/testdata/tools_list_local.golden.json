@@ -50,11 +50,11 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Pages (newest first), collections, a collection's documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
+    "description": "Pages (newest first), collections, their documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
     "inputSchema": {
       "properties": {
         "collection": {
-          "description": "documents: collection id",
+          "description": "documents: its id",
           "type": "string"
         },
         "folder": {
@@ -81,7 +81,9 @@
             "collections",
             "documents",
             "health",
-            "stats"
+            "stats",
+            "activity",
+            "unanswered"
           ],
           "type": "string"
         }
@@ -505,7 +507,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Account setting; no `key` lists keys and value shapes. Keys: tasks.stalled, project.\u003cpath\u003e.session|environments|repo|base.",
+    "description": "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.\u003cpath\u003e.session|environments|repo|base.",
     "inputSchema": {
       "properties": {
         "key": {
@@ -523,7 +525,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read back.",
+    "description": "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read.",
     "inputSchema": {
       "properties": {
         "key": {

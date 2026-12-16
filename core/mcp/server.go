@@ -18,6 +18,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"kedalio/core/activity"
 	"kedalio/core/memory"
 	"kedalio/core/memory/docs"
 	"kedalio/core/memory/search"
@@ -76,6 +77,10 @@ type Config struct {
 
 	// Approvals is what clients_approve approves codes with (approvals.go); nil: the tool is not offered.
 	Approvals Approvals
+
+	// Activity is the log of calls (activity.go); nil: none is kept. Only the running core sets it, never an offline command
+	// or the recall evaluation.
+	Activity *activity.Log
 
 	// Ops are the stores of the session tools (ops.go); nil: those tools are not offered.
 	Ops *Ops

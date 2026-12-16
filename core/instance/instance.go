@@ -21,6 +21,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"kedalio/core/activity"
 	"kedalio/core/db"
 	"kedalio/core/identity"
 	"kedalio/core/mcp"
@@ -86,6 +87,7 @@ type Instance struct {
 	Language, Zone string
 	wg             sync.WaitGroup
 	store          *memory.Store
+	act            *activity.Log
 }
 
 // Serve answers the MCP client on t (Options.Stdio) until it hangs up (stdin EOF) or ctx ends.
@@ -96,6 +98,7 @@ func (i *Instance) Serve(ctx context.Context, t sdk.Transport) error {
 // Close waits for the background work (it ends with the context) and closes the database.
 func (i *Instance) Close() error {
 	i.wg.Wait()
+	i.act.Close()
 	if i.store != nil {
 		i.store.Close()
 	}
@@ -154,6 +157,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	inst := &Instance{DB: sqldb}
 	defer func() {
 		if err != nil {
+			inst.act.Close()
 			sqldb.Close()
 		}
 	}()
@@ -239,6 +243,11 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	if err := upkeep.Migrate(ctx, sqldb); err != nil {
 		return nil, err
 	}
+	// the log of calls: its own tables under its own name, so a database this opens still starts under the release before
+	mask := maskWith(v.Mask, o.EmbedAPIKey)
+	if inst.act, err = activity.New(ctx, sqldb, mask); err != nil {
+		return nil, err
+	}
 	if o.Stdio && o.Token == "" {
 		// the server insists on a token; nothing here ever sees it, as there is no HTTP side to present it to
 		var b [32]byte
@@ -250,7 +259,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	cfg := mcp.Config{
 		UpkeepToken: o.UpkeepToken, Upkeep: &mcp.Upkeep{DB: sqldb},
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
-		Mask: maskWith(v.Mask, o.EmbedAPIKey),
+		Mask: mask, Activity: inst.act,
 		// 20 wrong tokens at once, then one each 3 s per address: a guess of a 32-character token is hopeless either way,
 		// this is about not being a free oracle and not letting the hash work be a load
 		AuthFailures: identity.NewBuckets(20, 3*time.Second),

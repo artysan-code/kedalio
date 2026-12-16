@@ -56,13 +56,13 @@ func (s *Server) memoryTools() []*tool {
 		{
 			name: protocol.ToolMemoryList, kind: read,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "Pages (newest first), collections, a collection's documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
+			description: "Pages (newest first), collections, their documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
 			schema: object(nil,
-				choice("what", []string{"pages", "collections", "documents", "health", "stats"}, "default pages"),
+				choice("what", []string{"pages", "collections", "documents", "health", "stats", "activity", "unanswered"}, "default pages"),
 				str("folder"),
 				choice("kind", kinds),
 				integer("limit", 1, 1000),
-				str("collection", "documents: collection id")),
+				str("collection", "documents: its id")),
 			run: s.listPages,
 		},
 		{
@@ -245,6 +245,10 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 			out.Notes = append(out.Notes, "nearest by search, weak: read them before trusting")
 		}
 	}
+	// no answer: the floor said so, or nothing came up at all
+	if slices.Contains(out.Notes, "nothing relevant") || (a.Query != "" && len(out.Pages)+len(out.Documents)+len(out.Related) == 0) {
+		noteOf(ctx).unanswered(a.Query)
+	}
 	s.fitRecall(&out, a.Budget)
 	return out, nil
 }
@@ -384,6 +388,9 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, erro
 			return nil, err
 		}
 		results = append(results, found...)
+	}
+	if len(results) == 0 {
+		noteOf(ctx).unanswered(a.Query)
 	}
 	out := struct {
 		Results []foundOut `json:"results"`
@@ -768,6 +775,8 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 		return s.health(ctx)
 	case "stats":
 		return s.stats(ctx)
+	case "activity", "unanswered":
+		return s.listActivity(ctx, a.What, a.Limit)
 	}
 	prefix := strings.Trim(a.Folder, "/")
 	if prefix != "" {

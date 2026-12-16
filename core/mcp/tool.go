@@ -299,8 +299,11 @@ func (s *Server) refused(issues []issue) *sdk.CallToolResult {
 	return failure(issues)
 }
 
-// handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text.
-func (s *Server) handler(t *tool) sdk.ToolHandler {
+// handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text, the call
+// recorded in the activity log (activity.go).
+func (s *Server) handler(t *tool) sdk.ToolHandler { return s.recorded(t, s.dispatch(t)) }
+
+func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		if p := s.policyOf(ctx); p != nil {
 			if no := p.allowed(t.name); no != nil {
@@ -351,7 +354,15 @@ func (s *Server) handler(t *tool) sdk.ToolHandler {
 				msg = s.cfg.Mask(msg)
 			}
 			slog.Error("tool call failed", "tool", t.name, "err", msg)
+			if n := noteOf(ctx); n != nil {
+				n.core = true
+			}
 			return s.refused([]issue{{"(call)", "the call failed inside the core", "try again; if it keeps failing the owner finds the cause in the core's log"}}), nil
+		}
+		if _, ok := out.(refused); ok {
+			if n := noteOf(ctx); n != nil {
+				n.refused = true
+			}
 		}
 		body, err := s.render(out)
 		if err != nil {
