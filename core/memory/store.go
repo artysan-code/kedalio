@@ -54,7 +54,10 @@ insert into fact_checked select path, rev from docs where deleted = 0;`}
 
 // Migrate brings the memory's tables up to date.
 func Migrate(ctx context.Context, sqldb *sql.DB) error {
-	return db.Migrate(ctx, sqldb, "memory", Migrations)
+	if err := db.Migrate(ctx, sqldb, "memory", Migrations); err != nil {
+		return err
+	}
+	return migrateMoves(ctx, sqldb)
 }
 
 // Indexer keeps the search index in step with the pages, inside the page's own write transaction.

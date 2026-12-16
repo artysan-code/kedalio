@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"kedalio/core/memory"
 	"kedalio/protocol"
@@ -38,11 +39,17 @@ func firstWords(s string) string {
 func (s *Server) authorRuns(lines []memory.LineAuthor) []authorRun {
 	var runs []authorRun
 	for _, l := range lines {
-		r := authorRun{Text: firstWords(l.Text), Lines: 1, Path: l.Path}
+		text := l.Text
+		if s.cfg.Mask != nil {
+			// the whole line is masked before it is cut: a secret that ends at the cut would no longer be seen as one
+			text = s.cfg.Mask(text)
+		}
+		day := s.dayIn(l.At, l.Day)
+		r := authorRun{Text: firstWords(text), Lines: 1, Path: l.Path}
 		if l.Unknown {
-			r.UnknownBefore = l.Day
+			r.UnknownBefore = day
 		} else {
-			r.By, r.Day, r.Rev = l.By, l.Day, l.Rev
+			r.By, r.Day, r.Rev = l.By, day, l.Rev
 			if memory.OwnerAuthor(l.By, s.cfg.By) {
 				r.By = "owner"
 			}
@@ -101,11 +108,20 @@ func (s *Server) readAuthors(ctx context.Context, a protocol.MemoryRead, path st
 	if res.MovedFrom != "" {
 		notes = append(notes, "the page was moved from "+res.MovedFrom+": its history there is followed")
 	}
-	if res.StartsAtMove {
-		notes = append(notes, "the page was moved and its old path could not be told for certain: the history starts at the move")
+	if res.UnrecordedMove {
+		notes = append(notes, "a revision that began the page may be a move that was not recorded: the lines it brought show as unknown_before")
 	}
 	if len(notes) > 0 {
 		out["note"] = strings.Join(notes, "; ")
 	}
 	return out, nil
+}
+
+// dayIn is the day of a revision stamp in the account zone; fallback (its UTC day) when the stamp cannot be read.
+func (s *Server) dayIn(at, fallback string) string {
+	t, err := time.Parse("2006-01-02T15:04:05.000Z", at)
+	if err != nil {
+		return fallback
+	}
+	return t.In(s.zone).Format("2006-01-02")
 }

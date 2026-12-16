@@ -3,7 +3,6 @@ package memory
 import (
 	"regexp"
 	"strings"
-	"time"
 
 	"kedalio/core/frontmatter"
 )
@@ -11,24 +10,25 @@ import (
 // AuthorsMaxRevisions is how many of a page's last revisions LineAuthors compares; an older page says so.
 const AuthorsMaxRevisions = 200
 
-// movedWithin is how long after the new page's first revision the old page's delete may come: a move writes the new
-// page, then removes the old one, in one call.
-const movedWithin = 10 * time.Second
-
 // lcsCells is the most cells of the table the line diff fills for one pair of revisions; a bigger change falls back
 // to matching equal lines in order, which still keeps a moved line's author.
 const lcsCells = 4_000_000
+
+// HiddenMark starts the placeholder a redacted value is replaced by (vault.Hidden): a line that holds it had another
+// form once, so a line that shows up in its place is not known to be new.
+const HiddenMark = "‹hidden"
 
 // LineAuthor is one non-empty line of a page with the revision that introduced it in its present form.
 type LineAuthor struct {
 	Text string
 	By   string
-	Day  string // YYYY-MM-DD
+	Day  string // YYYY-MM-DD, UTC
+	At   string // the revision's stamp
 	Rev  int
 	// Path is the page the revision belongs to when the page was moved and this line comes from before the move.
 	Path string
-	// Unknown: the line is older than what could be read; Day is the first revision that shows it, so "unknown
-	// before Day". By and Rev are empty.
+	// Unknown: the line is older than what could be read; At and Day are the first revision that shows it, so
+	// "unknown before". By and Rev are empty.
 	Unknown bool
 }
 
@@ -38,16 +38,17 @@ type LineAuthorsResult struct {
 	// Compared is the number of revisions read; More is true when the page has older ones that were not.
 	Compared int
 	More     bool
-	// MovedFrom is the old path whose history was followed through a move; StartsAtMove is true when the page was
-	// moved but the old one could not be recognised with certainty, so its history starts at the move.
-	MovedFrom    string
-	StartsAtMove bool
+	// MovedFrom is the first old path whose history was followed through a recorded move.
+	MovedFrom string
+	// UnrecordedMove is true when a revision that began the page looks like a move nobody recorded (another page with
+	// the same text was removed at that moment): the lines that came with it are unknown.
+	UnrecordedMove bool
 }
 
 type origin struct {
-	by, day, path string
-	rev           int
-	unknown       bool
+	by, at, path string
+	rev          int
+	unknown      bool
 }
 
 type tagged struct {
@@ -55,7 +56,8 @@ type tagged struct {
 	from      origin
 }
 
-// authorStep is one revision to replay; gap says that something between it and the one before is missing.
+// authorStep is one revision to replay (without its body, which is read when its turn comes); gap says that
+// something between it and the one before is missing or unknowable.
 type authorStep struct {
 	Revision
 	gap bool
@@ -134,7 +136,8 @@ func matchLines(prev, next []tagged) []int {
 }
 
 // advance is the lines of the page after one more revision: a line that is still there (in order, or moved) keeps its
-// origin, a new one gets the revision's, or "unknown before" when the revision cannot say (a gap before it).
+// origin, a new one gets the revision's, or "unknown before" when the revision cannot say (a gap before it, or a line
+// that was redacted and may be this one in another form).
 func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 	next := splitLines(body)
 	m := matchLines(prev, next)
@@ -146,11 +149,16 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 	}
 	// lines that left in this step, by key: a line that came back elsewhere in the page is a move
 	pool := map[string][]int{}
+	redacted := 0
 	for i, p := range prev {
 		if !used[i] {
 			pool[p.key] = append(pool[p.key], i)
+			if strings.Contains(p.text, HiddenMark) {
+				redacted++
+			}
 		}
 	}
+	unknown := origin{at: fresh.at, path: fresh.path, unknown: true}
 	for j := range next {
 		switch {
 		case m[j] >= 0:
@@ -158,37 +166,20 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 		case len(pool[next[j].key]) > 0:
 			q := pool[next[j].key]
 			next[j].from = prev[q[0]].from
+			if strings.Contains(prev[q[0]].text, HiddenMark) {
+				redacted--
+			}
 			pool[next[j].key] = q[1:]
 		case gap:
-			next[j].from = origin{day: fresh.day, path: fresh.path, unknown: true}
+			next[j].from = unknown
+		case redacted > 0:
+			redacted--
+			next[j].from = unknown
 		default:
 			next[j].from = fresh
 		}
 	}
 	return next
-}
-
-// blameSteps replays the revisions, oldest first. firstGap says that the first one is not the page's beginning: the
-// lines it holds may be older.
-func blameSteps(steps []authorStep, firstGap bool) []tagged {
-	var cur []tagged
-	pending := false // a revision with no text (redacted) or a hole in the numbers since the last one replayed
-	for i, st := range steps {
-		fresh := origin{by: st.By, day: stampDay(st.At), rev: st.Rev, path: st.Path}
-		if st.Op != OpDelete && st.Body == "" {
-			// a revision whose text is gone: nothing can be said of what it held
-			pending = true
-			continue
-		}
-		gap := pending || st.gap || (i == 0 && firstGap)
-		pending = false
-		if st.Op == OpDelete {
-			cur = nil
-			continue
-		}
-		cur = advance(cur, st.Body, fresh, gap)
-	}
-	return cur
 }
 
 func stampDay(at string) string {

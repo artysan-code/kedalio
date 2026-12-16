@@ -2,13 +2,61 @@ package memory
 
 import (
 	"context"
+	"database/sql"
 	"time"
+
+	"kedalio/core/db"
 )
+
+// moveMigrations are the tables of recorded moves. They have a name of their own (see Migrate), never a step of the
+// memory's: the release before them still starts on a database that has them, and ignores them.
+var moveMigrations = []string{
+	// a move: the page at path was begun at rev by moving from_path as it was at from_rev
+	`create table moves (
+  path text not null, rev integer not null, from_path text not null, from_rev integer not null, at text not null,
+  primary key (path, rev));`}
+
+func migrateMoves(ctx context.Context, sqldb *sql.DB) error {
+	return db.Migrate(ctx, sqldb, "memory_moves", moveMigrations)
+}
+
+// RecordMove says that the page at path began at rev as the page at fromPath at fromRev, moved. LineAuthors follows
+// only moves recorded here: a likeness of text is not proof.
+func (s *Store) RecordMove(ctx context.Context, path string, rev int, fromPath string, fromRev int) error {
+	_, err := s.db.ExecContext(ctx, "insert or replace into moves (path, rev, from_path, from_rev, at) values (?, ?, ?, ?, ?)",
+		path, rev, fromPath, fromRev, s.stamp())
+	return err
+}
+
+type recordedMove struct {
+	fromPath string
+	fromRev  int
+}
+
+// movesInto is the recorded moves that began a page's revisions, by rev.
+func (s *Store) movesInto(ctx context.Context, path string) (map[int]recordedMove, error) {
+	rows, err := s.db.QueryContext(ctx, "select rev, from_path, from_rev from moves where path = ?", path)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int]recordedMove{}
+	for rows.Next() {
+		var rev int
+		var m recordedMove
+		if err := rows.Scan(&rev, &m.fromPath, &m.fromRev); err != nil {
+			return nil, err
+		}
+		out[rev] = m
+	}
+	return out, rows.Err()
+}
 
 // LineAuthors tells, for each non-empty line of a page as it is now, who wrote it and on what day, from the last
 // AuthorsMaxRevisions revisions. A line that only moved, or changed in its list mark, spacing or «(inferred)» mark,
-// keeps its first author. A page that was moved is followed back through the old path when exactly one removed page
-// had the same text at the move. A line older than what could be read is unknown, with the day it is first seen.
+// keeps its first author. A page that was moved is followed back through the old path only by a recorded move. A line
+// older than what could be read, or that came with a move nobody recorded, is unknown, with the day it is first seen.
+// Two revisions are in memory at a time.
 func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResult, error) {
 	p, err := CleanPath(path)
 	if err != nil {
@@ -16,7 +64,8 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 	}
 	res := &LineAuthorsResult{}
 	var all []authorStep
-	cur, upTo, firstGap := p, 0, false
+	moved := map[[2]any]bool{} // (path, rev) of the steps that began with a recorded move
+	cur, upTo := p, 0
 	for hop := 0; ; hop++ {
 		room := AuthorsMaxRevisions - len(all)
 		seg, err := s.authorSegment(ctx, cur, upTo, room+1)
@@ -27,31 +76,79 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 			res.More = true
 			seg = seg[len(seg)-room:]
 		}
-		all = append(append([]authorStep{}, seg...), all...)
-		if len(seg) == 0 || res.More || len(all) >= AuthorsMaxRevisions || seg[0].Rev != 1 {
-			firstGap = res.More || len(seg) > 0 && seg[0].Rev != 1
-			break
+		if hop > 0 && len(seg) == 0 {
+			// the old page's revisions are gone: what the move brought is not known
+			all[0].gap = true
 		}
-		old, delRev, ok, err := s.movedFrom(ctx, seg[0].Revision)
+		mv, err := s.movesInto(ctx, cur)
 		if err != nil {
 			return nil, err
 		}
-		if !ok {
-			res.StartsAtMove = s.nearDelete(ctx, seg[0].Revision)
-			break
+		follow := false
+		var next recordedMove
+		for i := range seg {
+			m, ok := mv[seg[i].Rev]
+			if !ok {
+				continue
+			}
+			moved[[2]any{cur, seg[i].Rev}] = true
+			// the lines a move brought are the old page's: from its revisions when they can be read, else unknown
+			seg[i].gap = true
+			if i == 0 && !res.More && len(all)+len(seg) < AuthorsMaxRevisions && hop < 5 {
+				follow, next = true, m
+				seg[i].gap = false
+			} else if i == 0 {
+				res.More = true
+			}
 		}
-		if hop >= 5 {
-			firstGap, res.StartsAtMove = true, true
+		all = append(append([]authorStep{}, seg...), all...)
+		if !follow {
 			break
 		}
 		if res.MovedFrom == "" {
-			res.MovedFrom = old
+			res.MovedFrom = next.fromPath
 		}
-		cur, upTo = old, delRev
+		cur, upTo = next.fromPath, next.fromRev+1
+	}
+	firstGap := res.More || len(all) > 0 && all[0].Rev != 1
+	if len(all) > 0 && all[0].gap {
+		firstGap = true
+	}
+	// a revision that began a page with no recorded move, with the same text as a page removed at that moment, may be
+	// a move from before moves were recorded: it is not known to be new
+	for i := range all {
+		st := &all[i]
+		if st.Op != OpWrite || moved[[2]any{st.Path, st.Rev}] || i > 0 && all[i-1].Op != OpDelete {
+			continue
+		}
+		if i == 0 && st.Rev != 1 {
+			continue
+		}
+		if s.removedNear(ctx, st.Revision) {
+			st.gap = true
+			res.UnrecordedMove = true
+		}
 	}
 	res.Compared = len(all)
-	for _, l := range blameSteps(all, firstGap) {
-		la := LineAuthor{Text: l.text, By: l.from.by, Day: l.from.day, Rev: l.from.rev, Unknown: l.from.unknown}
+	var lines []tagged
+	for i, st := range all {
+		fresh := origin{by: st.By, at: st.At, rev: st.Rev, path: st.Path}
+		if st.Op == OpDelete {
+			lines = nil
+			continue
+		}
+		r, err := s.Revision(ctx, st.Path, st.Rev)
+		if err != nil {
+			return nil, err
+		}
+		if r == nil {
+			lines = advance(lines, "", fresh, true)
+			continue
+		}
+		lines = advance(lines, r.Body, fresh, st.gap || i == 0 && firstGap)
+	}
+	for _, l := range lines {
+		la := LineAuthor{Text: l.text, By: l.from.by, At: l.from.at, Day: stampDay(l.from.at), Rev: l.from.rev, Unknown: l.from.unknown}
 		if l.from.path != p {
 			la.Path = l.from.path
 		}
@@ -60,9 +157,10 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 	return res, nil
 }
 
-// authorSegment is the last limit revisions of a path (only those before rev upTo when it is above 0), oldest first.
+// authorSegment is the last limit revisions of a path (only those before rev upTo when it is above 0), oldest first,
+// without their bodies.
 func (s *Store) authorSegment(ctx context.Context, path string, upTo, limit int) ([]authorStep, error) {
-	q := "select path, rev, at, by, op, body from revisions where path = ?"
+	q := "select path, rev, at, by, op from revisions where path = ?"
 	args := []any{path}
 	if upTo > 0 {
 		q += " and rev < ?"
@@ -76,7 +174,7 @@ func (s *Store) authorSegment(ctx context.Context, path string, upTo, limit int)
 	var out []authorStep
 	for rows.Next() {
 		var r Revision
-		if err := rows.Scan(&r.Path, &r.Rev, &r.At, &r.By, &r.Op, &r.Body); err != nil {
+		if err := rows.Scan(&r.Path, &r.Rev, &r.At, &r.By, &r.Op); err != nil {
 			return nil, err
 		}
 		out = append(out, authorStep{Revision: r})
@@ -93,58 +191,45 @@ func (s *Store) authorSegment(ctx context.Context, path string, upTo, limit int)
 	return out, nil
 }
 
-// deletesNear are the removals by the same author within movedWithin after a page's first revision: what a move
-// leaves behind (path and rev of each).
-func (s *Store) deletesNear(ctx context.Context, first Revision) ([][2]any, error) {
-	t, err := time.Parse("2006-01-02T15:04:05.000Z", first.At)
+// movedWithin is how near in time a removal of the same text makes a page's first revision look like a move.
+const movedWithin = 10 * time.Second
+
+// removedNear is whether another page, with the very text of this revision, was removed within movedWithin of it.
+func (s *Store) removedNear(ctx context.Context, first Revision) bool {
+	const layout = "2006-01-02T15:04:05.000Z"
+	t, err := time.Parse(layout, first.At)
 	if err != nil {
-		return nil, nil
+		return false
 	}
-	end := t.Add(movedWithin).UTC().Format("2006-01-02T15:04:05.000Z")
 	rows, err := s.db.QueryContext(ctx,
-		"select path, rev from revisions where op = 'delete' and by = ? and at >= ? and at <= ? and path <> ? and rev > 1",
-		first.By, first.At, end, first.Path)
+		"select path, rev from revisions where op = 'delete' and at >= ? and at <= ? and path <> ? and rev > 1",
+		t.Add(-movedWithin).UTC().Format(layout), t.Add(movedWithin).UTC().Format(layout), first.Path)
 	if err != nil {
-		return nil, err
+		return false
 	}
-	defer rows.Close()
-	var out [][2]any
+	type cand struct {
+		path string
+		rev  int
+	}
+	var cands []cand
 	for rows.Next() {
-		var p string
-		var r int
-		if err := rows.Scan(&p, &r); err != nil {
-			return nil, err
+		var c cand
+		if rows.Scan(&c.path, &c.rev) == nil {
+			cands = append(cands, c)
 		}
-		out = append(out, [2]any{p, r})
 	}
-	return out, rows.Err()
-}
-
-func (s *Store) nearDelete(ctx context.Context, first Revision) bool {
-	d, err := s.deletesNear(ctx, first)
-	return err == nil && len(d) > 0
-}
-
-// movedFrom is the page this one was moved from, when exactly one removed page, removed by the same author just after
-// this one's first revision, held that very text before its removal. delRev is the removal's revision.
-func (s *Store) movedFrom(ctx context.Context, first Revision) (path string, delRev int, ok bool, err error) {
-	if first.Op != OpWrite || first.Body == "" {
-		return "", 0, false, nil
+	rows.Close()
+	if len(cands) == 0 {
+		return false
 	}
-	cands, err := s.deletesNear(ctx, first)
-	if err != nil {
-		return "", 0, false, err
+	me, err := s.Revision(ctx, first.Path, first.Rev)
+	if err != nil || me == nil {
+		return false
 	}
-	n := 0
 	for _, c := range cands {
-		prev, err := s.Revision(ctx, c[0].(string), c[1].(int)-1)
-		if err != nil {
-			return "", 0, false, err
-		}
-		if prev != nil && prev.Op != OpDelete && prev.Body == first.Body {
-			path, delRev = c[0].(string), c[1].(int)
-			n++
+		if prev, err := s.Revision(ctx, c.path, c.rev-1); err == nil && prev != nil && prev.Op != OpDelete && prev.Body == me.Body {
+			return true
 		}
 	}
-	return path, delRev, n == 1, nil
+	return false
 }

@@ -1169,12 +1169,15 @@ func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, err
 			return nil, err
 		}
 	}
-	if _, err := s.cfg.Memory.Write(ctx, dest, d.Body, s.by(ctx)); err != nil {
+	wrote, err := s.cfg.Memory.Write(ctx, dest, d.Body, s.by(ctx))
+	if err != nil {
 		return nil, err
 	}
 	if err := s.cfg.Memory.Remove(ctx, d.Path, s.by(ctx)); err != nil {
 		return nil, err
 	}
+	// recorded, so that who wrote each line can be followed to the old page; a failure to record only leaves them unknown
+	_ = s.cfg.Memory.RecordMove(ctx, dest, wrote.Rev, d.Path, d.Rev)
 	// the page has moved by now: a link that cannot be followed is reported, not turned into a failed move
 	updated := []string{}
 	var notUpdated []string
