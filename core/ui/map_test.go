@@ -168,6 +168,7 @@ func TestMapScreenStates(t *testing.T) {
 
 func TestMapScreenOfAnOldCore(t *testing.T) {
 	r := startCore(t)
+	r.Caps = Caps{} // a core before the graph tool
 	p := newPage(t, fixtureHub(r))
 	p.enter()
 	for _, path := range []string{"/map", "/map/data"} {

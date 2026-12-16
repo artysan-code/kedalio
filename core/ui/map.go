@@ -67,8 +67,8 @@ type mapView struct {
 	Words              []mapWord
 }
 
-// areaOf is the first folder of a path: the area a page belongs to ("" for a page at the top).
-func areaOf(path string) string {
+// mapAreaOf is the first folder of a path: the area a page belongs to ("" for a page at the top).
+func mapAreaOf(path string) string {
 	if i := strings.Index(path, "/"); i > 0 {
 		return path[:i]
 	}
@@ -102,7 +102,7 @@ func (s *Server) mapFill(ctx context.Context, rd *Reader, r *http.Request, v *vi
 	sort.SliceStable(pageOf, func(a, b int) bool { return g.Nodes[pageOf[a]].Degree > g.Nodes[pageOf[b]].Degree })
 	for _, i := range pageOf {
 		n := g.Nodes[i]
-		k := areaOf(n.Path)
+		k := mapAreaOf(n.Path)
 		a := by[k]
 		if a == nil {
 			label := v.L.T("map.area.root")
