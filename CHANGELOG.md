@@ -13,10 +13,15 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 - Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
+- A `skills` area (`competenze` in an Italian memory) for what was learned and holds anywhere: a page about a subject, never titled as a person, a client or a project, citing names and results freely, keeping no e-mail address, phone number, chat or account. It says where it comes from (`origin`). The core only compares words and recognises these shapes; the assistant judges the meaning.
+- `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
+- A page of rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`): its text reaches the assistant at a session start, and the exact words listed in its front matter `block` stop any write, task included. A refused write says why, and the assistant tells you in a line.
+- A short profile (`me/profile`, `io/profilo`, at most 250 words; a page of that name you already have is read as the profile, and stays editable) comes with a session start, and so do the skills linked to the project and how many skills there are.
 - `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; plain HTML for now, the look comes later.
 
 ### Improved
 
+- `kedalio-core stats` and `audit` now use the areas of any shipped language, not only Italian and English.
 - Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
 
 ## 1.7.0 (2026-12-09)

@@ -3,7 +3,7 @@ package memory
 func init() {
 	register(&Language{
 		Code: "es", Name: "Spanish",
-		Areas: Areas{"yo", "proyectos", "clientes", "personas", "notas", "diario", "inbox"}, Weeks: "semanas",
+		Areas: Areas{"yo", "proyectos", "clientes", "personas", "notas", "diario", "inbox", "competencias"}, Weeks: "semanas",
 		NotesHead: "Notas", FromInbox: "desde el inbox",
 		Days:      [7]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"},
 		Months:    [12]string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"},

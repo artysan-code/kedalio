@@ -404,6 +404,16 @@ func (s *Server) kindFor(ctx context.Context, path, body string) (memory.Kind, s
 // brings it (newSecretPairs).
 func (s *Server) check(ctx context.Context, path, body, was string, creating, distinct bool) (verdict, error) {
 	v := verdict{errors: s.shapeErrors(path, was, body)}
+	skillErrs, err := s.skillErrors(ctx, path, was, body)
+	if err != nil {
+		return v, err
+	}
+	v.errors = append(v.errors, skillErrs...)
+	keepErrs, err := s.keepErrors(ctx, path, was, body)
+	if err != nil {
+		return v, err
+	}
+	v.errors = append(v.errors, keepErrs...)
 	// the path is listed, indexed and shown to every client, as the body is
 	if s.pathSecret(path) {
 		v.errors = append(v.errors, pathSecretReason)

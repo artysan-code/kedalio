@@ -48,6 +48,18 @@ To see which pages need a look, call `memory_list` with `what` `due` (`folder` a
 their `until`, `to_check` ones were checked over 120 days ago or have an https `origin` and no `checked`. Re-check each with the
 user, then update `checked` or the text; never delete a page for being listed.
 
+## Profile and rules
+
+Two pages of the owner's own, in their area (`me/` in English, `io/` in Italian): `profile` (`profilo`), at most 250 words
+on how they speak, what they aim at and how they like to work, and `what-not-to-keep` (`cosa-non-tenere`), their rules in
+their words, with a front matter `block: [word, "a phrase"]` of the exact words the server refuses everywhere. To make the
+profile, interview them: one question at a time, in their language, then show the draft and write it only after their
+yes. Keep to what they said about how they work; no judgement on their character. They can ask you to change either page
+at any time.
+
+Skills leave the memory as Agent Skill folders with `kedalio-core skills export -out <folder>`: it lists the people, clients
+and projects the skills cite and writes nothing until run again with `-yes`; show the owner that list first.
+
 ## Approve a new client
 
 A new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read

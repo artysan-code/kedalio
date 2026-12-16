@@ -289,7 +289,10 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core ui [-data dir | -server https://host]` (the same in a browser, on this computer or on your server, with who wrote each line and live activity: [docs/ui.md](docs/ui.md)),
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
-text: keep it as you keep the data) and
+text: keep it as you keep the data),
+`kedalio-core skills export [-data dir] [-out folder] [-yes] [page ...]` (the pages of the skills area as Agent Skill folders, a
+`SKILL.md` each, for any client that reads skills; it first lists the people, clients and projects the skills cite, found by
+comparing words, and writes nothing until you run it again with `-yes -out <folder>`; it never overwrites a skill) and
 `kedalio-core import [-data dir] <folder>` (the inverse: an export goes into the database of a stopped core; it checks the
 manifest first, applies the rules a memory write applies, never replaces a page, and exits non-zero when it skipped one).
 

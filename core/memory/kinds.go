@@ -30,12 +30,15 @@ func IsKind(k string) bool {
 // Their names depend on the account's language.
 type Areas struct {
 	Self, Projects, Clients, People, Notes, Diary, Inbox string
+	// Skills is where what was learned lives, apart from the project it was learned in: a page about a subject, never
+	// about a person, a client or a project.
+	Skills string
 }
 
 // AreasIT are the Italian names, as the brain began (its pages never move); AreasEN serve every other language.
 var (
-	AreasIT = Areas{"io", "progetti", "clienti", "persone", "note", "diario", "inbox"}
-	AreasEN = Areas{"me", "projects", "clients", "people", "notes", "diary", "inbox"}
+	AreasIT = Areas{"io", "progetti", "clienti", "persone", "note", "diario", "inbox", "competenze"}
+	AreasEN = Areas{"me", "projects", "clients", "people", "notes", "diary", "inbox", "skills"}
 )
 
 // FrontMatter returns the front matter's `key: value` lines, values as written (quotes taken off).
@@ -98,6 +101,8 @@ func InferKind(path string, a Areas) KindIs {
 		return KindIs{KindEntity, "owner"}
 	case a.Diary, a.Inbox:
 		return KindIs{Kind: KindEpisode}
+	case a.Skills:
+		return KindIs{KindConcept, "skill"}
 	}
 	return KindIs{Kind: KindConcept}
 }

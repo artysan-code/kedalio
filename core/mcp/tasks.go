@@ -153,6 +153,9 @@ func (s *Server) taskTools() []*tool {
 				if err := s.taskSecrets(ctx, q); err != nil {
 					return nil, err
 				}
+				if err := s.taskKeep(ctx, q); err != nil {
+					return nil, err
+				}
 				if err := s.taskConfirm(ctx, &q); err != nil {
 					return nil, err
 				}
