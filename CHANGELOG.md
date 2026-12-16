@@ -16,6 +16,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A `skills` area (`competenze` in an Italian memory) for what was learned and holds anywhere: a page about a subject, never titled as a person, a client or a project, citing names and results freely, keeping no e-mail address, phone number, chat or account. It says where it comes from (`origin`). The core only compares words and recognises these shapes; the assistant judges the meaning.
 - `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
 
+- A page of rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`): its text reaches the assistant at a session start, and the exact words listed in its front matter `block` stop any write, task included. A refused write says why, and the assistant tells you in a line.
+- A short profile (`me/profile`, `io/profilo`, at most 250 words) comes with a session start, and so do the skills linked to the project and how many skills there are.
+
 ### Improved
 
 - `kedalio-core stats` and `audit` now use the areas of any shipped language, not only Italian and English.

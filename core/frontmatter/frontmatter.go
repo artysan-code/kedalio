@@ -65,12 +65,16 @@ const (
 
 // Aka returns the other names a page declares in its front matter `aka`: a list inline (`[a, b]`), a block list
 // (`- a` lines) or one name.
-func Aka(body string) []string { return akaNames(body, true) }
+func Aka(body string) []string { return listNamed(body, "aka", true) }
 
 // AkaAll is Aka without the bounds on how many names and how long: every name as written, for a check that must see them all.
-func AkaAll(body string) []string { return akaNames(body, false) }
+func AkaAll(body string) []string { return listNamed(body, "aka", false) }
 
-func akaNames(body string, bounded bool) []string {
+// List is the list a page keeps under `key` in its front matter, in the forms Aka reads, with no bound on how many
+// entries or how long.
+func List(body, key string) []string { return listNamed(body, key, false) }
+
+func listNamed(body, key string, bounded bool) []string {
 	inner, _, ok := Split(body)
 	if !ok {
 		return nil
@@ -91,7 +95,7 @@ func akaNames(body string, bounded bool) []string {
 		}
 		if kv := lineRe.FindStringSubmatch(l); kv != nil {
 			inBlock = false
-			if kv[1] != "aka" {
+			if kv[1] != key {
 				continue
 			}
 			v := kv[2]

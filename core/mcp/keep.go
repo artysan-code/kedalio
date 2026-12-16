@@ -1,0 +1,137 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"kedalio/core/frontmatter"
+	"kedalio/core/memory"
+	"kedalio/protocol"
+)
+
+// What not to keep: a page of the owner's rules (memory.KeepPage). Its text is for the assistant, which reads it at the
+// start of a session and judges what applies, since the core has no model. Its front matter `block` lists words and
+// phrases; a write that brings one of them, whole words and folded as in a title, is refused and says why. The core
+// does nothing with the meaning: a rule «nothing about my family's health» is the assistant's to apply; only the exact
+// words the owner listed stop a write.
+
+const (
+	// maxBlocked and maxBlockedLen bound the list: it is read on every write.
+	maxBlocked    = 200
+	maxBlockedLen = 80
+	// profileWords is how long the profile may be: it is read at every session start.
+	profileWords = 250
+	// keepTextWords is how much of the rules page a session start hands the assistant.
+	keepTextWords = 400
+)
+
+func (s *Server) keepPath() string    { return memory.KeepPage(s.areas) + ".md" }
+func (s *Server) profilePath() string { return memory.ProfilePage(s.areas) + ".md" }
+
+// blockedWords are the words the owner's rules block, as written; none when the page is not there.
+func (s *Server) blockedWords(ctx context.Context) ([]string, error) {
+	d, err := s.cfg.Memory.Get(ctx, s.keepPath())
+	if err != nil || d == nil {
+		return nil, err
+	}
+	var out []string
+	for _, w := range frontmatter.List(d.Body, "block") {
+		if w = strings.TrimSpace(w); len([]rune(w)) <= maxBlockedLen && len(memory.NormName(w)) >= 3 && len(out) < maxBlocked {
+			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+// blockedIn are the blocked words a text brings: the ones it holds that the text before it did not.
+func blockedIn(words []string, was, text string) []string {
+	var hit []string
+	for _, w := range words {
+		if memory.Mentions(text, w) && !memory.Mentions(was, w) {
+			hit = append(hit, w)
+		}
+	}
+	return hit
+}
+
+func blockedError(hit []string, rules string) string {
+	return fmt.Sprintf("it mentions «%s», which the owner's rules say not to keep (%s): nothing was saved. Leave it out, and tell the owner in one line what you left out",
+		strings.Join(hit, "», «"), rules)
+}
+
+// keepErrors is what the owner's rules refuse in a page write; the rules page itself and the profile's length are the
+// only pages with their own rule.
+func (s *Server) keepErrors(ctx context.Context, p, was, body string) ([]string, error) {
+	var errs []string
+	if p == s.profilePath() && pageWords(body) > profileWords {
+		errs = append(errs, fmt.Sprintf("%d words: the profile stays short, at most %d: how the owner speaks, what they aim at, how they like to work. "+
+			"No judgement on their character", pageWords(body), profileWords))
+	}
+	if p == s.keepPath() {
+		return errs, nil
+	}
+	words, err := s.blockedWords(ctx)
+	if err != nil || len(words) == 0 {
+		return errs, err
+	}
+	if hit := blockedIn(words, was, body); len(hit) > 0 {
+		errs = append(errs, blockedError(hit, s.keepPath()))
+	}
+	return errs, nil
+}
+
+// taskKeep refuses a tasks_save that brings a blocked word, in any text it writes.
+func (s *Server) taskKeep(ctx context.Context, q protocol.TasksSave) error {
+	words, err := s.blockedWords(ctx)
+	if err != nil || len(words) == 0 {
+		return err
+	}
+	text := []string{q.Title, q.Log, q.Decision, q.Replace, q.AttachLabel}
+	text = append(text, q.StepsAdd...)
+	if q.Notes != nil {
+		text = append(text, *q.Notes)
+	}
+	if hit := blockedIn(words, "", strings.Join(text, "\n")); len(hit) > 0 {
+		return refusal("text", blockedError(hit, s.keepPath()), "leave the word out and tell the owner in one line what you left out")
+	}
+	return nil
+}
+
+// keepForSession is the rules for the assistant at a session start: the page's text, and the words that stop a write.
+func (s *Server) keepForSession(ctx context.Context) (map[string]any, error) {
+	d, err := s.cfg.Memory.Get(ctx, s.keepPath())
+	if err != nil || d == nil {
+		return nil, err
+	}
+	words, err := s.blockedWords(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"page": d.Path, "rules": cutWords(strings.TrimSpace(withoutFront(d.Body)), keepTextWords)}
+	if len(words) > 0 {
+		out["blocked"] = words
+	}
+	return out, nil
+}
+
+// profileForSession is the owner's profile, as the page says it.
+func (s *Server) profileForSession(ctx context.Context) (any, error) {
+	d, err := s.cfg.Memory.Get(ctx, s.profilePath())
+	if err != nil || d == nil {
+		return nil, err
+	}
+	return map[string]any{"page": d.Path, "text": cutWords(strings.TrimSpace(withoutFront(d.Body)), profileWords*2)}, nil
+}
+
+var nonSpace = regexp.MustCompile(`\S+`)
+
+// cutWords is the text cut after n words, line breaks kept, marked when it was cut.
+func cutWords(text string, n int) string {
+	w := nonSpace.FindAllStringIndex(text, -1)
+	if len(w) <= n {
+		return text
+	}
+	return text[:w[n-1][1]] + " […]"
+}

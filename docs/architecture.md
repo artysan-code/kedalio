@@ -48,6 +48,13 @@ project, when it has no `origin`, and when it holds an e-mail address, a phone n
 lines of a chat. Whether a page really is about a subject, and what else is private, is for the assistant to judge and the
 owner to confirm.
 
+Two pages of the owner's own sit in their area: the rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`) and
+a short profile (`me/profile`, `io/profilo`). `session_start` hands the assistant the rules' text, the listed words, the
+profile and the skills linked to the project. The core refuses a write, a task included, that brings one of the words the
+rules list in their front matter `block` (whole words, case and accents ignored); the meaning of the rest is the assistant's
+to judge, and it says in a line what it left out. `kedalio-core skills export` writes skills as Agent Skill folders after
+listing the names they cite.
+
 ## Upkeep
 
 The core does the upkeep that needs no model; a nightly `claude -p` job does the rest through `memory_upkeep`.
