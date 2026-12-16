@@ -418,7 +418,6 @@ body[data-state="error"] #live-status {
 }
 .hits a.title,
 .facts a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
+  display: inline-block;
+  padding: var(--s1) 0;
 }
