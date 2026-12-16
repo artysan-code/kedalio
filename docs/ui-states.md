@@ -157,3 +157,56 @@ filters titles and paths at once, locally; the text search (a recall, a line in 
 **Measured** (Chromium headless, software canvas, 1280 by 800, invented memories; the method and the numbers are in the
 notes of the change): the camera holds 60 frames a second while zooming and dragging with 600, 2000 and 5000 pages, and the
 first opening of 5000 pages is ready in about 1.4 s.
+
+## Mappa 3D
+
+`window.KedalioMap` (`web/map3d.js`, with `web/gl.js` and the worker `web/map3d-worker.js`, all loaded with `<script src>`
+from the page's own address) draws the memory as a 3D map behind the chat. It makes no request: the page hands it the data
+in the shape of `/map/data` (`nodes: [path, title, updatedDay, degree]`, `links: [[i, j]]`).
+
+```
+const m = KedalioMap.create(canvas, { data, theme: 'light'|'dark', reducedMotion, cacheKey, strings: { root, label } });
+m.ready            // resolved at the first drawn frame; rejected with an error whose `code` is 'no-webgl2' when WebGL2 is missing
+m.setFocus(p, { animate, duration })   // 0 = blurred (chat), 1 = sharp (Map); continuous, reversible from where it is
+m.getFocus(); m.highlight(paths); m.clearHighlight(); m.pulse(paths, 'read'|'write')
+m.select(path|null); m.onSelect(cb)    // cb(path|null, { x, y, path, title, area, areaKey, updated, degree, neighbours: [{ path, title }] })
+m.onHover(cb)      // cb(path|null, { x, y, title, area })
+m.filterArea(key|null); m.step('next'|'prev'|'neighbour'); m.areas()   // [{ key, name, color, count, shape, glyph }]
+m.project(path)    // { x, y, visible } in css px of the canvas, for a preview that follows a point; m.resetView()
+m.setTheme(t); m.setReducedMotion(b); m.resize(); m.destroy(); m.stats()
+```
+
+**Without WebGL2** `ready` rejects (`code: 'no-webgl2'`), `areas()` still answers from the data and every other call does
+nothing: the page shows its list. **0 points**: one transparent frame, no loop. **1 to 30 points**: bigger points, the cloud
+fills less of the view; area names never sit on points that are selected.
+
+**Look.** One colour per area (ten per theme, picked for contrast against the grounds and for distance under protanopia,
+deuteranopia and tritanopia), and never the colour alone: each area has also a shape (circle, diamond, square, triangle,
+plus) and a name in a pill over the picture (HTML, `textContent`, collision-free, the larger area keeps its place). Depth: near
+points are large and crisp, far ones small, soft and faded; the camera drifts slowly so near and far parallax. `p` moves
+blur, distance and camera together. The canvas is transparent: the page's ground shows through.
+
+**Layout.** A quick deterministic layout (areas on a sphere, points scattered by the hash of their path) is drawn at once
+(first frame in tens of ms); the worker refines it (springs along links, local repulsion, a pull to the area's place; no
+random number) and the points slide to the refined place, never jumping. The refined positions are kept, as numbers only,
+in `sessionStorage` per `cacheKey` and fingerprint of pages and links (the last three); an entry of the wrong length or with
+non-finite numbers is ignored. The worker is created only from the engine's own origin.
+
+**Keyboard.** The canvas is not focusable by itself: the page calls `step`. `neighbour` walks to the best-linked page, `next`
+and `prev` cycle the linked pages of where the walk started; with no selection the best-linked page is chosen.
+Pointer (only when `p` > 0.6): drag turns, wheel or pinch zooms, a tap selects, hovering lights a point and its links.
+`reducedMotion`: no drift, no ring pulses (a still halo), focus changes in 160 ms, no slide.
+
+**Safety (ADR 0010).** No `innerHTML`, `eval`, `Function`, `importScripts`; page titles reach the page only as `textContent`; the
+overlay's styles are set through the CSSOM (allowed by `style-src 'self'`); messages between page and worker carry typed arrays
+only and are checked on both sides.
+
+**Colours.** Light grounds `#fbfbfd`, dark `#0d0d0f`. Light: `#353fc1 #e64a1b #823b4f #198ce2 #648e50 #a45f83 #5e4784 #b23f09 #8459b3 #4163e4`
+(contrast 3.45 to 7.72). Dark: `#9d6df9 #ef5326 #26e9ec #ffc336 #c1758d #7ab0f9 #b0dd9c #ee8d9f #6193cb #c0af4d` (5.49 to 12.9).
+Smallest distance between two colours (Oklab x100, Machado simulation): light 7.6 (deuteranopia), dark 8.5; under normal
+sight 10.1. Ten colours cannot be farther apart than this: the shape and the name carry the rest.
+
+**Measured** (invented memories, 1280 by 800, chat and Map state, drag, wheel and focus change; real GPU = AMD Radeon via
+ANGLE): Chromium and Firefox with the GPU hold 60 fps at 5, 30, 600, 2000 and 5000 points (uncapped Chromium: over 1800 fps
+even at 5000 during a focus change); first frame 10 to 42 ms, the worker refines 5000 points in 0.5 to 0.8 s. Chromium on
+SwiftShader (software): 60 fps up to 30 points, 35 to 60 at 600, 8 to 23 at 2000, 2 to 10 at 5000 (first frame 287 ms).
