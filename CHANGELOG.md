@@ -13,6 +13,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 - Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
+- `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; plain HTML for now, the look comes later.
 
 ### Improved
 

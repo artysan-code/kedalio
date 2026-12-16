@@ -1,0 +1,399 @@
+// Package ui is `kedalio-core ui`: a page on the owner's computer that reads the memory over MCP (ADR 0010). It speaks to
+// a core the way any client does, through a fixed list of read calls; the browser never names a tool.
+package ui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"kedalio/protocol"
+)
+
+// Limits on what a browser request may ask for: the page's server builds every call from these, never from raw input.
+const (
+	maxQuery  = 300
+	maxPath   = 300
+	maxLimit  = 200
+	pageChars = 60000 // a page's body is read in one piece up to this; the rest is said to be cut
+)
+
+// Errors a screen shows as states, not as a broken page (docs/ui-states.md).
+var (
+	// ErrTooOld: the core does not know what the screen asks (before 1.8.0 for due, activity, unanswered and authors).
+	ErrTooOld = errors.New("this core is too old for this screen")
+	// ErrNeedsFull: the core refuses the owner's reading of the log to a client with less than full access.
+	ErrNeedsFull = errors.New("this screen needs a client with full access")
+	// ErrSignIn: the server does not accept the sign-in any more.
+	ErrSignIn = errors.New("sign-in needed")
+)
+
+// Caller is what a connection offers: one tool call, its answer as the JSON text the core sent. It is what the tests
+// replace; the two real ones are a child `kedalio-core stdio` and a server's /mcp.
+type Caller interface {
+	Call(ctx context.Context, tool string, args any) (json.RawMessage, error)
+	// Tools lists what the core offers, for the caps of older cores.
+	Tools(ctx context.Context) ([]*sdk.Tool, error)
+	Close() error
+}
+
+// Caps is which screens this core can serve, worked out from its own tool schemas so an old server gets a state, not
+// an error page.
+type Caps struct {
+	Due, Activity, Unanswered, Authors bool
+	Version                            string
+}
+
+// capsOf reads the `what` choices of memory_list and the `authors` argument of memory_read from the tool list.
+func capsOf(tools []*sdk.Tool) Caps {
+	var c Caps
+	for _, t := range tools {
+		props := schemaProps(t.InputSchema)
+		switch t.Name {
+		case "memory_list":
+			for _, w := range enumOf(props["what"]) {
+				switch w {
+				case "due":
+					c.Due = true
+				case "activity":
+					c.Activity = true
+				case "unanswered":
+					c.Unanswered = true
+				}
+			}
+		case "memory_read":
+			_, c.Authors = props["authors"]
+		}
+	}
+	return c
+}
+
+// schemaProps is the properties of a tool's input schema, whatever Go type the SDK handed us.
+func schemaProps(schema any) map[string]any {
+	b, err := json.Marshal(schema)
+	if err != nil {
+		return nil
+	}
+	var s struct {
+		Properties map[string]any `json:"properties"`
+	}
+	if json.Unmarshal(b, &s) != nil {
+		return nil
+	}
+	return s.Properties
+}
+
+func enumOf(prop any) []string {
+	m, ok := prop.(map[string]any)
+	if !ok {
+		return nil
+	}
+	var out []string
+	if list, ok := m["enum"].([]any); ok {
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// Reader is the page's whole view of a core: one method per screen, each a fixed read call.
+type Reader struct {
+	c    Caller
+	Caps Caps
+}
+
+// NewReader detects what the core can do.
+func NewReader(ctx context.Context, c Caller) (*Reader, error) {
+	tools, err := c.Tools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Reader{c: c, Caps: capsOf(tools)}, nil
+}
+
+// Close ends the connection (a child core is stopped).
+func (r *Reader) Close() error { return r.c.Close() }
+
+// get calls a tool and decodes its JSON answer into out.
+func (r *Reader) get(ctx context.Context, tool string, args, out any) error {
+	raw, err := r.c.Call(ctx, tool, args)
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("the core's answer to %s is not what this page expects: %w", tool, err)
+	}
+	return nil
+}
+
+// Found is one hit of a search or one line of the recent pages.
+type Found struct {
+	Path    string `json:"path,omitempty"` // empty for a document of a collection: it has no page to open here
+	Title   string `json:"title"`
+	By      string `json:"by,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+	Updated string `json:"updated,omitempty"`
+	Rev     int    `json:"rev,omitempty"`
+	// Document and Collection name where a hit is that is not a page.
+	Document   string `json:"document,omitempty"`
+	Collection string `json:"collection,omitempty"`
+	Origin     string `json:"origin,omitempty"`
+}
+
+// Search is memory_recall in search mode: by words (and by meaning when the core has an embeddings server).
+func (r *Reader) Search(ctx context.Context, q string, limit int) ([]Found, error) {
+	q = strings.TrimSpace(q)
+	if q == "" || len(q) > maxQuery {
+		return nil, fmt.Errorf("a search is 1 to %d characters", maxQuery)
+	}
+	var out struct {
+		Results []Found `json:"results"`
+	}
+	if err := r.get(ctx, "memory_recall", protocol.MemoryRecall{Query: q, Mode: "search", Limit: clamp(limit, 1, 50, 20)}, &out); err != nil {
+		return nil, err
+	}
+	return out.Results, nil
+}
+
+// Recent lists the newest pages, optionally under a folder.
+func (r *Reader) Recent(ctx context.Context, folder string, limit int) ([]Found, error) {
+	var out struct {
+		Documents []Found `json:"documents"`
+	}
+	if len(folder) > maxPath {
+		return nil, errors.New("folder too long")
+	}
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{Folder: folder, Limit: clamp(limit, 1, maxLimit, 50)}, &out); err != nil {
+		return nil, err
+	}
+	return out.Documents, nil
+}
+
+// Link is a page another page links to, or from: a path, and a relation when it has one.
+type Link struct {
+	Path    string `json:"path,omitempty"`
+	Target  string `json:"target,omitempty"` // a link that resolves to no page
+	Rel     string `json:"rel,omitempty"`
+	From    string `json:"from,omitempty"` // a related page: who relates to this one
+	Missing bool   `json:"missing,omitempty"`
+}
+
+// Page is memory_read: the page and its links both ways.
+type Page struct {
+	Path    string `json:"path"`
+	Title   string `json:"title"`
+	Kind    string `json:"kind,omitempty"`
+	By      string `json:"by,omitempty"`
+	Body    string `json:"body"`
+	Rev     int    `json:"rev"`
+	Updated string `json:"updated"`
+	// Cut is set when the body is a piece of the page.
+	Cut   string `json:"truncated,omitempty"`
+	Total int    `json:"total_chars,omitempty"`
+	Out   []Link
+	Back  []Link
+	Rel   []Link
+	More  map[string]int
+}
+
+// Page reads one page with its neighbours.
+func (r *Reader) Page(ctx context.Context, path string) (*Page, error) {
+	if err := checkPath(path); err != nil {
+		return nil, err
+	}
+	room := pageChars
+	var raw struct {
+		Page
+		Links struct {
+			Out     []json.RawMessage `json:"out"`
+			Back    json.RawMessage   `json:"back"`
+			Related json.RawMessage   `json:"related"`
+			More    map[string]int    `json:"more"`
+		} `json:"links"`
+	}
+	if err := r.get(ctx, "memory_read", protocol.MemoryRead{Path: path, Links: true, MaxChars: &room}, &raw); err != nil {
+		return nil, err
+	}
+	p := raw.Page
+	for _, o := range raw.Links.Out {
+		var s string
+		if json.Unmarshal(o, &s) == nil {
+			p.Out = append(p.Out, Link{Path: s})
+			continue
+		}
+		var l Link
+		if json.Unmarshal(o, &l) == nil {
+			p.Out = append(p.Out, l)
+		}
+	}
+	var back []string
+	if json.Unmarshal(raw.Links.Back, &back) == nil {
+		for _, b := range back {
+			p.Back = append(p.Back, Link{Path: b})
+		}
+	}
+	var rel []struct {
+		From string `json:"from"`
+		Rel  string `json:"rel"`
+	}
+	if json.Unmarshal(raw.Links.Related, &rel) == nil {
+		for _, x := range rel {
+			p.Rel = append(p.Rel, Link{Path: x.From, Rel: x.Rel})
+		}
+	}
+	p.More = raw.Links.More
+	return &p, nil
+}
+
+// Run is consecutive lines of a page that came in the same revision.
+type Run struct {
+	Text          string `json:"text"`
+	Lines         int    `json:"lines"`
+	By            string `json:"by,omitempty"`
+	Day           string `json:"day,omitempty"`
+	Rev           int    `json:"rev,omitempty"`
+	Path          string `json:"path,omitempty"`
+	UnknownBefore string `json:"unknown_before,omitempty"`
+}
+
+// Authors is memory_read authors: who wrote each run of lines, and when.
+type Authors struct {
+	Path    string `json:"path"`
+	Rev     int    `json:"rev"`
+	Compare int    `json:"revisions_compared"`
+	Runs    []Run  `json:"authors"`
+	Note    string `json:"note,omitempty"`
+	Cut     string `json:"truncated,omitempty"`
+}
+
+// Authors reads who wrote each run of lines of a page.
+func (r *Reader) Authors(ctx context.Context, path string) (*Authors, error) {
+	if !r.Caps.Authors {
+		return nil, ErrTooOld
+	}
+	if err := checkPath(path); err != nil {
+		return nil, err
+	}
+	zero := 0
+	var a Authors
+	if err := r.get(ctx, "memory_read", protocol.MemoryRead{Path: path, Authors: true, MaxChars: &zero}, &a); err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// Due is memory_list what=due: pages past their date and pages not checked for long.
+type Due struct {
+	Expired []struct {
+		Path  string `json:"path"`
+		Title string `json:"title"`
+		Until string `json:"until"`
+	} `json:"expired"`
+	ToCheck []struct {
+		Path    string `json:"path"`
+		Title   string `json:"title"`
+		Checked string `json:"checked,omitempty"`
+		Origin  string `json:"origin,omitempty"`
+		Days    int    `json:"days,omitempty"`
+	} `json:"to_check"`
+	More string `json:"more,omitempty"`
+}
+
+// Due lists what to check again.
+func (r *Reader) Due(ctx context.Context, folder string) (*Due, error) {
+	if !r.Caps.Due {
+		return nil, ErrTooOld
+	}
+	if len(folder) > maxPath {
+		return nil, errors.New("folder too long")
+	}
+	var d Due
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "due", Folder: folder, Limit: maxLimit}, &d); err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
+// Unanswered is a question the memory had no answer for, with how many times it was asked.
+type Unanswered struct {
+	Question string `json:"question"`
+	Count    int    `json:"count"`
+	LastDay  string `json:"last_day"`
+}
+
+// Unanswered lists the questions without an answer, the owner's reading only.
+func (r *Reader) Unanswered(ctx context.Context) ([]Unanswered, error) {
+	if !r.Caps.Unanswered {
+		return nil, ErrTooOld
+	}
+	var out struct {
+		Unanswered []Unanswered `json:"unanswered"`
+	}
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "unanswered", Limit: maxLimit}, &out); err != nil {
+		return nil, err
+	}
+	return out.Unanswered, nil
+}
+
+// Activity is one line of the log: what a client read or wrote, never the content.
+type Activity struct {
+	At      string   `json:"at"`
+	By      string   `json:"by"`
+	Tool    string   `json:"tool"`
+	Op      string   `json:"op,omitempty"`
+	Paths   []string `json:"paths,omitempty"`
+	Outcome string   `json:"outcome,omitempty"`
+	MS      int      `json:"ms"`
+}
+
+// Activity lists the newest lines of the log.
+func (r *Reader) Activity(ctx context.Context, limit int) ([]Activity, error) {
+	if !r.Caps.Activity {
+		return nil, ErrTooOld
+	}
+	var out struct {
+		Activity []Activity `json:"activity"`
+	}
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "activity", Limit: maxLimit}, &out); err != nil {
+		return nil, err
+	}
+	// the page's own reading of the log is a line of the log: shown, the list would only ever show its own polling
+	rows := out.Activity[:0]
+	for _, a := range out.Activity {
+		if a.Tool == "memory_list" && a.Op == "activity" {
+			continue
+		}
+		rows = append(rows, a)
+	}
+	// the page's polls are taken out of what was read, so ask for more than is shown
+	return rows[:min(len(rows), clamp(limit, 1, maxLimit, 100))], nil
+}
+
+func clamp(n, lo, hi, def int) int {
+	if n == 0 {
+		return def
+	}
+	return min(max(n, lo), hi)
+}
+
+// checkPath refuses what is not a page path before it goes anywhere.
+func checkPath(p string) error {
+	switch {
+	case p == "" || len(p) > maxPath:
+		return fmt.Errorf("a path is 1 to %d characters", maxPath)
+	case strings.ContainsAny(p, "\x00\r\n"):
+		return errors.New("not a page path")
+	}
+	return nil
+}

@@ -13,7 +13,8 @@
     "exclude": [
       ".archive/",
       ".claude/",
-      "LICENSE"
+      "LICENSE",
+      "core/ui/web/pages.html"
     ]
   },
   "lint": {
