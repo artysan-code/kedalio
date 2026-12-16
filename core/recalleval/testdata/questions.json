@@ -90,6 +90,11 @@
       "expect": ["projects/website-redesign.md"],
       "kind": "update"
     },
+    {
+      "q": "when does the ferry to Quillon Island leave",
+      "expect": ["notes/quillon-ferry-winter.md"],
+      "kind": "update"
+    },
     { "q": "what happened on 17 October", "expect": ["diary/2026-10-17.md"], "kind": "time" },
     { "q": "what did I write on 28 October", "expect": ["diary/2026-10-28.md"], "kind": "time" },
     {
