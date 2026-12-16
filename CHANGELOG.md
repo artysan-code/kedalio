@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.8.0 (2026-12-16)
+
 In short: a memory you can check (where a page comes from, who wrote each line, what is past its date), skills and a short profile for your assistants, your memories brought in from ChatGPT and Claude, and a first page to look at it all in the browser.
 
 ### New
