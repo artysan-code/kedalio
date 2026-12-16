@@ -133,3 +133,21 @@ func TestCitedNamesIsWholeNamesOnly(t *testing.T) {
 		t.Errorf("cited = %v", got)
 	}
 }
+
+func TestSkillExportRefusesADanglingLinkAndFlattensCardLinks(t *testing.T) {
+	data := skillsInstance(t)
+	out := t.TempDir()
+	if err := os.Symlink(filepath.Join(out, "nowhere"), filepath.Join(out, "lead-forms")); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := runSkills(context.Background(), []string{"export", "-data", data, "-out", out, "-yes", "paid-ads", "lead-forms", "paid-ads"}, &buf); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("a dangling link was passed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "paid-ads")); err == nil {
+		t.Error("a part of the export was written")
+	}
+	if got := plainText("see [[clients/acme/card]] and [[projects/shop/card.md|the shop]]"); got != "see acme and the shop" {
+		t.Errorf("plainText = %q", got)
+	}
+}

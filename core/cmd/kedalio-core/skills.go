@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -93,7 +94,7 @@ func runSkills(ctx context.Context, args []string, out io.Writer) error {
 		return nil
 	}
 	for _, f := range skills {
-		if _, err := os.Stat(filepath.Join(*dir, f.Name)); err == nil {
+		if _, err := os.Lstat(filepath.Join(*dir, f.Name)); err == nil {
 			return fmt.Errorf("%s already exists in %s: nothing was written; move it away or pick another folder", f.Name, *dir)
 		}
 	}
@@ -130,7 +131,9 @@ func pickSkills(list []memory.Info, names []string) ([]memory.Info, error) {
 		if hit == nil {
 			return nil, fmt.Errorf("no skill named %q", n)
 		}
-		out = append(out, *hit)
+		if !slices.ContainsFunc(out, func(o memory.Info) bool { return o.Path == hit.Path }) {
+			out = append(out, *hit)
+		}
 	}
 	return out, nil
 }
@@ -158,9 +161,10 @@ func uniqueNames(skills []skillFolder) error {
 // sorted. Words are compared, nothing more.
 func citedNames(body string, entities []memory.Info) []string {
 	var out []string
+	mentions := memory.MentionsIn(body)
 	for _, e := range entities {
 		for _, n := range append([]string{e.Title, entityFolderName(e.Path)}, e.Aka...) {
-			if memory.Mentions(body, n) {
+			if mentions(n) {
 				out = append(out, fmt.Sprintf("%s (%s)", e.Title, e.Path))
 				break
 			}
@@ -195,7 +199,7 @@ var (
 
 // skillName is a file name as a skill name: lower case letters, digits and single hyphens, at most 64.
 func skillName(p string) (string, error) {
-	n := skillNameBad.ReplaceAllString(strings.ToLower(path.Base(strings.TrimSuffix(p, ".md"))), "-")
+	n := skillNameBad.ReplaceAllString(memory.Fold(path.Base(strings.TrimSuffix(p, ".md"))), "-")
 	n = strings.Trim(n, "-")
 	if len(n) > skillMaxName {
 		n = strings.Trim(n[:skillMaxName], "-")
@@ -218,7 +222,7 @@ func plainText(s string) string {
 		if g[2] != "" {
 			return g[2]
 		}
-		return strings.ReplaceAll(strings.TrimSuffix(path.Base(strings.TrimSpace(g[1])), ".md"), "-", " ")
+		return strings.ReplaceAll(entityFolderName(strings.TrimSpace(g[1])), "-", " ")
 	})
 }
 
