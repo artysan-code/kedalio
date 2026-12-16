@@ -66,9 +66,10 @@ func TestGraphLimitAndFolder(t *testing.T) {
 	if got["total"].(float64) != 3 || len(got["links"].([]any)) != 3 {
 		t.Errorf("%v", got)
 	}
-	// the schema takes up to 6000 for the map, the other listings stay at 1000
-	mustCall(t, s, "memory_list", map[string]any{"what": "graph", "limit": 6000})
-	if _, failed := call(t, s, "memory_list", map[string]any{"what": "graph", "limit": 6001}); !failed {
+	// the map takes any limit up to 1000 as its cap on pages, like every listing; the schema says no more
+	mustCall(t, s, "memory_list", map[string]any{"what": "graph", "limit": 1000})
+	if _, failed := call(t, s, "memory_list", map[string]any{"what": "graph", "limit": 1001}); !failed {
+		t.Error("limit 1001 accepted")
 		t.Error("limit 6001 accepted")
 	}
 	if _, failed := call(t, s, "memory_list", map[string]any{"limit": 5000}); !failed {

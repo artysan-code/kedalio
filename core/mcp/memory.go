@@ -63,7 +63,7 @@ func (s *Server) memoryTools() []*tool {
 				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered", "graph"}),
 				str("folder"),
 				choice("kind", kinds),
-				integer("limit", 1, 6000),
+				integer("limit", 1, 1000),
 				str("collection", "documents: id")),
 			run: s.listPages,
 		},
@@ -793,7 +793,7 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.What != "graph" && a.Limit > 1000 { // the schema's 6000 is the graph's
+	if a.Limit > 1000 { // the schema says 1000; graph uses it as its node cap
 		return nil, refusal("limit", "at most 1000 here", "name a folder, or use a limit up to 1000")
 	}
 	switch a.What {
