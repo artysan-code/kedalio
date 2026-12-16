@@ -14,9 +14,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 - Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
 - A `skills` area (`competenze` in an Italian memory) for what was learned and holds anywhere: a page about a subject, never titled as a person, a client or a project, citing names and results freely, keeping no e-mail address, phone number, chat or account. It says where it comes from (`origin`). The core only compares words and recognises these shapes; the assistant judges the meaning.
+- `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
 
 ### Improved
 
+- `kedalio-core stats` and `audit` now use the areas of any shipped language, not only Italian and English.
 - Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
 
 ## 1.7.0 (2026-12-09)

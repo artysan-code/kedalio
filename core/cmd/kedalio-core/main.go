@@ -174,6 +174,14 @@ func main() {
 		}
 		return
 	}
+	// `kedalio-core skills export` writes the skills area as Agent Skill folders and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "skills" {
+		if err := runSkills(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// `kedalio-core import <folder>` brings an export back into the database and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		if err := runImport(context.Background(), os.Args[2:], os.Stdout); err != nil {

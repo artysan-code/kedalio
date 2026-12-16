@@ -43,10 +43,7 @@ func openMemory(ctx context.Context, dir string) (*sql.DB, *memory.Store, *searc
 		return nil, nil, nil, err
 	}
 	s := memory.New(d, ix)
-	s.Areas = memory.AreasEN
-	if language == "Italian" {
-		s.Areas = memory.AreasIT
-	}
+	s.Areas = memory.LanguageNamed(language).Areas
 	return d, s, ix, nil
 }
 
