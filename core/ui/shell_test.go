@@ -18,7 +18,7 @@ func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
 	for _, want := range []string{
 		`data-state="ready"`, `data-map="ready"`, `id="q"`, `id="map"`, `id="scrim"`,
 		`/static/gl.js`, `/static/map3d.js`, `/static/shell.js`, `/static/shell.css`,
-		`href="` + p.base + `/pages"`, `href="` + p.base + `/activity"`, `href="` + p.base + `/map"`, `id="chip-list"`,
+		`href="` + p.base + `/pages"`, `href="` + p.base + `/activity"`,
 		`href="` + p.base + `/page?path=projects%2Finvoices.md"`, "App fatture", `data-k="shell.pv.open"`, `id="palette"`,
 	} {
 		if !strings.Contains(b, want) {
@@ -30,6 +30,11 @@ func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
 	}
 	if strings.Contains(b, "style=") || strings.Contains(b, "<script>") {
 		t.Errorf("inline style or script")
+	}
+	// the other screens are text on one line: Due, Unanswered, Pages, Activity; the Map and the list are not among them
+	if n := strings.Count(b, `class="chip-link"`); n < 2 || n > 4 || strings.Contains(b, `id="chip-map"`) || strings.Contains(b, `id="chip-list"`) ||
+		strings.Contains(b, `id="mapbar"`) || strings.Contains(b, `id="btn-ask"`) || strings.Contains(b, "basic answer") {
+		t.Errorf("too many commands under the question: %d links", n)
 	}
 	for _, gone := range []string{"map.js", "map-worker.js", "map.css", "model", "provider"} {
 		if strings.Contains(b, "/"+gone) || (gone == "model" && strings.Contains(strings.ToLower(b), "model")) {
@@ -192,10 +197,12 @@ type searchCaller struct {
 func (s *searchCaller) Call(ctx context.Context, tool string, args any) (json.RawMessage, error) {
 	if tool == "memory_recall" {
 		s.n++
-		return json.RawMessage(`{"results":[
-{"path":"projects/invoices.md","title":"<b>App fatture</b>","excerpt":"Le fatture si emettono in euro, con <script>alert(1)</script> IVA al 22%.","updated":"2026-12-10T10:00:00Z"},
-{"title":"A document with no page","excerpt":"fatture"},
-{"path":"garden.md","title":"","excerpt":""}]}`), nil
+		// the shape of memory_recall in its default mode: pages with their passages, and the body for the pages with none
+		return json.RawMessage(`{"query":"fatture","pages":[
+{"path":"projects/invoices.md","title":"<b>App fatture</b>","body":"# x\n\nthe body","passages":[{"title":"t","text":"Le fatture si emettono in euro, con <script>alert(1)</script> IVA al 22%."}]},
+{"path":"garden.md","title":"","body":"Prima riga del giardino, con le fave e i piselli. Ho scritto tante cose prima di arrivare al punto, che e' lontano dall'inizio della pagina. Le fatture del vivaio sono pagate, con ricevuta allegata. E poi ancora altre righe che non servono a nessuno, scritte per allungare il testo oltre la finestra."},
+{"path":"projects/shed.md","title":"Shed","body":"nothing about it here at all"}],
+"documents":[{"title":"A document with no page","text":"fatture"}],"related":[]}`), nil
 	}
 	return s.mapCaller.Call(ctx, tool, args)
 }
@@ -227,11 +234,11 @@ func TestAskIsTheSearchAsDataAndNothingElse(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatal(err, w.Body.String())
 	}
-	if out.Status != "ready" || out.Count != 2 || len(out.Hits) != 2 || out.Q != "fatture" || m.n != 1 {
+	if out.Status != "ready" || out.Count != 3 || len(out.Hits) != 3 || out.Q != "fatture" || m.n != 1 {
 		t.Fatalf("%+v (searches: %d)", out, m.n)
 	}
 	h := out.Hits[0]
-	if h.Path != "projects/invoices.md" || h.Href != p.base+"/page?path=projects%2Finvoices.md" || h.Area != "Projects" || h.When == "" {
+	if h.Path != "projects/invoices.md" || h.Href != p.base+"/page?path=projects%2Finvoices.md" || h.Area != "Projects" {
 		t.Errorf("a hit: %+v", h)
 	}
 	marked := ""
@@ -248,6 +255,42 @@ func TestAskIsTheSearchAsDataAndNothingElse(t *testing.T) {
 	}
 	if out.Hits[1].Title == "" {
 		t.Errorf("a page with no title: %+v", out.Hits[1])
+	}
+	// a page with no passage still shows what it says, around the word asked for, the word marked
+	marked = ""
+	for _, s := range out.Hits[1].Snippet {
+		if s.M {
+			marked += s.T
+		}
+	}
+	if marked != "fatture" || len(out.Hits[1].Snippet) < 2 || strings.HasPrefix(out.Hits[1].Snippet[0].T, "Prima riga") {
+		t.Errorf("the body window of a page with no passage: %+v", out.Hits[1].Snippet)
+	}
+	// a page that says nothing of the word starts at its beginning
+	if sn := out.Hits[2].Snippet; len(sn) != 1 || sn[0].M || !strings.HasPrefix(sn[0].T, "nothing about it") {
+		t.Errorf("the start of a page: %+v", sn)
+	}
+}
+
+// the question is counted in characters, as the field's maxlength is: 300 letters with accents are 600 bytes
+func TestAskCountsCharactersNotBytes(t *testing.T) {
+	r := startCoreIn(t, "italian")
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	var out struct{ Status string }
+	json.Unmarshal(p.get("/ask?q="+url.QueryEscape(strings.Repeat("è", maxQuery))).Body.Bytes(), &out)
+	if out.Status != "ready" {
+		t.Errorf("300 characters of 2 bytes: %q", out.Status)
+	}
+	out.Status = ""
+	json.Unmarshal(p.get("/ask?q="+url.QueryEscape(strings.Repeat("è", maxQuery+1))).Body.Bytes(), &out)
+	if out.Status != "error" {
+		t.Errorf("301 characters: %q", out.Status)
+	}
+	for _, bad := range []string{"a\x00b", "a\x07b", "a\x1bb"} {
+		if _, err := r.Search(context.Background(), bad, 5); err == nil {
+			t.Errorf("a search with a control character %q went to the core", bad)
+		}
 	}
 }
 
@@ -273,7 +316,7 @@ func TestAskChecksTheQuestionAndOnlyReads(t *testing.T) {
 		t.Fatalf("calls: %v", rec.tools)
 	}
 	for i, c := range rec.tools {
-		if c != "memory_recall" || strings.Contains(rec.args[i], `"op":"write"`) || !strings.Contains(rec.args[i], `"mode":"search"`) {
+		if c != "memory_recall" || strings.Contains(rec.args[i], `"op":"write"`) || strings.Contains(rec.args[i], `"mode"`) || !strings.Contains(rec.args[i], `"budget":1200`) {
 			t.Errorf("the question made %s %s", c, rec.args[i])
 		}
 	}

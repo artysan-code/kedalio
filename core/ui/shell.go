@@ -191,7 +191,7 @@ func (s *Server) areasOfFound(l *loc, f []Found) (out []mapArea, more int) {
 	by := map[string]*mapArea{}
 	var order []*mapArea
 	for _, x := range f {
-		if x.Path == "" {
+		if x.Path == "" || isSystemPage(x.Path) {
 			continue
 		}
 		k := mapAreaOf(x.Path)
@@ -244,17 +244,15 @@ type askSpan struct {
 	M bool   `json:"m,omitempty"`
 }
 
-const (
-	askLimit   = 20
-	askExcerpt = 260
-)
+const askExcerpt = 260
 
-// ask is the basic answer to a question: the pages the memory finds for it, each with its passage. It is the same read
-// as the search screen (memory_recall, mode search), nothing else, and it writes nothing.
+// ask is the basic answer to a question: the pages the memory finds for it, each with its passage. One memory_recall in
+// its default mode (the one with passages) with a small budget, one line of the log, and it writes nothing. A question
+// that finds no page is an unanswered question, as it is for any assistant.
 func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	s.jsonScreen(func(ctx context.Context, rd *Reader, r *http.Request) (map[string]any, string, error) {
 		q := strings.TrimSpace(r.URL.Query().Get("q"))
-		f, err := rd.Search(ctx, q, askLimit)
+		f, err := rd.Recall(ctx, q)
 		if err != nil {
 			return nil, "", err
 		}

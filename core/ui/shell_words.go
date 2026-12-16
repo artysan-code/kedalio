@@ -23,7 +23,6 @@ var shellWords = map[string][2]string{
 
 	"shell.canvas":  {"Map of the memory. Drag to turn it, wheel or pinch to zoom, arrow keys move between linked pages, Enter opens the page, Escape goes back to the question.", "Mappa della memoria. Trascina per ruotarla, rotella o pizzico per ingrandire, le frecce passano tra pagine collegate, Invio apre la pagina, Esc torna alla domanda."},
 	"shell.type":    {"Type to ask", "Scrivi per chiedere"},
-	"shell.back":    {"Question", "Domanda"},
 	"shell.scrim":   {"Show the Map", "Mostra la Mappa"},
 	"shell.few":     {"Only a few pages so far: the Map grows with the memory.", "Per ora poche pagine: la Mappa cresce con la memoria."},
 	"shell.loading": {"The Map is on its way…", "La Mappa sta arrivando…"},
@@ -38,7 +37,6 @@ var shellWords = map[string][2]string{
 
 	"shell.found.one":   {"%d page found", "%d pagina trovata"},
 	"shell.found.other": {"%d pages found", "%d pagine trovate"},
-	"shell.found.basic": {"basic answer: the pages", "risposta di base: le pagine"},
 	"shell.found.none":  {"No page has these words. Try another word.", "Nessuna pagina contiene queste parole. Prova con un'altra parola."},
 	"shell.found.more":  {"and %d more, lit on the Map", "e altre %d, accese sulla Mappa"},
 	"shell.found.fail":  {"The search did not work just now.", "La ricerca non ha funzionato in questo momento."},
@@ -52,14 +50,17 @@ var shellWords = map[string][2]string{
 	"shell.pv.near":    {"Neighbours", "Vicini"},
 	"shell.pv.updated": {"changed %s", "modificata il %s"},
 
-	"shell.pal":           {"Commands", "Comandi"},
-	"shell.pal.input":     {"Go to a screen or find a page", "Vai a una schermata o trova una pagina"},
-	"shell.pal.ph":        {"Go to… or find a page…", "Vai a… o trova una pagina…"},
-	"shell.pal.go":        {"Go to", "Vai a"},
-	"shell.pal.pages":     {"Pages", "Pagine"},
-	"shell.pal.none":      {"Nothing found", "Non ho trovato niente"},
-	"shell.pal.keys":      {"↑ ↓ choose · Enter open · Esc close", "↑ ↓ scegli · Invio apri · Esc chiudi"},
-	"shell.pal.searching": {"Searching the pages…", "Cerco tra le pagine…"},
+	"shell.pal":             {"Commands", "Comandi"},
+	"shell.pal.input":       {"Go to a screen or find a page", "Vai a una schermata o trova una pagina"},
+	"shell.pal.ph":          {"Go to… or find a page…", "Vai a… o trova una pagina…"},
+	"shell.pal.go":          {"Go to", "Vai a"},
+	"shell.pal.pages":       {"Pages", "Pagine"},
+	"shell.pal.none":        {"Nothing found", "Non ho trovato niente"},
+	"shell.pal.keys":        {"↑ ↓ choose · Enter open · Esc close", "↑ ↓ scegli · Invio apri · Esc chiudi"},
+	"shell.pal.searching":   {"Searching the pages…", "Cerco tra le pagine…"},
+	"shell.pal.search":      {"Search the pages for «%s»", "Cerca nelle pagine «%s»"},
+	"shell.pal.count.one":   {"%d result", "%d risultato"},
+	"shell.pal.count.other": {"%d results", "%d risultati"},
 
 	"shell.list.title":  {"Pages by area", "Pagine per area"},
 	"shell.list.filter": {"Filter the pages", "Filtra le pagine"},
@@ -72,11 +73,11 @@ var shellWords = map[string][2]string{
 
 // shellJSKeys are the words the script needs; the page carries them.
 var shellJSKeys = []string{
-	"shell.canvas", "shell.type", "shell.back", "shell.few", "shell.loading", "shell.cmd.label",
+	"shell.canvas", "shell.type", "shell.few", "shell.loading", "shell.cmd.label",
 	"shell.map.nowebgl", "shell.map.error", "shell.map.slow", "shell.ask.hint.nomap",
-	"shell.found.one", "shell.found.other", "shell.found.basic", "shell.found.none", "shell.found.more", "shell.found.fail", "shell.searching",
+	"shell.found.one", "shell.found.other", "shell.found.none", "shell.found.more", "shell.found.fail", "shell.searching",
 	"shell.pv", "shell.pv.open", "shell.pv.close", "shell.pv.links", "shell.pv.none", "shell.pv.near", "shell.pv.updated",
-	"shell.pal", "shell.pal.input", "shell.pal.ph", "shell.pal.go", "shell.pal.pages", "shell.pal.none", "shell.pal.searching",
+	"shell.pal", "shell.pal.input", "shell.pal.ph", "shell.pal.go", "shell.pal.pages", "shell.pal.none", "shell.pal.searching", "shell.pal.search", "shell.pal.count.one", "shell.pal.count.other",
 	"shell.list.none", "shell.list.close", "shell.live", "shell.home", "shell.fullmap", "shell.list", "map.nolinks", "map.area.root",
 	"nav.pages", "nav.due", "nav.unanswered", "nav.activity", "nav.map",
 }

@@ -546,21 +546,8 @@ type span struct {
 // highlight splits text around the words of q (the memory found them: yellow is only ever behind those). Matching is
 // by letters, case folded; q's words under two letters are ignored.
 func highlight(text, q string) []span {
-	var words []string
-	for _, w := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if len([]rune(w)) >= 2 {
-			// the search finds a word by its stem: «invoices» marks «invoice» too
-			if len(w) > 4 && strings.HasSuffix(w, "s") {
-				w = w[:len(w)-1]
-			}
-			words = append(words, regexp.QuoteMeta(w))
-		}
-	}
-	if len(words) == 0 {
-		return []span{{Text: text}}
-	}
-	re, err := regexp.Compile(`(?i)` + strings.Join(words, "|"))
-	if err != nil {
+	re := queryRegexp(q)
+	if re == nil {
 		return []span{{Text: text}}
 	}
 	var out []span
@@ -573,6 +560,28 @@ func highlight(text, q string) []span {
 		last = m[1]
 	}
 	return append(out, span{Text: text[last:]})
+}
+
+// queryRegexp matches any of q's words (see highlight), nil when q has none to look for.
+func queryRegexp(q string) *regexp.Regexp {
+	var words []string
+	for _, w := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) >= 2 {
+			// the search finds a word by its stem: «invoices» marks «invoice» too
+			if len(w) > 4 && strings.HasSuffix(w, "s") {
+				w = w[:len(w)-1]
+			}
+			words = append(words, regexp.QuoteMeta(w))
+		}
+	}
+	if len(words) == 0 {
+		return nil
+	}
+	re, err := regexp.Compile(`(?i)` + strings.Join(words, "|"))
+	if err != nil {
+		return nil
+	}
+	return re
 }
 
 // splitFront takes a leading front matter block (--- … ---) off a page's text.
