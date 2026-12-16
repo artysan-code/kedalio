@@ -23,6 +23,7 @@ import (
 
 	"kedalio/core/activity"
 	"kedalio/core/db"
+	"kedalio/core/features"
 	"kedalio/core/identity"
 	"kedalio/core/mcp"
 	"kedalio/core/memory"
@@ -248,6 +249,11 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	if inst.act, err = activity.New(ctx, sqldb, mask, nil); err != nil {
 		return nil, err
 	}
+	// the owner's switches for optional features: their own table and migration name, like the log above
+	feats, err := features.New(ctx, sqldb)
+	if err != nil {
+		return nil, err
+	}
 	if o.Stdio && o.Token == "" {
 		// the server insists on a token; nothing here ever sees it, as there is no HTTP side to present it to
 		var b [32]byte
@@ -259,7 +265,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	cfg := mcp.Config{
 		UpkeepToken: o.UpkeepToken, Upkeep: &mcp.Upkeep{DB: sqldb},
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
-		Mask: mask, Activity: inst.act,
+		Mask: mask, Activity: inst.act, Features: feats,
 		// 20 wrong tokens at once, then one each 3 s per address: a guess of a 32-character token is hopeless either way,
 		// this is about not being a free oracle and not letting the hash work be a load
 		AuthFailures: identity.NewBuckets(20, 3*time.Second),

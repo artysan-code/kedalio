@@ -22,6 +22,7 @@ import (
 const (
 	keyStalled  = "tasks.stalled"
 	keyActivity = "activity"
+	keyFeatures = "features"
 
 	stalledShape = "{doingDays?, todoDays?}: whole days, 1 to 365"
 	sessionShape = "{mode?: conversation|design|work, start?: [checks of its light start], end?: [steps of its end]}, in plain words; null inherits"
@@ -38,7 +39,7 @@ var projectKeyRe = regexp.MustCompile(`^project\.(.+)\.([a-z]+)$`)
 
 // settingKey resolves a key's name: the setting, and the project path of a project.<path>.<name> key.
 func settingKey(name string) (setting, path string, err error) {
-	if name == keyStalled || name == keyActivity {
+	if name == keyStalled || name == keyActivity || name == keyFeatures {
 		return name, "", nil
 	}
 	if m := projectKeyRe.FindStringSubmatch(name); m != nil {
@@ -48,7 +49,7 @@ func settingKey(name string) (setting, path string, err error) {
 			}
 		}
 	}
-	names := []string{keyStalled, keyActivity}
+	names := []string{keyStalled, keyActivity, keyFeatures}
 	for _, k := range projectKeys {
 		names = append(names, "project.<path>."+k.name)
 	}
@@ -58,7 +59,7 @@ func settingKey(name string) (setting, path string, err error) {
 func (s *Server) settingsGetTool() *tool {
 	return &tool{
 		name: protocol.ToolSettingsGet, kind: read, scope: flat(levelRead), cloud: true,
-		description: "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.<path>.session|environments|repo|base.",
+		description: "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.PATH.session|environments|repo|base.",
 		schema:      object(nil, str("key")),
 		run: func(ctx context.Context, raw []byte) (any, error) {
 			a, err := decode[protocol.SettingsGet](raw)
@@ -69,6 +70,7 @@ func (s *Server) settingsGetTool() *tool {
 				keys := map[string]string{keyStalled: stalledShape}
 				if s.policyOf(ctx) == nil {
 					keys[keyActivity] = activityShape
+					keys[keyFeatures] = featuresShape
 				}
 				for _, k := range projectKeys {
 					keys["project.<path>."+k.name] = k.shape
@@ -83,7 +85,7 @@ func (s *Server) settingsGetTool() *tool {
 func (s *Server) settingsSetTool() *tool {
 	return &tool{
 		name: protocol.ToolSettingsSet, kind: write, scope: flat(levelFull),
-		description: "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read.",
+		description: "Change an account setting, only what the owner asked, and say so. `key`, `value` as in settings_get. Returns the value read.",
 		schema: object([]string{"key"},
 			str("key"),
 			prop{name: "value", def: map[string]any{"description": "null: a project's environments or session inherits"}}),
@@ -119,6 +121,8 @@ func shapeOf(key string) string {
 		return stalledShape
 	case keyActivity:
 		return activityShape
+	case keyFeatures:
+		return featuresShape
 	}
 	for _, k := range projectKeys {
 		if k.name == set {
@@ -137,6 +141,8 @@ func (s *Server) readSetting(ctx context.Context, key string) (any, error) {
 	switch set {
 	case keyActivity:
 		return s.activitySetting(ctx, nil)
+	case keyFeatures:
+		return s.featuresSetting(ctx, nil)
 	case keyStalled:
 		th, err := tasks.LoadThresholds(ctx, s.cfg.Tasks.DB)
 		if err != nil {
@@ -166,12 +172,15 @@ func (s *Server) readSetting(ctx context.Context, key string) (any, error) {
 
 func (s *Server) writeSetting(ctx context.Context, set, path string, value json.RawMessage) error {
 	ps := s.cfg.Ops.Projects
-	if set != keyStalled && set != keyActivity && (path == "" || !projects.Name.MatchString(path)) {
+	if set != keyStalled && set != keyActivity && set != keyFeatures && (path == "" || !projects.Name.MatchString(path)) {
 		return refusal("key", "no project path in the key", "use project.<path>."+set)
 	}
 	switch set {
 	case keyActivity:
 		_, err := s.activitySetting(ctx, value)
+		return err
+	case keyFeatures:
+		_, err := s.featuresSetting(ctx, value)
 		return err
 	case keyStalled:
 		var v struct {

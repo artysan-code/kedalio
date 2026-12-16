@@ -220,6 +220,9 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if len(pending) > 0 {
 		out["pending_onboarding"] = pending
 	}
+	if err := s.learnedForSession(ctx, project, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

@@ -2,7 +2,7 @@
 
 Kedalio is one Go program, `core/cmd/kedalio-core`, and one encrypted SQLite database. It gives its owner's agents a
 memory, a task list and a list of projects through one MCP connector. Nothing else runs: there is no app and no second
-service. The decisions are [0005](adr/0005-memory-and-tasks.md), [0006](adr/0006-public-release.md) and, for where it
+service (`kedalio-core ui` is a page on the owner's own computer, [0009](adr/0009-a-memory-that-learns.md), [0010](adr/0010-the-local-page.md)). The decisions are [0005](adr/0005-memory-and-tasks.md), [0006](adr/0006-public-release.md) and, for where it
 goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept as history.
 
 ## The pieces
@@ -12,6 +12,7 @@ goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept 
 | `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).             |
 | `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                     |
 | `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                  |
+| `core/ui`       | `kedalio-core ui`: a read-only page on the owner's computer, a client of a local `stdio` core or a server's `/mcp`.     |
 | `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                   |
 | `core/identity` | OAuth for MCP clients (discovery, registration, token) and the approval of new clients by code (a passkey is optional). |
 | `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                             |
@@ -38,6 +39,22 @@ and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The who
 (`core/mcp/weight_test.go`), because every client pays for it in every session: a new argument makes room by shortening
 another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
 tokens. `memory_read` with `authors` works out who wrote each line of a page, and when, from the revisions already kept (the last 200).
+
+## Skills
+
+What an assistant learns while working and holds anywhere lives in the `skills` area (`competenze` in an Italian memory),
+one page a subject, as [0009](adr/0009-a-memory-that-learns.md) says. The core has no model, so its guard is words and
+shapes: a page there is refused when its title (or file name) is the name or another name of a page of kind entity or of a
+project, when it has no `origin`, and when it holds an e-mail address, a phone number, an account or tax code, or three
+lines of a chat. Whether a page really is about a subject, and what else is private, is for the assistant to judge and the
+owner to confirm.
+
+Two pages of the owner's own sit in their area: the rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`) and
+a short profile (`me/profile`, `io/profilo`). `session_start` hands the assistant the rules' text, the listed words, the
+profile and the skills linked to the project. The core refuses a write, a task included, that brings one of the words the
+rules list in their front matter `block` (whole words, case and accents ignored); the meaning of the rest is the assistant's
+to judge, and it says in a line what it left out. `kedalio-core skills export` writes skills as Agent Skill folders after
+listing the names they cite.
 
 ## Upkeep
 
@@ -169,6 +186,16 @@ call. The owner reads it with `memory_list` `what` `activity` or `unanswered` (f
 upkeep, named tokens and narrower scopes are refused) and sets it with `settings_set` key `activity`
 (`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
 and the offline commands run without a log and write nothing.
+
+## Feature switches
+
+Memory, tasks and projects are always on; every other feature is a named switch in `core/features` (`Registry`, one entry
+each, with a one-line explanation), **off** until the owner turns it on, so an upgrade turns nothing on. The switches are the
+table `features` under the migration name «features». A tool or an argument marked with a feature (`tool.feature`,
+`gated(...)` in `core/mcp`) is in `tools/list` only while it is on, a feature's instruction sentence is in the instructions
+only then, and a call that still carries it while off is refused. The server a request gets is built per policy and set of
+features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
+all or none; owner's own client only).
 
 ## Migrations
 

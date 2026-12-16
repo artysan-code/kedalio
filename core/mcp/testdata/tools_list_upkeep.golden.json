@@ -6,7 +6,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Remove a page (restorable with memory_write restore), a document or a collection (final: ask the owner first).",
+    "description": "Remove a page (restorable with memory_write restore), a document or a collection (final, ask the owner).",
     "inputSchema": {
       "properties": {
         "collection": {
@@ -18,7 +18,7 @@
           "type": "string"
         },
         "kept_in": {
-          "description": "upkeep only: pages its text went to",
+          "description": "upkeep: pages the text went to",
           "items": {
             "type": "string"
           },
@@ -98,7 +98,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "A page (path) or project card (card), rev (base_rev of a write), links both ways. rev: old version; history: list; authors: who wrote each line. Cut at ~4000 chars; read on with offset or section. Once per session; for a subject memory_recall.",
+    "description": "A page (path) or project card (card), with rev (base_rev of a write) and links. rev: old version; history: list; authors: who wrote each line. Cut at max_chars; read on with offset or section. Once per session; for a subject memory_recall.",
     "inputSchema": {
       "properties": {
         "authors": {
@@ -112,7 +112,7 @@
           "type": "boolean"
         },
         "links": {
-          "description": "list the pages linking here and related ones, else only counted",
+          "description": "list linking and related pages, else only counted",
           "type": "boolean"
         },
         "max_chars": {
@@ -150,7 +150,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "What the memory holds about a subject; recall before assuming. mode search: matching pages and passages.",
+    "description": "What the memory holds about a subject; recall before assuming. mode search (limit, include_tasks, version: as of that version): matching pages and passages.",
     "inputSchema": {
       "properties": {
         "budget": {
@@ -160,11 +160,9 @@
           "type": "integer"
         },
         "include_tasks": {
-          "description": "search only",
           "type": "boolean"
         },
         "limit": {
-          "description": "search only",
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
@@ -181,7 +179,6 @@
           "type": "string"
         },
         "version": {
-          "description": "search only: as of this version",
           "type": "string"
         }
       },
@@ -196,7 +193,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Document collections (a stack's docs). save: make one, or change it with id. add_document: a url, or file_name + text or base64; same url or name replaces.",
+    "description": "Document collections (a stack's docs). save: make one, or change it with id (name, description, important, version). add_document: a url, or file_name + text or base64; same url or name replaces.",
     "inputSchema": {
       "properties": {
         "base64": {
@@ -207,7 +204,6 @@
           "type": "string"
         },
         "description": {
-          "description": "save",
           "type": "string"
         },
         "file_name": {
@@ -219,15 +215,13 @@
           "type": "string"
         },
         "image_description": {
-          "description": "what an image shows, to find it",
+          "description": "what an image shows",
           "type": "string"
         },
         "important": {
-          "description": "save",
           "type": "boolean"
         },
         "name": {
-          "description": "save",
           "type": "string"
         },
         "op": {
@@ -265,7 +259,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Nightly upkeep (upkeep agent; the owner may read worklist and runs). worklist: due per job, or its items with keys. start: open a run (one at a time), answers run id and items. end: close it with status and report. runs: last ten. dismiss: keys of rejected duplicates or conflicts. inbox_placed: drop entries whose text is in kept_in.",
+    "description": "Nightly upkeep (upkeep agent; owner may read worklist, runs). worklist: due per job, or its items with keys. start: open a run, returns run id and items. end: close it. runs: last ten. dismiss: reject items by key. inbox_placed: drop entries placed in kept_in.",
     "inputSchema": {
       "properties": {
         "items": {
@@ -310,7 +304,7 @@
           "type": "string"
         },
         "run": {
-          "description": "end: the run id start gave",
+          "description": "end: the run id",
           "type": "string"
         },
         "status": {
@@ -337,7 +331,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Change the memory. write: create or replace a page whole (read first, pass base_rev). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
+    "description": "Change the memory. write: create or replace a page whole (read first). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -370,7 +364,7 @@
           "type": "string"
         },
         "kept_in": {
-          "description": "upkeep only: pages the removed text went to",
+          "description": "upkeep: pages the text went to",
           "items": {
             "type": "string"
           },
@@ -431,7 +425,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Answer session_start's folder question once the owner chose, or fix a wrong link. Answers {project, path, needs?}; needs [environments]: agree them with the owner (session-start skill) and set project.\u003cpath\u003e.environments with settings_set. Fix: move, detach, rename answer what changed. list: {projects: [{path, folders, repo?, branch?, open_tasks?}]}.",
+    "description": "Answer session_start's folder question once the owner chose, or fix a wrong link. Returns {project, path, needs?}; needs [environments]: agree them with the owner, then settings_set project.PATH.environments. list: all projects.",
     "inputSchema": {
       "properties": {
         "branch": {
@@ -447,7 +441,7 @@
           "type": "string"
         },
         "op": {
-          "description": "link: in an existing project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: a whole project (places, settings, tasks, pages); list: the projects",
+          "description": "link: into a project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: the project with its places, settings, tasks, pages",
           "enum": [
             "link",
             "create",
@@ -510,7 +504,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.\u003cpath\u003e.session|environments|repo|base.",
+    "description": "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.PATH.session|environments|repo|base.",
     "inputSchema": {
       "properties": {
         "key": {
@@ -528,7 +522,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read.",
+    "description": "Change an account setting, only what the owner asked, and say so. `key`, `value` as in settings_get. Returns the value read.",
     "inputSchema": {
       "properties": {
         "key": {
@@ -554,7 +548,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
+    "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled.",
     "inputSchema": {
       "properties": {
         "day": {
@@ -623,7 +617,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Search tasks, open unless status or group given. Cut at ~6000 chars (says how many are missing); notes/full add more. stalled: stopped moving. view: a saved view; views lists them.",
+    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -717,14 +711,13 @@
           "type": "string"
         },
         "views": {
-          "description": "list them",
           "type": "boolean"
         },
         "waiting_on": {
           "type": "string"
         },
         "worked_by": {
-          "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+          "description": "as in tasks_save",
           "type": "string"
         }
       },
@@ -739,7 +732,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Add a task (no id, needs title) or change one (id); log, decision, notes edit, steps, attach in the same call; null clears a field. done is refused while steps are open (steps_check or drop); a repeating task moves to its next day.",
+    "description": "Add a task (needs title) or change one (id); log, decision, notes edit, steps, attach together; null clears a field. done is refused while steps are open (steps_check or drop).",
     "inputSchema": {
       "properties": {
         "about": {
@@ -777,11 +770,10 @@
           ]
         },
         "decision": {
-          "description": "decision line",
           "type": "string"
         },
         "due": {
-          "description": "YYYY-MM-DD; resolve relative days from `today` in session_start or tasks_brief",
+          "description": "YYYY-MM-DD; relative days count from `today` in session_start or tasks_brief",
           "type": [
             "string",
             "null"
@@ -792,7 +784,7 @@
           "type": "string"
         },
         "for": {
-          "description": "human it is for, default the owner",
+          "description": "person it is for, default the owner",
           "type": [
             "string",
             "null"
@@ -812,11 +804,10 @@
           ]
         },
         "log": {
-          "description": "log line",
           "type": "string"
         },
         "notes": {
-          "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replaces it (the steps stay if it has none; change them with steps_*); for a part use find/replace, log, steps_add, attach",
+          "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replacing it; steps stay if it has none. For a part: find/replace, log, steps_*, attach",
           "type": [
             "string",
             "null"
@@ -846,7 +837,7 @@
           ]
         },
         "ref": {
-          "description": "project's name for it (TASK-495)",
+          "description": "project's own name (TASK-495)",
           "type": [
             "string",
             "null"
@@ -880,7 +871,7 @@
           ]
         },
         "stage": {
-          "description": "project flow step, max 40 chars",
+          "description": "flow step, max 40 chars",
           "type": [
             "string",
             "null"
@@ -937,14 +928,14 @@
           "type": "string"
         },
         "waiting_on": {
-          "description": "name, run:\u003cid\u003e, YYYY-MM-DD or task id",
+          "description": "name, run:ID, YYYY-MM-DD or task id",
           "type": [
             "string",
             "null"
           ]
         },
         "worked_by": {
-          "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+          "description": "engine:claude, agent:NAME, run:ID",
           "type": [
             "string",
             "null"
