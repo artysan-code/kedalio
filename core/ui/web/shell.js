@@ -595,7 +595,12 @@
       return refresh();
     }
     if (n !== searchN || !d || d.status !== "ready") return refresh();
-    found = d.hits.slice(0, 8).map((h) => ({ label: h.title, group: t("shell.pal.pages"), hint: h.area, run: () => (location.href = h.href) }));
+    found = d.hits.slice(0, 8).map((h) => ({
+      label: h.title,
+      group: t("shell.pal.pages"),
+      hint: h.area,
+      run: () => (location.href = h.href),
+    }));
     cur = 0;
     refresh();
   }

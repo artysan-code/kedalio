@@ -222,14 +222,14 @@ body.shell.map main#main {
   gap: var(--s3);
   min-height: 56px;
   padding: 0 var(--s4);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--muted);
 }
 #ask:focus-within {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: transparent;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 55%, transparent);
 }
 #ask svg {
   flex: none;
@@ -395,6 +395,10 @@ body.shell.map main#main {
   border-radius: 50%;
   background: var(--muted);
   opacity: 0.6;
+}
+#maphint,
+#maphint button {
+  white-space: nowrap;
 }
 #maphint button {
   min-height: 32px;

@@ -48,6 +48,7 @@
       write: "#b45309",
       text: "#1d1d1f",
       pill: "rgba(251,251,253,0.84)",
+      halo: "rgba(251,251,253,0.95)",
     },
     dark: {
       fg: "#9d9da6",
@@ -56,6 +57,7 @@
       write: "#fbbf24",
       text: "#f3f3f5",
       pill: "rgba(13,13,15,0.8)",
+      halo: "rgba(13,13,15,0.95)",
     },
   };
 
@@ -511,9 +513,10 @@
       dpr: 1,
       pulse: 1,
       motion: 1,
+      sat: 1,
     };
     let cssW = 1, cssH = 1, dpr = 1;
-    let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, driftT = 0, selBlend = 0;
+    let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, stretchY = 1, driftT = 0, selBlend = 0;
     let focusP = 0, fFrom = 0, fTo = 0, fT0 = 0, fDur = 0, fAnim = false;
     let mixV = 1, slideT0 = 0, slideDur = 1400;
     let hT0 = -1e9; // when the last highlight was asked: one ring from then
@@ -535,6 +538,8 @@
       // than a sphere), on a tall one its width fits
       const asp = cssW / cssH, th = Math.tan(FOV / 2);
       stretch = asp > 1 ? Math.min(0.75 * asp, 1.8) : 1;
+      // on a tall one (a phone) it is stretched upwards, so it fills the screen instead of a band across the middle
+      stretchY = asp < 1 ? Math.min(0.8 / asp, 1.9) : 1;
       fit = 1 / Math.sin(Math.atan((asp >= 1 ? th : th * asp) * 0.95));
       fr.dpr = dpr;
       fr.focal = (cssH * dpr * 0.5) / Math.tan(FOV / 2);
@@ -546,8 +551,9 @@
 
     function updateCamera() {
       const p = focusP;
-      const dd = fit * zoom * (1 + 0.12 * (1 - p));
-      const yw = yaw + (reduced ? 0 : driftT * 0.05),
+      // behind the chat on a tall screen the cloud is wider than the screen (the sheet covers its lower part), as in the prototype
+      const dd = fit * zoom * (1 + 0.12 * (1 - p)) * (cssW < cssH ? 1 - 0.38 * (1 - p) : 1);
+      const yw = yaw + (reduced ? 0 : driftT * (cssW < cssH ? 0.11 : 0.085)),
         pt = clamp(pitch + (reduced ? 0 : 0.05 * Math.sin(driftT * 0.37)), -1.35, 1.35);
       let tx = reduced ? 0 : 0.035 * Math.sin(driftT * 0.5), ty = reduced ? 0 : 0.028 * Math.cos(driftT * 0.43), tz = 0;
       if (sel >= 0 && selBlend > 0.001) {
@@ -564,10 +570,12 @@
       camZ = tz + dd * cp * Math.cos(yw);
       perspective(proj, FOV, cssW / cssH, 0.05, 40);
       proj[0] *= stretch;
+      proj[5] *= stretchY;
       lookAt(view, camX, camY, camZ, tx, ty, tz);
       mul(vp, proj, view);
       fr.focusD = dd;
       fr.blur = 1 - p;
+      fr.sat = 0.2 + 0.8 * p * p;
       camDirty = false;
     }
 
@@ -742,8 +750,7 @@
       s.alignItems = "center";
       s.gap = "5px";
       s.whiteSpace = "nowrap";
-      s.padding = "2px 9px 2px 7px";
-      s.borderRadius = "999px";
+      s.padding = "2px 4px";
       s.fontWeight = "600";
       s.lineHeight = "1.3";
       s.letterSpacing = "0.01em";
@@ -766,12 +773,14 @@
     function styleLabels() {
       const th = THEME[theme], small = cssW < 520;
       for (const L of labels) {
-        const s = L.el.style, a = g.areas[L.area];
+        const s = L.el.style;
         s.fontSize = small ? "12px" : "12.5px"; // never under 12 px: the area name is text
         s.color = th.text;
-        s.background = th.pill;
-        s.border = "1px solid " + PALETTE[theme][a.color] + "66";
-        L.dot.style.color = PALETTE[theme][a.color];
+        // a plain name with a halo of the ground colour, not a pill with a border
+        s.background = "none";
+        s.border = "0";
+        s.textShadow = "0 0 3px " + th.halo + ", 0 0 8px " + th.halo + ", 0 0 14px " + th.halo;
+        L.dot.style.display = "none";
         L.w = 0; // measured again at the next frame
       }
       labelsDirty = true;

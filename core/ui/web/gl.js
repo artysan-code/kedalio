@@ -22,13 +22,13 @@ void main() {
   float w = cp.w;
   if (w < 0.08) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float far = smoothstep(uFocusD * 0.8, uFocusD * 1.55, w);
-  float soft = clamp(uBlur + far * 0.7 * (1.0 - uBlur), 0.0, 1.0);
+  float soft = clamp(uBlur + far * 1.0 * (1.0 - uBlur), 0.0, 1.0);
   float emph = i_dyn.x;
   float lit = clamp(max(emph, 0.0) + i_dyn.y, 0.0, 1.0);
   float base = uBase * (0.55 + i_meta.x * 1.2) * (1.0 + lit * 0.5 + clamp(emph - 1.0, 0.0, 1.0) * 0.35) * uFocal / w;
   base *= pow(uFocusD / w, 0.8); // on top of the perspective: near is much larger than far
   base = clamp(base, 1.1 * uDpr, 15.0 * uDpr);
-  float rad = base * (1.0 + soft * 1.6 + uBlur * 1.4);
+  float rad = base * (1.0 + soft * 1.9 + uBlur * 2.2);
   float ext = 1.0 + i_dyn.y * 2.4 + lit * 0.9 + clamp(emph - 1.0, 0.0, 1.0) * 1.3 + i_dyn.z * 2.2;
   vec2 off = a_c * rad * ext;
   gl_Position = vec4(cp.xy + off * 2.0 / uVpx * w, cp.z, w);
@@ -42,7 +42,7 @@ in vec2 vC;
 in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx;
 in vec3 vTint;
 uniform vec3 uAcc, uRead, uWrite;
-uniform float uPulse, uMotion;
+uniform float uPulse, uMotion, uSat;
 out vec4 o;
 void main() {
   float d = length(vC);
@@ -60,8 +60,10 @@ void main() {
   float live = vLive * (exp(-pow((dr - (1.0 + (1.0 - vLive) * 2.4 * uMotion)) * 1.5, 2.0)) * 0.75 + exp(-max(dr - 1.0, 0.0) * 1.6) * 0.25);
   float selRing = sel * exp(-pow((dr - 1.9) * 4.0, 2.0)) * 0.9;
   float a = core * mix(1.0, 0.2, clamp(-vEmph, 0.0, 1.0)) + (halo + ring + selRing) * edgeFade;
-  a *= mix(1.0, 0.18, vFar);
-  vec3 col = mix(vTint, uAcc, lit * 0.5);
+  a *= mix(1.0, 0.1, vFar);
+  // behind the chat the colours go to a calm grey; they come back as the Map comes into focus
+  vec3 tint = mix(vec3(dot(vTint, vec3(0.299, 0.587, 0.114))), vTint, uSat);
+  vec3 col = mix(tint, uAcc, lit * 0.5);
   vec3 ringCol = mix(col, uAcc, clamp(vFound + sel, 0.0, 1.0));
   vec3 liveCol = vKind > 0.5 ? uWrite : uRead;
   float la = live * edgeFade;
@@ -101,7 +103,7 @@ void main() {
   float soft = mix(0.5, 1.0, vBlur);
   float a = 1.0 - smoothstep(1.0 - soft, 1.0, abs(vY));
   float lvl = vE > 0.0 ? mix(0.22, 0.6, vE) : mix(0.2, 0.03, -vE);
-  a *= lvl * mix(1.0, 0.45, vBlur) * mix(1.0, 0.15, vFar);
+  a *= lvl * mix(1.0, 0.12, vBlur) * mix(1.0, 0.1, vFar);
   vec3 col = mix(uFg, uAcc, clamp(vE, 0.0, 1.0));
   o = vec4(col * a, a);
 }`;
@@ -248,7 +250,7 @@ void main() {
         if (canvas.height !== h) canvas.height = h;
         gl.viewport(0, 0, w, h);
       },
-      // f: { vp, mix, blur, focusD, focal, base, dpr, pulse, motion }
+      // f: { vp, mix, blur, focusD, focal, base, dpr, pulse, motion, sat }
       draw: function (f) {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -286,6 +288,7 @@ void main() {
         gl.uniform1f(u.uDpr, f.dpr);
         gl.uniform1f(u.uPulse, f.pulse);
         gl.uniform1f(u.uMotion, f.motion);
+        gl.uniform1f(u.uSat, f.sat);
         gl.bindVertexArray(ptVao);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
         gl.bindVertexArray(null);
