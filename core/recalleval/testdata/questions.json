@@ -123,6 +123,11 @@
       "q": "How many positions can a tracker send in a day?",
       "expect": ["skills/gps-tracker-health-and-reporting-limits.md"]
     },
+    { "q": "van fleet rollout tracker light status", "expect": ["projects/van-fleet-rollout.md"] },
+    {
+      "q": "Who is the contact at the garage for the trackers and the SIM ID?",
+      "expect": ["projects/van-fleet-rollout.md"]
+    },
     { "q": "what is Alice's favourite opera", "expect": [], "kind": "none" },
     { "q": "Zanzibar visa requirements", "expect": [], "kind": "none" },
     { "q": "how much does the dentist charge", "expect": [], "kind": "none" },

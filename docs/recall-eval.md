@@ -128,9 +128,13 @@ Candidates, each run on the fictional, the hand-written and the real set; one st
 
 `SkillBoost` 0.5 (2026-12-16): a general question asked from a new project put a skill page behind the project's pages, because
 nothing links to the skill while the project's pages pass each other activation (the search had the skill first, at weight 1.00).
-The page of the skills area the search found now counts up to 50% more by its seed weight. On the fictional set (four invented
-questions on a skill page added) 3 answers moved to rank 1 and none down; on the hand-written and the real set (frozen copy of
-2026-12-07, which has no such page) the JSON is byte for byte the same. 0.3 to 0.8 give the same ranks, 0.1 and 0.2 fix one of two.
+The page of the skills area the search found now counts up to 50% more by its seed weight. On the fictional set (invented skill
+page; three questions on it and two about the project that also hold the skill's words) 3 answers moved up and none down; the
+two about the project stay first. With `-weights SkillBoost=...`: 0.1 and 0.2 fix one of the three, 0.3 two, 0.4 to 0.8 all three,
+and none is worse at any of them. On the hand-written and the real set (frozen copy of 2026-12-07, also with a competence page
+written into a copy) the JSON is byte for byte the same. Known edge: a question about the project that is itself a status question
+for the skill («how many vans have a tracker light that stays red») puts the skill first, as the search does; only the project's
+name in the question holds the project first.
 
 With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
 set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.

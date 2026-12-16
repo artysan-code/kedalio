@@ -2,6 +2,7 @@ package memory
 
 import (
 	"kedalio/core/memory/search"
+	"slices"
 	"testing"
 )
 
@@ -22,5 +23,18 @@ func TestRecallAGeneralQuestionFindsTheSkillPageFirstThoughItIsLinkedFromNothing
 	got := shown(recall(t, s, ix, "the tracker light is red, how long do I wait", RecallOptions{Budget: 4000}))
 	if len(got) == 0 || got[0] != skill {
 		t.Errorf("the skill page is not first: %v", got)
+	}
+}
+
+// A question that names the project and also holds the skill page's words keeps the project first: the boost only
+// settles a general question, it does not lift the skill over the page the question is about.
+func TestRecallAQuestionNamingTheProjectKeepsItAheadOfTheSkillPage(t *testing.T) {
+	s, ix, skill := skillIsland(t)
+	got := shown(recall(t, s, ix, "van rollout tracker light status", RecallOptions{Budget: 4000}))
+	if len(got) == 0 || got[0] != "projects/van-rollout.md" {
+		t.Errorf("the project is not first: %v (skill %s)", got, skill)
+	}
+	if !slices.Contains(got, skill) {
+		t.Errorf("the skill page is not in the answer at all: %v", got)
 	}
 }

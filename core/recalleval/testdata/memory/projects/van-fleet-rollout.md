@@ -11,3 +11,7 @@ with SIM ID 8939 0100 0000 1234 567, and the account number of the carrier is 44
 ## Status
 
 - Three vans fitted, three to go; the garage books the rest.
+
+## Contact
+
+- Rollout contact at the garage: Mara, who books the remaining vans and the trackers.
