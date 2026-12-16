@@ -749,7 +749,7 @@
       const th = THEME[theme], small = cssW < 520;
       for (const L of labels) {
         const s = L.el.style, a = g.areas[L.area];
-        s.fontSize = small ? "11px" : "12.5px";
+        s.fontSize = small ? "12px" : "12.5px"; // never under 12 px: the area name is text
         s.color = th.text;
         s.background = th.pill;
         s.border = "1px solid " + PALETTE[theme][a.color] + "66";

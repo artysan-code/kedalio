@@ -141,12 +141,12 @@ any letter goes back to the question with that letter typed. The list and the pa
 the question fades instead of sliding, the preview and bars fade in 160 ms, the engine is told. On a phone (up to 640 px) the
 question is a sheet from the bottom, «Question» and «See as a list» are buttons under the Map, targets are 44 px.
 
-**Keyboard and screen reader.** The canvas takes focus: arrows go to the linked point that lies in that direction (Shift
-with arrows pans), Enter opens the preview and moves to «Open the page», Esc closes the preview, then the selection; `+`
-`-` zoom, `0` or Home shows everything; `/` anywhere on the screen goes to the search field (Enter there fits the found
-points, Esc clears it). What is selected, found or touched by an assistant is said in a polite live region. The area
-buttons are toggle buttons (`aria-pressed`). The picture has a text description (`#map-desc`), and the list is the same
-content with real links: every page of an area opens from «All the pages of this area».
+**Keyboard and screen reader.** The page (`shell.js`) gives the canvas focus in the Map state (`tabindex="-1"`, programmatic)
+and is the only one that reads keys: the engine has no key handler, so each arrow makes exactly one `m.step()`. Right and
+down go to the next linked page, left and up to the previous one (Shift: the best-linked neighbour; `n` too), Enter opens
+the selected page, Esc closes the preview, then brings the question back; typing a character goes to the question. What
+an assistant touched is said in a polite live region. The picture has a text description (the canvas's `aria-label`), and
+the list («See as a list») is the same content with real links.
 
 **Safety (ADR 0010).** The content security policy is the one of every screen: the worker falls under `script-src 'self'`
 (`worker-src` falls back to it). No inline script or style; titles reach the page only through `textContent` and the

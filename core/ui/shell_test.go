@@ -17,7 +17,7 @@ func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
 	b := p.get("/").Body.String()
 	for _, want := range []string{
 		`data-state="ready"`, `data-map="ready"`, `id="q"`, `id="map"`, `id="scrim"`,
-		`/static/map3d.js`, `/static/shell.js`, `/static/shell.css`,
+		`/static/gl.js`, `/static/map3d.js`, `/static/shell.js`, `/static/shell.css`,
 		`href="` + p.base + `/pages"`, `href="` + p.base + `/activity"`, `href="` + p.base + `/map"`, `id="chip-list"`,
 		`href="` + p.base + `/page?path=projects%2Finvoices.md"`, "App fatture", `data-k="shell.pv.open"`, `id="palette"`,
 	} {

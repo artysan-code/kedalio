@@ -99,6 +99,7 @@
 
 /* ---------- the first screen ---------- */
 body.shell {
+  position: relative; /* the engine's area names are placed over the canvas inside the body */
   display: block;
   height: 100vh;
   height: 100dvh;
@@ -632,7 +633,12 @@ body.shell.nomap .shell-top {
 
 /* reduced motion: the chat does not slide away, it fades; nothing else moves */
 @media (prefers-reduced-motion: reduce) {
-  body.shell main#main,
+  body.shell main#main {
+    /* coming back: visible at once, so the question can take focus in the same breath */
+    transition:
+      opacity 160ms linear,
+      visibility 0s;
+  }
   body.shell.map main#main {
     transition:
       opacity 160ms linear,

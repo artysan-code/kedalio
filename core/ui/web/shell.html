@@ -19,7 +19,8 @@
 <link rel="stylesheet" href="{{.Base}}/static/ui.css">
 <link rel="stylesheet" href="{{.Base}}/static/shell.css">
 <script src="{{.Base}}/static/app.js" defer></script>
-{{if eq .Shell.Map "ready"}}<script src="{{.Base}}/static/map3d.js" defer></script>{{end}}
+{{if eq .Shell.Map "ready"}}<script src="{{.Base}}/static/gl.js" defer></script>
+<script src="{{.Base}}/static/map3d.js" defer></script>{{end}}
 <script src="{{.Base}}/static/shell.js" defer></script>
 </head>
 <body class="shell{{if ne .Shell.Map "ready"}} nomap{{end}}{{if eq .Shell.Mode "map"}} map{{end}}" data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}" data-mode="{{.Shell.Mode}}" data-map="{{.Shell.Map}}" data-pages="{{.Shell.Pages}}" data-key="{{.Shell.Key}}" data-few="{{.Shell.Few}}" data-nolinks="{{.Shell.NoLinks}}">

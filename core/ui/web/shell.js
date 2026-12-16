@@ -337,7 +337,7 @@
         theme: mqDark.matches ? "dark" : "light",
         reducedMotion: mqReduce.matches,
         cacheKey: body.dataset.key || null,
-        strings: { canvas: t("shell.canvas"), root: t("map.area.root") },
+        strings: { label: t("shell.canvas"), root: t("map.area.root") },
       });
       await engine.ready;
     } catch {
