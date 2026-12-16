@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -171,4 +172,23 @@ func (s *Server) ImportPage(ctx context.Context, path, body string) (ImportState
 		return st, nil, err
 	}
 	return st, nil, nil
+}
+
+// ImportWarnings are what a page of an export holds that memory_write would refuse as new but an import does not: a
+// `checked` or `until` that is not a real day. They are warnings, not reasons: an export made before those keys were read
+// may hold such a value, and it must still import back. Pages the tasks tools own are left out.
+func ImportWarnings(path, body string) []string {
+	if bookOwned(path) {
+		return nil
+	}
+	var out []string
+	if err := factDays("", body); err != nil {
+		var ce *callError
+		if errors.As(err, &ce) {
+			for _, i := range ce.issues {
+				out = append(out, i.Field+": "+i.Problem+" (imported as it is; "+i.Fix+")")
+			}
+		}
+	}
+	return out
 }

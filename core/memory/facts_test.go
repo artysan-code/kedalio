@@ -118,3 +118,16 @@ func TestRecallReturnsOriginAndChecked(t *testing.T) {
 		t.Errorf("pages = %+v", a.Pages)
 	}
 }
+
+func TestRecallCutsALongOriginAndCountsIt(t *testing.T) {
+	s, ix := recallStore(t)
+	long := strings.Repeat("origine ", 60)
+	write(t, s, "infra/rete.md", "---\norigin: "+long+"\n---\n# La rete di casa\n\nIl router della rete di casa sta nello studio.\n")
+	a := recall(t, s, ix, "router della rete di casa", RecallOptions{Budget: 4000, Now: time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)})
+	if len(a.Pages) == 0 || len([]rune(a.Pages[0].Origin)) != 200 {
+		t.Fatalf("pages = %+v", a.Pages)
+	}
+	if want := Tokens(a.Pages[0].Body) + 20 + Tokens(a.Pages[0].Origin); a.Tokens < want {
+		t.Errorf("tokens %d do not count the origin (at least %d)", a.Tokens, want)
+	}
+}

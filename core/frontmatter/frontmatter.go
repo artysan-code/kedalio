@@ -65,7 +65,12 @@ const (
 
 // Aka returns the other names a page declares in its front matter `aka`: a list inline (`[a, b]`), a block list
 // (`- a` lines) or one name.
-func Aka(body string) []string {
+func Aka(body string) []string { return akaNames(body, true) }
+
+// AkaAll is Aka without the bounds on how many names and how long: every name as written, for a check that must see them all.
+func AkaAll(body string) []string { return akaNames(body, false) }
+
+func akaNames(body string, bounded bool) []string {
 	inner, _, ok := Split(body)
 	if !ok {
 		return nil
@@ -73,7 +78,7 @@ func Aka(body string) []string {
 	var out []string
 	add := func(s string) {
 		s = strings.TrimSpace(quotedRe.ReplaceAllString(strings.TrimSpace(s), "$1"))
-		if s != "" && len(out) < maxAka && utf8.RuneCountInString(s) <= maxAkaLen {
+		if s != "" && (!bounded || len(out) < maxAka && utf8.RuneCountInString(s) <= maxAkaLen) {
 			out = append(out, s)
 		}
 	}

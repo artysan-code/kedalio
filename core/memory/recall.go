@@ -2174,9 +2174,11 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			return nil, nil, 0, err
 		}
 		facts := FactsOf(d.Body)
+		facts.Origin = cutRunes(facts.Origin, maxOriginRecall)
 		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages,
 			Origin: facts.Origin, Checked: facts.Checked, Expired: facts.ExpiredOn(run.today)})
 		used += Tokens(cutBody) + 20
+		used += Tokens(facts.Origin) + Tokens(facts.Checked) + Tokens(facts.ExpiredOn(run.today))
 		for _, p := range passages {
 			used += p.cost()
 		}
@@ -2254,6 +2256,17 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 		shown[i] = true
 	}
 	return related, used, nil
+}
+
+// maxOriginRecall is how much of a page's origin recall returns: a source, not a paragraph.
+const maxOriginRecall = 200
+
+// cutRunes is s cut to n characters.
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // isSuperseded says whether the page's front matter marks it as replaced.

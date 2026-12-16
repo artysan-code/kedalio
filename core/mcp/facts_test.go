@@ -93,3 +93,57 @@ func TestUpkeepMergeDeletesAPageOnlyWhenTheKeeperCarriesItsFacts(t *testing.T) {
 	}
 	mustCall(t, up, "memory_delete", args)
 }
+
+func TestUpkeepKeyMovesOnlyToAPageThatTookTheText(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	front := "---\nchecked: 2026-11-01\n---\n"
+	text := "# Plan\n\nWhat the plan is.\n\nThe plan holds for now.\n"
+	for path, body := range map[string]string{
+		"notes/plan-copy.md": front + text,
+		"notes/plan.md":      "# Plan\n\nWhat the plan is.\n\nThe plan holds for now.\n",
+		"notes/other.md":     front + "# Other\n\nSomething else entirely.\n\nIt has nothing to do with the plan.\n",
+	} {
+		if _, err := r.store.Write(ctx, path, body, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	up := r.upkeepSession(t)
+	// an unrelated page that holds the same checked does not count
+	args := map[string]any{"what": "page", "path": "notes/plan-copy.md", "kept_in": []string{"notes/other.md", "notes/plan.md"}}
+	if out, failed := call(t, up, "memory_delete", args); !failed || !strings.Contains(problemOf(out), "checked") {
+		t.Fatalf("an unrelated page took the key: %v", out)
+	}
+	// the page the text went to, with the key, does
+	if _, err := r.store.Write(ctx, "notes/plan.md", front+text, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, up, "memory_delete", args)
+}
+
+func TestUpkeepSeesTheNinthAkaAndNeverAddsUntilOrStatus(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	aka := "aka: [a1, a2, a3, a4, a5, a6, a7, a8, a9]\n"
+	if _, err := r.store.Write(ctx, "notes/cooking.md", "---\n"+aka+"---\n"+cooking, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	up := r.upkeepSession(t)
+	cut := "---\naka: [a1, a2, a3, a4, a5, a6, a7, a8]\n---\n" + cooking
+	if out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": cut}); !failed || !strings.Contains(problemOf(out), "aka") {
+		t.Errorf("the ninth aka was dropped unseen: %v", out)
+	}
+	for _, line := range []string{"until: 2027-01-31", "status: obsolete"} {
+		out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": "---\n" + aka + line + "\n---\n" + cooking})
+		if !failed || !strings.Contains(problemOf(out), strings.Split(line, ":")[0]) {
+			t.Errorf("the upkeep added %q: %v", line, out)
+		}
+	}
+}
+
+func TestImportWarnsOfADayThatDoesNotExistAndDoesNotRefuseIt(t *testing.T) {
+	if w := ImportWarnings("notes/a.md", "---\nuntil: soon\n---\n# A\n"); len(w) != 1 || !strings.HasPrefix(w[0], "until:") {
+		t.Errorf("warnings = %v", w)
+	}
+	if w := ImportWarnings("notes/a.md", "---\nuntil: 2027-01-31\n---\n# A\n"); len(w) != 0 {
+		t.Errorf("warnings = %v", w)
+	}
+}

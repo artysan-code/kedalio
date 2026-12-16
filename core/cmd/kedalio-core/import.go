@@ -114,6 +114,9 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	}
 	sink := mirror.Sink{
 		Check: func(ctx context.Context, page, body string) (mirror.State, []string, error) {
+			for _, w := range mcp.ImportWarnings(page, body) {
+				fmt.Fprintf(out, "warning %s: %s\n", page, w)
+			}
 			// a seeded view is removed when the language is switched, so the export's page of that path is new
 			if slices.Contains(seeded, page) {
 				r, err := srv.ImportJudge(ctx, page, body)
