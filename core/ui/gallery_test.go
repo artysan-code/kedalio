@@ -243,6 +243,10 @@ func TestGallery(t *testing.T) {
 	emptyMemory := &Reader{c: emptyList{r.c}, Caps: r.Caps, Lang: r.Lang}
 	shots := []shot{
 		{"home", "/", ready(cast)},
+		{"map", "/map", ready(cast)},
+		{"home-no-graph", "/", ready(noGraph)},
+		{"home-too-old", "/", ready(oldCast)},
+		{"home-empty", "/", ready(emptyMemory)},
 		{"pages", "/pages", ready(cast)},
 		{"pages-no-graph", "/pages", ready(noGraph)},
 		{"pages-too-old", "/pages", ready(oldCast)},

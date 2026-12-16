@@ -3,8 +3,6 @@ package ui
 import (
 	"context"
 	"net/http"
-	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,94 +42,6 @@ func folderParam(r *http.Request) string {
 		return ""
 	}
 	return f
-}
-
-type mapLink struct{ Href, Title string }
-
-// mapArea is a folder of the memory with its count and its best-linked pages, for the list equivalent.
-type mapArea struct {
-	Key, Label string
-	N          int
-	Top        []mapLink
-}
-
-type mapWord struct{ K, V string }
-
-// mapView is what the «Map» screen draws around its canvas: the list equivalent, the areas, the words the script needs.
-type mapView struct {
-	Has, NoLinks, More bool
-	Pages, Areas, Link int
-	Desc, MoreText     string
-	Folder             string
-	AreaList           []mapArea
-	Words              []mapWord
-}
-
-// mapAreaOf is the first folder of a path: the area a page belongs to ("" for a page at the top).
-func mapAreaOf(path string) string {
-	if i := strings.Index(path, "/"); i > 0 {
-		return path[:i]
-	}
-	return ""
-}
-
-// mapFill is the «Map» screen: the whole memory in one view. The drawing is the script's; this is the frame, the
-// words, and the same pages as a list with real links.
-func (s *Server) mapFill(ctx context.Context, rd *Reader, r *http.Request, v *view) error {
-	folder := folderParam(r)
-	g, err := s.graph(ctx, rd, folder)
-	if err != nil {
-		return err
-	}
-	if len(g.Nodes) == 0 {
-		v.Status, v.Message = stEmpty, v.L.T("map.state.empty")
-		return nil
-	}
-	m := &v.Map
-	m.Has, m.Folder, m.Pages, m.Link = true, folder, len(g.Nodes), len(g.Links)
-	m.NoLinks = len(g.Links) == 0
-	if g.More {
-		m.More, m.MoreText = true, v.L.T("map.more", len(g.Nodes), g.Total)
-	}
-	by := map[string]*mapArea{}
-	order := []*mapArea{}
-	var pageOf []int
-	for i := range g.Nodes {
-		pageOf = append(pageOf, i)
-	}
-	sort.SliceStable(pageOf, func(a, b int) bool { return g.Nodes[pageOf[a]].Degree > g.Nodes[pageOf[b]].Degree })
-	for _, i := range pageOf {
-		n := g.Nodes[i]
-		k := mapAreaOf(n.Path)
-		a := by[k]
-		if a == nil {
-			label := v.L.T("map.area.root")
-			if k != "" {
-				label = prettyPath(k + ".md")
-			}
-			a = &mapArea{Key: k, Label: label}
-			by[k] = a
-			order = append(order, a)
-		}
-		a.N++
-		if len(a.Top) < 8 {
-			t := n.Title
-			if t == "" {
-				t = prettyPath(n.Path)
-			}
-			a.Top = append(a.Top, mapLink{Href: s.base + "/page?path=" + url.QueryEscape(n.Path), Title: t})
-		}
-	}
-	sort.SliceStable(order, func(a, b int) bool { return order[a].N > order[b].N })
-	for _, a := range order {
-		m.AreaList = append(m.AreaList, *a)
-	}
-	m.Areas = len(order)
-	m.Desc = v.L.T("map.desc", m.Pages, m.Areas, m.Link)
-	for _, k := range mapJSKeys {
-		m.Words = append(m.Words, mapWord{k, v.L.T(k)})
-	}
-	return nil
 }
 
 // mapData is the graph or, with q, the pages a search finds: one compact JSON answer with the screens' status words.

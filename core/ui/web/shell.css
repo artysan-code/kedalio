@@ -1,0 +1,657 @@
+/* The app's shell: the question in front, the Map behind it, the command palette. The look is the page's (ui.css tokens);
+   this file only places things. Without the script the first screen is the same question field and the same links. */
+
+/* ---------- the command palette, on every screen ---------- */
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 14px/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+.ghost:hover {
+  background: var(--sunken);
+  color: var(--text);
+}
+#palette {
+  width: min(34rem, calc(100vw - 24px));
+  max-height: min(32rem, calc(100dvh - 24px));
+  margin: 12vh auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+#palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+#palette::backdrop {
+  background: rgba(10, 10, 14, 0.4);
+}
+.pal-in {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+#pq {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 16px/1.4 var(--sans);
+}
+#pq:focus {
+  outline: none;
+}
+#palette:has(#pq:focus-visible) .pal-in {
+  box-shadow: inset 0 -2px 0 var(--focus);
+}
+#plist {
+  list-style: none;
+  margin: 0;
+  padding: var(--s2);
+  overflow: auto;
+}
+#plist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border-radius: 10px;
+  cursor: pointer;
+}
+#plist li small {
+  color: var(--muted);
+  font-size: 13px;
+}
+#plist li.on {
+  background: var(--accent-soft);
+}
+#plist li.none {
+  cursor: default;
+  color: var(--muted);
+}
+.pal-foot {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- the first screen ---------- */
+body.shell {
+  display: block;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+#map {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+#map:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+  border-radius: 0;
+}
+#scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+body.map #scrim {
+  display: none;
+}
+.shell-top {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s3) var(--s5);
+  pointer-events: none;
+}
+.shell-top > * {
+  pointer-events: auto;
+}
+.shell-top .ghost {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+body.shell main#main {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  width: min(40rem, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 120px);
+  margin: 0;
+  padding: var(--s4) var(--s5) var(--s5);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition:
+    transform var(--move) var(--out),
+    opacity var(--move) var(--out),
+    visibility 0s;
+}
+body.shell.map main#main {
+  transform: translate(-50%, calc(-50% - 70vh));
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 420ms var(--out),
+    opacity 300ms var(--out),
+    visibility 0s linear 420ms;
+}
+.grab {
+  display: none;
+}
+#ask {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 56px;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+}
+#ask:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+#ask svg {
+  flex: none;
+}
+#q {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 17px/1.4 var(--sans);
+}
+#q:focus {
+  outline: none;
+}
+#q::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.hint,
+.note {
+  margin: var(--s3) var(--s1) 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.note {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+}
+.note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+.chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 40px;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  background: var(--surface);
+}
+.chip-link:hover {
+  background: var(--accent-soft);
+}
+.chip-link b {
+  font-weight: 600;
+  color: var(--accent);
+}
+.empty {
+  margin-top: var(--s5);
+  text-align: center;
+}
+.empty h2 {
+  margin: var(--s3) 0 var(--s1);
+  font-size: 18px;
+}
+.empty .say {
+  margin: 0;
+  color: var(--muted);
+}
+.empty .face {
+  display: block;
+  margin: 0 auto;
+}
+
+/* the answer: the pages found, each with its passage */
+#answer {
+  margin-top: var(--s4);
+}
+#answer:empty {
+  display: none;
+}
+.ans-head,
+.none {
+  margin: 0 var(--s1) var(--s2);
+  color: var(--muted);
+  font-size: 14px;
+}
+.ans-head b {
+  color: var(--text);
+}
+.res {
+  display: block;
+  padding: var(--s3);
+  border-radius: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+.res:hover {
+  background: var(--sunken);
+}
+.res .t {
+  display: block;
+  font-weight: 600;
+  font-size: 15px;
+}
+.res .p {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.res .m {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* over the Map: what to do, the preview of a page */
+#maphint {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: 84px;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s4);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+#maphint i {
+  width: 1px;
+  height: 12px;
+  background: var(--line);
+}
+#mapbar {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: var(--s5);
+  display: flex;
+  gap: var(--s2);
+  transform: translateX(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+body.map #maphint,
+body.map #mapbar {
+  opacity: 1;
+}
+body.map #mapbar {
+  pointer-events: auto;
+}
+#mapbar button,
+.pv-actions .btn,
+.links button {
+  min-height: 44px;
+  padding: 0 var(--s4);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  font: 500 14px/1 var(--sans);
+  cursor: pointer;
+}
+#mapbar button:hover,
+.links button:hover {
+  background: var(--accent-soft);
+}
+#mapnote {
+  position: fixed;
+  z-index: 3;
+  top: 68px;
+  left: 50%;
+  max-width: min(36rem, calc(100vw - 32px));
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+#mapnote[hidden] {
+  display: none;
+}
+#preview {
+  position: fixed;
+  z-index: 4;
+  right: var(--s5);
+  bottom: 88px;
+  width: min(23rem, calc(100vw - 32px));
+  max-height: calc(100dvh - 190px);
+  overflow: auto;
+  padding: var(--s4) var(--s5);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity var(--move),
+    transform var(--move) var(--out);
+}
+#preview.show {
+  opacity: 1;
+  transform: none;
+}
+#preview[hidden] {
+  display: none;
+}
+#preview h2 {
+  margin: 2px 0 var(--s2);
+  font-size: 18px;
+  line-height: 1.3;
+}
+#preview h3 {
+  margin: var(--s4) 0 var(--s2);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+#preview .meta,
+#preview .snip {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.pv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+.pv-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.pv-actions .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+/* the pages as a list: on top of everything when asked for, in the page when the Map is not there */
+.maplist {
+  display: none;
+  padding: 0 max(16px, calc((100vw - 40rem) / 2)) var(--s7);
+}
+.maplist.open,
+.maplist:target,
+body.nomap .maplist {
+  display: block;
+}
+.maplist.open,
+.maplist:target {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow: auto;
+  background: var(--ground);
+  padding-top: var(--s8);
+}
+body.nomap .maplist {
+  position: static;
+  padding-top: 0;
+}
+body.nomap #ml-close {
+  display: none;
+}
+.ml-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  margin-bottom: var(--s3);
+}
+.ml-head h2 {
+  flex: 1 1 10rem;
+  margin: 0;
+  font-size: 20px;
+}
+#ml-filter {
+  flex: 1 1 12rem;
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 15px/1.4 var(--sans);
+}
+.area {
+  border-top: 1px solid var(--line);
+}
+.area summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.area summary small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.area ul {
+  list-style: none;
+  margin: 0 0 var(--s3);
+  padding: 0;
+}
+.area li a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--s2);
+  border-radius: 8px;
+}
+.area li[hidden],
+.area[hidden] {
+  display: none;
+}
+
+/* no Map: the question and the list are a page that scrolls */
+body.shell.nomap {
+  height: auto;
+  min-height: 100vh;
+  overflow: auto;
+}
+body.shell.nomap main#main {
+  position: static;
+  width: min(40rem, calc(100vw - 32px));
+  max-height: none;
+  margin: 88px auto var(--s6);
+  transform: none;
+}
+body.shell.nomap .shell-top {
+  position: absolute;
+}
+
+/* a phone: the question is a sheet from the bottom, the Map takes the rest */
+@media (max-width: 640px) {
+  .shell-top {
+    padding: var(--s2) var(--s3);
+  }
+  body.shell main#main {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 74dvh;
+    padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    transform: none;
+  }
+  body.shell.map main#main {
+    transform: translateY(110%);
+  }
+  .grab {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto var(--s3);
+    border-radius: 2px;
+    background: var(--line);
+  }
+  .chip-link {
+    min-height: 44px;
+  }
+  #q {
+    font-size: 16px;
+  }
+  #maphint {
+    display: none;
+  }
+  #mapbar {
+    bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px));
+  }
+  #preview {
+    left: var(--s3);
+    right: var(--s3);
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-height: 52dvh;
+  }
+  #mapnote {
+    top: 60px;
+  }
+  body.shell.nomap main#main {
+    width: calc(100vw - 24px);
+    margin: 72px auto var(--s5);
+    border-radius: 18px;
+    border-bottom: 1px solid var(--line);
+    position: static;
+    transform: none;
+  }
+  .area li a {
+    min-height: 44px;
+  }
+  .maplist {
+    padding-inline: var(--s3);
+  }
+}
+
+/* reduced motion: the chat does not slide away, it fades; nothing else moves */
+@media (prefers-reduced-motion: reduce) {
+  body.shell main#main,
+  body.shell.map main#main {
+    transition:
+      opacity 160ms linear,
+      visibility 0s linear 160ms;
+  }
+  body.shell.map main#main {
+    transform: translate(-50%, -50%);
+  }
+  #preview {
+    transform: none;
+    transition: opacity 160ms linear;
+  }
+  #maphint,
+  #mapbar {
+    transition: opacity 160ms linear;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 640px) {
+  body.shell.map main#main {
+    transform: none;
+  }
+}

@@ -91,8 +91,9 @@ posts; the app takes from it only the symbol and the accent.
   list stays in the server's order and the control is hidden. «Most linked» needs the graph of the memory
   (`memory_list what=graph`, the owner's full reading); when the core cannot give it the option is off and the page says
   why, and «To check again» likewise.
-- **Scripts.** `web/app.js` is on every screen (key hint, shortcuts, sheets, the live activity); `web/pages.js` only on
-  the Pages screen; the map has its own. All are the page's own files: the content security policy is unchanged, no
+- **The first screen.** `/` is the question «Ask your memory» in the middle, the Map of the memory blurred behind it; pressing outside brings the Map to focus, typing or Esc brings the question back (see «The first screen» in ui-states.md). Ctrl K (⌘K) opens a command palette on every screen. The old 2D map is gone.
+- **Scripts.** `web/app.js` and `web/shell.js` are on every screen (key hint, shortcuts, sheets, the live activity, the palette); `web/map3d.js` (the engine) only on the first screen and the Map; `web/pages.js` only on
+  the Pages screen. All are the page's own files: the content security policy is unchanged, no
   inline style or script, no request to anywhere else, and the text of a page is always text.
 - **Checks of the look.** `TestGallery` (see [ui-states.md](ui-states.md)) writes every screen and state with invented
   Italian data; pictures are taken at 1280 and 390 px, light and dark, and checked for horizontal overflow, text under
