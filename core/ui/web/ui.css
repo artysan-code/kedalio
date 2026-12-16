@@ -248,9 +248,7 @@ p.why {
 }
 .front summary {
   cursor: pointer;
-  min-height: 32px;
-  display: flex;
-  align-items: center;
+  padding: var(--s2) 0;
 }
 .front pre {
   margin: var(--s2) 0 0;
@@ -309,39 +307,7 @@ body[data-state="signing-in"] main > h1 {
   opacity: .6;
 }
 
-/* activity */
-.scroll {
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: var(--t-14);
-  font-variant-numeric: tabular-nums;
-}
-th {
-  text-align: left;
-  font-weight: 600;
-  color: var(--muted);
-}
-th,
-td {
-  padding: var(--s2) var(--s3) var(--s2) 0;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-  white-space: nowrap;
-}
-td:nth-child(5) {
-  white-space: normal;
-  min-width: 14rem;
-  overflow-wrap: anywhere;
-}
-td[data-outcome="refused"],
-td[data-outcome="error"] {
-  color: var(--danger);
-  font-weight: 600;
-}
+/* activity: see the second look below */
 #live-status::before {
   content: "";
   width: 8px;
@@ -420,4 +386,305 @@ body[data-state="error"] #live-status {
 .facts a {
   display: inline-block;
   padding: var(--s1) 0;
+}
+
+/* ---- the second look: a screen that welcomes, a page that reads, a graph, an activity in words ---- */
+.find.big {
+  margin: var(--s5) 0 var(--s6);
+}
+.find.big .field {
+  min-height: 56px;
+  padding: 0 var(--s4);
+  font-size: var(--t-19);
+}
+.find.big .btn {
+  min-height: 56px;
+}
+.panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2) var(--s7);
+}
+.panel {
+  min-width: 0;
+}
+.panel.wide {
+  grid-column: 1 / -1;
+}
+.panel h2 {
+  margin-top: var(--s4);
+}
+
+.md {
+  min-width: 0;
+  max-width: 66ch;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md .par {
+  margin: 0 0 var(--s3);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.md h2.mdh,
+.md h3.mdh,
+.md h4.mdh {
+  font: 600 var(--t-24)/1.2 var(--sans);
+  margin: var(--s5) 0 var(--s2);
+}
+.md h3.mdh {
+  font-size: var(--t-19);
+}
+.md h4.mdh {
+  font-size: var(--t-16);
+}
+.md ul,
+.md ol {
+  margin: 0 0 var(--s3);
+  padding-left: var(--s5);
+}
+.md li {
+  margin: var(--s1) 0;
+  overflow-wrap: anywhere;
+}
+.md blockquote {
+  margin: 0 0 var(--s3);
+  padding-left: var(--s4);
+  border-left: var(--stroke) solid var(--line);
+  color: var(--muted);
+  white-space: pre-line;
+}
+.md pre {
+  margin: 0 0 var(--s3);
+  padding: var(--s3);
+  background: var(--sunken);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font: 400 var(--t-14)/1.5 var(--mono);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: var(--s4) 0;
+}
+.md code {
+  background: var(--sunken);
+  padding: 0 .25em;
+  border-radius: var(--radius);
+}
+.md pre code {
+  background: none;
+  padding: 0;
+}
+.blk {
+  display: grid;
+  grid-template-columns: minmax(0, 66ch) minmax(9rem, 13rem);
+  gap: 0 var(--s5);
+  align-items: start;
+}
+.note {
+  font-size: var(--t-14);
+  color: var(--muted);
+  padding-top: .25em;
+}
+.body {
+  border: 0;
+  padding: var(--s2) 0;
+  margin: var(--s4) 0;
+}
+details.front {
+  margin: var(--s4) 0;
+  font-size: var(--t-14);
+  color: var(--muted);
+}
+details.front dl,
+.feed dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--s1) var(--s4);
+  margin: var(--s2) 0 0;
+}
+details.front dt,
+.feed dt {
+  color: var(--muted);
+}
+details.front dd,
+.feed dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.feed dd:not(dt + dd) {
+  grid-column: 1 / -1;
+}
+
+.graph {
+  margin: var(--s4) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.graph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+}
+.g-edge {
+  stroke: var(--edge);
+  stroke-width: 1.6;
+}
+.g-edge.related {
+  stroke-dasharray: 5 5;
+}
+.g-arrow {
+  fill: var(--edge);
+}
+.g-label {
+  font: 500 13px var(--sans);
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 5px;
+}
+.g-box {
+  fill: var(--surface);
+  stroke: var(--edge);
+  stroke-width: 2;
+}
+.g-text {
+  font: 600 15px var(--sans);
+  fill: var(--text);
+  pointer-events: none;
+}
+.g-node a {
+  cursor: pointer;
+  outline: none;
+}
+.g-node a:hover .g-box {
+  stroke: var(--accent);
+  fill: var(--accent-soft);
+}
+.g-node a:focus-visible .g-box {
+  stroke: var(--focus);
+  stroke-width: 4;
+}
+.g-node.center .g-box {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.g-node.gone .g-box {
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+.g-node.gone .g-text {
+  fill: var(--muted);
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .g-node,
+  .g-edge,
+  .g-label {
+    animation: arrive var(--move) var(--out) both;
+  }
+  .g-node.center {
+    animation-duration: var(--quick);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+h3 {
+  font-size: var(--t-19);
+  margin: var(--s4) 0 var(--s1);
+}
+
+.day h2 {
+  font-size: var(--t-24);
+  margin: var(--s6) 0 var(--s2);
+}
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.feed li.act {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s4);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.feed li p {
+  margin: 0;
+  max-width: 62ch;
+  overflow-wrap: anywhere;
+}
+.feed .when {
+  color: var(--muted);
+  font-size: var(--t-14);
+  white-space: nowrap;
+}
+.feed details {
+  grid-column: 1 / -1;
+  font-size: var(--t-14);
+  color: var(--muted);
+}
+.feed summary {
+  cursor: pointer;
+  padding: var(--s1) 0;
+}
+.feed li[data-outcome="refused"] p,
+.feed li[data-outcome="error"] p,
+.feed li[data-outcome="failed"] p {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed li.fresh {
+    animation: fresh var(--move) var(--out);
+  }
+}
+@keyframes fresh {
+  from {
+    opacity: 0;
+    background-color: var(--accent-soft);
+  }
+  to {
+    opacity: 1;
+    background-color: transparent;
+  }
+}
+#live-status[data-live] {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+#live-status[data-live]::before {
+  background: var(--ok);
+}
+
+@media (max-width: 1100px) {
+  .blk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note {
+    padding: 0 0 var(--s2);
+  }
+}
+@media (max-width: 760px) {
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .find.big .field,
+  .find.big .btn {
+    min-height: 52px;
+  }
+  .feed li.act {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -12,13 +12,14 @@ kedalio-core ui -data /path/to/data              # another data folder
 kedalio-core ui -server https://kedalio.example.com   # your Kedalio on a server
 ```
 
-| Flag               | What it does                                                                                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-data dir`        | The local data folder; empty: the platform's application data folder, as for `stdio`.                                                                       |
-| `-server url`      | Read a server's memory instead: `https://host`. `http://` only for `localhost`, `127.0.0.1` or `[::1]`.                                                     |
-| `-bearer-env NAME` | With `-server`: the name of an environment variable that holds a bearer token, instead of signing in (a trial server, a script). The token is never a flag. |
-| `-listen addr`     | A loopback address to listen on; the default is `127.0.0.1` with a free port. Anything else is refused.                                                     |
-| `-no-open`         | Do not start the browser: print the file to open.                                                                                                           |
+| Flag               | What it does                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-data dir`        | The local data folder; empty: the platform's application data folder, as for `stdio`.                                                                                  |
+| `-server url`      | Read a server's memory instead: `https://host`. `http://` only for `localhost`, `127.0.0.1` or `[::1]`.                                                                |
+| `-bearer-env NAME` | With `-server`: the name of an environment variable that holds a bearer token, instead of signing in (a trial server, a script). The token is never a flag.            |
+| `-lang it\|en`     | The page's language. By default it follows the memory's: a database in Italian gets an Italian page. English and Italian are complete; another language shows English. |
+| `-listen addr`     | A loopback address to listen on; the default is `127.0.0.1` with a free port. Anything else is refused.                                                                |
+| `-no-open`         | Do not start the browser: print the file to open.                                                                                                                      |
 
 ## Local
 

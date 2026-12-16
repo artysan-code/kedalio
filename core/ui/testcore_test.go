@@ -13,10 +13,12 @@ import (
 
 // startCore runs a real core on a new data folder, in this process, and connects to it the way the page's local mode
 // does: as an MCP client of the stdio server (without the child process).
-func startCore(t *testing.T) *Reader {
+func startCore(t *testing.T) *Reader { return startCoreIn(t, "english") }
+
+func startCoreIn(t *testing.T, language string) *Reader {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	inst, err := instance.Options{Data: t.TempDir(), Stdio: true, Language: "english", Zone: "UTC", Version: "test"}.Start(ctx)
+	inst, err := instance.Options{Data: t.TempDir(), Stdio: true, Language: language, Zone: "UTC", Version: "test"}.Start(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

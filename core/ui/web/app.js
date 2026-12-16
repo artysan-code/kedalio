@@ -1,55 +1,55 @@
-// The only script of the page: the live activity list. It reads /activity.json of the page's own address and writes
-// text only (textContent), never markup. Without it the screen is a plain list that a reload refreshes.
+// The only script of the page: the live activity. It asks the page's own server for the list as a fragment of HTML (drawn
+// there, from escaped text), parses it as an inert document and puts its nodes in place: nothing from the fragment is
+// ever run. A line that was not there before arrives with a short fade. Without the script the screen is the same list,
+// and a reload refreshes it.
 const body = document.body;
-const rows = document.getElementById("activity-rows");
+const feed = document.getElementById("feed");
 const note = document.getElementById("live-status");
-const fields = ["at", "by", "tool", "op", "paths", "outcome", "ms"];
 
-function cell(tr, text, outcome) {
-  const td = document.createElement("td");
-  td.textContent = text;
-  if (outcome) td.dataset.outcome = text;
-  tr.appendChild(td);
-}
-
-function draw(list) {
-  const frag = document.createDocumentFragment();
-  for (const a of list) {
-    const tr = document.createElement("tr");
-    for (const f of fields) {
-      const v = a[f];
-      cell(tr, Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v), f === "outcome");
-    }
-    frag.appendChild(tr);
-  }
-  rows.replaceChildren(frag);
-}
-
+const seen = new Set();
+let first = true;
 let wait = 10000;
 let quiet = 0;
 let last = "";
 
+function keys(root) {
+  return [...root.querySelectorAll("[data-key]")].map((li) => li.dataset.key);
+}
+
 async function tick() {
   if (!document.hidden) {
     try {
-      const r = await fetch(body.dataset.base + "/activity.json", { credentials: "same-origin", cache: "no-store" });
-      const j = await r.json();
-      body.dataset.state = j.status;
-      if (j.status === "ready" || j.status === "empty") {
-        draw(j.activity || []);
+      const r = await fetch(body.dataset.base + "/activity.fragment", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+      const frag = doc.getElementById("fragment");
+      const status = frag.dataset.status;
+      body.dataset.state = status;
+      if (status === "ready" || status === "empty") {
+        const ks = keys(frag);
+        for (const li of frag.querySelectorAll("[data-key]")) {
+          if (!first && !seen.has(li.dataset.key)) li.classList.add("fresh");
+        }
+        for (const k of ks) seen.add(k);
+        first = false;
+        feed.replaceChildren(...frag.childNodes);
         // every poll is a line in the core's log: slow down while nothing changes
-        const now = JSON.stringify(j.activity || []);
+        const now = ks.join("|");
         quiet = now === last ? quiet + 1 : 0;
         last = now;
         wait = quiet > 6 ? 60000 : 10000;
+        note.textContent = note.dataset.textLive;
+        note.toggleAttribute("data-live", true);
       } else {
+        note.textContent = frag.dataset.message || status;
+        note.removeAttribute("data-live");
         wait = 30000;
       }
-      note.textContent = j.status === "ready" ? "Live" : j.message || j.status;
-      note.toggleAttribute("data-live", j.status === "ready");
     } catch {
       body.dataset.state = "error";
-      note.textContent = "The page's server does not answer";
+      note.textContent = note.dataset.textOffline;
       note.removeAttribute("data-live");
       wait = 30000;
     }
@@ -57,4 +57,8 @@ async function tick() {
   setTimeout(tick, wait);
 }
 
-if (rows && note && body.dataset.base) setTimeout(tick, 1000);
+if (feed && note && body.dataset.base) {
+  for (const k of keys(feed)) seen.add(k);
+  first = false;
+  setTimeout(tick, 1000);
+}

@@ -60,6 +60,13 @@ func (s *session) Call(ctx context.Context, tool string, args any) (json.RawMess
 
 func (s *session) Close() error { return s.cs.Close() }
 
+func (s *session) Language() string {
+	if r := s.cs.InitializeResult(); r != nil {
+		return languageOf(r.Instructions)
+	}
+	return "en"
+}
+
 // Refusal is a core that answered "no" to a call, in its own words.
 type Refusal struct{ Message string }
 

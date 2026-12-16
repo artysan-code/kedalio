@@ -138,6 +138,11 @@ used" page, and starts again).
 
 ## What follows
 
+- The live activity asks the page's own server for a fragment of HTML (drawn there from escaped text) and puts it in
+  place by parsing it as an inert document; no script from it ever runs, and the answer is no more trusted than the
+  page it replaces. The page speaks the memory's language, read from the core's own instructions («Answer in
+  Italian»): no setting, no change to the core.
+
 - A new package, `core/ui`, and a command, `kedalio-core ui`; no table, no migration, no change to `protocol/`, to the
   tools or to `core/mcp`. Weight of the tool list: unchanged.
 - The look of the page is not decided here: it is a table of states per screen ([ui-states.md](../ui-states.md)) and

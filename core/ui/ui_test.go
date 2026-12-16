@@ -124,14 +124,14 @@ func TestLaunchKeyExpires(t *testing.T) {
 func TestNothingWithoutTheSecretPath(t *testing.T) {
 	p := newPage(t, fixtureHub(startCore(t)))
 	p.enter()
-	for _, path := range []string{"/", "/search?q=garden", "/page?path=projects/garden.md", "/activity.json", "/static/app.js", "/static/ui.css",
+	for _, path := range []string{"/", "/search?q=garden", "/page?path=projects/garden.md", "/activity.fragment", "/static/app.js", "/static/ui.css",
 		"/s/" + strings.Repeat("0", 64) + "/", "/s/", p.base[:len(p.base)-1] + "/", "/state.json"} {
 		w := p.do("GET", path, map[string]string{"Sec-Fetch-Site": "same-origin"}, "")
 		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Garden") {
 			t.Errorf("GET %s without the secret: %d", path, w.Code)
 		}
 	}
-	if w := p.get("/"); w.Code != 200 || !strings.Contains(w.Body.String(), "Garden") {
+	if w := p.get("/"); w.Code != 200 || !strings.Contains(w.Body.String(), `class="hits"`) {
 		t.Errorf("with the secret: %d", w.Code)
 	}
 }
@@ -255,8 +255,11 @@ func TestPageTextIsEscapedAndLinksResolve(t *testing.T) {
 	if !strings.Contains(body, `href="`+p.base+`/page?path=projects%2Fshed.md"`) {
 		t.Errorf("a [[link]] to a page the core listed is not a link:\n%s", body)
 	}
-	if !strings.Contains(body, "[[nowhere]]") {
-		t.Error("an unresolved link is shown as it was written")
+	if strings.Contains(body, "href=\"/s/") && strings.Contains(body, ">nowhere</a>") {
+		t.Error("a [[link]] to no page became a link")
+	}
+	if !strings.Contains(strings.ToLower(body), "nowhere") {
+		t.Error("an unresolved link is not shown")
 	}
 	if !strings.Contains(body, `id="authors"`) {
 		t.Error("no authors section")
@@ -322,7 +325,7 @@ func TestSearchNeighborsDue(t *testing.T) {
 	if w := p.get("/static/"); w.Code != http.StatusNotFound {
 		t.Errorf("a listing of the static files: %d", w.Code)
 	}
-	if b := p.get("/search?q=beans").Body.String(); !strings.Contains(b, "projects/garden.md") || !strings.Contains(b, `data-state="ready"`) {
+	if b := p.get("/search?q=beans").Body.String(); !strings.Contains(b, "projects%2fgarden.md") || !strings.Contains(b, `data-state="ready"`) {
 		t.Errorf("search:\n%s", b)
 	}
 	if b := p.get("/search?q=zzzzqqqq").Body.String(); !strings.Contains(b, `data-state="empty"`) {
@@ -332,7 +335,7 @@ func TestSearchNeighborsDue(t *testing.T) {
 		t.Error("no query is the empty state")
 	}
 	n := p.get("/neighbors?path=projects/garden.md").Body.String()
-	if !strings.Contains(n, "projects/shed.md") || !strings.Contains(n, "nowhere") {
+	if !strings.Contains(n, "projects%2fshed.md") || !strings.Contains(strings.ToLower(n), "nowhere") || !strings.Contains(n, "<svg") {
 		t.Errorf("neighbours:\n%s", n)
 	}
 	if b := p.get("/neighbors.json?path=projects/garden.md").Body.String(); !strings.Contains(b, `"out"`) || !strings.Contains(b, `"status":"ready"`) {
@@ -353,7 +356,7 @@ func TestStatesOfTheLogScreens(t *testing.T) {
 			t.Errorf("%s:\n%s", path, b)
 		}
 	}
-	if b := p.get("/activity.json").Body.String(); !strings.Contains(b, `"status"`) {
+	if b := p.get("/activity.fragment").Body.String(); !strings.Contains(b, `data-status="`) {
 		t.Errorf("activity json: %s", b)
 	}
 }
@@ -389,7 +392,7 @@ func TestOldCoreIsAStateNotAnError(t *testing.T) {
 			t.Errorf("%s:\n%s", path, b)
 		}
 	}
-	if b := p.get("/page?path=projects/garden.md").Body.String(); !strings.Contains(b, `id="authors" data-state="too-old"`) {
+	if b := p.get("/page?path=projects/garden.md").Body.String(); !strings.Contains(b, `id="authors" class="front" data-state="too-old"`) {
 		t.Errorf("the page of an old core still shows, without authors:\n%s", b)
 	}
 }
@@ -407,7 +410,7 @@ func TestOnlyReadCallsAreMade(t *testing.T) {
 	r.c = rec
 	p := newPage(t, fixtureHub(r))
 	p.enter()
-	for _, path := range []string{"/", "/search?q=beans", "/page?path=projects/garden.md", "/neighbors?path=projects/garden.md", "/due", "/unanswered", "/activity", "/activity.json",
+	for _, path := range []string{"/", "/search?q=beans", "/page?path=projects/garden.md", "/neighbors?path=projects/garden.md", "/due", "/unanswered", "/activity", "/activity.fragment",
 		"/search?q=" + url.QueryEscape("x\"}, \"op\":\"write"), "/page?path=" + url.QueryEscape("../../etc/passwd")} {
 		p.get(path)
 	}
@@ -492,10 +495,10 @@ func TestCheckPathRefusesJunk(t *testing.T) {
 }
 
 func TestMaskErr(t *testing.T) {
-	if got := maskErr(errors.New("failed: Authorization: Bearer abc.def.ghi\nmore")); strings.Contains(got, "abc") {
+	if got := maskErr(newLoc("en", time.Now()), errors.New("failed: Authorization: Bearer abc.def.ghi\nmore")); strings.Contains(got, "abc") {
 		t.Errorf("%q", got)
 	}
-	if got := maskErr(errors.New(strings.Repeat("x", 1000))); len(got) > 310 {
+	if got := maskErr(newLoc("en", time.Now()), errors.New(strings.Repeat("x", 1000))); len(got) > 310 {
 		t.Errorf("not cut: %d", len(got))
 	}
 }

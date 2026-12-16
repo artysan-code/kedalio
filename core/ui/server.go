@@ -27,6 +27,8 @@ const (
 // Options of the page's server.
 type Options struct {
 	Hub *Hub
+	// Lang is the language of the page ("it", "en"); empty: the database's own.
+	Lang string
 	// Listen is a loopback address, "127.0.0.1:0" when empty: the system picks a free port.
 	Listen string
 }
@@ -34,9 +36,15 @@ type Options struct {
 // Server is the page's web server: loopback only, a secret per start, every screen a fixed read of the core (ADR 0010).
 type Server struct {
 	hub  *Hub
-	ln   net.Listener
-	srv  *http.Server
-	host string // the only Host header that is accepted, with its port
+	lang string
+	now  func() time.Time
+	// titles of the pages, for the activity: read at most once a minute
+	tmu      sync.Mutex
+	titleMap map[string]string
+	titleAt  time.Time
+	ln       net.Listener
+	srv      *http.Server
+	host     string // the only Host header that is accepted, with its port
 
 	session string // the secret in the path of every screen: /s/<session>/
 	base    string // "/s/" + session, the front of every link the page makes
@@ -77,7 +85,7 @@ func New(o Options) (*Server, error) {
 		ln.Close()
 		return nil, errors.New("-listen resolved to an address that is not loopback: the page is for this computer only")
 	}
-	s := &Server{hub: o.Hub, ln: ln, key: secret(), keyUntil: time.Now().Add(keyLife), session: secret(), host: ln.Addr().String()}
+	s := &Server{hub: o.Hub, lang: codeOf(o.Lang), now: time.Now, ln: ln, key: secret(), keyUntil: time.Now().Add(keyLife), session: secret(), host: ln.Addr().String()}
 	s.base = "/s/" + s.session
 	if host == "localhost" {
 		s.host = net.JoinHostPort("localhost", portOf(ln.Addr()))

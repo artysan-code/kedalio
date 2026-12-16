@@ -22,6 +22,7 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	server := fs.String("server", "", "read a server's memory instead: https://host (a trial server may be http on a loopback address)")
 	bearerEnv := fs.String("bearer-env", "", "with -server: the name of an environment variable that holds a bearer token, instead of signing in")
 	listen := fs.String("listen", "", "a loopback address to listen on; empty: 127.0.0.1 with a free port")
+	lang := fs.String("lang", "", "the page's language, it or en; empty: the memory's own (English until a core says another)")
 	noOpen := fs.Bool("no-open", false, "do not start the browser: print what to open")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -65,7 +66,7 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 		hub = ui.NewLocalHub(exe, *data, version)
 	}
-	srv, err := ui.New(ui.Options{Hub: hub, Listen: *listen})
+	srv, err := ui.New(ui.Options{Hub: hub, Listen: *listen, Lang: *lang})
 	if err != nil {
 		return err
 	}

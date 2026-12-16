@@ -22,6 +22,9 @@ const (
 	pageChars = 60000 // a page's body is read in one piece up to this; the rest is said to be cut
 )
 
+// errQuery: a search of no words, or of too many.
+var errQuery = errors.New("a search is 1 to 300 characters")
+
 // Errors a screen shows as states, not as a broken page (docs/ui-states.md).
 var (
 	// ErrTooOld: the core does not know what the screen asks (before 1.8.0 for due, activity, unanswered and authors).
@@ -38,6 +41,8 @@ type Caller interface {
 	Call(ctx context.Context, tool string, args any) (json.RawMessage, error)
 	// Tools lists what the core offers, for the caps of older cores.
 	Tools(ctx context.Context) ([]*sdk.Tool, error)
+	// Language is the language the core says its memory is in, as a code: «it», «en».
+	Language() string
 	Close() error
 }
 
@@ -107,6 +112,8 @@ func enumOf(prop any) []string {
 type Reader struct {
 	c    Caller
 	Caps Caps
+	// Lang is the database's language ("it" or "en"): the page speaks it.
+	Lang string
 }
 
 // NewReader detects what the core can do.
@@ -115,7 +122,7 @@ func NewReader(ctx context.Context, c Caller) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Reader{c: c, Caps: capsOf(tools)}, nil
+	return &Reader{c: c, Caps: capsOf(tools), Lang: c.Language()}, nil
 }
 
 // Close ends the connection (a child core is stopped).
@@ -155,7 +162,7 @@ type Found struct {
 func (r *Reader) Search(ctx context.Context, q string, limit int) ([]Found, error) {
 	q = strings.TrimSpace(q)
 	if q == "" || len(q) > maxQuery {
-		return nil, fmt.Errorf("a search is 1 to %d characters", maxQuery)
+		return nil, errQuery
 	}
 	var out struct {
 		Results []Found `json:"results"`
@@ -322,6 +329,18 @@ func (r *Reader) Due(ctx context.Context, folder string) (*Due, error) {
 	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "due", Folder: folder, Limit: maxLimit}, &d); err != nil {
 		return nil, err
 	}
+	// a page past its date is not listed twice because it was never checked either
+	past := map[string]bool{}
+	for _, e := range d.Expired {
+		past[e.Path] = true
+	}
+	kept := d.ToCheck[:0]
+	for _, c := range d.ToCheck {
+		if !past[c.Path] {
+			kept = append(kept, c)
+		}
+	}
+	d.ToCheck = kept
 	return &d, nil
 }
 
