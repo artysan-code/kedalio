@@ -1029,11 +1029,14 @@ func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if v, err := s.check(ctx, path, old.Body, bodyOf(cur), cur == nil, false); err != nil || len(v.errors) > 0 {
-			if err != nil {
-				return nil, err
+		// a revision that is not there is Restore's to answer
+		if old != nil {
+			if v, err := s.check(ctx, path, old.Body, bodyOf(cur), cur == nil, false); err != nil || len(v.errors) > 0 {
+				if err != nil {
+					return nil, err
+				}
+				return refuse(v.errors), nil
 			}
-			return refuse(v.errors), nil
 		}
 		d, err := s.cfg.Memory.Restore(ctx, path, a.Rev, s.by(ctx))
 		if err != nil {
