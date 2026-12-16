@@ -7,11 +7,13 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: a memory you can check (where a page comes from, who wrote each line, what is past its date), skills and a short profile for your assistants, your memories brought in from ChatGPT and Claude, and a first page to look at it all in the browser.
+
 ### New
 
 - `kedalio-core import-chat` brings what ChatGPT and Claude know about you (their export zips, the memories you copy from their settings) into the inbox, after a preview that writes nothing; secrets are left out and counted, and a second run adds nothing twice ([docs/import-chat.md](docs/import-chat.md)).
 - A `first-run` skill for the plugin: after the install it asks a few short questions (alone or with others, language, what to bring from ChatGPT or Claude, which features to turn on) and saves a first memory a second assistant can read. `kedalio-core import-chat -clear` empties the inbox of what was brought once it stands on pages.
-- `get.ps1`, the installer for Windows (PowerShell, no administrator rights), and `kedalio-core version` as well as `-version`. The installers say whether they installed or updated, how to put the folder on `PATH`, and where the guides for other assistants are.
+- `get.ps1`, the installer for Windows (PowerShell, no administrator rights; experimental: tested on CI's Windows machine only), and `kedalio-core version` as well as `-version`. The installers say whether they installed or updated, how to put the folder on `PATH`, and where the guides for other assistants are.
 - Ask the memory as it was on a past day (`memory_recall` with `as_of`, a date): the pages and tasks as they stood at the end of that day, by words only and without collection documents. Off until you turn on `asof` in `settings_set` key `features`.
 - A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
@@ -21,7 +23,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
 - A page of rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`): its text reaches the assistant at a session start, and the exact words listed in its front matter `block` stop any write, task included. A refused write says why, and the assistant tells you in a line.
 - A short profile (`me/short-profile`, `io/profilo-breve`, at most 250 words) comes with a session start, and so do the skills linked to the project and how many skills there are.
-- `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; plain HTML for now, the look comes later.
+- `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; a first version in plain HTML, the look comes later.
 - Reminders (a switch, off until you turn it on with `settings_set` key `features`): a recall that talks about a subject brings back, in a `reminders` key, up to three open tasks about it, the overdue first; a question about something else brings none, and the pages and their order do not change.
 
 ### Improved
