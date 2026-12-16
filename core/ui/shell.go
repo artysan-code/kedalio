@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -271,7 +272,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 					h.TitleMarks = append(h.TitleMarks, askSpan{p.Text, p.Mark})
 				}
 			}
-			if ex := clipRunes(x.Excerpt, askExcerpt); ex != "" {
+			if ex := clipRunes(cleanPassage(x.Excerpt, x.Title), askExcerpt); ex != "" {
 				for _, sp := range highlight(ex, q) {
 					h.Snippet = append(h.Snippet, askSpan{sp.Text, sp.Mark})
 				}
@@ -297,4 +298,36 @@ func hasMark(sp []span) bool {
 		}
 	}
 	return false
+}
+
+var (
+	passageLink   = regexp.MustCompile(`\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`)
+	passageAnchor = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	passageHead   = regexp.MustCompile(`(^|\s)#{1,6}\s`)
+	passageEmph   = regexp.MustCompile("(\\*\\*|__|\\*|`)")
+	passageList   = regexp.MustCompile(`(^|\s)(?:[-*>]+)(?:\s|$)`)
+)
+
+// cleanPassage turns the start of a page's markdown into the plain sentence people read: heading marks, the title the page
+// repeats at its head, [[links]] (their label, or the page name as elsewhere), emphasis and list marks are gone. The result
+// is data; the searched words are marked on it afterwards.
+func cleanPassage(s, title string) string {
+	s = passageLink.ReplaceAllStringFunc(s, func(m string) string {
+		g := passageLink.FindStringSubmatch(m)
+		if g[2] != "" {
+			return g[2]
+		}
+		return prettyPath(g[1])
+	})
+	s = passageAnchor.ReplaceAllString(s, "$1")
+	s = passageHead.ReplaceAllString(s, "$1")
+	s = passageEmph.ReplaceAllString(s, "")
+	for i := 0; i < 2; i++ { // twice: neighbouring marks share the space between them
+		s = passageList.ReplaceAllString(s, "$1")
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	if t := strings.TrimSpace(title); t != "" && strings.HasPrefix(strings.ToLower(s), strings.ToLower(t)) {
+		s = strings.TrimSpace(s[len(t):])
+	}
+	return s
 }

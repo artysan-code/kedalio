@@ -367,3 +367,19 @@ func TestShellHomeDoesNotWaitForASlowGraph(t *testing.T) {
 		t.Errorf("a canvas without a Map")
 	}
 }
+
+// A passage reads as plain text: no heading marks, no repeated title, no [[link]] syntax, no markdown signs.
+func TestCleanPassageIsPlainText(t *testing.T) {
+	cases := []struct{ title, in, want string }{
+		{"Fattura vecchio", "# Fattura vecchio La Fattura si controlla. Vedi [[finanze/p-102]]", "La Fattura si controlla. Vedi P 102"},
+		{"X", "## Note **bold** and `code` and *it* > quote - item", "Note bold and code and it quote item"},
+		{"X", "see [[a/b-c|the label]] and [[plain]]", "see the label and Plain"},
+		{"X", "a [text](http://example.com) b", "a text b"},
+		{"X", "a well-known 2*3 rule", "a well-known 23 rule"},
+	}
+	for _, c := range cases {
+		if got := cleanPassage(c.in, c.title); got != c.want {
+			t.Errorf("cleanPassage(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
