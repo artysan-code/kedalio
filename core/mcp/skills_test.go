@@ -107,3 +107,51 @@ func TestSkillAlreadyThereCanBeEditedIntoShape(t *testing.T) {
 	}
 	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "skills/acme.md", "find": "when to use it.", "replace": "when to use it, always."})
 }
+
+func TestSkillGuardHoldsOnMoveAndOnWhatAWriteBrings(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "people/anna-rossi.md", "base_rev": 0,
+		"body": "---\nkind: entity\nis: person\n---\n# Anna Rossi\n\nTaught the ads method.\n"})
+	// a page moved into the area is checked as a new one
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/x.md", "base_rev": 0, "body": skillOrigin + "# Ads\n\nHow ads work.\n\nMail anna@example.com.\n"})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "move", "from": "notes/x.md", "to": "skills/x.md"}); failed || out["refused"] != true {
+		t.Errorf("a page with an address moved into skills: %v", out)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "skills/paid-ads.md", "base_rev": 0, "body": skillBody("Paid ads", "")})
+	// and a file renamed to a person's name inside it
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "move", "from": "skills/paid-ads.md", "to": "skills/anna-rossi.md"}); failed || out["refused"] != true {
+		t.Errorf("a skill renamed to a person: %v", out)
+	}
+	// control: a clean page moves in
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/clean.md", "base_rev": 0, "body": skillBody("Clean", "")})
+	mustCall(t, s, "memory_write", map[string]any{"op": "move", "from": "notes/clean.md", "to": "skills/clean.md"})
+	// an address already there stays; another one is refused
+	if _, err := r.store.Write(ctx, "skills/old.md", skillBody("Old", "Mail a@example.com."), "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "skills/old.md", "find": "Old", "replace": "Older"})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "skills/old.md", "find": "a@example.com", "replace": "b@example.com"}); failed || out["refused"] != true {
+		t.Errorf("another address was written: %v", out)
+	}
+	// a page the area held without an origin stays editable
+	if _, err := r.store.Write(ctx, "skills/bare.md", "# Bare\n\nA subject.\n", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "skills/bare.md", "find": "A subject.", "replace": "A subject, said better."})
+}
+
+func TestPrivateShapes(t *testing.T) {
+	for text, want := range map[string]int{
+		"Call 347 123 4567 now":       1,
+		"revenue 1 300 123 4567 euro": 0,
+		"1.347.123.4567":              0,
+		"Tax code rssmra85t10a562s":   1,
+		"2026-12-16 10:00 Deploy: a\n2026-12-16 10:01 Deploy: b\n2026-12-16 10:02 Deploy: c": 0,
+		"+39 347 1234567 and a@example.com": 2,
+	} {
+		if got := len(privateHits(text)); got != want {
+			t.Errorf("%q: %d hits, want %d", text, got, want)
+		}
+	}
+}
