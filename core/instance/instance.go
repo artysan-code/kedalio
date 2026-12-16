@@ -31,6 +31,7 @@ import (
 	"kedalio/core/offsite"
 	"kedalio/core/projects"
 	"kedalio/core/tasks"
+	"kedalio/core/update"
 	"kedalio/core/upkeep"
 	"kedalio/core/vault"
 )
@@ -88,6 +89,7 @@ type Instance struct {
 	Language, Zone string
 	wg             sync.WaitGroup
 	store          *memory.Store
+	asof           *memory.AsOfCache
 	act            *activity.Log
 }
 
@@ -100,6 +102,9 @@ func (i *Instance) Serve(ctx context.Context, t sdk.Transport) error {
 func (i *Instance) Close() error {
 	i.wg.Wait()
 	i.act.Close()
+	if i.asof != nil {
+		i.asof.Close()
+	}
 	if i.store != nil {
 		i.store.Close()
 	}
@@ -262,7 +267,12 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 		o.Token = hex.EncodeToString(b[:])
 	}
+	// the past days memory_recall as_of reads (feature asof): temporary encrypted files under the data folder, made when first needed and swept when old
+	if inst.asof, err = memory.NewAsOfCache(o.Data, memory.AsOfBuild{Prepare: tasks.Migrate, Tasks: tasks.Index{Me: book.Me}}); err != nil {
+		return nil, err
+	}
 	cfg := mcp.Config{
+		AsOf:        inst.asof,
 		UpkeepToken: o.UpkeepToken, Upkeep: &mcp.Upkeep{DB: sqldb},
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
 		Mask: mask, Activity: inst.act, Features: feats,
@@ -271,6 +281,10 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		AuthFailures: identity.NewBuckets(20, 3*time.Second),
 		ClientIP:     identity.IPSource{Header: o.ClientIPHeader, Trusted: o.TrustedProxies}.ClientIP,
 		Token:        o.Token, Owner: o.Owner, Language: language, Zone: loc, PublicURL: o.PublicURL, Label: o.Label,
+		// the notice of a newer release (feature updates): nothing is asked of the network until the owner turns it on
+		Updates: update.NewNotice(sqldb, o.Version, o.Stdio, update.Source{}),
+		// told to every client at initialize: without it the server says 0.0.0, whatever build it is
+		Version: o.Version,
 	}
 	// background work starts only once nothing below can fail: a failed start closes the database, and a loop already
 	// running would go on against it until the context ends

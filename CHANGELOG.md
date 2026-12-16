@@ -10,6 +10,23 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### New
 
 - Ask for the whole memory as a map of pages and the links between them (`memory_list` with `graph`, no page text), for your own client only.
+- `kedalio-core update` replaces the program with the latest release after asking (`-check` only compares, `-yes` skips the question), checking the download against `SHA256SUMS`, and updates the Claude Code plugin if it finds one.
+- An `updates` switch, off until you turn it on: a session start says when a newer release exists, asking GitHub once a day at most and sending nothing about you.
+
+### Upgrading
+
+- Nothing to do by hand; the README's «no update checks» now reads «only the ones you turn on or ask for».
+
+## 1.8.0 (2026-12-16)
+
+In short: a memory you can check (where a page comes from, who wrote each line, what is past its date), skills and a short profile for your assistants, your memories brought in from ChatGPT and Claude, and a first page to look at it all in the browser.
+
+### New
+
+- `kedalio-core import-chat` brings what ChatGPT and Claude know about you (their export zips, the memories you copy from their settings) into the inbox, after a preview that writes nothing; secrets are left out and counted, and a second run adds nothing twice ([docs/import-chat.md](docs/import-chat.md)).
+- A `first-run` skill for the plugin: after the install it asks a few short questions (alone or with others, language, what to bring from ChatGPT or Claude, which features to turn on) and saves a first memory a second assistant can read. `kedalio-core import-chat -clear` empties the inbox of what was brought once it stands on pages.
+- `get.ps1`, the installer for Windows (PowerShell, no administrator rights; experimental: tested on CI's Windows machine only), and `kedalio-core version` as well as `-version`. The installers say whether they installed or updated, how to put the folder on `PATH`, and where the guides for other assistants are.
+- Ask the memory as it was on a past day (`memory_recall` with `as_of`, a date): the pages and tasks as they stood at the end of that day, by words only and without collection documents. Off until you turn on `asof` in `settings_set` key `features`.
 - A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
@@ -17,13 +34,19 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A `skills` area (`competenze` in an Italian memory) for what was learned and holds anywhere: a page about a subject, never titled as a person, a client or a project, citing names and results freely, keeping no e-mail address, phone number, chat or account. It says where it comes from (`origin`). The core only compares words and recognises these shapes; the assistant judges the meaning.
 - `kedalio-core skills export` turns skills into Agent Skill folders (`SKILL.md`) for any client that reads them. It first lists the people, clients and projects they cite and writes only when run again with `-yes`.
 - A page of rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`): its text reaches the assistant at a session start, and the exact words listed in its front matter `block` stop any write, task included. A refused write says why, and the assistant tells you in a line.
-- A short profile (`me/profile`, `io/profilo`, at most 250 words; a page of that name you already have is read as the profile, and stays editable) comes with a session start, and so do the skills linked to the project and how many skills there are.
-- `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; in the Kedalio look, light and dark, from a phone's width up, in the language of your memory (English and Italian): a welcoming first screen, pages that read, the neighbours as a drawing, and the activity in plain sentences that updates by itself. A **Map** shows the whole memory at once (one point per page, areas, live pulse when an assistant reads or writes), and a Pages list reorders with a gesture.
+- A short profile (`me/short-profile`, `io/profilo-breve`, at most 250 words) comes with a session start, and so do the skills linked to the project and how many skills there are.
+- `kedalio-core ui` opens a read-only page in your browser, on this computer or on your server, to search, read pages with who wrote each line, follow links, see what to check again, the questions without an answer and live activity; a first version in plain HTML, the look comes later.
+- Reminders (a switch, off until you turn it on with `settings_set` key `features`): a recall that talks about a subject brings back, in a `reminders` key, up to three open tasks about it, the overdue first; a question about something else brings none, and the pages and their order do not change.
 
 ### Improved
 
 - `kedalio-core stats` and `audit` now use the areas of any shipped language, not only Italian and English.
 - Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
+- Recall puts a page of the skills area of any language (`skills`, `competenze`, ...) the search found ahead of the pages of a project that link to one another, so a general question asked from a new project finds the know-how first.
+
+### Fixed
+
+- The core (on this computer with `kedalio-core stdio`, and on a server) told assistants it was version 0.0.0; it now tells its real version.
 
 ## 1.7.0 (2026-12-09)
 

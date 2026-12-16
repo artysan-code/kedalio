@@ -9,11 +9,11 @@ import (
 const fictionalMemory = "../../recalleval/testdata"
 
 // TestFictionalMemoryRecallStaysAboveItsFloor is the one check of recall's quality that CI runs: the made-up memory of
-// alice (core/recalleval/testdata) asked 53 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
+// alice (core/recalleval/testdata) asked 59 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 82.3%, MRR 0.703, rank-1 60.4%, noise 2
-//	search: hit rate 85.5%, MRR 0.760, rank-1 66.0%, noise 4
+//	recall: hit rate 83.8%, MRR 0.730, rank-1 64.4%, noise 2
+//	search: hit rate 86.8%, MRR 0.773, rank-1 67.8%, noise 4
 //
 // (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
 // were added)
@@ -31,7 +31,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]
-		if got.Count != 53 || got.Errors != 0 {
+		if got.Count != 59 || got.Errors != 0 {
 			t.Errorf("%s: %d questions, %d errors", mode, got.Count, got.Errors)
 		}
 		if got.HitRate < f.hit || got.MRR < f.mrr || got.Rank1Share < f.rank1 || got.Noise > f.noise {

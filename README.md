@@ -47,7 +47,18 @@ On this computer (Linux or macOS):
 curl -fsSL https://kedalio.com/get.sh | sh
 ```
 
-It downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
+On Windows, in PowerShell (not Git Bash): `irm https://github.com/artysan-code/kedalio/releases/latest/download/get.ps1 | iex`,
+the same in `%LOCALAPPDATA%\Programs\Kedalio`. A line that ends with `Installed …` or `Updated …` means it worked; if you
+see nothing like that, it did not (a missing `curl` or certificate store looks like silence under `| sh`), and
+`kedalio-core version` tells what you have.
+
+After installing, tell your assistant: **«Set up Kedalio with me»**. With Claude Code and its plugin it asks a few short
+questions (alone or with others, language, what to bring from ChatGPT or Claude, the first memory). With another
+assistant, give it the link to the [first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a
+developer? [docs/local.md](docs/local.md#claude-desktop) has the steps for Claude Desktop with the line to paste; the installer prints it
+for you.
+
+The Linux and macOS script downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
 `kedalio-restore` in `~/.local/bin` (no sudo) and, if Claude Code is installed, offers its plugin. Run again, it replaces the binaries with the latest release (that is how you upgrade); it never
 touches your data folder. To read the script
 before it runs, download it, read it, then run it:
@@ -336,8 +347,10 @@ move every path.
   one rate-limit bucket, so one outsider can use up the sign-in limits for everyone. With `-client-ip-header` and no
   `-trusted-proxies`, anyone who reaches the core directly can choose the address the limits see, so the core must be
   reachable only through the proxy. Neither warning stops the start.
-- No telemetry: the core sends no usage data, crash reports or update checks, and nothing is phoned home. Its only
-  outgoing calls are the ones you turn on or ask for: copies to the S3-compatible store set with `-backup-s3-endpoint`;
+- No telemetry: the core sends no usage data or crash reports, and nothing is phoned home. Its only
+  outgoing calls are the ones you turn on or ask for: `kedalio-core update`, which asks GitHub for the latest release and
+  downloads it; the `updates` switch (off until you turn it on), which asks GitHub at most once a day whether a newer release
+  exists and sends nothing but a generic client name; copies to the S3-compatible store set with `-backup-s3-endpoint`;
   requests to the embeddings server set with `-embed-url`; and the fetch of a web address you give when adding a
   document to a collection (private and loopback addresses refused). With none of them in use, it makes none.
 - Reading a PDF stops at 2000 pages or 8 MiB of text; the rest is left out of the index without an error.

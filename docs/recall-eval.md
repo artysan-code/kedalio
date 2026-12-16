@@ -73,6 +73,8 @@ cd core && go run ./cmd/kedalio-recall-eval \
 | `-testdata`                                            | the fictional memory in place of `-data` (see below)                                          |
 | `-json`                                                | write the full result: totals per mode, ranks per question, the meaning lane's notes          |
 | `-embed-model`                                         | the model the stored chunks were embedded with (required with `-vectors` and `-make-vectors`) |
+| `-as-of`                                               | `YYYY-MM-DD`: ask as the memory was at the end of that day (`asof` on in the copy)            |
+| `-timing`                                              | time the run: cold snapshot build, warm questions, peak memory (VmHWM)                        |
 | `-zone`, `-language` (a code or name, as for the core) | override what the copy stores (a database that stores none is read as English, `Europe/Rome`) |
 
 It prints a short summary (vectors used or not, whether `now` was pinned, the totals per mode) and exits 1 only on an
@@ -80,6 +82,23 @@ error, never on a miss.
 
 The embedding model name must be the one the copy's chunks carry: chunks embedded by another model count as not
 embedded and the meaning lane is dropped, as in production.
+
+## The memory as it was on a day (2026-12-16)
+
+`-as-of D` builds the snapshot of day D (`core/memory/asof.go`) and asks each question through the tool with `as_of: D`; the
+answers are words only (a past day has no vectors), so compare a run with the same `-as-of` of today, not with a run that
+has vectors. With `-testdata` and today's date the totals equal the live run's, question by question. Measured with `-timing`
+on the frozen copy of 2026-12-07 (4.7k live pages, 184 MB), 60 questions, one process, on the owner's computer:
+
+| D                     | pages in the snapshot             | cold build                | warm question (median / p95) | peak memory (VmHWM)  |
+| --------------------- | --------------------------------- | ------------------------- | ---------------------------- | -------------------- |
+| the copy's own day    | 4684                              | 1.07 s                    | 21.5 ms / 49.6 ms            | 67 MB (26 MB before) |
+| 30 days back          | 2183                              | 0.48 s                    | 11.7 ms / 29.0 ms            | 55 MB                |
+| 60 days back          | 428                               | 0.09 s                    |                              | 47 MB                |
+| 180 and 365 days back | none: the first revision is later | refused, nothing kept yet |                              |                      |
+
+The peak is the whole process, the copied database and the question files included. A build costs time in proportion to the
+text kept, so a longer-lived memory will cost more: the cache builds a day once and keeps two.
 
 ## Why a page came in or stayed out
 
@@ -107,13 +126,23 @@ Candidates, each run on the fictional, the hand-written and the real set; one st
 | order by a blend of seed weight and activation (0.2 to 0.8)                       | taken out: up to 9 answers up on the fictional set, but 1 to 5 down on the others (a page only the graph brings falls) |
 | the share of the query's words the page holds, as a boost                         | taken out: 1 to 3 answers down                                                                                         |
 
+`SkillBoost` 0.5 (2026-12-16): a general question asked from a new project put a skill page behind the project's pages, because
+nothing links to the skill while the project's pages pass each other activation (the search had the skill first, at weight 1.00).
+The page of the skills area the search found now counts up to 50% more by its seed weight. On the fictional set (invented skill
+page; three questions on it and two about the project that also hold the skill's words) 3 answers moved up and none down; the
+two about the project stay first. With `-weights SkillBoost=...`: 0.1 and 0.2 fix one of the three, 0.3 two, 0.4 to 0.8 all three,
+and none is worse at any of them. On the hand-written and the real set (frozen copy of 2026-12-07, also with a competence page
+written into a copy) the JSON is byte for byte the same. Known edge: a question about the project that is itself a status question
+for the skill («how many vans have a tracker light that stays red») puts the skill first, as the search does; only the project's
+name in the question holds the project first.
+
 With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
 set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.
 
 ## The fictional memory, and the weights
 
-`core/recalleval/testdata` is a made-up memory for alice (65 pages, one markdown file per page whose path under
-`memory/` is the page's path) and `questions.json` (43 questions: plain, paraphrased, multi-hop, with `not`
+`core/recalleval/testdata` is a made-up memory for alice (72 pages, one markdown file per page whose path under
+`memory/` is the page's path) and `questions.json` (62 questions: plain, paraphrased, multi-hop, with `not`
 distractors). `go test ./...` asks it with words only and fails when recall falls under the floors in
 `core/cmd/kedalio-recall-eval/testdata_test.go` (the measured values are in that comment). To look at it by hand:
 

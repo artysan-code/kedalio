@@ -15,6 +15,7 @@ func TestPrintVersionAnswersTheVersionFlagsOnly(t *testing.T) {
 	}{
 		{[]string{"-version"}, true},
 		{[]string{"--version"}, true},
+		{[]string{"version"}, true},
 		{nil, false},
 		{[]string{"clients"}, false},
 		{[]string{"-version", "x"}, false},

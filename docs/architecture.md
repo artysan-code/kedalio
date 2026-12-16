@@ -50,7 +50,7 @@ lines of a chat. Whether a page really is about a subject, and what else is priv
 owner to confirm.
 
 Two pages of the owner's own sit in their area: the rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`) and
-a short profile (`me/profile`, `io/profilo`). `session_start` hands the assistant the rules' text, the listed words, the
+a short profile (`me/short-profile`, `io/profilo-breve`). `session_start` hands the assistant the rules' text, the listed words, the
 profile and the skills linked to the project. The core refuses a write, a task included, that brings one of the words the
 rules list in their front matter `block` (whole words, case and accents ignored); the meaning of the rest is the assistant's
 to judge, and it says in a line what it left out. `kedalio-core skills export` writes skills as Agent Skill folders after
@@ -197,6 +197,41 @@ table `features` under the migration name «features». A tool or an argument ma
 only then, and a call that still carries it while off is refused. The server a request gets is built per policy and set of
 features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
 all or none; owner's own client only).
+
+## The memory as it was on a day
+
+Behind the feature `asof`, `memory_recall` (modes recall and search) takes `as_of` (YYYY-MM-DD, in the owner's zone) and answers
+from the memory as it was at the end of that day. Only `revisions` holds the past, so `core/memory/asof.go` builds a
+**snapshot**: a second database in an encrypted temporary file under `<data>/asof/` (a random key kept in memory, the file
+removed on eviction and at start-up) with, for each page, its highest revision written before the day ended, unless that is a
+deletion (highest revision, not latest stamp: `SetStamps` moves the time of a revision). It holds `docs`, `links`, the words
+index and the tasks' tables, so the unchanged recall and search run over it. It has no vectors (words only) and no collection
+documents, and the answer says so, with the day in `as_of`. `AsOfCache` keeps at most two snapshots, builds each once however
+many ask, drops one after ten minutes idle or an hour of life, and rebuilds a snapshot of today on every write and of a past
+day after a redaction or a stamp, from any process (a one-row table `asof_epoch`, under its own migration name «asof», is bumped in that transaction). The ages of pages are approximate: a page's created day is its first saved revision. Builds run two at a time. Measured on a copy of a real memory (4.7k pages,
+184 MB): the first question of a day takes about a second, later ones 20 ms, peak memory 67 MB (`docs/recall-eval.md`).
+
+**Reminders** (feature `reminders`): while on, a `memory_recall` answer (not the search mode, not an empty question) adds a
+`reminders` key built after the pages are fixed and the budget applied, so it changes neither ranking nor pages. It holds at
+most three open tasks (todo, doing, waiting; not snoozed) whose `about` names a page of the answer (`tasks.Book.Reminders`,
+one indexed query on `task_rels`, the overdue first, then by day, then by id); a task that is itself a page of the answer is
+repeated only when its day is today or past. No task about those pages: no key. A narrowed client gets them only if its
+policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not counted in `tokens` (about 200 characters each, so a
+very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
+aliases and hubs are not followed.
+
+**Updates** (`core/update`, feature `updates`): the one place the core asks the project's own release host anything. `kedalio-core
+update` and the notice share the same fixed GitHub URLs (no setting or environment variable changes the host; a test
+reaches a fake one through the HTTP client's transport). The command downloads the archive over https with size and time
+limits, checks it against `SHA256SUMS`, unpacks only the two expected programs under names of its own, runs the new
+core's `-version`, and swaps the two files in place (one exclusive lock in the folder for the whole run, released by the system if the process
+dies; each new file renamed over the old one, which is kept as `.old` until the pair is whole, or moved aside on Windows;
+undone from what the run recorded if any step fails; a marker file left by a cut-off run makes the next `update` repair the pair). The notice, while
+the switch is on, claims the request in the background with one conditional upsert on `memory_meta` (`update_checked`: it
+holds a stamp that frees the slot in an hour, and only a request that succeeded writes the full day, so several stdio
+processes send one request a day between them and one that ends early costs an hour), asks in the background with a short timeout, keeps the tag it got
+in `update_latest` only if it is a strict `vX.Y.Z`, and a session start words the sentence itself from that version. No
+table or migration was added; neither `update` nor the notice's request sends the version, the address or anything of the owner.
 
 ## Migrations
 

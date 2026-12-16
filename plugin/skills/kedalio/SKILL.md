@@ -51,7 +51,7 @@ user, then update `checked` or the text; never delete a page for being listed.
 
 ## Profile and rules
 
-Two pages of the owner's own, in their area (`me/` in English, `io/` in Italian): `profile` (`profilo`), at most 250 words
+Two pages of the owner's own, in their area (`me/` in English, `io/` in Italian): `short-profile` (`profilo-breve`), at most 250 words
 on how they speak, what they aim at and how they like to work, and `what-not-to-keep` (`cosa-non-tenere`), their rules in
 their words, with a front matter `block: [word, "a phrase"]` of the exact words the server refuses everywhere. To make the
 profile, interview them: one question at a time, in their language, then show the draft and write it only after their

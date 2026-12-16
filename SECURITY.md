@@ -43,8 +43,11 @@ what was written after the upgrade is lost, and the clients are as they were bef
 
 ## Telemetry and outgoing calls
 
-Kedalio has no telemetry: no usage data, crash reports or update checks leave the core. Its only outgoing calls are
-the S3-compatible store of the offsite backup (`-backup-s3-endpoint`, off unless set), the embeddings server
+Kedalio has no telemetry: no usage data or crash reports leave the core. Its only outgoing calls are
+`kedalio-core update`, when you run it (it asks GitHub's release API for the latest release and downloads it from
+GitHub's release hosts: `api.github.com` and `github.com`, with the files served from GitHub's own download hosts);
+the `updates` switch, only while you have turned it on (off by default: it asks the same API at most once a day, in the
+background, and sends only a generic client name, nothing about you or the installed version); the S3-compatible store of the offsite backup (`-backup-s3-endpoint`, off unless set), the embeddings server
 (`-embed-url`, off unless set), and the fetch of a web address the owner or a connected client gives when adding a
 document to a collection (private and loopback addresses are refused). `get.sh` and `kedalio-restore` reach the
 release host and the backup store when you run them.

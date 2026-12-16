@@ -74,8 +74,8 @@ func TestRecallTakesItsWeightsFromTheOptionsAndDefaultsWithoutThem(t *testing.T)
 }
 
 func TestWeightsOfTheFinalOrderHaveTheirDefaultsAndCanBeSetByName(t *testing.T) {
-	if DefaultRecallWeights.TitleBonus != 0.8 || DefaultRecallWeights.SeedBoost != 0.3 {
-		t.Errorf("defaults: title %v, seed %v", DefaultRecallWeights.TitleBonus, DefaultRecallWeights.SeedBoost)
+	if DefaultRecallWeights.TitleBonus != 0.8 || DefaultRecallWeights.SeedBoost != 0.3 || DefaultRecallWeights.SkillBoost != 0.5 {
+		t.Errorf("defaults: title %v, seed %v, skill %v", DefaultRecallWeights.TitleBonus, DefaultRecallWeights.SeedBoost, DefaultRecallWeights.SkillBoost)
 	}
 	w, err := DefaultRecallWeights.With(map[string]float64{"titlebonus": 0.3, "SeedBoost": 0})
 	if err != nil || w.TitleBonus != 0.3 || w.SeedBoost != 0 {

@@ -84,7 +84,11 @@ type RecallWeights struct {
 	// SeedBoost: a page the search itself found counts this much more, by its seed weight, in the final order. The
 	// activation alone lets a hub that many seeds link to pass the page the search ranked first (0: off). Moved four
 	// answers up and none down at 0.3 (0.45 and over move one down).
-	SeedBoost                  float64
+	SeedBoost float64
+	// SkillBoost: a page of the skills area (know-how that belongs to no project) the search found counts this much
+	// more, by its seed weight. Nothing links to it, while the pages of the project it was learned in link to one
+	// another and pass each other their activation, so a general question put it behind them (0: off).
+	SkillBoost                 float64
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -113,6 +117,7 @@ var DefaultRecallWeights = RecallWeights{
 	FolderAka:      0.9,
 	TitleBonus:     0.8,
 	SeedBoost:      0.3,
+	SkillBoost:     0.5,
 	Seeds:          15,
 	FullMax:        4,
 	RelatedMax:     6,
@@ -2051,6 +2056,9 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 		}
 		if w.SeedBoost > 0 && run.seeds.has(i) {
 			f *= 1 + w.SeedBoost*math.Min(1, run.seeds.w[i])
+		}
+		if w.SkillBoost > 0 && run.seeds.has(i) && strings.HasPrefix(path, run.s.Areas.Skills+"/") {
+			f *= 1 + w.SkillBoost*math.Min(1, run.seeds.w[i])
 		}
 		if _, ok := records[path]; ok {
 			f = recordShare

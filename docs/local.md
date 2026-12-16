@@ -84,17 +84,17 @@ Do not put the recovery code or any key in that file; there is nothing secret in
 
 Edit `claude_desktop_config.json` (Settings, Developer, Edit Config opens it) and restart Claude Desktop:
 
-| System  | File                                                              |
-| ------- | ----------------------------------------------------------------- |
-| macOS   | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%AppData%\Claude\claude_desktop_config.json`                     |
-| Linux   | `~/.config/Claude/claude_desktop_config.json`                     |
+| System  | File                                                                |
+| ------- | ------------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/Claude/claude_desktop_config.json`   |
+| Windows | `%AppData%\Claude\claude_desktop_config.json`                       |
+| Linux   | `~/.config/Claude/claude_desktop_config.json` (not an official app) |
 
 ```json
 {
   "mcpServers": {
     "kedalio": {
-      "command": "/Users/alice/bin/kedalio-core",
+      "command": "/Users/alice/.local/bin/kedalio-core",
       "args": ["stdio"]
     }
   }
@@ -137,8 +137,8 @@ gets SIGINT or SIGTERM; the database is then closed cleanly.
 - Backups run only with `-backup-dir <folder>`: an encrypted copy there when the last is older than `-backup-every`
   (a day), the newest `-backup-keep` kept. Put the folder on another disk. There are no offsite (S3) flags in stdio
   mode; copy the folder yourself, or run a server for that.
-- Nothing listens on a port and nothing leaves the computer unless you set an embeddings URL or a source URL is fetched
-  by a tool call.
+- Nothing listens on a port and nothing leaves the computer unless you set an embeddings URL, a source URL is fetched
+  by a tool call, you run `kedalio-core update`, or you turned on the `updates` switch (off by default).
 
 Stdout carries the protocol only; every log line goes to stderr.
 

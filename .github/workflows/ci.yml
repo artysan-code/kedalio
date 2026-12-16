@@ -64,6 +64,42 @@ jobs:
       - name: gate
         run: bash scripts/ci.sh
 
+  # Windows: the program builds and starts there, and get.ps1 installs it (scripts/windows-smoke.ps1). Linux runs the
+  # gate; this job only covers what the gate cannot see. It does not hold back the image.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: build
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'build'
+          go build -o "$out\kedalio-core.exe" ./core/cmd/kedalio-core
+          go build -o "$out\kedalio-restore.exe" ./core/cmd/kedalio-restore
+          # an older release, for the smoke's `update`: it replaces itself while it runs, which only Windows makes hard
+          go build -ldflags "-X main.version=1.7.0" -o "$out\old\kedalio-core.exe" ./core/cmd/kedalio-core
+          go build -ldflags "-X main.version=1.7.0" -o "$out\old\kedalio-restore.exe" ./core/cmd/kedalio-restore
+          "KEDALIO_BUILD=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # Only what has no Unix file permissions in it: the vault and db tests check owner-only modes, which Windows does not
+      # have. core/update is here for its lock and file replacement, which Windows does differently (the tests that run
+      # shell scripts skip themselves there). The program itself is run by the next step.
+      - name: tests
+        shell: pwsh
+        run: go test ./core/chatimport ./core/update
+
+      - name: installer and first start
+        shell: pwsh
+        run: pwsh scripts/windows-smoke.ps1 -Build $env:KEDALIO_BUILD
+
   # The image of a green `development` (image.yml, pushed to ghcr.io), then the owner's redeploy (deploy.yml, which does nothing
   # without its secrets). A newer push cancels a run of any other branch, never one of `development` (concurrency above).
   image:

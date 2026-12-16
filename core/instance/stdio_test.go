@@ -113,3 +113,12 @@ func TestStdioServesTheToolsAsTheOwnerWithNothingButJSONRPCOnTheWire(t *testing.
 		t.Errorf("first-run.txt does not say the code unlocks the database when the key file is lost: %q", b)
 	}
 }
+
+func TestTheServerTellsClientsTheVersionOfTheBuild(t *testing.T) {
+	r := newStdioRig(t, Options{Data: t.TempDir(), Language: "English", Version: "1.2.3", BackupEvery: time.Hour, BackupKeep: 3})
+	init := r.call(t, 1, "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "test", "version": "0"}})
+	if info, _ := init["serverInfo"].(map[string]any); info["version"] != "1.2.3" {
+		t.Errorf("serverInfo = %v, want version 1.2.3 (it said 0.0.0 for every build)", init["serverInfo"])
+	}
+}

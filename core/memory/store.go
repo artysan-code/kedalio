@@ -57,7 +57,10 @@ func Migrate(ctx context.Context, sqldb *sql.DB) error {
 	if err := db.Migrate(ctx, sqldb, "memory", Migrations); err != nil {
 		return err
 	}
-	return migrateMoves(ctx, sqldb)
+	if err := migrateMoves(ctx, sqldb); err != nil {
+		return err
+	}
+	return migrateAsOf(ctx, sqldb)
 }
 
 // Indexer keeps the search index in step with the pages, inside the page's own write transaction.
@@ -495,6 +498,9 @@ func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string
 	}
 	if _, err := tx.ExecContext(ctx, `update revisions set at = coalesce(nullif(?, ''), at), by = coalesce(nullif(?, ''), by)
 		where path = ? and rev = (select rev from docs where path = ?)`, u, by, p, p); err != nil {
+		return err
+	}
+	if err := bumpEpoch(ctx, tx); err != nil { // the time of a revision moved: a snapshot of the past is stale
 		return err
 	}
 	if err := tx.Commit(); err != nil {
