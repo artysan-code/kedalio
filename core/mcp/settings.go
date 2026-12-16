@@ -58,7 +58,7 @@ func settingKey(name string) (setting, path string, err error) {
 func (s *Server) settingsGetTool() *tool {
 	return &tool{
 		name: protocol.ToolSettingsGet, kind: read, scope: flat(levelRead), cloud: true,
-		description: "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.<path>.session|environments|repo|base.",
+		description: "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.PATH.session|environments|repo|base.",
 		schema:      object(nil, str("key")),
 		run: func(ctx context.Context, raw []byte) (any, error) {
 			a, err := decode[protocol.SettingsGet](raw)
@@ -83,7 +83,7 @@ func (s *Server) settingsGetTool() *tool {
 func (s *Server) settingsSetTool() *tool {
 	return &tool{
 		name: protocol.ToolSettingsSet, kind: write, scope: flat(levelFull),
-		description: "Change an account setting, only what the owner asked, and say so. `key` and the shape of `value` as in settings_get. Answers with the value read.",
+		description: "Change an account setting, only what the owner asked, and say so. `key`, `value` as in settings_get. Returns the value read.",
 		schema: object([]string{"key"},
 			str("key"),
 			prop{name: "value", def: map[string]any{"description": "null: a project's environments or session inherits"}}),

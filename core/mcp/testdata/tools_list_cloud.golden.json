@@ -53,7 +53,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "A page (path) or project card (card), rev (base_rev of a write), links both ways. rev: old version; history: list; authors: who wrote each line. Cut at ~4000 chars; read on with offset or section. Once per session; for a subject memory_recall.",
+    "description": "A page (path) or project card (card), with rev (base_rev of a write) and links. rev: old version; history: list; authors: who wrote each line. Cut at max_chars; read on with offset or section. Once per session; for a subject memory_recall.",
     "inputSchema": {
       "properties": {
         "authors": {
@@ -67,7 +67,7 @@
           "type": "boolean"
         },
         "links": {
-          "description": "list the pages linking here and related ones, else only counted",
+          "description": "list linking and related pages, else only counted",
           "type": "boolean"
         },
         "max_chars": {
@@ -105,7 +105,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "What the memory holds about a subject; recall before assuming. mode search: matching pages and passages.",
+    "description": "What the memory holds about a subject; recall before assuming. mode search (limit, include_tasks, version: as of that version): matching pages and passages.",
     "inputSchema": {
       "properties": {
         "budget": {
@@ -115,11 +115,9 @@
           "type": "integer"
         },
         "include_tasks": {
-          "description": "search only",
           "type": "boolean"
         },
         "limit": {
-          "description": "search only",
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
@@ -136,7 +134,6 @@
           "type": "string"
         },
         "version": {
-          "description": "search only: as of this version",
           "type": "string"
         }
       },
@@ -151,7 +148,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Change the memory. write: create or replace a page whole (read first, pass base_rev). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
+    "description": "Change the memory. write: create or replace a page whole (read first). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -184,7 +181,7 @@
           "type": "string"
         },
         "kept_in": {
-          "description": "upkeep only: pages the removed text went to",
+          "description": "upkeep: pages the text went to",
           "items": {
             "type": "string"
           },
@@ -273,7 +270,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.\u003cpath\u003e.session|environments|repo|base.",
+    "description": "Account setting; no `key` lists keys and shapes. Keys: tasks.stalled, project.PATH.session|environments|repo|base.",
     "inputSchema": {
       "properties": {
         "key": {
@@ -293,7 +290,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled. For the day's plan.",
+    "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled.",
     "inputSchema": {
       "properties": {
         "day": {
@@ -362,7 +359,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Search tasks, open unless status or group given. Cut at ~6000 chars (says how many are missing); notes/full add more. stalled: stopped moving. view: a saved view; views lists them.",
+    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -456,14 +453,13 @@
           "type": "string"
         },
         "views": {
-          "description": "list them",
           "type": "boolean"
         },
         "waiting_on": {
           "type": "string"
         },
         "worked_by": {
-          "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+          "description": "as in tasks_save",
           "type": "string"
         }
       },
@@ -478,7 +474,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Add a task (no id, needs title) or change one (id); log, decision, notes edit, steps, attach in the same call; null clears a field. done is refused while steps are open (steps_check or drop); a repeating task moves to its next day.",
+    "description": "Add a task (needs title) or change one (id); log, decision, notes edit, steps, attach together; null clears a field. done is refused while steps are open (steps_check or drop).",
     "inputSchema": {
       "properties": {
         "about": {
@@ -516,11 +512,10 @@
           ]
         },
         "decision": {
-          "description": "decision line",
           "type": "string"
         },
         "due": {
-          "description": "YYYY-MM-DD; resolve relative days from `today` in session_start or tasks_brief",
+          "description": "YYYY-MM-DD; relative days count from `today` in session_start or tasks_brief",
           "type": [
             "string",
             "null"
@@ -531,7 +526,7 @@
           "type": "string"
         },
         "for": {
-          "description": "human it is for, default the owner",
+          "description": "person it is for, default the owner",
           "type": [
             "string",
             "null"
@@ -551,11 +546,10 @@
           ]
         },
         "log": {
-          "description": "log line",
           "type": "string"
         },
         "notes": {
-          "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replaces it (the steps stay if it has none; change them with steps_*); for a part use find/replace, log, steps_add, attach",
+          "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replacing it; steps stay if it has none. For a part: find/replace, log, steps_*, attach",
           "type": [
             "string",
             "null"
@@ -585,7 +579,7 @@
           ]
         },
         "ref": {
-          "description": "project's name for it (TASK-495)",
+          "description": "project's own name (TASK-495)",
           "type": [
             "string",
             "null"
@@ -619,7 +613,7 @@
           ]
         },
         "stage": {
-          "description": "project flow step, max 40 chars",
+          "description": "flow step, max 40 chars",
           "type": [
             "string",
             "null"
@@ -676,14 +670,14 @@
           "type": "string"
         },
         "waiting_on": {
-          "description": "name, run:\u003cid\u003e, YYYY-MM-DD or task id",
+          "description": "name, run:ID, YYYY-MM-DD or task id",
           "type": [
             "string",
             "null"
           ]
         },
         "worked_by": {
-          "description": "engine:claude, agent:\u003cname\u003e, run:\u003cid\u003e",
+          "description": "engine:claude, agent:NAME, run:ID",
           "type": [
             "string",
             "null"
