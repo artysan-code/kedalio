@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,9 @@ const (
 	// shellRecent is how many recent pages stand in for the Map's list when the Map cannot be read.
 	shellRecent = 50
 )
+
+// graphWait is how long the first screen waits for the graph; a variable so a test need not wait.
+var graphWait = 3 * time.Second
 
 // Map states of the shell, the words of docs/ui-states.md for the part behind the question.
 const (
@@ -102,7 +106,11 @@ func (s *Server) shellFill(mode string) func(context.Context, *Reader, *http.Req
 		sh.DueChip = mode == "chat" && v.Home.ShowDue && v.Home.DueStatus == "" && v.Home.Due != nil
 		sh.UnChip = mode == "chat" && v.Home.ShowUnanswered && v.Home.UnStatus == ""
 
-		g, err := s.graph(ctx, rd, "")
+		// the Map is not worth a wait: a core that is slow to answer the graph still lets the question in at once
+		// (the script asks again and the screen is made anew when the answer is there)
+		gctx, stop := context.WithTimeout(ctx, graphWait)
+		g, err := s.graph(gctx, rd, "")
+		stop()
 		switch {
 		case err == nil && len(g.Nodes) > 0:
 			sh.Map = mapReady

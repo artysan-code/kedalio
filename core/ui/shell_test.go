@@ -302,3 +302,25 @@ func TestAskInItalianAndNotReady(t *testing.T) {
 		t.Errorf("a question while connecting: %q", out.Status)
 	}
 }
+
+// a core that does not answer the graph must not hold the first screen: the question is there at once and the Map is
+// said to be on its way (the script asks again and the screen is made anew when the Map is ready)
+func TestShellHomeDoesNotWaitForASlowGraph(t *testing.T) {
+	old := graphWait
+	graphWait = 60 * time.Millisecond
+	defer func() { graphWait = old }()
+	p := mapServer(t, &mapCaller{graph: mapSample, hang: true})
+	start := time.Now()
+	b := p.get("/").Body.String()
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("the first screen waited %v for the graph", d)
+	}
+	for _, want := range []string{`data-map="slow"`, `id="q"`, `data-k="shell.map.slow"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %q in\n%s", want, b)
+		}
+	}
+	if strings.Contains(b, `id="map"`) {
+		t.Errorf("a canvas without a Map")
+	}
+}

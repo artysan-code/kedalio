@@ -568,6 +568,22 @@
     if (b) b.setAttribute("aria-label", t("shell.cmd.label", isMac ? "⌘ K" : "Ctrl K"));
   }
 
+  // the core was slow to give the Map: the question works meanwhile; when the graph is there (the server keeps it for a
+  // short while) the screen is made anew, as soon as nothing typed or found would be lost
+  async function waitForMap(tries) {
+    let ready = false;
+    try {
+      const d = await getJSON("/map/data");
+      ready = !!d && d.status === "ready";
+    } catch { // the next try
+    }
+    if (ready) {
+      if ((!q || !q.value) && !(answer && answer.firstChild)) return location.reload();
+      return setTimeout(() => waitForMap(tries), 5000);
+    }
+    if (tries > 0) setTimeout(() => waitForMap(tries - 1), 10000);
+  }
+  if (isShell && body.dataset.map === "slow") waitForMap(6);
   if (canvas) {
     if (mode === "map") body.classList.add("map");
     bootMap();

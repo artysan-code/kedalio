@@ -25,6 +25,7 @@ type mapCaller struct {
 	mu       sync.Mutex
 	graph    string // the raw answer, or ""
 	err      error  // the answer to the graph call, when set
+	hang     bool   // the graph call waits for its context
 	activity []Activity
 	calls    []protocol.MemoryList
 	recalls  int
@@ -38,6 +39,12 @@ func (m *mapCaller) Call(ctx context.Context, tool string, args any) (json.RawMe
 		switch a.What {
 		case "graph":
 			m.calls = append(m.calls, a)
+			if m.hang { // a core that never answers the graph: the call ends with its context
+				m.mu.Unlock()
+				<-ctx.Done()
+				m.mu.Lock()
+				return nil, ctx.Err()
+			}
 			if m.err != nil {
 				return nil, m.err
 			}
