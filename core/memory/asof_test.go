@@ -255,41 +255,69 @@ func waitFiles(t *testing.T, c *AsOfCache, want int) {
 	t.Fatalf("files: %d, want %d", len(c.Files()), want)
 }
 
-func TestNewAsOfCacheRemovesTheFilesOfAnEarlierRun(t *testing.T) {
+func TestAsOfASweepRemovesOldFilesOfAnEarlierRunAndKeepsFreshOnes(t *testing.T) {
 	s, c, now := asofFixture(t)
 	if _, _, err := c.Get(ctx, s, "2026-03-02", time.UTC, now); err != nil {
 		t.Fatal(err)
 	}
-	data := strings.TrimSuffix(c.dir, "/asof")
-	// a fresh file may be another process's on a shared folder: only an old one goes
-	if n := len(c.Files()); n != 1 {
-		t.Fatalf("files before: %d", n)
-	}
-	for _, f := range c.Files() {
-		old := time.Now().Add(-3 * time.Hour)
-		os.Chtimes(f, old, old)
-	}
-	c2, err := NewAsOfCache(data, AsOfBuild{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(c2.Files()); n != 0 {
-		t.Errorf("stale files after start: %d", n)
-	}
-}
-
-func TestAsOfAFreshFileOfAnotherRunIsLeftAlone(t *testing.T) {
-	s, c, now := asofFixture(t)
-	if _, _, err := c.Get(ctx, s, "2026-03-02", time.UTC, now); err != nil {
-		t.Fatal(err)
-	}
+	old := c.Files()[0]
+	when := time.Now().Add(-3 * time.Hour)
+	os.Chtimes(old, when, when)
 	c2, err := NewAsOfCache(strings.TrimSuffix(c.dir, "/asof"), AsOfBuild{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(c2.Files()); n != 1 {
-		t.Errorf("a fresh file was removed: %d", n)
+	t.Cleanup(c2.Close)
+	if _, _, err := c2.Get(ctx, s, "2026-03-01", time.UTC, now); err != nil {
+		t.Fatal(err)
 	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("an old file of an earlier run is still there")
+	}
+	// a fresh file may be another process's on a shared folder: it stays
+	fresh := c2.Files()[0]
+	c3, _ := NewAsOfCache(strings.TrimSuffix(c.dir, "/asof"), AsOfBuild{})
+	t.Cleanup(c3.Close)
+	if _, _, err := c3.Get(ctx, s, "2026-03-03", time.UTC, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Errorf("a fresh file was removed: %v", err)
+	}
+}
+
+func TestAsOfNothingIsOnDiskBeforeTheFirstBuild(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := NewAsOfCache(dir, AsOfBuild{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "asof")); err == nil {
+		t.Error("the folder exists before any snapshot")
+	}
+}
+
+func TestAsOfANewEntryIsNotEvictedWhileOthersAreHeld(t *testing.T) {
+	s, c, now := asofFixture(t)
+	var holds []func()
+	for _, day := range []string{"2026-03-01", "2026-03-03", "2026-03-04"} {
+		_, release, err := c.Get(ctx, s, day, time.UTC, now)
+		if err != nil {
+			t.Fatalf("%s: %v", day, err)
+		}
+		holds = append(holds, release)
+	}
+	sn, release, err := c.Get(ctx, s, "2026-03-05", time.UTC, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if d, err := sn.Store.Get(ctx, "notes/plants.md"); err != nil || d == nil {
+		t.Errorf("the new snapshot is not usable: %v", err)
+	}
+	for _, h := range holds {
+		h()
+	}
+	waitFiles(t, c, c.Keep)
 }
 
 // fileStores are two stores over one database file, as the core and the CLI are.
@@ -368,8 +396,8 @@ func TestAsOfAnOlderDatabaseWithoutTheEpochTableOpensAndWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(d, ix)
-	if n := s.epoch(ctx); n != 0 {
-		t.Errorf("epoch without a table: %d", n)
+	if _, err := s.epoch(ctx); err == nil {
+		t.Error("epoch read without a table")
 	}
 	if err := Migrate(ctx, d); err != nil {
 		t.Fatal(err)
@@ -379,7 +407,7 @@ func TestAsOfAnOlderDatabaseWithoutTheEpochTableOpensAndWorks(t *testing.T) {
 	if err := s.SetStamps(ctx, "notes/a.md", "", "2026-03-01T10:00:00Z", ""); err != nil {
 		t.Fatal(err)
 	}
-	if n := s.epoch(ctx); n != 1 {
+	if n, err := s.epoch(ctx); err != nil || n != 1 {
 		t.Errorf("epoch after a stamp: %d", n)
 	}
 }

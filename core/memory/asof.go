@@ -107,7 +107,7 @@ func (s *Store) buildAsOf(ctx context.Context, file string, b AsOfBuild, day str
 		}
 	}()
 	// the snapshot is read by recall from a few goroutines at most, and one connection is the data_version probe
-	d.SetMaxOpenConns(3)
+	d.SetMaxOpenConns(4)
 	if err := Migrate(ctx, d); err != nil {
 		return nil, err
 	}
@@ -182,8 +182,8 @@ func (s *Store) buildAsOf(ctx context.Context, file string, b AsOfBuild, day str
 // asofSteps is the table that says the past was changed: one row, bumped in the transaction of a redaction or of a stamp,
 // so that every process sees it. It has its own migration name (not a step of the memory's), so the release before still
 // starts on a database that has it.
-var asofSteps = []string{`create table asof_epoch (id integer primary key check (id = 1), n integer not null);
-insert into asof_epoch (id, n) values (1, 0);`}
+var asofSteps = []string{`create table if not exists asof_epoch (id integer primary key check (id = 1), n integer not null);
+insert or ignore into asof_epoch (id, n) values (1, 0);`}
 
 func migrateAsOf(ctx context.Context, d *sql.DB) error { return db.Migrate(ctx, d, "asof", asofSteps) }
 
@@ -192,13 +192,11 @@ func bumpEpoch(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// epoch is how many times the past was changed; 0 when it cannot be read (a database not yet migrated).
-func (s *Store) epoch(ctx context.Context) uint64 {
+// epoch is how many times the past was changed; an error when it cannot be read (a database not yet migrated).
+func (s *Store) epoch(ctx context.Context) (uint64, error) {
 	var n uint64
-	if err := s.db.QueryRowContext(ctx, "select n from asof_epoch where id = 1").Scan(&n); err != nil {
-		return 0
-	}
-	return n
+	err := s.db.QueryRowContext(ctx, "select n from asof_epoch where id = 1").Scan(&n)
+	return n, err
 }
 
 // removeDB deletes a database file and the files the log and the shared index leave beside it.
