@@ -121,7 +121,7 @@ can reach `127.0.0.1`. Layers, each tested:
 6. **Methods.** `GET`, `HEAD`, the sign-in button's `POST`, `POST /enter`: all else, `OPTIONS` and CORS preflights
    included, is `405` with no `Access-Control-*`.
 7. **Strict CSP and friends** on every answer: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
-   connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, plus `X-Content-Type-Options:
+   font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`, plus `X-Content-Type-Options:
    nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `Cross-Origin-Resource-Policy: same-origin`,
    `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy` with everything off. No
    inline script or style, no eval, no third-party request: every file is embedded in the program and served from itself.

@@ -1,8 +1,9 @@
 # The page's screens and their states
 
-For whoever draws the page. The structure exists and works without a look: every screen is plain HTML with no style of
-its own ([0010](adr/0010-the-local-page.md)). A look may change anything about how it is drawn, but not the rules
-below: no inline script or style, no request to any other address, and page text only ever as text.
+The screens and their states, and how each is drawn in the Kedalio look (the Manifesto style, work room: no grain, no tilt,
+no cards, no shadows). Yellow only behind a word that was found; one filled blue thing per view; the octopus only on an
+empty or failed screen. The rules that hold for any look are in [0010](adr/0010-the-local-page.md): no inline script or
+style, no request to any other address, page text only ever as text.
 
 Every screen's `<body>` carries `data-screen` (which screen) and `data-state` (which state, from the table below), and
 the connection is in `#connection[data-connection]`, so a style or a test can address each state without reading the
@@ -51,6 +52,26 @@ Per screen, what can happen:
 The page's authors section (`#authors`) has its own `data-state`: `ready`, `empty` (no line has a recorded author),
 `too-old`, or one of the error states, so a page still shows when only the authors cannot be read.
 
+## How a state looks
+
+| State                      | Face       | What is drawn                                                                                                                                   |
+| -------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`                    | none       | the content; the one filled blue thing is the screen you are on, in the navigation                                                              |
+| `empty`                    | asleep     | one sentence; no action (the search field is already there). A search with no query has no face                                                 |
+| `connecting`, `signing-in` | none       | the layout dimmed (grey bars), a chip, one sentence; while signing in, the code of this start in words                                          |
+| `needs-sign-in`, `failed`  | none, sigh | one sentence and the one **primary** button (Sign in, Try again); the navigation steps back to an outline so the view has one filled blue thing |
+| `slow`                     | none       | a danger chip with its icon, one sentence, Reload                                                                                               |
+| `too-old`, `needs-full`    | none       | a neutral chip with its icon («Needs a newer Kedalio», «Needs full access»), one sentence                                                       |
+| `not-found`, `error`       | sigh       | one sentence and one action (Back to the pages, Reload)                                                                                         |
+
+On a page, the authors section can be in its own state without hiding the page: a chip «Not available» and the words.
+Everything is checked at 390 and 1280 px, in the light and the dark scheme (the page follows the system), with the
+keyboard (a skip link first, then the navigation, a 3 px focus ring everywhere) and with no horizontal overflow.
+
+To see every screen in every state with invented data, run
+`KEDALIO_UI_GALLERY=<an empty folder> go test ./core/ui -run TestGallery`: it writes one HTML file per state that a
+browser opens straight from disk.
+
 ## Live activity
 
 `/activity.json` answers `{status, message?, activity[]}` with the same `status` words. The script keeps the table
@@ -62,6 +83,6 @@ fresh while the tab is visible, sets `document.body.dataset.state` to the answer
 
 - Every address in a link or a form starts with the page's secret path (`data-base` on `<body>`): relative links
   would lose it. The templates in `core/ui/web/pages.html` build them from `{{.Base}}`.
-- Stylesheets and the script are the page's own files under `/static/` (`ui.css`, `app.js`); no font, image or script
+- Stylesheets, fonts, images and the script are the page's own files under `/static/` (`tokens.css`, `components.css`, `ui.css`, `app.js`, two `.woff2`, SVGs; the fonts' licence is `OFL-bricolage.txt` beside them); no font, image or script
   from another address, and no inline `style` or `script`: the content security policy forbids them.
 - Nothing in a page of the memory is markup: titles, paths, authors, excerpts and questions are escaped text.

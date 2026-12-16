@@ -5,9 +5,10 @@ const rows = document.getElementById("activity-rows");
 const note = document.getElementById("live-status");
 const fields = ["at", "by", "tool", "op", "paths", "outcome", "ms"];
 
-function cell(tr, text) {
+function cell(tr, text, outcome) {
   const td = document.createElement("td");
   td.textContent = text;
+  if (outcome) td.dataset.outcome = text;
   tr.appendChild(td);
 }
 
@@ -17,7 +18,7 @@ function draw(list) {
     const tr = document.createElement("tr");
     for (const f of fields) {
       const v = a[f];
-      cell(tr, Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v));
+      cell(tr, Array.isArray(v) ? v.join(", ") : v == null ? "" : String(v), f === "outcome");
     }
     frag.appendChild(tr);
   }
@@ -44,10 +45,12 @@ async function tick() {
       } else {
         wait = 30000;
       }
-      note.textContent = j.status === "ready" ? "live" : j.message || j.status;
+      note.textContent = j.status === "ready" ? "Live" : j.message || j.status;
+      note.toggleAttribute("data-live", j.status === "ready");
     } catch {
       body.dataset.state = "error";
-      note.textContent = "the page's server does not answer";
+      note.textContent = "The page's server does not answer";
+      note.removeAttribute("data-live");
       wait = 30000;
     }
   }

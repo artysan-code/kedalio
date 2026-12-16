@@ -20,7 +20,7 @@ const (
 	// keyLife is how long the launch key works, once.
 	keyLife = 2 * time.Minute
 	// csp is the content security policy of every answer: nothing but the page's own files, no inline script or style.
-	csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+	csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
 		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 )
 

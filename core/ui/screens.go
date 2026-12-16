@@ -9,17 +9,24 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 //go:embed web/pages.html
 var pagesFS embed.FS
 
-//go:embed web/app.js web/ui.css
+//go:embed web/app.js web/ui.css web/tokens.css web/components.css web/*.woff2 web/*.svg web/favicon.ico web/OFL-bricolage.txt
 var staticFS embed.FS
+
+func init() {
+	// the system's table may not know the font type, and the page must not depend on it
+	mime.AddExtensionType(".woff2", "font/woff2")
+}
 
 func staticSub() fs.FS {
 	f, err := fs.Sub(staticFS, "web")
@@ -44,12 +51,21 @@ const (
 	stError       = "error"
 )
 
+// action is the one thing a state offers: a link, or the sign-in button (Post).
+type action struct {
+	Label, Href string
+	Post        bool
+}
+
 type connView struct {
 	Where, State, AuthURL, Code string
 	CanSignIn                   bool
 }
 
-type line []seg
+type line struct {
+	Heading bool
+	Segs    []seg
+}
 
 type seg struct{ Text, Href string }
 
@@ -64,11 +80,18 @@ type view struct {
 	Status, Message     string
 	Refresh             bool
 	Conn                connView
+	// Face is the octopus on an empty or failed screen ("asleep", "sigh", or none); Action is the one thing to do
+	Face   string
+	Action action
 
-	Q                             string
-	Found                         []Found
-	Page                          *Page
-	Lines                         []line
+	Q     string
+	Found []Found
+	Page  *Page
+	Lines []line
+	// Front is the page's front matter, kept out of the text; Origin, Until and Checked are the keys the memory
+	// itself reads (ADR 0009) and show as chips.
+	Front                         string
+	Origin, Until, Checked        string
 	Authors                       *Authors
 	AuthorsStatus, AuthorsMessage string
 	Due                           *Due
@@ -77,15 +100,33 @@ type view struct {
 }
 
 var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
-	"urlq":  url.QueryEscape,
 	"links": func(v *view, l []Link) linksView { return linksView{v.Base, l} },
+	"hl":    highlight,
+	"who": func(by string) string {
+		if by == "owner" {
+			return "you"
+		}
+		return by
+	},
+	"folder": func(p string) string {
+		if i := strings.LastIndex(p, "/"); i > 0 {
+			return p[:i]
+		}
+		return ""
+	},
+	"day": func(t string) string {
+		if len(t) >= 10 {
+			return t[:10]
+		}
+		return t
+	},
 }).ParseFS(pagesFS, "web/pages.html"))
 
 // screens is the handler of everything under the secret path.
 func (s *Server) screens() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /static/", http.StripPrefix("/static/", noListing(http.FileServerFS(staticSub()))))
-	m.HandleFunc("GET /{$}", s.screen("home", "Recent pages", s.home))
+	m.HandleFunc("GET /{$}", s.screen("home", "Pages", s.home))
 	m.HandleFunc("GET /search", s.screen("search", "Search", s.search))
 	m.HandleFunc("GET /page", s.screen("page", "Page", s.page))
 	m.HandleFunc("GET /neighbors", s.screen("neighbors", "Neighbours", s.neighbors))
@@ -142,6 +183,7 @@ func (s *Server) screen(name, title string, fill func(context.Context, *Reader, 
 				code = http.StatusNotFound
 			}
 		}
+		v.decorate()
 		var buf bytes.Buffer
 		if err := tmpl.ExecuteTemplate(&buf, "layout", v); err != nil {
 			slog.Error("ui: draw", "screen", name, "err", err)
@@ -151,6 +193,27 @@ func (s *Server) screen(name, title string, fill func(context.Context, *Reader, 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(code)
 		w.Write(buf.Bytes())
+	}
+}
+
+// decorate gives a state its face and its one action: asleep when there is nothing, a sigh when the whole screen failed,
+// nothing while waiting (a dimmed layout), a chip where only a part cannot be had.
+func (v *view) decorate() {
+	switch v.Status {
+	case stEmpty:
+		if !(v.Screen == "search" && v.Q == "") {
+			v.Face = "asleep"
+		}
+	case stFailed:
+		v.Face, v.Action = "sigh", action{Label: "Try again", Post: true}
+	case stNeedsSignIn:
+		v.Action = action{Label: "Sign in", Post: true}
+	case stNotFound:
+		v.Face, v.Action = "sigh", action{Label: "Back to the pages", Href: v.Base + "/"}
+	case stError:
+		v.Face, v.Action = "sigh", action{Label: "Reload", Href: ""}
+	case stSlow:
+		v.Action = action{Label: "Reload", Href: ""}
 	}
 }
 
@@ -244,7 +307,7 @@ func (s *Server) bodyLines(body string, out []Link) []line {
 	}
 	var lines []line
 	for _, raw := range strings.Split(body, "\n") {
-		var l line
+		var l []seg
 		last := 0
 		for _, m := range wikiLink.FindAllStringSubmatchIndex(raw, -1) {
 			l = append(l, seg{Text: raw[last:m[0]]})
@@ -261,7 +324,7 @@ func (s *Server) bodyLines(body string, out []Link) []line {
 			last = m[1]
 		}
 		l = append(l, seg{Text: raw[last:]})
-		lines = append(lines, l)
+		lines = append(lines, line{Heading: strings.HasPrefix(raw, "#"), Segs: l})
 	}
 	return lines
 }
@@ -272,7 +335,9 @@ func (s *Server) page(ctx context.Context, rd *Reader, r *http.Request, v *view)
 		return err
 	}
 	v.Page, v.Title = p, p.Title
-	v.Lines = s.bodyLines(p.Body, p.Out)
+	front, text := splitFront(p.Body)
+	v.Front, v.Origin, v.Until, v.Checked = front, frontKey(front, "origin"), frontKey(front, "until"), frontKey(front, "checked")
+	v.Lines = s.bodyLines(text, p.Out)
 	a, err := rd.Authors(ctx, p.Path)
 	switch {
 	case err == nil:
@@ -403,4 +468,69 @@ func noListing(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// span is a piece of text, marked when it holds a word the owner searched for.
+type span struct {
+	Text string
+	Mark bool
+}
+
+// highlight splits text around the words of q (the memory found them: yellow is only ever behind those). Matching is
+// by letters, case folded; q's words under two letters are ignored.
+func highlight(text, q string) []span {
+	var words []string
+	for _, w := range strings.FieldsFunc(q, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		if len([]rune(w)) >= 2 {
+			// the search finds a word by its stem: «invoices» marks «invoice» too
+			if len(w) > 4 && strings.HasSuffix(w, "s") {
+				w = w[:len(w)-1]
+			}
+			words = append(words, regexp.QuoteMeta(w))
+		}
+	}
+	if len(words) == 0 {
+		return []span{{Text: text}}
+	}
+	re, err := regexp.Compile(`(?i)` + strings.Join(words, "|"))
+	if err != nil {
+		return []span{{Text: text}}
+	}
+	var out []span
+	last := 0
+	for _, m := range re.FindAllStringIndex(text, -1) {
+		if m[0] > last {
+			out = append(out, span{Text: text[last:m[0]]})
+		}
+		out = append(out, span{Text: text[m[0]:m[1]], Mark: true})
+		last = m[1]
+	}
+	return append(out, span{Text: text[last:]})
+}
+
+// splitFront takes a leading front matter block (--- … ---) off a page's text.
+func splitFront(body string) (front, text string) {
+	rest, ok := strings.CutPrefix(body, "---\n")
+	if !ok {
+		return "", body
+	}
+	i := strings.Index(rest, "\n---")
+	if i < 0 {
+		return "", body
+	}
+	after := rest[i+len("\n---"):]
+	if after != "" && after[0] != '\n' {
+		return "", body
+	}
+	return rest[:i], strings.TrimLeft(after, "\n")
+}
+
+// frontKey is the value of a plain `key: value` line of the front matter, or empty.
+func frontKey(front, key string) string {
+	for _, l := range strings.Split(front, "\n") {
+		if k, v, ok := strings.Cut(l, ":"); ok && strings.TrimSpace(k) == key {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
 }

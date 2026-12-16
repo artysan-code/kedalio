@@ -1,0 +1,39 @@
+/* Copied from the Kedalio Manifesto style (tokens/tokens.css): the values are not edited here. Fonts: Bricolage Grotesque, SIL OFL 1.1 (OFL-bricolage.txt). */
+/* Kedalio, style "Manifesto". The only source of the values; MANIFESTO.md explains the roles. */
+/* Both are Bricolage Grotesque (SIL OFL 1.1), cut down: display = condensed 800, text = 400 to 700. */
+@font-face { font-family: "Kedalio Display"; src: url("kedalio-display.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Kedalio Text"; src: url("kedalio-text.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  /* inks: drawing only, the same in light and dark */
+  --ink-orange: #FF5A2C; --ink-blue: #1B3CC4; --ink-yellow: #FFCF2E; --ink-night: #1B1530; --paper: #ECEFE8;
+  /* roles, light */
+  --ground: #ECEFE8; --surface: #FBFCF8; --sunken: #E0E4DD;
+  --text: #151B3F; --muted: #4A5076; --line: #C2C8CE; --edge: #6E7599;
+  --accent: #1B3CC4; --accent-hover: #142E99; --on-accent: #FBFCF8; --accent-soft: #DCE2F7;
+  --memory: #FFCF2E; --on-memory: #151B3F; --memory-soft: #FFEDA8;
+  --danger: #A92A0C; --danger-soft: #FBE0D6; --ok: #0B6142; --ok-soft: #D3EADD; --focus: #1B3CC4;
+  /* type */
+  --display: "Kedalio Display", "Arial Narrow", Impact, sans-serif;
+  --sans: "Kedalio Text", system-ui, sans-serif; --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --t-12: .75rem; --t-14: .875rem; --t-16: 1rem; --t-19: 1.1875rem; --t-24: 1.5rem; --t-32: 2rem; --t-48: 3rem; --t-72: 4.5rem; --t-112: 7rem;
+  /* space, shape, movement */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
+  --radius: 4px; --radius-device: 20px; --stroke: 2px; --stroke-poster: 4px; --offset: 4px;
+  --quick: 120ms; --move: 240ms; --spring: cubic-bezier(.2, 1.5, .4, 1); --out: cubic-bezier(.2, .8, .3, 1);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --ground: #11173A; --surface: #1A2150; --sunken: #0C1130;
+  --text: #ECEFE8; --muted: #B3BADB; --line: #343D78; --edge: #7D88C4;
+  --accent: #AFBEFF; --accent-hover: #CBD5FF; --on-accent: #11173A; --accent-soft: #2A347A;
+  --memory: #FFCF2E; --on-memory: #151B3F; --memory-soft: #55481C;
+  --danger: #FFA48C; --danger-soft: #4B2236; --ok: #86DDB4; --ok-soft: #173F4A; --focus: #ECEFE8;
+} }
+:root[data-theme="dark"] {
+  --ground: #11173A; --surface: #1A2150; --sunken: #0C1130;
+  --text: #ECEFE8; --muted: #B3BADB; --line: #343D78; --edge: #7D88C4;
+  --accent: #AFBEFF; --accent-hover: #CBD5FF; --on-accent: #11173A; --accent-soft: #2A347A;
+  --memory: #FFCF2E; --on-memory: #151B3F; --memory-soft: #55481C;
+  --danger: #FFA48C; --danger-soft: #4B2236; --ok: #86DDB4; --ok-soft: #173F4A; --focus: #ECEFE8;
+}
+@media (prefers-reduced-motion: reduce) { :root { --quick: 0ms; --move: 0ms; } }

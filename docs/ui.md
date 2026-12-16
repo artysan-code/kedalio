@@ -3,8 +3,8 @@
 `kedalio-core ui` opens a page in your browser, on your own computer, to read your memory: search, a page with who wrote
 each line and when, the pages it links to and from, what is past its date or not checked for long, the questions the
 memory could not answer, and what your assistants are reading and writing, live. It only reads: it changes nothing in
-the memory. The page has no look yet (plain HTML); the structure and the states of every screen are in
-[ui-states.md](ui-states.md), the decisions and the defences in [0010](adr/0010-the-local-page.md).
+the memory. The page has the Kedalio look (the Manifesto style: two fonts and the octopus's faces are inside the program, so nothing
+is fetched from outside); the screens and their states are in [ui-states.md](ui-states.md), the decisions and the defences in [0010](adr/0010-the-local-page.md).
 
 ```sh
 kedalio-core ui                                  # the data of this computer (as `kedalio-core stdio`)

@@ -1,0 +1,17 @@
+/* Copied from the Kedalio Manifesto style (tokens/components.css). */
+/* The calm parts: what a working screen is made of. No grain, no misregister, no tilt here. */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 400 var(--t-16)/1.5 var(--sans); }
+h1, h2, h3, .display { font-family: var(--display); font-weight: 800; line-height: 1.05; margin: 0; text-wrap: balance; }
+h1 { font-size: var(--t-48); } h2 { font-size: var(--t-32); } h3 { font-size: var(--t-24); }
+a { color: var(--accent); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: var(--stroke) solid var(--accent); border-radius: var(--radius); background: transparent; color: var(--accent); font: 600 var(--t-16)/1 var(--sans); text-decoration: none; cursor: pointer; transition: background var(--quick); }
+.btn:hover { background: var(--accent-soft); }
+.btn.primary { background: var(--accent); color: var(--on-accent); } .btn.primary:hover { background: var(--accent-hover); }
+.btn:disabled { border-color: var(--line); color: var(--muted); background: transparent; cursor: not-allowed; }
+.field { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); background: var(--surface); border: var(--stroke) solid var(--edge); border-radius: var(--radius); color: var(--muted); }
+.field input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; outline: 0; } .field:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; }
+mark { background: linear-gradient(transparent 8%, var(--memory) 8% 92%, transparent 92%); color: var(--on-memory); padding: 0 .18em; margin: 0 -.06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 var(--s2); border-radius: var(--radius); background: var(--sunken); color: var(--text); font-size: var(--t-14); font-weight: 500; }
+.chip.mem { background: var(--memory); color: var(--on-memory); } .chip.danger { background: var(--danger-soft); color: var(--danger); } .chip.ok { background: var(--ok-soft); color: var(--ok); }
