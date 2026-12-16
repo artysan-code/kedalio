@@ -21,19 +21,26 @@ type PluginResult struct {
 	Output string
 }
 
+// listTimeout bounds `claude plugin list`; a test shortens it.
+var listTimeout = 30 * time.Second
+
 // UpdatePlugins updates the plugins of ours that Claude Code has installed. It runs `claude` with explicit arguments (no
 // shell), never installs a plugin that is not there, and reports each failure apart: the binaries are already replaced
-// when this runs. found is false when `claude` is not on PATH.
-func UpdatePlugins(ctx context.Context) (results []PluginResult, found bool) {
+// when this runs. found is false when `claude` is not on PATH. listErr is set when `claude plugin list` failed or timed
+// out: then nobody knows whether a plugin is installed, which is not the same as none being installed.
+func UpdatePlugins(ctx context.Context) (results []PluginResult, found bool, listErr error) {
 	bin, err := exec.LookPath("claude")
 	if err != nil {
-		return nil, false
+		return nil, false, nil
 	}
-	lctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	lctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 	list, err := exec.CommandContext(lctx, bin, "plugin", "list").Output()
 	if err != nil {
-		return nil, true
+		if lctx.Err() != nil {
+			err = fmt.Errorf("`claude plugin list` took longer than %s", listTimeout)
+		}
+		return nil, true, err
 	}
 	have := map[string]bool{}
 	for _, f := range strings.Fields(string(list)) {
@@ -49,7 +56,7 @@ func UpdatePlugins(ctx context.Context) (results []PluginResult, found bool) {
 		r := PluginResult{Name: name, Command: "claude plugin update " + name, Err: err, Output: tail(string(out), 300)}
 		results = append(results, r)
 	}
-	return results, true
+	return results, true, nil
 }
 
 func tail(s string, n int) string {

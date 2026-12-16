@@ -186,3 +186,66 @@ func TestAWrongStampDoesNotSilenceTheNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestAProcessThatEndsBeforeItsRequestCostsAnHourNotTheDay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.db")
+	hold := make(chan struct{})
+	src, n := fakeSource(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-hold // the first process's request never gets an answer in time: its process is gone
+	}))
+	t.Cleanup(func() { close(hold) }) // runs before the server's own cleanup, which waits for this handler
+	now := time.Date(2030, 1, 1, 9, 0, 0, 0, time.UTC)
+	first := NewNotice(openMeta(t, path), "1.8.0", true, src)
+	first.now = func() time.Time { return now }
+	first.Check(ctx)
+	deadline := time.Now().Add(5 * time.Second)
+	for n.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if n.Load() != 1 {
+		t.Fatalf("%d requests from the first", n.Load())
+	}
+
+	good, requests := tagServer(t, "v1.9.0")
+	second := NewNotice(openMeta(t, path), "1.8.0", true, good)
+	second.now = func() time.Time { return now.Add(30 * time.Minute) }
+	second.Check(ctx)
+	second.Wait()
+	if requests() != 0 {
+		t.Fatalf("a request storm: %d requests half an hour later", requests())
+	}
+	second.now = func() time.Time { return now.Add(90 * time.Minute) }
+	second.Check(ctx)
+	second.Wait()
+	if requests() != 1 {
+		t.Fatalf("%d requests an hour and a half later: the day's slot was lost", requests())
+	}
+	// that one succeeded: now it is a day
+	second.now = func() time.Time { return now.Add(5 * time.Hour) }
+	second.Check(ctx)
+	second.Wait()
+	if requests() != 1 {
+		t.Errorf("%d requests after a success", requests())
+	}
+}
+
+func TestCheckDoesNotWaitForTheDatabaseWrite(t *testing.T) {
+	d := openMeta(t, filepath.Join(t.TempDir(), "a.db"))
+	src, _ := tagServer(t, "v1.9.0")
+	n := NewNotice(d, "1.8.0", true, src)
+	// a writer holds the database: the claim waits for it in the background, the session start does not
+	tx, err := d.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec("insert into memory_meta values ('x', 'y')"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	n.Check(ctx)
+	if time.Since(start) > 200*time.Millisecond {
+		t.Errorf("Check took %s", time.Since(start))
+	}
+	tx.Commit()
+	n.Wait()
+}

@@ -223,9 +223,12 @@ aliases and hubs are not followed.
 update` and the notice share the same fixed GitHub URLs (no setting or environment variable changes the host; a test
 reaches a fake one through the HTTP client's transport). The command downloads the archive over https with size and time
 limits, checks it against `SHA256SUMS`, unpacks only the two expected programs under names of its own, runs the new
-core's `-version`, and swaps the two files in place (the old one moved aside, undone if any step fails). The notice, while
-the switch is on, claims the day's request with one conditional upsert on `memory_meta` (`update_checked`, so several
-stdio processes send one request a day between them), asks in the background with a short timeout, keeps the tag it got
+core's `-version`, and swaps the two files in place (one exclusive lock in the folder for the whole run, released by the system if the process
+dies; each new file renamed over the old one, which is kept as `.old` until the pair is whole, or moved aside on Windows;
+undone from what the run recorded if any step fails; a marker file left by a cut-off run makes the next `update` repair the pair). The notice, while
+the switch is on, claims the request in the background with one conditional upsert on `memory_meta` (`update_checked`: it
+holds a stamp that frees the slot in an hour, and only a request that succeeded writes the full day, so several stdio
+processes send one request a day between them and one that ends early costs an hour), asks in the background with a short timeout, keeps the tag it got
 in `update_latest` only if it is a strict `vX.Y.Z`, and a session start words the sentence itself from that version. No
 table or migration was added; neither `update` nor the notice's request sends the version, the address or anything of the owner.
 

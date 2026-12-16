@@ -12,7 +12,8 @@ import (
 // The notice (feature `updates`, off by default) keeps its two facts in memory_meta, the key-value table every version
 // of the core already has, so no migration is needed and the release before still opens the database:
 //
-//	update_checked  when a process last claimed the day's request (RFC 3339, UTC)
+//	update_checked  when the last request that succeeded was made (RFC 3339, UTC); while one is under way it holds a
+//	                stamp an hour from its day's end, so a process that ends first costs an hour, not the day
 //	update_latest   the newest stable tag that request saw (vX.Y.Z)
 //
 // Claiming is one conditional upsert, so several short-lived stdio processes on one database send at most one request
@@ -53,7 +54,7 @@ func (n *Notice) Check(ctx context.Context) string {
 	if n == nil {
 		return ""
 	}
-	n.refreshSoon(ctx)
+	n.refreshSoon()
 	var tag string
 	if err := n.db.QueryRowContext(ctx, "select v from memory_meta where k = ?", keyLatest).Scan(&tag); err != nil {
 		return ""
@@ -75,9 +76,15 @@ func (n *Notice) sentence(latest Version) string {
 	return s + "To update the server: docs/upgrade.md (docker compose pull, then up -d)."
 }
 
-// claim makes this process the one that sends today's request, or reports that another did, or that it is not yet time.
+// slot is what claiming writes: a stamp that lets the next claim through after retryAfter, not after a day. A process
+// that ends before its request does (a short stdio session) then costs one hour, not the day; only a request that
+// succeeded writes the full day.
+func slot(stamp time.Time) time.Time { return stamp.Add(-every + retryAfter) }
+
+// claim makes this process the one that sends the request, or reports that another did (within the last hour, or a
+// request that succeeded within the day), or that it is not yet time.
 func (n *Notice) claim(ctx context.Context, stamp time.Time) bool {
-	now := stamp.UTC().Format(time.RFC3339)
+	now := slot(stamp).UTC().Format(time.RFC3339)
 	old := stamp.Add(-every).UTC().Format(time.RFC3339)
 	future := stamp.Add(time.Hour).UTC().Format(time.RFC3339)
 	// an unreadable or future stamp (a clock that was wrong) must not silence the notice for good: it is claimed over
@@ -93,26 +100,27 @@ func (n *Notice) claim(ctx context.Context, stamp time.Time) bool {
 	return err == nil && rows == 1
 }
 
-func (n *Notice) refreshSoon(ctx context.Context) {
+// refreshSoon does everything, the claim's database write included, in the background: a session start only reads.
+func (n *Notice) refreshSoon() {
 	stamp := n.now()
-	if !n.claim(ctx, stamp) {
-		return
-	}
 	n.wg.Add(1)
 	// not tied to the session's context: the session ends, the request finishes on its own short clock
 	go func() {
 		defer n.wg.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
 		defer cancel()
+		if !n.claim(rctx, stamp) {
+			return
+		}
 		v, err := n.source.Latest(rctx)
 		if err != nil {
-			slog.Info("update check failed", "err", err)
-			// try again in an hour rather than in a day: the stamp is set back by the difference
-			back := stamp.Add(-every + retryAfter).UTC().Format(time.RFC3339)
-			n.db.ExecContext(rctx, "update memory_meta set v = ? where k = ? and v = ?", back, keyChecked, stamp.UTC().Format(time.RFC3339))
+			slog.Info("update check failed", "err", err) // the short slot stands: tried again in an hour
 			return
 		}
 		n.db.ExecContext(rctx, "insert into memory_meta (k, v) values (?, ?) on conflict (k) do update set v = excluded.v", keyLatest, "v"+v.String())
+		// only the process that holds the slot writes the day; one that lost it to a later claim leaves that claim alone
+		n.db.ExecContext(rctx, "update memory_meta set v = ? where k = ? and v = ?",
+			stamp.UTC().Format(time.RFC3339), keyChecked, slot(stamp).UTC().Format(time.RFC3339))
 	}()
 }
 

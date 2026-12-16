@@ -90,10 +90,11 @@ jobs:
           "KEDALIO_BUILD=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # Only what has no Unix file permissions in it: the vault and db tests check owner-only modes, which Windows does not
-      # have. The program itself is run by the next step.
+      # have. core/update is here for its lock and file replacement, which Windows does differently (the tests that run
+      # shell scripts skip themselves there). The program itself is run by the next step.
       - name: tests
         shell: pwsh
-        run: go test ./core/chatimport
+        run: go test ./core/chatimport ./core/update
 
       - name: installer and first start
         shell: pwsh

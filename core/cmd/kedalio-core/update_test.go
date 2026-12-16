@@ -238,3 +238,57 @@ func TestUpdatePluginUpdated(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+func TestUpdateWhenClaudePluginListFailsIsNotNoPluginInstalled(t *testing.T) {
+	asVersion(t, "1.7.0")
+	src, _ := fakeRelease(t, "v1.8.0")
+	env, dir, out, errw := install(t, src, false, "")
+	cdir := t.TempDir()
+	os.WriteFile(filepath.Join(cdir, "claude"), []byte("#!/bin/sh\necho 'not logged in' >&2; exit 3\n"), 0o755)
+	t.Setenv("PATH", cdir)
+	err := runUpdate(context.Background(), []string{"-yes"}, env)
+	if err == nil || !strings.Contains(err.Error(), "could not be checked") {
+		t.Fatalf("err %v: a failed list exits 0", err)
+	}
+	if readFile(t, filepath.Join(dir, "kedalio-core")) != coreScript("1.8.0") || strings.Contains(out.String(), "No Kedalio plugin") {
+		t.Errorf("the program's success was lost, or it says none is installed:\n%s", out)
+	}
+	if !strings.Contains(errw.String(), "Could not check") || !strings.Contains(errw.String(), "claude plugin update kedalio-local@kedalio") {
+		t.Errorf("no manual commands:\n%s", errw)
+	}
+}
+
+func TestUpdateRepairsAMissingRestoreEvenWhenCoreIsTheLatest(t *testing.T) {
+	asVersion(t, "1.8.0")
+	src, _ := fakeRelease(t, "v1.8.0")
+	env, dir, out, _ := install(t, src, false, "")
+	os.WriteFile(filepath.Join(dir, "kedalio-core"), []byte(coreScript("1.8.0")), 0o755)
+	os.Remove(filepath.Join(dir, "kedalio-restore"))
+	if err := runUpdate(context.Background(), []string{"-yes"}, env); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, filepath.Join(dir, "kedalio-restore")) != "restore 1.8.0" {
+		t.Errorf("restore not repaired:\n%s", out)
+	}
+}
+
+func TestUpdateRepairsAnInterruptedPairEvenWhenCoreIsTheLatest(t *testing.T) {
+	asVersion(t, "1.8.0")
+	src, _ := fakeRelease(t, "v1.8.0")
+	env, dir, _, _ := install(t, src, false, "")
+	// what a power cut between the two renames leaves: the new core, the old restore, the marker
+	os.WriteFile(filepath.Join(dir, "kedalio-core"), []byte(coreScript("1.8.0")), 0o755)
+	os.WriteFile(filepath.Join(dir, ".kedalio-update.pending"), []byte("x"), 0o600)
+	if err := runUpdate(context.Background(), []string{"-yes"}, env); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, filepath.Join(dir, "kedalio-restore")) != "restore 1.8.0" {
+		t.Error("restore still the old one")
+	}
+	// and a second run has nothing to do
+	var out bytes.Buffer
+	env.out = &out
+	if err := runUpdate(context.Background(), []string{"-yes"}, env); err != nil || !strings.Contains(out.String(), "Already up to date") {
+		t.Errorf("%v\n%s", err, &out)
+	}
+}

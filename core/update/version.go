@@ -39,8 +39,9 @@ func (v Version) String() string {
 var (
 	buildRe = regexp.MustCompile(`^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
 	tagRe   = regexp.MustCompile(`^v([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$`)
-	// what `git describe --tags --always --dirty` appends to a version after a tag: commits since, g<hash>, -dirty
-	describeRe = regexp.MustCompile(`^[0-9]+-g[0-9a-f]+(-dirty)?$`)
+	// what `git describe --tags --always --dirty` appends to a tag: -<commits>-g<hash> and/or -dirty, after a plain version or
+	// after a prerelease (1.9.0-rc.1-3-gabc1234), so it is looked for at the end of the prerelease part
+	describeRe = regexp.MustCompile(`(^|-)([0-9]+-g[0-9a-f]+(-dirty)?|dirty)$`)
 )
 
 func fromMatch(m []string) Version {

@@ -56,7 +56,11 @@ deletes the volume.
 and asks before it changes anything (`-yes` skips the question, `-check` only prints the two versions). It downloads
 the archive for your computer from the project's GitHub release, checks it against `SHA256SUMS`, runs the new
 `kedalio-core -version`, and only then replaces `kedalio-core` and `kedalio-restore` next to the running program, both or
-neither. It never goes back to an older version, never opens the database (the new core migrates it on its first
+neither: if a step fails, what it did is undone. Only one update runs in a folder at a time (a second says so and changes
+nothing). A power cut or a kill between the two replacements is the one thing that cannot be undone by the program: it
+can leave the new `kedalio-core` beside the old `kedalio-restore` (each replacement is atomic, the pair is not; on Windows
+a program may be missing for an instant). Run `kedalio-core update` again: it notices the unfinished update, or a missing
+`kedalio-restore`, even when `kedalio-core` is already the latest release, and completes the pair. It never goes back to an older version, never opens the database (the new core migrates it on its first
 start, as above), and refuses, printing the commands to run instead, when the program lives in a container, belongs to a
 package manager or sits in a folder you cannot write. A development build (`dev`) is not compared. If `claude` is on
 your PATH and the `kedalio-local` or `kedalio-server` plugin is installed, it then runs `claude plugin update` for it;

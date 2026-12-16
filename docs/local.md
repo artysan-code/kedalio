@@ -137,8 +137,8 @@ gets SIGINT or SIGTERM; the database is then closed cleanly.
 - Backups run only with `-backup-dir <folder>`: an encrypted copy there when the last is older than `-backup-every`
   (a day), the newest `-backup-keep` kept. Put the folder on another disk. There are no offsite (S3) flags in stdio
   mode; copy the folder yourself, or run a server for that.
-- Nothing listens on a port and nothing leaves the computer unless you set an embeddings URL or a source URL is fetched
-  by a tool call.
+- Nothing listens on a port and nothing leaves the computer unless you set an embeddings URL, a source URL is fetched
+  by a tool call, you run `kedalio-core update`, or you turned on the `updates` switch (off by default).
 
 Stdout carries the protocol only; every log line goes to stderr.
 

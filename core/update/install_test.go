@@ -125,14 +125,23 @@ func untouched(t *testing.T, dir string) {
 	if read(t, filepath.Join(dir, "kedalio-core")) != script("1.7.0") || read(t, filepath.Join(dir, "kedalio-restore")) != "old restore" {
 		t.Error("the old pair was changed")
 	}
-	left, _ := os.ReadDir(dir)
-	if len(left) != 2 {
-		var names []string
-		for _, e := range left {
-			names = append(names, e.Name())
-		}
-		t.Errorf("leftovers: %v", names)
+	if left := leftovers(dir); len(left) != 0 {
+		t.Errorf("leftovers: %v", left)
 	}
+}
+
+// leftovers lists what is in dir besides the two programs and the empty lock file, which stays by design.
+func leftovers(dir string) []string {
+	var out []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		switch e.Name() {
+		case "kedalio-core", "kedalio-restore", lockName:
+		default:
+			out = append(out, e.Name())
+		}
+	}
+	return out
 }
 
 var v190 = Version{Major: 1, Minor: 9}
@@ -148,7 +157,7 @@ func TestInstallReplacesThePair(t *testing.T) {
 	if read(t, filepath.Join(dir, "kedalio-core")) != script("1.9.0") || !strings.Contains(read(t, filepath.Join(dir, "kedalio-restore")), "restore 1.9.0") {
 		t.Error("the pair is not the new one")
 	}
-	if left, _ := os.ReadDir(dir); len(left) != 2 {
+	if left := leftovers(dir); len(left) != 0 {
 		t.Errorf("leftovers in %v", left)
 	}
 }
@@ -270,8 +279,8 @@ func TestInterruptedReplacementKeepsTheOldPair(t *testing.T) {
 	needUnix(t)
 	a := tarGz(t, release("1.9.0")...)
 	src, _ := releaseServer(t, a, sumsOf("kedalio-linux-amd64.tar.gz", a))
-	// the calls of swap, in order: core aside, core in, restore aside, restore in; each one in turn fails
-	for fail := 1; fail <= 4; fail++ {
+	// the renames of swap outside Windows, in order: core in, restore in; each one in turn fails
+	for fail := 1; fail <= 2; fail++ {
 		t.Run(fmt.Sprint("call ", fail), func(t *testing.T) {
 			calls := 0
 			old := rename
@@ -335,6 +344,6 @@ func TestSweepRemovesLeftovers(t *testing.T) {
 	dir := folder(t)
 	os.WriteFile(filepath.Join(dir, "kedalio-core.old"), []byte("x"), 0o755)
 	os.MkdirAll(filepath.Join(dir, ".kedalio-update-123"), 0o755)
-	Sweep(dir, "linux")
+	sweep(dir, Names("linux"))
 	untouched(t, dir)
 }
