@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -167,32 +166,84 @@ func TestMapReadsTheGraphOnceForThePageAndItsData(t *testing.T) {
 	if len(m.calls) != 2 {
 		t.Errorf("an old graph was not read again: %d reads", len(m.calls))
 	}
-	p.get("/map/data?folder=projects")
-	if len(m.calls) != 3 || m.calls[2].Folder != "projects" {
-		t.Errorf("a folder is its own reading: %+v", m.calls)
+}
+
+// more pages than the Map takes is a Map of the best-linked ones, said to be a part, never a Map that fails; the saved
+// views of the core are not pages of the owner's and are not on it
+func TestReaderGraphKeepsTheBestLinkedAndLeavesOutViews(t *testing.T) {
+	var nodes, links []string
+	n := maxGraph + 100
+	for i := 0; i < n; i++ {
+		nodes = append(nodes, fmt.Sprintf(`["area/p%d.md","P%d","2026-01-01",%d]`, i, i, i%50))
+		if i > 0 {
+			links = append(links, fmt.Sprintf("[%d,%d]", i, i-1))
+		}
+	}
+	nodes = append(nodes, `["views/today.md","Today","2026-01-01",9999]`, `["views/due.md","Due","2026-01-01",9999]`)
+	links = append(links, fmt.Sprintf("[%d,0]", n), fmt.Sprintf("[%d,3]", n+1))
+	raw := `{"nodes":[` + strings.Join(nodes, ",") + `],"links":[` + strings.Join(links, ",") + `],"total":` + strconv.Itoa(n+2) + `,"more":false}`
+	r := &Reader{c: &mapCaller{graph: raw}, Caps: Caps{Graph: true}}
+	g, err := r.Graph(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Nodes) != maxGraph || !g.More || g.Total != n {
+		t.Fatalf("nodes %d more %v total %d", len(g.Nodes), g.More, g.Total)
+	}
+	zeros := 0
+	for _, x := range g.Nodes {
+		if strings.HasPrefix(x.Path, "views/") {
+			t.Fatalf("a saved view is on the Map: %s", x.Path)
+		}
+		if x.Degree == 0 {
+			zeros++
+		}
+	}
+	// degrees 0..49, 102 pages of each: the 100 left out are of degree 0, so two of them stay
+	if zeros != 2 {
+		t.Errorf("%d pages of degree 0 stayed: the least linked go first", zeros)
+	}
+	for _, l := range g.Links {
+		if l[0] < 0 || l[1] < 0 || l[0] >= len(g.Nodes) || l[1] >= len(g.Nodes) {
+			t.Fatalf("a link out of range: %v", l)
+		}
+	}
+	// a view only: nothing on the Map
+	r.c = &mapCaller{graph: `{"nodes":[["views/today.md","Today","2026-01-01",0]],"links":[],"total":1}`}
+	if g, err := r.Graph(context.Background(), ""); err != nil || len(g.Nodes) != 0 || g.Total != 0 {
+		t.Errorf("a memory of views only: %+v %v", g, err)
 	}
 }
 
-func TestMapDataSearchKeepsOnlyPages(t *testing.T) {
+// with nothing in the log the cursor is now, not 0: with 0 the next answer would again be «the first one» and the first
+// event after it would never pulse
+func TestMapEventsCursorWithAnEmptyLogIsNow(t *testing.T) {
 	m := &mapCaller{graph: mapSample}
 	p := mapServer(t, m)
 	var out struct {
 		Status string
-		Hits   []string
+		Cursor int64
 	}
-	json.Unmarshal(p.get("/map/data?q="+url.QueryEscape("fatture")).Body.Bytes(), &out)
-	if out.Status != "ready" || len(out.Hits) != 2 || out.Hits[0] != "projects/invoices.md" {
-		t.Errorf("hits: %+v", out)
+	json.Unmarshal(p.get("/map/events").Body.Bytes(), &out)
+	if out.Status != "ready" || out.Cursor <= 0 || time.Now().Unix()-out.Cursor > 5 {
+		t.Errorf("an empty log: %+v", out)
 	}
-	if len(m.calls) != 0 {
-		t.Error("a search read the whole graph")
-	}
-	for _, q := range []string{"", strings.Repeat("x", maxQuery+1)} {
-		out.Status = ""
-		json.Unmarshal(p.get("/map/data?q="+url.QueryEscape(q)).Body.Bytes(), &out)
-		if q != "" && out.Status != "error" {
-			t.Errorf("a query of %d characters: %+v", len(q), out)
-		}
+}
+
+// the page's own readings (the log, the graph, the recent list) are not what the activity screen is about
+func TestActivityLeavesOutThePagesOwnReadings(t *testing.T) {
+	now := time.Now().UTC().Format(time.RFC3339)
+	m := &mapCaller{activity: []Activity{
+		{At: now, By: "oauth:Kedalio page", Tool: "memory_list", Op: "activity"},
+		{At: now, By: "oauth:Kedalio page", Tool: "memory_list", Op: "graph"},
+		{At: now, By: "oauth:Kedalio page", Tool: "memory_list"},
+		{At: now, By: "oauth:Claude Code", Tool: "memory_recall", Op: "search"},
+		{At: now, By: "oauth:Claude Code", Tool: "memory_read", Paths: []string{"garden.md"}},
+	}}
+	r := &Reader{c: m, Caps: Caps{Activity: true}}
+	rows, err := r.Activity(context.Background(), 50)
+	if err != nil || len(rows) != 2 || rows[0].Tool != "memory_recall" || rows[1].Tool != "memory_read" {
+		t.Errorf("%+v %v", rows, err)
 	}
 }
 
@@ -248,8 +299,7 @@ func TestMapOnlyReadsAndNeverChoosesATool(t *testing.T) {
 	r.Caps.Graph = true
 	p := newPage(t, fixtureHub(r))
 	p.enter()
-	for _, path := range []string{"/map", "/map/data", "/map/data?folder=" + url.QueryEscape(`x","what":"due`), "/map/data?q=" + url.QueryEscape(`"},{"op":"write"`),
-		"/map/events", "/map/events?since=7"} {
+	for _, path := range []string{"/map", "/map/data", "/map/events", "/map/events?since=7"} {
 		p.get(path)
 	}
 	for _, c := range rec.tools {

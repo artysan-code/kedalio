@@ -35,32 +35,10 @@ func (s *Server) graph(ctx context.Context, rd *Reader, folder string) (*GraphDa
 	return g, err
 }
 
-// folderParam is the folder a request names: a short path, or nothing.
-func folderParam(r *http.Request) string {
-	f := strings.Trim(r.URL.Query().Get("folder"), "/")
-	if len(f) > maxPath || strings.ContainsAny(f, "\x00\r\n") {
-		return ""
-	}
-	return f
-}
-
-// mapData is the graph or, with q, the pages a search finds: one compact JSON answer with the screens' status words.
+// mapData is the graph of the whole memory: one compact JSON answer with the screens' status words.
 func (s *Server) mapData(w http.ResponseWriter, r *http.Request) {
 	s.jsonScreen(func(ctx context.Context, rd *Reader, r *http.Request) (map[string]any, string, error) {
-		if q, ok := r.URL.Query()["q"]; ok {
-			f, err := rd.Search(ctx, firstOf(q), 50)
-			if err != nil {
-				return nil, "", err
-			}
-			hits := []string{}
-			for _, x := range f {
-				if x.Path != "" {
-					hits = append(hits, x.Path)
-				}
-			}
-			return map[string]any{"hits": hits}, "", nil
-		}
-		g, err := s.graph(ctx, rd, folderParam(r))
+		g, err := s.graph(ctx, rd, "")
 		if err != nil {
 			return nil, "", err
 		}
@@ -72,13 +50,6 @@ func (s *Server) mapData(w http.ResponseWriter, r *http.Request) {
 		}
 		return map[string]any{"nodes": g.rowsOf(), "links": links, "total": g.Total, "more": g.More}, empty, nil
 	})(w, r)
-}
-
-func firstOf(v []string) string {
-	if len(v) == 0 {
-		return ""
-	}
-	return v[0]
 }
 
 // mapEvent is a page an assistant just read or wrote.
@@ -156,6 +127,9 @@ func (s *Server) mapEvents(w http.ResponseWriter, r *http.Request) {
 					events = append(events, mapEvent{Path: p, Kind: kind, By: who, At: ts, Text: text.String()})
 				}
 			}
+		}
+		if cursor == 0 {
+			cursor = s.now().Unix() // an empty log: «now», so that the first thing after this answer is not taken for it
 		}
 		return map[string]any{"cursor": cursor, "events": events}, "", nil
 	})(w, r)

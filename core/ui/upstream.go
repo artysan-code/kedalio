@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -163,7 +166,7 @@ type Found struct {
 // Search is memory_recall in search mode: by words (and by meaning when the core has an embeddings server).
 func (r *Reader) Search(ctx context.Context, q string, limit int) ([]Found, error) {
 	q = strings.TrimSpace(q)
-	if q == "" || len(q) > maxQuery {
+	if !validQuery(q) {
 		return nil, errQuery
 	}
 	var out struct {
@@ -173,6 +176,93 @@ func (r *Reader) Search(ctx context.Context, q string, limit int) ([]Found, erro
 		return nil, err
 	}
 	return out.Results, nil
+}
+
+// validQuery: 1 to maxQuery characters (the field's maxlength counts characters, not bytes), no control character: the
+// same refusal as checkPath's, before anything goes to the core.
+func validQuery(q string) bool {
+	n := utf8.RuneCountInString(q)
+	if q == "" || n > maxQuery || !utf8.ValidString(q) {
+		return false
+	}
+	return !strings.ContainsFunc(q, unicode.IsControl)
+}
+
+// recallBudget is the tokens a question asks of the memory: a few passages to show, not an answer to write.
+const (
+	recallBudget  = 1200
+	recallWindow  = 160 // characters of a page's body shown when the memory gave no passage for it
+	recallMaxHits = 20
+)
+
+// Recall is memory_recall in its default mode, the one assistants use: the pages for a question, each with the passages
+// the memory chose. One call, one line of the log. A page with no passage shows a window of its body around the first
+// word asked for, or its beginning; a document of a collection has no page to open and is left out.
+func (r *Reader) Recall(ctx context.Context, q string) ([]Found, error) {
+	q = strings.TrimSpace(q)
+	if !validQuery(q) {
+		return nil, errQuery
+	}
+	var out struct {
+		Pages []struct {
+			Path     string `json:"path"`
+			Title    string `json:"title"`
+			By       string `json:"by"`
+			Kind     string `json:"kind"`
+			Body     string `json:"body"`
+			Origin   string `json:"origin"`
+			Passages []struct {
+				Text string `json:"text"`
+			} `json:"passages"`
+		} `json:"pages"`
+	}
+	if err := r.get(ctx, "memory_recall", protocol.MemoryRecall{Query: q, Budget: recallBudget}, &out); err != nil {
+		return nil, err
+	}
+	re := queryRegexp(q)
+	found := []Found{}
+	for _, p := range out.Pages {
+		if p.Path == "" || len(found) >= recallMaxHits {
+			continue
+		}
+		f := Found{Path: p.Path, Title: p.Title, By: p.By, Kind: p.Kind, Origin: p.Origin}
+		// the first passage that has one of the words, else the first: the memory ranks them
+		for _, ps := range p.Passages {
+			if f.Excerpt == "" || (re != nil && re.MatchString(ps.Text) && !re.MatchString(f.Excerpt)) {
+				f.Excerpt = ps.Text
+			}
+		}
+		if strings.TrimSpace(f.Excerpt) == "" {
+			f.Excerpt = bodyWindow(p.Body, re, recallWindow)
+		}
+		found = append(found, f)
+	}
+	return found, nil
+}
+
+// bodyWindow is about n characters of a page's text around the first match of re, or from its beginning.
+func bodyWindow(body string, re *regexp.Regexp, n int) string {
+	_, text := splitFront(body)
+	text = strings.Join(strings.Fields(text), " ")
+	rs := []rune(text)
+	if len(rs) <= n {
+		return text
+	}
+	start := 0
+	if re != nil {
+		if m := re.FindStringIndex(text); m != nil {
+			start = max(0, utf8.RuneCountInString(text[:m[0]])-n/3)
+		}
+	}
+	end := min(len(rs), start+n)
+	out := string(rs[start:end])
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(rs) {
+		out += "…"
+	}
+	return out
 }
 
 // Recent lists the newest pages, optionally under a folder.
@@ -389,10 +479,11 @@ func (r *Reader) Activity(ctx context.Context, limit int) ([]Activity, error) {
 	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "activity", Limit: maxLimit}, &out); err != nil {
 		return nil, err
 	}
-	// the page's own reading of the log is a line of the log: shown, the list would only ever show its own polling
+	// the page's own readings (the log, the graph, the recent list) are lines of the log: shown, the list would only ever show
+	// its own polling
 	rows := out.Activity[:0]
 	for _, a := range out.Activity {
-		if a.Tool == "memory_list" && a.Op == "activity" {
+		if a.Tool == "memory_list" && (a.Op == "activity" || a.Op == "graph" || a.Op == "") {
 			continue
 		}
 		rows = append(rows, a)
