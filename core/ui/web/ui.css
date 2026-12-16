@@ -1,0 +1,21 @@
+/* Placeholder: the look is decided elsewhere (docs/adr/0010-the-local-page.md). Structure only. */
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 64rem;
+  margin: 1rem auto;
+  padding: 0 1rem;
+}
+pre,
+.line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+table {
+  border-collapse: collapse;
+}
+td,
+th {
+  padding: 0.15rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}

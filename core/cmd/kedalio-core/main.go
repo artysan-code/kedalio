@@ -24,6 +24,11 @@
 // `kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` browses the memory in a terminal (search, open a page,
 // follow its links and backlinks, stats, audits); it reads only, and also runs inside the container (docs/browse.md).
 //
+// `kedalio-core ui [-data dir | -server https://host [-bearer-env NAME]] [-no-open]` opens a page in the browser on this
+// computer, read only: search, a page with who wrote each line, neighbours, what to check again, questions without an
+// answer, live activity. It speaks MCP like any client, to a child `stdio` or to a server's /mcp after the normal sign-in
+// (docs/ui.md, ADR 0010).
+//
 // `kedalio-core export [-data dir] -out <folder>` writes every page as a Markdown file with projects.json and a manifest
 // (sha256 per file) into a new or empty folder; it may run while the core does.
 //
@@ -107,6 +112,14 @@ func main() {
 	// `kedalio-core clients …` manages the OAuth clients of an instance's data folder and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "clients" {
 		if err := runClients(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// `kedalio-core ui` opens a read-only page on this computer, on the local data or on a server, and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "ui" {
+		if err := runUI(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
