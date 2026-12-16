@@ -42,7 +42,7 @@ Say what it shows and no more; a line shown as unknown has no author to name.
 To see what the memory could not answer, call `memory_list` with `what` `unanswered`: the questions of recalls that found nothing,
 equal ones grouped with their count and last day. `what` `activity` lists the latest calls of the core's log (who, tool, pages,
 outcome, never any content). `what` `graph` is the whole memory as a map would draw it (pages and the links between them, never
-text; `folder`, `limit` up to 1000 (5000 without), `more` when the least linked were left out). Without a `limit` the graph can be very large (up to 5000 pages, about 400 KB): an assistant passes a small `limit`; the whole answer is for the owner's local page. All three are for the owner's own client only. The user turns it off with `settings_set` key
+text; `folder`, `limit` up to 1000 (5000 without), `more` when the least linked were left out). Without a `limit` the graph can be very large (up to 5000 pages, about 400 KB): an assistant passes a small `limit`; the whole answer is for the owner's local page. `graph` is for the owner's local client at any permission, read-only included, never for a cloud client, the nightly upkeep or a named token; `activity` and `unanswered` only for the owner with full access. The user turns it off with `settings_set` key
 `activity`: `{"log": false}` stops the log and clears it, `{"questions": false}` clears the stored questions and keeps no more.
 
 To see which pages need a look, call `memory_list` with `what` `due` (`folder` and `limit` narrow it): `expired` pages are past

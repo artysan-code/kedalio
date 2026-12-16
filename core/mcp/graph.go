@@ -11,9 +11,11 @@ const graphMax = 5000
 
 // listGraph is memory_list what=graph: the memory as a map draws it, in one compact answer. Pages are
 // [path, title, day, links], the links are [from, to] indexes into the pages, so a thousand pages are about 100 KB. No
-// page text. The owner's reading, like the activity log: only the owner's own full-scope local client.
+// page text. For the owner and any local OAuth client, read scope included: it shows nothing a read-scope client cannot
+// already read page by page. Refused to cloud clients, the upkeep and named tokens, before any data is read. (The
+// activity log stays the owner's full-scope reading.)
 func (s *Server) listGraph(ctx context.Context, folder string, limit int) (any, error) {
-	if s.policyOf(ctx) != nil {
+	if !s.policyOf(ctx).readsGraph() {
 		return nil, refusal("what", "graph is the owner's reading, not for this client", "leave it to the owner's own client")
 	}
 	if limit <= 0 {

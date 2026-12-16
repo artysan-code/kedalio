@@ -22,6 +22,8 @@ type policy struct {
 	// inbox for the owner, marked as its own (remember, append to the inbox), and the nightly upkeep does not place it
 	level level
 	waits bool
+	// local: an OAuth client that redirects only to this computer (set by compose); no token's policy is local
+	local bool
 	// write and task, when set, judge memory_write and tasks_save before they run: nil lets everything through
 	write func(s *Server, ctx context.Context, a protocol.MemoryWrite) error
 	// source judges memory_sources before it runs (ingest only: the other policies may call it whole or not at all)
@@ -62,6 +64,10 @@ func (s *Server) policyOf(ctx context.Context) *policy {
 	}
 	return nil
 }
+
+// readsGraph is whether the caller may ask for memory_list what=graph: the owner and every local OAuth client, at any
+// scope (the graph shows nothing a read-scope client cannot read page by page). Never a cloud client, the upkeep or a token.
+func (p *policy) readsGraph() bool { return p == nil || p.local }
 
 // waitsForOwner is whether what the caller leaves in the memory waits in the inbox for the owner.
 func (s *Server) waitsForOwner(ctx context.Context) bool {

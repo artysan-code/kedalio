@@ -10,7 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### New
 
 - The page of `kedalio-core ui` is now a question field with your memory behind it as a living 3D map: ask, and the pages found light up on the map; click outside and the map comes into focus (one colour per area, depth, names always readable, rotate, zoom, pick a point). The screens (pages, what to check, unanswered, activity) are reached from under the question or with Ctrl K, and every screen has a list instead of the drawing. In the language of your memory (English and Italian).
-- Ask for the whole memory as a map of pages and the links between them (`memory_list` with `graph`, no page text), for your own client only.
+- Ask for the whole memory as a map of pages and the links between them (`memory_list` with `graph`, no page text), for your own client, read-only access is enough.
 - `kedalio-core update` replaces the program with the latest release after asking (`-check` only compares, `-yes` skips the question), checking the download against `SHA256SUMS`, and updates the Claude Code plugin if it finds one.
 - An `updates` switch, off until you turn it on: a session start says when a newer release exists, asking GitHub once a day at most and sending nothing about you.
 - A `people` switch, off until you turn it on, for two people who share one assistant account: a page of your words (`me/who-is-speaking`) says who they are, and the assistant works out who is speaking, asks once when it cannot, and keeps each one's facts on their own pages. It keeps memories apart and hides nothing.

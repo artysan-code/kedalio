@@ -170,7 +170,7 @@ func init() {
 // a cloud client also only those a cloud client may call. What it writes to the memory waits for the owner, unless it is
 // a local client at full.
 func compose(l level, remote bool) *policy {
-	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true}
+	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, local: !remote}
 	var names []string
 	for name, t := range catalog {
 		if t.scope.lowest() <= l && (!remote || t.cloud) {

@@ -39,7 +39,7 @@ vuln | vuln-strict)
   # is only printed. vuln-strict (the scheduled vuln.yml): any non-zero exit fails, "did not complete" included, so an
   # unreachable database is a red run, not a silent pass.
   status=0
-  go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./... || status=$?
+  go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./... || status=$?
   if ((status == 3)); then
     exit 1
   elif [[ "$1" == vuln-strict ]] && ((status != 0)); then
