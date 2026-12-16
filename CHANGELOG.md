@@ -14,6 +14,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 - Ask who wrote each line of a page and on what day (`memory_read` with `authors`), worked out from the versions already kept.
 
+### Improved
+
+- Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
+
 ## 1.7.0 (2026-12-09)
 
 In short: a [[link]] now reaches a page by its other names too, not only by its path or file name.

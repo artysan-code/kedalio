@@ -72,3 +72,13 @@ func TestRecallTakesItsWeightsFromTheOptionsAndDefaultsWithoutThem(t *testing.T)
 		t.Errorf("FullMax 1 gave %d pages in full", len(a.Pages))
 	}
 }
+
+func TestWeightsOfTheFinalOrderHaveTheirDefaultsAndCanBeSetByName(t *testing.T) {
+	if DefaultRecallWeights.TitleBonus != 0.8 || DefaultRecallWeights.SeedBoost != 0.3 {
+		t.Errorf("defaults: title %v, seed %v", DefaultRecallWeights.TitleBonus, DefaultRecallWeights.SeedBoost)
+	}
+	w, err := DefaultRecallWeights.With(map[string]float64{"titlebonus": 0.3, "SeedBoost": 0})
+	if err != nil || w.TitleBonus != 0.3 || w.SeedBoost != 0 {
+		t.Errorf("got %+v, %v", w, err)
+	}
+}

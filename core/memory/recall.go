@@ -75,7 +75,16 @@ type RecallWeights struct {
 	HubFocus float64
 	// FolderAka: a hub's aka that the question holds counts as held by the pages of the hub's folder, which lifts the
 	// ones that hold the question's other words; the share of the hub's weight such a page starts from (0: off).
-	FolderAka                  float64
+	FolderAka float64
+	// TitleBonus is the share a page's score grows by when its title holds all the query's words (less by its share of
+	// them): enough to settle a close call, not to put a page that holds few of the words over one that holds them all.
+	// 0.3 until 2026-12-16; 0.8 moved three real answers up and none down on the three eval sets (plateau 0.6 to 1.0,
+	// 1.2 moves one down).
+	TitleBonus float64
+	// SeedBoost: a page the search itself found counts this much more, by its seed weight, in the final order. The
+	// activation alone lets a hub that many seeds link to pass the page the search ranked first (0: off). Moved four
+	// answers up and none down at 0.3 (0.45 and over move one down).
+	SeedBoost                  float64
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -102,6 +111,8 @@ var DefaultRecallWeights = RecallWeights{
 	CoverageWeight: 0.5,
 	HubFocus:       1,
 	FolderAka:      0.9,
+	TitleBonus:     0.8,
+	SeedBoost:      0.3,
 	Seeds:          15,
 	FullMax:        4,
 	RelatedMax:     6,
@@ -114,9 +125,6 @@ const (
 	// meaningTimeout is how long recall waits for the model before it goes on with the words: longer than a search's,
 	// because a recall that loses the meaning lane may then say "nothing relevant" about what the memory holds.
 	meaningTimeout = 10 * time.Second
-	// titleBonus is the share a page's score grows by when its title holds all the query's words (less by its share of
-	// them): enough to settle a close call, not to put a page that holds few of the words over one that holds them all.
-	titleBonus = 0.3
 	// namedInside is the weight of a page named by a run of words inside a longer question, over the best hit's 1: it
 	// leads the pack, yet a specific child of it the question also asks for (found by its own words) comes next to it.
 	namedInside = 1.5
@@ -1301,6 +1309,8 @@ type RecallOptions struct {
 	TaskGroups func(ctx context.Context) (map[string]string, error)
 	// Weights replace DefaultRecallWeights; nil: the defaults. Only the evaluation sets it.
 	Weights *RecallWeights
+	// Trace, when set, is filled with why each page came in or stayed out. Only the evaluation sets it.
+	Trace *RecallTrace
 }
 
 // nameCandidates are the page names a query may be: the whole of it when it reads like a name, then the runs of two or
@@ -1461,22 +1471,30 @@ func (run *recallRun) seedsFromQuestion() error {
 	if err != nil {
 		return err
 	}
-	if err := run.nameSeed(); err != nil {
+	if err := run.seedStage("name", run.nameSeed); err != nil {
 		return err
 	}
 	if err := run.pruneSeeds(cosines); err != nil {
 		return err
 	}
-	if err := run.focusHubs(); err != nil {
+	if err := run.seedStage("focus", run.focusHubs); err != nil {
 		return err
 	}
-	if err := run.liftChildren(); err != nil {
+	if err := run.seedStage("lift", run.liftChildren); err != nil {
 		return err
 	}
 	if run.window != nil {
-		return run.windowSeeds()
+		return run.seedStage("window", run.windowSeeds)
 	}
 	return nil
+}
+
+// seedStage runs a stage that changes the seeds and, when the evaluation traces the recall, says what it changed.
+func (run *recallRun) seedStage(name string, f func() error) error {
+	before := run.seedWeights()
+	err := f()
+	run.traceSeeds(name, before)
+	return err
 }
 
 // coverOf is how many of the query's words the page holds.
@@ -1627,14 +1645,25 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		run.documents = append(run.documents, *p)
 	}
 	cosines := map[int]*float64{}
+	tr := run.opts.Trace
 	for k, r := range found.Results {
-		if r.Document != nil || scores[k] < w.SeedMin*top {
+		if r.Document != nil {
+			continue
+		}
+		if scores[k] < w.SeedMin*top {
+			tr.add("search", r.Path, "dropped", "found, but its score %.4f is under SeedMin (%.2f) of the best %.4f", scores[k], w.SeedMin, top)
 			continue
 		}
 		i, ok := g.index[r.Path]
 		if !ok || !seedable(r.Path, run.kindOf[r.Path], r.Words, inbox) {
+			tr.add("search", r.Path, "dropped", "found, but not seedable (a page of the inbox or of a kind that does not seed)")
 			continue
 		}
+		by := "words"
+		if r.Meaning {
+			by = "meaning"
+		}
+		tr.add("search", r.Path, "seed", "weight %.2f, found by %s", scores[k]/top, by)
 		run.seeds.set(i, scores[k]/top)
 		if r.Meaning {
 			run.byMeaning[i] = true
@@ -1686,10 +1715,14 @@ func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
 			return err
 		}
 	}
+	before := run.seedWeights()
 	if len(terms) > 1 {
 		run.seeds = dropPartial(g, run.seeds, cover, len(terms), run.byMeaning, run.pinned)
 	}
+	run.traceSeeds("prune:partial", before)
+	before = run.seedWeights()
 	run.seeds = dropStranded(g, run.seeds, run.pinned, w.Strong, cover)
+	run.traceSeeds("prune:stranded", before)
 	// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
 	// time (its words are «cambiato», «settimana»: the episodes answer)
 	if run.pinned == noSeed && run.window == nil && run.seeds.size() > 0 && !run.meaningMissing {
@@ -1703,7 +1736,9 @@ func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
 			fs = append(fs, floorSeed{cover[i], cosines[i], namesTerm(g.nodes[i], run.titleOf[g.nodes[i]], terms)})
 		}
 		if belowFloor(fs, len(terms), w.FloorWords, cutoff) {
+			before = run.seedWeights()
 			run.seeds = newSeeds()
+			run.traceSeeds("prune:floor", before)
 			run.notes = append(run.notes, "nothing relevant")
 		}
 	}
@@ -2012,7 +2047,10 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 		// the page the question is about carries its subject in the title: a hub, a person, over a sub-page, a log or a
 		// note that only says the words more often
 		if len(queryTerms) > 0 {
-			f += titleBonus * float64(coverage(run.titleOf[path], queryTerms)) / float64(len(queryTerms))
+			f += w.TitleBonus * float64(coverage(run.titleOf[path], queryTerms)) / float64(len(queryTerms))
+		}
+		if w.SeedBoost > 0 && run.seeds.has(i) {
+			f *= 1 + w.SeedBoost*math.Min(1, run.seeds.w[i])
 		}
 		if _, ok := records[path]; ok {
 			f = recordShare
@@ -2047,7 +2085,9 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 		}
 		return scored[a] > scored[b]
 	})
-	return r, preferChildren(order, run.lift), nil
+	order = preferChildren(order, run.lift)
+	run.traceRanking(order, r)
+	return r, order, nil
 }
 
 // assemble fills the budget: the documents first, then the pages in full, then the related lines.
@@ -2139,8 +2179,10 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 	w, g := run.w, run.g
 	pages := []RecallPage{}
 	shown := map[int]bool{}
+	tr := run.opts.Trace
 	for _, i := range order {
 		if len(pages) >= w.FullMax {
+			tr.add("full", g.nodes[i], "stopped", "FullMax (%d) pages are in full already", w.FullMax)
 			break
 		}
 		// a document answers better than the pages: a page the search held under docPageShare of the document's score
@@ -2148,6 +2190,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		// document's own page, it stays; so does the best counted page (seed weight 1), or a document leading it by more than
 		// 1/docPageShare would leave the pack without a page in full
 		if _, isHub := hubs[g.nodes[i]]; run.docLead > 1 && i != run.pinned && !isHub && run.seeds.w[i] < 1 && run.pageScore[g.nodes[i]]/run.docBest < docPageShare {
+			tr.add("full", g.nodes[i], "skipped", "a document leads the pack and the search held this page under docPageShare of its score")
 			continue
 		}
 		d, err := run.rc.get(g.nodes[i])
@@ -2166,6 +2209,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		// a page that does not fit ends the pages in full: `order` is relevance, and a smaller page after it (often a task)
 		// must not take the place of the one that did not fit. It leads the related lines, with the rest.
 		if len(pages) > 0 && Tokens(body) > room {
+			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", Tokens(body), room)
 			break
 		}
 		cutBody, wasCut := cutTo(body, max(room, 200))
@@ -2183,6 +2227,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			used += p.cost()
 		}
 		shown[i] = true
+		tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
 	}
 	return pages, shown, used, nil
 }
@@ -2200,6 +2245,7 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 	}
 	for _, i := range append(append([]int(nil), run.inWindow...), order...) {
 		if len(related) >= w.RelatedMax {
+			run.opts.Trace.add("related", g.nodes[i], "stopped", "RelatedMax (%d) lines are listed already", w.RelatedMax)
 			break
 		}
 		if shown[i] {
@@ -2215,6 +2261,7 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 		if d.Kind == KindEpisode {
 			episodes++
 			if episodes > episodesMax {
+				run.opts.Trace.add("related", d.Path, "skipped", "more than %d diary days", episodesMax)
 				continue
 			}
 		}
@@ -2249,9 +2296,11 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 		}
 		cost := sent + 5
 		if used+cost > run.budget {
+			run.opts.Trace.add("related", d.Path, "skipped", "the line costs %d tokens, %d left of the budget", cost, run.budget-used)
 			continue
 		}
 		related = append(related, item)
+		run.opts.Trace.add("related", d.Path, "related", "line %d of %d", len(related), w.RelatedMax)
 		used += cost
 		shown[i] = true
 	}
