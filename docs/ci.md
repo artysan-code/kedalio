@@ -29,7 +29,7 @@ both, together with the Go modules.
 - **release**: `kedalio-core` and `kedalio-restore` for linux, darwin and windows on amd64 and arm64
   (`kedalio-<os>-<arch>.tar.gz`, `.zip` for windows, each with `LICENSE` and `README.md`; the names carry no version),
   plus `compose.yaml` with its image pinned to the tag, `install.md` (`docs/install.md`), `get.sh` (the one-line
-  installer) and `SHA256SUMS`.
+  installer), `get.ps1` (the same for PowerShell on Windows) and `SHA256SUMS`.
   A tag fails when `.claude-plugin/marketplace.json` exists and a version in it differs from the tag.
   Every asset listed in `SHA256SUMS` is attested (SLSA build provenance, `actions/attest-build-provenance` on `SHA256SUMS`), and so is the image
   by digest (pushed to ghcr.io): `gh attestation verify <file> --repo artysan-code/kedalio`, or

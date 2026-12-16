@@ -15,7 +15,7 @@ func KeepPage(a Areas) string {
 // ProfilePage is the owner's short profile, without «.md»: how they speak, what they aim at, how they like to work.
 func ProfilePage(a Areas) string {
 	if a == AreasIT {
-		return a.Self + "/profilo"
+		return a.Self + "/profilo-breve"
 	}
-	return a.Self + "/profile"
+	return a.Self + "/short-profile"
 }

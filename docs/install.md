@@ -88,7 +88,7 @@ d=$(mktemp -d) && cd "$d"
 base=https://github.com/artysan-code/kedalio/releases/latest/download
 curl -fsSLO "$base/kedalio-$OS-$ARCH.tar.gz"
 curl -fsSLO "$base/SHA256SUMS"
-sha256sum -c --ignore-missing SHA256SUMS        # macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
+grep " kedalio-$OS-$ARCH.tar.gz\$" SHA256SUMS | sha256sum -c -        # macOS: shasum -a 256 -c -   (also works on Alpine)
 tar -xzf "kedalio-$OS-$ARCH.tar.gz"
 mkdir -p ~/.local/bin
 install -m 0755 kedalio-*/kedalio-core kedalio-*/kedalio-restore ~/.local/bin/
@@ -99,9 +99,21 @@ To also check where it was built (needs the GitHub CLI): `gh attestation verify 
 The checksum line must print `OK` for the archive. If `~/.local/bin` is not on `PATH`, say so; the configuration below
 uses the full path, so it works either way.
 
-On native Windows (PowerShell): download the `.zip` and `SHA256SUMS` with `Invoke-WebRequest`, compare
-`Get-FileHash -Algorithm SHA256` with the line for the `.zip`, then `Expand-Archive` into
-`$env:LOCALAPPDATA\Programs\Kedalio\`. Use the full path of `kedalio-core.exe` below.
+#### Windows (PowerShell)
+
+On native Windows use the PowerShell installer, not `get.sh` (Git Bash does not run it). It does the same as `get.sh`: it
+downloads the `.zip` and `SHA256SUMS`, checks the sum, puts `kedalio-core.exe` and `kedalio-restore.exe` in
+`%LOCALAPPDATA%\Programs\Kedalio` (no administrator rights, `PATH` untouched) and, if Claude Code is there, offers its
+plugin. Ask 2.5 first, show the command, run it after a yes:
+
+```powershell
+$env:KEDALIO_PLUGIN = "yes"; $env:KEDALIO_LANGUAGE = "English"
+irm https://github.com/artysan-code/kedalio/releases/latest/download/get.ps1 | iex
+```
+
+By hand: `Invoke-WebRequest` the `.zip` and `SHA256SUMS`, compare `Get-FileHash -Algorithm SHA256` with the line for the
+`.zip`, then `Expand-Archive` into that folder. Use the full path of `kedalio-core.exe` below. Run it again to upgrade
+(close Claude Desktop or Cursor first: they keep the program running).
 
 ### 2.4 Or build it from source
 
@@ -165,7 +177,16 @@ instead; the steps are in [local.md](https://github.com/artysan-code/kedalio/blo
 2. Check that the first-run file exists, without reading it:
    `test -f ~/.local/share/kedalio/first-run.txt && echo present` (macOS: `~/Library/Application Support/Kedalio/`,
    Windows: `%AppData%\Kedalio\`, unless `-data` was given).
-3. Tell the person: that file holds the recovery code, the only way to read the data if the key file is lost. They
+3. No Claude Code (Claude Desktop, Cursor, Gemini CLI, Codex)? Ask the program itself whether it answers as an assistant
+   would ask it (`kedalio-core stdio` starts, answers one request, and ends when its input ends):
+
+   ```sh
+   printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' | ~/.local/bin/kedalio-core stdio | head -c 300
+   ```
+
+   It prints a line with `"serverInfo"` and the version. The client's own config is in
+   [clients.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/clients.md).
+4. Tell the person: that file holds the recovery code, the only way to read the data if the key file is lost. They
    should open it themselves, in their own terminal or file manager, copy the code to a password manager away from
    this computer, then delete the file.
 
@@ -377,6 +398,9 @@ not run this command yourself. Tell them that this way the token is saved in pla
 2. Tell the person to run `/reload-plugins --force` or start a new Claude Code session (tools load at the start of one)
    and ask "where were we?". Claude should call `session_start`; a new memory answers that it is empty.
 3. Then "Remember that I prefer short answers." and, in another new session, "How do I like answers?".
+4. A new memory also offers a first-run walk (the plugin's `first-run` skill: alone or with others, language, what to bring
+   in from ChatGPT or Claude, the first memory). Tell the person they can ask for it: "set up Kedalio with me".
+   [import-chat.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/import-chat.md) has the import by itself.
 
 Finish with a short summary for the person:
 
@@ -393,7 +417,7 @@ Finish with a short summary for the person:
 - This computer: `sh get.sh --uninstall` (or `curl -fsSL https://kedalio.com/get.sh | sh -s -- --uninstall`) deletes
   `kedalio-core` and `kedalio-restore` from `~/.local/bin` (`KEDALIO_BIN_DIR`), prints which were not there and where
   the data folder is. It does not touch the data folder, the plugin, a `~/kedalio` server folder or the Docker volume.
-  On Windows, delete the two files by hand. Leave the
+  On Windows, `get.ps1` does the same with `KEDALIO_UNINSTALL=1` set (or `-Uninstall`, when the file is run by name). Leave the
   data folder in place and tell the person where it is: deleting it cannot be undone, so do it only on their explicit
   word.
 - Server: revoke this computer's sign-in with `docker compose exec core kedalio-core clients list` and

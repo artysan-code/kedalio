@@ -59,9 +59,9 @@ func TestSessionStartHandsOverTheRulesTheProfileAndTheSkills(t *testing.T) {
 		}
 	}
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/what-not-to-keep.md", "base_rev": 0, "body": keepRules})
-	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/profile.md", "base_rev": 0, "body": "# Profile\n\nHow the owner works.\n\nShort sentences, goals first.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/short-profile.md", "base_rev": 0, "body": "# Profile\n\nHow the owner works.\n\nShort sentences, goals first.\n"})
 	big := "# Profile\n\nHow the owner works.\n\n" + strings.Repeat("word ", 300) + "\n"
-	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/profile.md", "find": "Short sentences, goals first.", "replace": strings.Repeat("word ", 300)}); !wasRefused(out, failed) || !strings.Contains(problems(out), "profile stays short") {
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/short-profile.md", "find": "Short sentences, goals first.", "replace": strings.Repeat("word ", 300)}); !wasRefused(out, failed) || !strings.Contains(problems(out), "profile stays short") {
 		t.Errorf("a long profile: %v (%s)", out, big[:10])
 	}
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "skills/paid-ads.md", "base_rev": 0, "body": skillBody("Paid ads", "")})
@@ -109,11 +109,11 @@ func TestKeepRulesFieldsOldPagesAndShortWords(t *testing.T) {
 	}
 	// a profile that was longer already stays editable, and may not grow
 	long := strings.Repeat("word ", 300)
-	if _, err := r.store.Write(ctx, "me/profile.md", "# Profile\n\nHow the owner works.\n\n"+long+"\n", "owner"); err != nil {
+	if _, err := r.store.Write(ctx, "me/short-profile.md", "# Profile\n\nHow the owner works.\n\n"+long+"\n", "owner"); err != nil {
 		t.Fatal(err)
 	}
-	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/profile.md", "find": "How the owner works.", "replace": "How the owner works, said better."})
-	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/profile.md", "find": "How the owner works.", "replace": "How the owner works. " + strings.Repeat("more ", 30)}); !wasRefused(out, failed) {
+	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/short-profile.md", "find": "How the owner works.", "replace": "How the owner works, said better."})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "me/short-profile.md", "find": "How the owner works.", "replace": "How the owner works. " + strings.Repeat("more ", 30)}); !wasRefused(out, failed) {
 		t.Errorf("a longer profile: %v", out)
 	}
 }
@@ -125,7 +125,7 @@ func TestKeepPagesOfAnItalianMemory(t *testing.T) {
 	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "path": "note/x.md", "base_rev": 0, "body": "# X\n\nIl cliente Gabbiano.\n"}); !wasRefused(out, failed) || !strings.Contains(problems(out), "Gabbiano") {
 		t.Errorf("italian block: %v", out)
 	}
-	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "io/profilo.md", "base_rev": 0, "body": "# Profilo\n\nCome lavora.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "io/profilo-breve.md", "base_rev": 0, "body": "# Profilo\n\nCome lavora.\n"})
 	if out := mustCall(t, s, "session_start", map[string]any{}); out["keep"] == nil || out["profile"] == nil {
 		t.Errorf("italian session_start: %v", out)
 	}
