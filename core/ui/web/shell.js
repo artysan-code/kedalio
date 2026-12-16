@@ -1,6 +1,6 @@
 // The shell of the app: the command palette on every screen, and on the first screen the question field with the Map
 // behind it. The page's own files only, no inline code; every word comes from the page (#shell-words) and every text from
-// the server is put in with textContent, never as markup. The Map itself is window.KedalioMap (map3d.js): if it is not
+// the server is put in with textContent, never as markup. The Map itself is globalThis.KedalioMap (map3d.js): if it is not
 // there, or cannot start (no WebGL2), the pages stay available as the list the page already carries.
 (() => {
   "use strict";
@@ -100,7 +100,7 @@
     let d;
     try {
       d = await getJSON("/ask?q=" + encodeURIComponent(text));
-    } catch (e) {
+    } catch {
       d = null;
     }
     if (n !== asking) return; // a newer question is on its way
@@ -127,7 +127,9 @@
     d.hits.slice(0, 8).forEach((h) => {
       const a = el("a", "res");
       a.href = h.href;
-      a.append(h.title_marks && h.title_marks.length ? snippet(el("span", "t"), h.title_marks) : el("span", "t", h.title));
+      a.append(
+        h.title_marks && h.title_marks.length ? snippet(el("span", "t"), h.title_marks) : el("span", "t", h.title),
+      );
       if (h.snippet && h.snippet.length) a.append(snippet(el("span", "p"), h.snippet));
       a.append(el("span", "m", h.when ? h.area + " · " + h.when : h.area));
       a.addEventListener("click", (e) => {
@@ -311,7 +313,7 @@
   }
   async function bootMap() {
     if (!canvas || body.dataset.map !== "ready") return;
-    if (!window.KedalioMap) return fail("shell.map.nowebgl");
+    if (!globalThis.KedalioMap) return fail("shell.map.nowebgl");
     const slow = setTimeout(() => {
       const n = $("#mapnote");
       if (n && !m) {
@@ -322,7 +324,7 @@
     let d;
     try {
       d = await getJSON("/map/data");
-    } catch (e) {
+    } catch {
       clearTimeout(slow);
       return fail("shell.map.error");
     }
@@ -330,7 +332,7 @@
     if (!d || d.status !== "ready") return fail(d && d.status === "slow" ? "shell.map.slow" : "shell.map.error");
     let engine;
     try {
-      engine = window.KedalioMap.create(canvas, {
+      engine = globalThis.KedalioMap.create(canvas, {
         data: { nodes: d.nodes, links: d.links },
         theme: mqDark.matches ? "dark" : "light",
         reducedMotion: mqReduce.matches,
@@ -338,10 +340,11 @@
         strings: { canvas: t("shell.canvas"), root: t("map.area.root") },
       });
       await engine.ready;
-    } catch (e) {
+    } catch {
       try {
         if (engine) engine.destroy();
-      } catch (e2) {}
+      } catch { // nothing to undo
+      }
       return fail("shell.map.nowebgl");
     }
     m = engine;
@@ -444,7 +447,7 @@
             if (live && ev.text) live.textContent = t("shell.live", ev.text);
           }
         }
-      } catch (e) {
+      } catch {
         wait = 60000;
       }
     }
@@ -513,7 +516,7 @@
     let d;
     try {
       d = await getJSON("/ask?q=" + encodeURIComponent(text));
-    } catch (e) {
+    } catch {
       return;
     }
     if (n !== searchN || !d || d.status !== "ready") return;
@@ -532,7 +535,7 @@
     return true;
   }
   if (pal) {
-    window.kdPalette = openPalette;
+    globalThis.kdPalette = openPalette;
     pq.addEventListener("input", () => {
       cur = 0;
       refresh();

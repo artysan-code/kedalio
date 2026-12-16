@@ -11,15 +11,17 @@ text. The same words are the `st…` constants of `core/ui/screens.go`.
 
 ## Screens
 
-| Screen                | Address (under the page's secret path)      | What it shows                                                                                     | Asks the core                                        |
-| --------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Recent pages / search | `/`, `/search?q=`                           | a search box, the newest pages or the hits                                                        | `memory_list`, `memory_recall` (search)              |
-| Pages                 | `/pages`                                    | up to 200 pages in a list the owner reorders (Most recent, Most linked, By area, To check again)  | `memory_list`, `what=due`, `what=graph` (degree)     |
-| Page                  | `/page?path=`                               | the text, `[[links]]` that resolve become links, and **who wrote each run of lines** (`#authors`) | `memory_read` (twice: page with links, then authors) |
-| Neighbours            | `/neighbors?path=`, `/neighbors.json?path=` | pages it links to, pages that link to it, related ones; the JSON is for a graph                   | `memory_read` links                                  |
-| To check again        | `/due`                                      | pages past their `until`, pages not checked for long                                              | `memory_list` `what=due`                             |
-| Unanswered            | `/unanswered`                               | questions the memory could not answer, with how often                                             | `memory_list` `what=unanswered`                      |
-| Activity              | `/activity`, `/activity.json`               | what clients read and wrote, live (the one script of the page polls every 10 s)                   | `memory_list` `what=activity`                        |
+| Screen         | Address (under the page's secret path)      | What it shows                                                                                     | Asks the core                                                                        |
+| -------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The question   | `/`, `/ask?q=`                              | «Ask your memory» with the Map behind it, the pages found, the way to every screen (see below)    | `memory_list`, `what=graph`, `what=due`, `what=unanswered`, `memory_recall` (search) |
+| The Map        | `/map`, `/map/data`, `/map/events`          | the same screen on the sharp Map, the pages as a list when it cannot be drawn                     | `what=graph`, `what=activity`                                                        |
+| Search         | `/search?q=`                                | a search box and the hits (the form of the question without the script)                           | `memory_recall` (search)                                                             |
+| Pages          | `/pages`                                    | up to 200 pages in a list the owner reorders (Most recent, Most linked, By area, To check again)  | `memory_list`, `what=due`, `what=graph` (degree)                                     |
+| Page           | `/page?path=`                               | the text, `[[links]]` that resolve become links, and **who wrote each run of lines** (`#authors`) | `memory_read` (twice: page with links, then authors)                                 |
+| Neighbours     | `/neighbors?path=`, `/neighbors.json?path=` | pages it links to, pages that link to it, related ones; the JSON is for a graph                   | `memory_read` links                                                                  |
+| To check again | `/due`                                      | pages past their `until`, pages not checked for long                                              | `memory_list` `what=due`                                                             |
+| Unanswered     | `/unanswered`                               | questions the memory could not answer, with how often                                             | `memory_list` `what=unanswered`                                                      |
+| Activity       | `/activity`, `/activity.json`               | what clients read and wrote, live (the one script of the page polls every 10 s)                   | `memory_list` `what=activity`                                                        |
 
 ## The states of a screen
 
@@ -95,65 +97,50 @@ fresh while the tab is visible, sets `document.body.dataset.state` to the answer
   from another address, and no inline `style` or `script`: the content security policy forbids them.
 - Nothing in a page of the memory is markup: titles, paths, authors, excerpts and questions are escaped text.
 
-## Mappa
+## The first screen: the question, with the Map behind it
 
-`/map` draws the whole memory as one picture: a point per page, bigger when it has more links, grouped by area (the first
-folder of the path) with a barely-there tint, hairline links. Everything the owner sees on it is also in the page as text
-and real links: the same pages as a list, per area, under the picture.
+`/` is a field «Ask your memory» in the middle of the screen with the Map of the memory behind it, blurred; `/map` is the
+same screen on the Map (the sharp state: the question has gone up and out of the way). Both are one template (`web/shell.html`)
+drawn by `shellFill` (`core/ui/shell.go`); the frame of the other screens (menu on top) stays for them. The engine is
+`window.KedalioMap` (`web/map3d.js`, described in «Mappa 3D» below); the shell only moves things (`web/shell.js`, `web/shell.css`)
+and has no words of its own: the page carries them in `#shell-words`.
 
-**Data.** The page's server reads `memory_list what=graph` (the owner's own reading, like the activity: a client with less
-than full access is refused with the same «…is the owner's reading» words, which become `needs-full`). One read gives
-`{nodes: [[path, title, day, degree]], links: [[from, to]], total, more}`; no page text. `Reader.Graph` throws away what
-does not fit (a link to a node that is not there, to itself, repeated) and refuses an answer of the wrong shape. The core
-is checked for the tool by the `what` choices of its schema (`Caps.Graph`), so an older server is the state `too-old`.
-The whole graph is kept 20 s per page server: the screen and its data are one reading of the log, and a reload is not a
-new one. Three JSON answers, all with the screens' `status` words, all built from fixed reads:
+**What the question does.** Enter asks `/ask?q=` (below): the answer is the pages found, each with its passage and the
+searched word in yellow, and their points light on the Map (`highlight`). Pressing a page selects it on the Map (`select`):
+a preview with area, date, up to six linked pages, «Open the page» and «Neighbours». Pressing outside the card, or the
+«Map» chip, brings the Map to focus (`setFocus(1)`); typing, Esc or «Question» brings the question back (`setFocus(0)`),
+both reversible mid-way. Under the field: «To check again · N» and «Unanswered · N» with the numbers the core gave (the
+second only for a sign-in with full access), Pages, Activity, Map, «See as a list». Ctrl K (⌘K) opens the palette on
+every screen: the destinations and a page by its words (`/ask`), arrows and Enter.
 
-| Address                 | Answer                                                                                        |
-| ----------------------- | --------------------------------------------------------------------------------------------- |
-| `/map/data`             | the graph as above; `?folder=` (a short path) limits it                                       |
-| `/map/data?q=words`     | `{hits: [path]}`, the pages the ordinary search finds (1 to 300 characters); never the graph  |
-| `/map/events?since=<n>` | `{cursor, events: [{path, kind, by, at, text}]}`, `kind` is `read` or `write`, since second n |
+| Address       | Answer                                                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/ask?q=`     | `{status, q, count, hits: [{path, href, title, title_marks?, area, when?, snippet?: [{t, m?}]}]}`: the search, 1 to 300 characters, at most 20 pages; text only, `m` marks a found word; one `memory_recall` (mode search), nothing else |
+| `/map/data`   | the graph `{nodes: [[path, title, day, degree]], links: [[i, j]], total, more}`                                                                                                                                                          |
+| `/map/events` | `{cursor, events: [{path, kind, by, at, text}]}`: the engine pulses the pages an assistant read or wrote; polled every 10 s, 60 s when idle or hidden                                                                                    |
 
-The first events answer (no cursor) only says where things stand, so the past never pulses. The cursor is the newest second
-seen, so what happened in that very second comes again and the script drops what it has shown. The page's own lines,
-refused and failed ones are not events. A parameter is a number or a short text and never names a tool or an operation.
+**States of the part behind the question** (`body[data-map]`; the question and the other screens work in all of them):
 
-**States.**
+| `data-map`                                   | When                                           | What the owner sees                                                                                                       |
+| -------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `ready`                                      | the graph has pages                            | the Map; with 30 pages or fewer (`data-few`) the line «Only a few pages so far…»; with no links (`data-nolinks`) its line |
+| `empty`                                      | the memory has no page                         | the small asleep octopus, «Nothing in the memory yet», the field active; no canvas                                        |
+| `too-old`                                    | the server predates `what=graph`               | no canvas; a line that says the Map needs a newer server; the recent pages as a list                                      |
+| `needs-full`                                 | the sign-in has less than full access          | no canvas; a line that says it needs full access; the recent pages as a list                                              |
+| `slow`, `error`                              | the graph could not be read in time, or at all | no canvas; the line; the recent pages as a list                                                                           |
+| engine absent or `ready` rejects (no WebGL2) | the script cannot draw                         | the canvas goes away, the page becomes `nomap`: the question, a line, the list of pages by area                           |
+| the server is slow                           | the page is up, the graph is on its way        | the question works at once; «The Map is on its way…» after 1.2 s; the Map fades in when `ready` resolves                  |
 
-| State                                          | What is drawn                                                                                                |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `ready`                                        | the picture, the search field, zoom, the areas as buttons, and under them the list                           |
-| `ready`, no links (`data-nolinks="true"`)      | points spread by area, with the sentence «No page links to another yet…»                                     |
-| `ready`, cut (`data-more="true"`)              | a notice «Showing the 5000 most linked of 5230 pages»: the core keeps the best linked                        |
-| `empty`                                        | the asleep octopus and «Nothing here yet», no canvas                                                         |
-| `needs-full`, `too-old`, `slow`, `error`, etc. | the same states and words as every screen; no canvas                                                         |
-| while the layout is made                       | «Preparing the map…»; after 2.5 s «Still working…» (about a second for 5000 pages the first time, then kept) |
-| the script cannot read the data                | the words and a «Try again» button over the stage; the list under it is still there                          |
+The list (`#maplist`) is always the real pages as links, by area, the best linked first (40 per area, with a pointer to the
+Pages screen); it is shown in place of the Map when there is none and on top of everything on «See as a list» (filter field,
+Esc closes). An expired sign-in, a failed or slow core, and the connecting states are the ordinary state screens.
 
-**How it moves.** The layout is made once, in a Web Worker (`map-worker.js`, same origin), from a seed that is a hash of each
-path: the same memory gives the same map on every opening, nothing wanders when the page opens. It is kept in
-`sessionStorage` (per tab: the port changes at every start; key = fingerprint of the pages and links, the last three) as 16-bit numbers. The picture is a canvas: links
-and points are drawn into an off-screen picture a little larger than the view; while the camera moves the picture is only
-moved and scaled, so a frame costs the same with 600 pages as with 5000, and at rest it is drawn again, crisp. A pointer
-finds its point through a grid of cells, not by looking at all of them. Names appear as you come closer (the best linked
-first, none on another), areas are named while the whole is in view. `prefers-reduced-motion`: no easing of the camera, no
-inertia, no pulse (a still ring for 12 s on the page that was touched), only states.
+**Keyboard.** Question: Enter asks; `/` and Ctrl K as everywhere. Map: arrows step between linked points (`step`; with Shift
+`neighbour`), `n` the neighbour, Enter opens the selected page, Esc closes the preview and then goes back to the question,
+any letter goes back to the question with that letter typed. The list and the palette close with Esc. `prefers-reduced-motion`:
+the question fades instead of sliding, the preview and bars fade in 160 ms, the engine is told. On a phone (up to 640 px) the
+question is a sheet from the bottom, «Question» and «See as a list» are buttons under the Map, targets are 44 px.
 
-**Keyboard and screen reader.** The canvas takes focus: arrows go to the linked point that lies in that direction (Shift
-with arrows pans), Enter opens the preview and moves to «Open the page», Esc closes the preview, then the selection; `+`
-`-` zoom, `0` or Home shows everything; `/` anywhere on the screen goes to the search field (Enter there fits the found
-points, Esc clears it). What is selected, found or touched by an assistant is said in a polite live region. The area
-buttons are toggle buttons (`aria-pressed`). The picture has a text description (`#map-desc`), and the list is the same
-content with real links: every page of an area opens from «All the pages of this area».
-
-**Safety (ADR 0010).** The content security policy is the one of every screen: the worker falls under `script-src 'self'`
-(`worker-src` falls back to it). No inline script or style; titles reach the page only through `textContent` and the
-canvas's `fillText`, never as markup; no request leaves the page's own address; each of the three endpoints makes one
-read of the core (a line of its log), the script asks for events every 10 s while the tab is visible and slows to 60 s after
-about six answers with nothing new (30 s when the answer is not ready; it stops for `needs-full` and `too-old`). Typing
-filters titles and paths at once, locally; the text search (a recall, a line in the log and in «Unanswered») runs only on Enter.
-
-**Measured** (Chromium headless, software canvas, 1280 by 800, invented memories; the method and the numbers are in the
-notes of the change): the camera holds 60 frames a second while zooming and dragging with 600, 2000 and 5000 pages, and the
-first opening of 5000 pages is ready in about 1.4 s.
+**Safety (ADR 0010).** Same policy as every screen: `map3d.js` and `shell.js` are files of the page, no inline script or style;
+every text from the memory enters with `textContent`; no request leaves the address; `/ask` is a GET that names no tool and
+takes no operation from the browser (a test sends hostile input and reads the arguments of the call).

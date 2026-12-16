@@ -45,7 +45,7 @@ document.addEventListener("keydown", (e) => {
   if (combo || slash) {
     e.preventDefault();
     // the command palette (shell.js) opens on the key; the slash, and a screen without the palette, go to the search
-    if (!(combo && window.kdPalette && window.kdPalette())) openSearch();
+    if (!(combo && globalThis.kdPalette && globalThis.kdPalette())) openSearch();
   }
 });
 
