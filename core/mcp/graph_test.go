@@ -2,12 +2,18 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"kedalio/core/db"
+	"kedalio/core/identity"
 )
 
 func graphRig(t *testing.T) (*rig, *sdk.ClientSession) {
@@ -155,5 +161,73 @@ func TestActivityStaysTheOwnersOnly(t *testing.T) {
 		if _, err := r.srv.listActivity(context.WithValue(ctx, authorKey{}, upkeepAuthor), what, 0); err == nil {
 			t.Errorf("%s upkeep accepted", what)
 		}
+	}
+}
+
+// TestGraphThroughTheRealOAuthPolicy serves the graph the way the core wires it: the real identity answers Verify, Client, Scope and
+// Named, so the policy comes from oauthPolicy over ClientOf and ScopeOf, not from one built by hand.
+func TestGraphThroughTheRealOAuthPolicy(t *testing.T) {
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	idn, err := identity.New(ctx, d, identity.Options{PublicURL: "https://core.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := identity.NewTokens(d)
+	calendar, err := tk.CreateWith(ctx, "cal", "calendar", "titles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const claude = "https://claude.ai/api/mcp/auth_callback"
+	now := time.Now().UTC().Format(time.RFC3339)
+	addClient := func(id, scope, redirects string) {
+		t.Helper()
+		var sc any
+		if scope != "" {
+			sc = scope
+		}
+		if _, err := d.ExecContext(ctx, "insert into oauth_clients (id, name, redirects, scope, created) values (?, ?, ?, ?, ?)", id, id, redirects, sc, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addToken := func(tok, client string) {
+		t.Helper()
+		h := sha256.Sum256([]byte(tok))
+		if _, err := d.ExecContext(ctx, "insert into tokens (hash, kind, client, family, expires, created) values (?, 'access', ?, 'f', ?, ?)",
+			base64.RawURLEncoding.EncodeToString(h[:]), client, time.Now().Add(time.Hour).UnixMilli(), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addClient("loop-read", "read", `["http://localhost:4567/callback","http://127.0.0.1:9/cb"]`)
+	addClient("loop-odd", "banana", `["http://localhost:4567/callback"]`)
+	addClient("mixed", "full", `["http://localhost:4567/callback","`+claude+`"]`)
+	addClient("known", "full", `["`+claude+`"]`)
+	for _, c := range []string{"loop-read", "loop-odd", "mixed", "known"} {
+		addToken("tok-"+c, c)
+	}
+	addToken("tok-orphan", "no-such-client") // a token whose client row is gone
+
+	r := newRigWith(t, nil, func(c *Config) {
+		c.Verify, c.Client, c.Scope, c.Named = idn.Verify, idn.Client, idn.ClientScope, tk.Lookup
+	})
+	for tok, ok := range map[string]bool{
+		"tok-loop-read": true, "tok-loop-odd": true, "tok-mixed": false, "tok-known": false, "tok-orphan": false, testToken: true,
+	} {
+		s, err := r.connect(t, tok)
+		if err != nil {
+			t.Fatalf("%s: %v", tok, err)
+		}
+		t.Cleanup(func() { s.Close() })
+		out, failed := call(t, s, "memory_list", map[string]any{"what": "graph"})
+		if ok == failed {
+			t.Errorf("%s: failed=%v %v", tok, failed, out)
+		}
+	}
+	if s, err := r.connect(t, calendar); err == nil {
+		s.Close()
+		t.Error("a calendar token reached a tool")
 	}
 }
