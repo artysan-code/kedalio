@@ -223,6 +223,14 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if err := s.learnedForSession(ctx, project, out); err != nil {
 		return nil, err
 	}
+	// only while the owner has turned `people` on is the page read: while off the answer is as it was, page or not
+	if s.enabled(ctx).Has("people") {
+		p, err := s.peopleForSession(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out["people"] = p
+	}
 	// only while the owner has turned `updates` on: while off nothing is read and no request can start
 	if s.cfg.Updates != nil && s.enabled(ctx).Has("updates") {
 		if line := s.cfg.Updates.Check(ctx); line != "" {

@@ -18,7 +18,7 @@ import (
 func newOpsRig(t *testing.T) *rig { return newLangRig(t, "English") }
 
 // newLangRig is newOpsRig for a database made in a language, as the instance makes it.
-func newLangRig(t *testing.T, language string) *rig {
+func newLangRig(t *testing.T, language string, tune ...func(*Config)) *rig {
 	t.Helper()
 	d, err := db.Open(":memory:")
 	if err != nil {
@@ -42,9 +42,13 @@ func newLangRig(t *testing.T, language string) *rig {
 	store := memory.New(d, ix)
 	store.Areas = memory.LanguageNamed(language).Areas
 	book := tasks.NewBook(store, d, "owner", time.UTC, "owner")
-	srv, err := New(Config{Memory: store, Search: ix, Tasks: book,
+	cfg := Config{Memory: store, Search: ix, Tasks: book,
 		Token: testToken, Zone: time.UTC, Owner: "Alice", Language: language,
-		Ops: &Ops{Projects: projects.New(d)}})
+		Ops: &Ops{Projects: projects.New(d)}}
+	for _, f := range tune {
+		f(&cfg)
+	}
+	srv, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -793,9 +793,6 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if a.Limit > 1000 { // the schema says 1000; graph uses it as its node cap
-		return nil, refusal("limit", "at most 1000 here", "name a folder, or use a limit up to 1000")
-	}
 	switch a.What {
 	case "collections":
 		return s.listCollections(ctx)

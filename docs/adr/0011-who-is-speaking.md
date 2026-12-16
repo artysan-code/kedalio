@@ -1,6 +1,6 @@
 # 0011 — Who is speaking: one memory, two people on one account
 
-- Status: proposed (direction agreed with the owner on 2026-12-16; nothing built yet)
+- Status: accepted (agreed with the owner on 2026-12-16; built as the feature `people`, page `memory.PeoplePage`)
 - Date: 2026-12-16
 - Builds on [0009](0009-a-memory-that-learns.md). It replaces an earlier draft of this number, which divided the memory
   into enforced areas for guests and clients: too much machinery for what is needed. That draft is in the git history.
@@ -43,3 +43,10 @@ common ones first; not before, because every tool argument is paid by every sess
 With a real assistant and an invented memory of two people: a question on one's subject, one on the other's, an unclear one
 (it must ask), a fact to save before and after it knows who speaks, and a subject that belongs to a skill. With the feature
 off, `session_start` and the tool list are byte for byte what they were.
+
+Done on 2026-12-16 with Claude (two models, a fresh conversation each time) over the local server: fifteen conversations,
+fourteen as wanted. It answered about the right person, asked before an unclear question or an unclear fact, saved the fact
+on that person's page once told the name, and used a skill without asking. In one, asked what was planned for January, it
+first said that no task was due and only then asked who was speaking. With the feature off the same sentence was saved as the
+owner's. A cloud client gets the same instruction, but was not tried with a real one; a client that reads only the first
+512 characters of the instructions (ChatGPT, Codex) may miss it.

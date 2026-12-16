@@ -86,6 +86,8 @@ func TestLinkMapResolvesAnAka(t *testing.T) {
 func TestLinkMapFiveThousandPages(t *testing.T) {
 	s, _ := memStore(t)
 	const n, per = 5000, 3
+	// about 4 KB a page, front matter dashes and an alias line included, so the scans of the bodies are in the time
+	body := "---\ntitle: x\naliases: [Old name]\n---\n" + strings.Repeat("A line of text with [[page1]] and words. ", 95)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +95,7 @@ func TestLinkMapFiveThousandPages(t *testing.T) {
 	for i := 0; i < n; i++ {
 		p := fmt.Sprintf("area%d/page%d.md", i%20, i)
 		if _, err := tx.ExecContext(ctx, `insert into docs (path, title, body, kind, rev, created, updated, by, deleted)
-			values (?, ?, '', 'note', 1, '2026-01-01T00:00:00Z', '2026-12-16T10:00:00Z', 'test', 0)`, p, fmt.Sprintf("Page %d", i)); err != nil {
+			values (?, ?, ?, 'note', 1, '2026-01-01T00:00:00Z', '2026-12-16T10:00:00Z', 'test', 0)`, p, fmt.Sprintf("Page %d", i), body); err != nil {
 			t.Fatal(err)
 		}
 		for k := 1; k <= per; k++ {

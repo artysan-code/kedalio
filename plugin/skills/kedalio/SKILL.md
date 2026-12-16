@@ -42,7 +42,7 @@ Say what it shows and no more; a line shown as unknown has no author to name.
 To see what the memory could not answer, call `memory_list` with `what` `unanswered`: the questions of recalls that found nothing,
 equal ones grouped with their count and last day. `what` `activity` lists the latest calls of the core's log (who, tool, pages,
 outcome, never any content). `what` `graph` is the whole memory as a map would draw it (pages and the links between them, never
-text; `folder`, `limit` up to 1000 (5000 without), `more` when the least linked were left out). All three are for the owner's own client only. The user turns it off with `settings_set` key
+text; `folder`, `limit` up to 1000 (5000 without), `more` when the least linked were left out). Without a `limit` the graph can be very large (up to 5000 pages, about 400 KB): an assistant passes a small `limit`; the whole answer is for the owner's local page. All three are for the owner's own client only. The user turns it off with `settings_set` key
 `activity`: `{"log": false}` stops the log and clears it, `{"questions": false}` clears the stored questions and keeps no more.
 
 To see which pages need a look, call `memory_list` with `what` `due` (`folder` and `limit` narrow it): `expired` pages are past
@@ -56,7 +56,7 @@ on how they speak, what they aim at and how they like to work, and `what-not-to-
 their words, with a front matter `block: [word, "a phrase"]` of the exact words the server refuses everywhere. To make the
 profile, interview them: one question at a time, in their language, then show the draft and write it only after their
 yes. Keep to what they said about how they work; no judgement on their character. They can ask you to change either page
-at any time.
+at any time. While the `people` feature is on, `session_start` also carries `people` (the page `who-is-speaking`, `chi-parla`): follow the instruction the memory gave.
 
 Skills leave the memory as Agent Skill folders with `kedalio-core skills export -out <folder>`: it lists the people, clients
 and projects the skills cite and writes nothing until run again with `-yes`; show the owner that list first.

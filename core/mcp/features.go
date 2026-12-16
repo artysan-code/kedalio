@@ -34,22 +34,27 @@ func (s *Server) enabled(ctx context.Context) features.Set {
 }
 
 type builtKey struct {
-	p   *policy
-	set features.Set
+	p, told *policy // whose tools, and whose instructions
+	set     features.Set
 }
 
 // serverFor is the SDK server for a caller under a policy (nil: the owner's own) with these features on, built when first
-// asked for. A policy this server does not know is served like the owner's own, as it always was.
+// asked for. A policy this server does not know is served like the owner's own, as it always was;
+// the upkeep is one, so it sees the owner's tools, but it is not told the features' sentences: it talks to nobody.
 func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
+	told := p
 	if p != nil && !s.known[p] {
 		p = nil
 	}
-	k := builtKey{p, set}
+	if told != upkeepPolicy {
+		told = p
+	}
+	k := builtKey{p, told, set}
 	if v, ok := s.built.Load(k); ok {
 		return v.(*sdk.Server)
 	}
 	impl := &sdk.Implementation{Name: "kedalio-core", Title: s.identity(), Version: s.cfg.Version}
-	srv := sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsWith(p, set)})
+	srv := sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsWith(told, set)})
 	for _, t := range s.order {
 		if p != nil && !p.may[t.name] || t.feature != "" && !set.Has(t.feature) {
 			continue
@@ -61,18 +66,33 @@ func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
 }
 
 // instructionsWith is instructionsFor and the sentence of each feature that is on; only the owner's own client is told
-// them: a cloud client, the upkeep and the narrowed ones may lack the tool a sentence names, and need not learn what is on.
+// them all: the others may lack the tool a sentence names, and need not learn what is on. A cloud client and one signed in
+// at a smaller scope are told those marked Cloud, since the people who share an account share it there too.
 func (s *Server) instructionsWith(p *policy, set features.Set) string {
 	text := s.instructionsFor(p)
-	if set == "" || s.cfg.Features == nil || p != nil {
+	if set == "" || s.cfg.Features == nil || !aPersons(p) {
 		return text
 	}
 	for _, f := range s.cfg.Features.Features() {
-		if f.Instruction != "" && set.Has(f.Name) {
+		if f.Instruction != "" && set.Has(f.Name) && (p == nil || f.Cloud) {
 			text += " " + f.Instruction
 		}
 	}
 	return text
+}
+
+// aPersons says whether someone talks through this client: the owner's own (nil), or one signed in at any scope, in the
+// cloud or not. The upkeep and an ingest token talk to nobody.
+func aPersons(p *policy) bool {
+	if p == nil {
+		return true
+	}
+	for _, c := range composed {
+		if c == p {
+			return true
+		}
+	}
+	return false
 }
 
 // without is the schema with the arguments of features that are off left out.

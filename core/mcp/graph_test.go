@@ -66,14 +66,25 @@ func TestGraphLimitAndFolder(t *testing.T) {
 	if got["total"].(float64) != 3 || len(got["links"].([]any)) != 3 {
 		t.Errorf("%v", got)
 	}
-	// the map takes any limit up to 1000 as its cap on pages, like every listing; the schema says no more
+	// the schema caps limit at 1000 for every listing, graph included (without a limit it gives up to 5000)
 	mustCall(t, s, "memory_list", map[string]any{"what": "graph", "limit": 1000})
-	if _, failed := call(t, s, "memory_list", map[string]any{"what": "graph", "limit": 1001}); !failed {
-		t.Error("limit 1001 accepted")
-		t.Error("limit 6001 accepted")
+	for _, what := range []string{"graph", "pages"} {
+		if _, failed := call(t, s, "memory_list", map[string]any{"what": what, "limit": 5000}); !failed {
+			t.Errorf("%s: limit 5000 accepted", what)
+		}
 	}
-	if _, failed := call(t, s, "memory_list", map[string]any{"limit": 5000}); !failed {
-		t.Error("a pages limit over 1000 accepted")
+}
+
+func TestGraphMasksASecretInATitle(t *testing.T) {
+	r := newRig(t, swordfishMask)
+	s := r.session(t)
+	if _, err := r.store.Write(ctx, "notes/vault.md", "# The swordfish door\n\nText.\n", "test"); err != nil {
+		t.Fatal(err)
+	}
+	res := mustCall(t, s, "memory_list", map[string]any{"what": "graph"})
+	raw := toJSON(res)
+	if strings.Contains(raw, "swordfish") || !strings.Contains(raw, "notes/vault.md") {
+		t.Errorf("%s", raw)
 	}
 }
 
