@@ -81,6 +81,35 @@ error, never on a miss.
 The embedding model name must be the one the copy's chunks carry: chunks embedded by another model count as not
 embedded and the meaning lane is dropped, as in production.
 
+## Why a page came in or stayed out
+
+`-trace` asks recall (not search) to say what it did with each page, and adds it to the JSON as `trace` on each recall
+question. An event is a stage (`search`, `name`, `prune:partial`, `prune:stranded`, `prune:floor`, `focus`, `lift`,
+`window`, `rank`, `full`, `related`), a page, what happened (`seed`, `dropped`, `added`, `changed`, `ranked`, `full`,
+`related`, `skipped`, `stopped`) and a detail: the seed weight a stage took away, the position and activation the ranking
+gave, the budget a page did not fit, the line limit that closed the list. At most 400 events a question; the ranking
+lists its best 30. The summary adds, for each recall question whose best expected page is not first, what happened to that
+page and which pages came in full. The answers are the same with or without `-trace`; the connector never traces
+(`memory.RecallOptions.Trace` is set only by this tool, through `mcp.Config.RecallTrace`).
+
+## What was tried on the order (2026-12-16)
+
+On the frozen copy of 2026-12-07, with the real set's seven doubtful expectations re-judged blind (agents that saw the
+question and the pages, never recall's answers: five pages were wrong, two partial), recall gave on the corrected real
+set MRR 0.603, rank-1 47.4% (0.322 and 21.1% with the old expectations: the old set, not the code, was most of the gap).
+Candidates, each run on the fictional, the hand-written and the real set; one stays only if it moves an answer up and none down:
+
+| change                                                                            | result                                                                                                                 |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `SeedBoost` 0.3: a page the search found counts up to 30% more by its seed weight | kept: 4 answers up, none down (0.45 and over move one down)                                                            |
+| `TitleBonus` 0.8 (was 0.3): a title that holds the query's words counts more      | kept: 4 up, none down (0.6 to 1.0 the same, 1.2 one down)                                                              |
+| at most 1, 2 or 3 pages of a folder in full                                       | taken out: 1 moves 3 answers down (one up); 2 and 3 move none on the hand-written and real sets                        |
+| order by a blend of seed weight and activation (0.2 to 0.8)                       | taken out: up to 9 answers up on the fictional set, but 1 to 5 down on the others (a page only the graph brings falls) |
+| the share of the query's words the page holds, as a boost                         | taken out: 1 to 3 answers down                                                                                         |
+
+With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
+set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.
+
 ## The fictional memory, and the weights
 
 `core/recalleval/testdata` is a made-up memory for alice (65 pages, one markdown file per page whose path under

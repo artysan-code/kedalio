@@ -52,7 +52,9 @@ type config struct {
 	embedURL, embedModel, zone, language         string
 	testdata, weights                            string
 	budget, limit                                int
-	makeVectors, sweep                           bool
+	makeVectors, sweep, trace                    bool
+	// recallTrace is what the connector fills for each recall when trace is set
+	recallTrace *memory.RecallTrace
 }
 
 func run(args []string, out io.Writer) error {
@@ -60,6 +62,7 @@ func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("kedalio-recall-eval", flag.ContinueOnError)
 	fs.StringVar(&c.testdata, "testdata", "", "a folder with memory/<page path>.md and questions.json (core/recalleval/testdata): the memory is built from it, no -data, words only, clock pinned")
 	fs.StringVar(&c.weights, "weights", "", "recall weights to override, Name=value,Name=value (names: the fields of memory.RecallWeights)")
+	fs.BoolVar(&c.trace, "trace", false, "say why a page came in or stayed out: the events of each recall go to the JSON, and the questions whose expected page is not first are explained in the summary")
 	fs.BoolVar(&c.sweep, "sweep", false, "weight by weight: run recall with each weight at x0, x0.5 and x1.5 and print the metric deltas against the baseline (recall mode only)")
 	fs.StringVar(&c.data, "data", "", "a folder with core.db and kek (a restored copy, never the live folder: it is copied, not opened)")
 	fs.StringVar(&c.questions, "questions", "", "questions file: {questions:[{q, expect, not?, mode?}]}")
@@ -145,6 +148,9 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 	}
+	if c.trace {
+		c.recallTrace = &memory.RecallTrace{}
+	}
 	// the handler reads the weights through this pointer, so a sweep changes them between runs without reopening
 	w8 := base
 	h, closeDB, err := openCopy(ctx, c, tmp, now, vecs, &w8)
@@ -222,6 +228,8 @@ type Asked struct {
 	recalleval.Outcome
 	Meaning bool     `json:"meaning"`
 	Notes   []string `json:"notes,omitempty"`
+	// Trace is, with -trace, what recall did with each page (recall mode only).
+	Trace []memory.TraceEvent `json:"trace,omitempty"`
 }
 
 func (r Result) summary(w io.Writer) {
@@ -266,6 +274,7 @@ func (r Result) summary(w io.Writer) {
 	if len(r.Sweep) > 0 {
 		sweepSummary(w, r.Sweep)
 	}
+	explainMisses(w, r.Questions)
 	if len(r.MissingVectors) > 0 {
 		fmt.Fprintf(w, "no vector for %d asked text(s), meaning left out for them: %s\n",
 			len(r.MissingVectors), strings.Join(r.MissingVectors, " | "))
@@ -347,7 +356,7 @@ func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *ve
 	}
 	cfg := mcp.Config{
 		Memory: store, Search: index, Tasks: book, Ops: &mcp.Ops{Projects: projects.New(sqldb)},
-		Mask: v.Mask, Token: hex.EncodeToString(token), Language: language, Zone: loc, Now: now, RecallWeights: weights,
+		Mask: v.Mask, Token: hex.EncodeToString(token), Language: language, Zone: loc, Now: now, RecallWeights: weights, RecallTrace: c.recallTrace,
 	}
 	if vecs != nil {
 		cfg.Embedder = vecs
@@ -390,6 +399,9 @@ func ask(h http.Handler, q recalleval.Question, mode string, c config) Asked {
 	if mode == recalleval.ModeSearch {
 		args.Limit = c.limit
 	}
+	if c.recallTrace != nil {
+		c.recallTrace.Events = nil
+	}
 	text, err := callTool(h, protocol.ToolMemoryRecall, args)
 	if err != nil {
 		return Asked{Outcome: recalleval.Outcome{Q: q.Q, Mode: mode, Found: []recalleval.Found{}, Err: err.Error()}}
@@ -406,7 +418,11 @@ func ask(h http.Handler, q recalleval.Question, mode string, c config) Asked {
 	if mode == recalleval.ModeSearch {
 		a = recalleval.Answer{Pages: slots(got.Results)}
 	}
-	return Asked{Outcome: recalleval.Score(q, mode, a), Meaning: got.Meaning, Notes: got.Notes}
+	asked := Asked{Outcome: recalleval.Score(q, mode, a), Meaning: got.Meaning, Notes: got.Notes}
+	if c.recallTrace != nil && mode == recalleval.ModeRecall {
+		asked.Trace = append([]memory.TraceEvent(nil), c.recallTrace.Events...)
+	}
+	return asked
 }
 
 // answered is one entry of an answer: a page has a path, a document of a collection only its id.

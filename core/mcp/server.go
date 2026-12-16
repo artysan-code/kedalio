@@ -33,6 +33,8 @@ type Config struct {
 	Tasks  *tasks.Book
 	// RecallWeights replace recall's defaults; nil: the defaults. Set only by the recall evaluation.
 	RecallWeights *memory.RecallWeights
+	// RecallTrace, when set, is filled by each recall with why a page came in or stayed out. Set only by the recall evaluation.
+	RecallTrace *memory.RecallTrace
 	// Embedder adds meaning to search and to remember; nil: words alone.
 	Embedder search.Embedder
 	// Fetcher gets the URLs documents are added from; nil is the guarded one, which never reaches a private address.

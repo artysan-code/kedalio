@@ -12,8 +12,8 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 53 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 82.0%, MRR 0.687, rank-1 59.6%, noise 2
-//	search: hit rate 85.2%, MRR 0.765, rank-1 67.3%, noise 4
+//	recall: hit rate 82.3%, MRR 0.703, rank-1 60.4%, noise 2
+//	search: hit rate 85.5%, MRR 0.760, rank-1 66.0%, noise 4
 //
 // (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
 // were added)
@@ -26,7 +26,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 		hit, mrr, rank1 float64
 		noise           int
 	}{
-		"recall": {0.78, 0.60, 0.48, 3},
+		"recall": {0.78, 0.65, 0.55, 3},
 		"search": {0.82, 0.73, 0.65, 5},
 	}
 	for mode, f := range floors {
@@ -101,5 +101,58 @@ func TestSweepReportsEveryWeightAtThreeValuesAndRestoresThem(t *testing.T) {
 	}
 	if !strings.Contains(out, "Damping") || !strings.Contains(out, "changed") {
 		t.Errorf("summary:\n%s", out)
+	}
+}
+
+// -trace only adds: the totals are those of a run without it, recall's questions carry their events and search's none,
+// and the summary explains the questions whose expected page is not first.
+func TestTraceFlagExplainsWithoutChangingTheAnswers(t *testing.T) {
+	_, base, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "both")
+	out, traced, raw := evalRun(t, "-testdata", fictionalMemory, "-mode", "both", "-trace")
+	if traced.Totals["recall"] != base.Totals["recall"] || traced.Totals["search"] != base.Totals["search"] {
+		t.Errorf("-trace changed the totals: %+v vs %+v", traced.Totals, base.Totals)
+	}
+	withEvents := 0
+	for _, q := range traced.Questions {
+		if q.Mode == "search" && len(q.Trace) > 0 {
+			t.Errorf("a search question carries a trace: %s", q.Q)
+		}
+		if q.Mode == "recall" && len(q.Trace) > 0 {
+			withEvents++
+		}
+	}
+	if withEvents == 0 {
+		t.Error("no recall question carries events")
+	}
+	if !strings.Contains(string(raw), `"stage": "rank"`) {
+		t.Error("the JSON has no ranking events")
+	}
+	if !strings.Contains(out, "why the expected page is not first") {
+		t.Errorf("the summary explains nothing:\n%s", out)
+	}
+	_, second, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "both", "-trace")
+	if len(second.Questions) != len(traced.Questions) || len(second.Questions[0].Trace) != len(traced.Questions[0].Trace) {
+		t.Error("two traced runs differ")
+	}
+}
+
+// The weights of the final order, pinned on questions they move: with the old title bonus and no seed boost a hub that
+// many found pages link to passes the page the question is about; with the defaults it does not.
+func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
+	rank := func(res Result, q string) int {
+		for _, a := range res.Questions {
+			if a.Mode == "recall" && a.Q == q && len(a.Found) > 0 {
+				return a.Found[0].Rank
+			}
+		}
+		t.Fatalf("no recall answer for %q", q)
+		return 0
+	}
+	_, now, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
+	_, old, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "TitleBonus=0.3,SeedBoost=0")
+	for q, want := range map[string][2]int{"goals for this year": {1, 3}, "how many people read the newsletter": {2, 4}} {
+		if got := [2]int{rank(now, q), rank(old, q)}; got != want {
+			t.Errorf("%q: rank with the defaults and with the old weights %v, want %v", q, got, want)
+		}
 	}
 }
