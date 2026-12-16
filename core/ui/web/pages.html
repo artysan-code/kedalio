@@ -1,4 +1,4 @@
-{{define "logo"}}<picture><source media="(prefers-color-scheme: dark)" srcset="{{.Base}}/static/lockup-small-dark.svg"><img src="{{.Base}}/static/lockup-small.svg" alt="Kedalio" width="117" height="32"></picture>{{end}}
+{{define "logo"}}<picture><source media="(prefers-color-scheme: dark)" srcset="{{.Base}}/static/symbol-small-dark.svg"><img src="{{.Base}}/static/symbol-small.svg" alt="" width="28" height="28"></picture>{{end}}
 
 {{define "layout"}}<!doctype html>
 <html lang="{{.L.Code}}">
@@ -9,21 +9,18 @@
 <title>{{.Title}} · Kedalio</title>
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 <link rel="icon" href="{{.Base}}/static/favicon.ico">
-<link rel="stylesheet" href="{{.Base}}/static/tokens.css">
-<link rel="stylesheet" href="{{.Base}}/static/components.css">
 <link rel="stylesheet" href="{{.Base}}/static/ui.css">
-{{if eq .Screen "activity"}}<script src="{{.Base}}/static/app.js" defer></script>{{end}}
+<script src="{{.Base}}/static/app.js" defer></script>
+{{if eq .Screen "pages"}}<script src="{{.Base}}/static/pages.js" defer></script>{{end}}
 {{if eq .Screen "map"}}<link rel="stylesheet" href="{{.Base}}/static/map.css"><script src="{{.Base}}/static/map.js" defer></script>{{end}}
 </head>
 <body data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}">
 <a class="skip" href="#main">{{.L.T "skip"}}</a>
-<div class="app">
-<header class="side">
+<header class="top">
 <a class="brand" href="{{.Base}}/" aria-label="Kedalio">{{template "logo" .}}</a>
-<nav aria-label="{{.L.T "screens"}}">
+<nav class="menu" aria-label="{{.L.T "screens"}}">
 <ul>
-<li><a href="{{.Base}}/" {{if or (eq .Screen "home") (eq .Screen "search") (eq .Screen "page") (eq .Screen "neighbors")}}aria-current="page"{{end}}>{{.L.T "nav.pages"}}</a></li>
-<li><a href="{{.Base}}/pages" {{if eq .Screen "pages"}}aria-current="page"{{end}}>{{.L.T "nav.pagelist"}}</a></li>
+<li><a href="{{.Base}}/pages" {{if or (eq .Screen "pages") (eq .Screen "page") (eq .Screen "neighbors")}}aria-current="page"{{end}}>{{.L.T "nav.pages"}}</a></li>
 <li><a href="{{.Base}}/map" {{if eq .Screen "map"}}aria-current="page"{{end}}>{{.L.T "nav.map"}}</a></li>
 <li><a href="{{.Base}}/due" {{if eq .Screen "due"}}aria-current="page"{{end}}>{{.L.T "nav.due"}}</a></li>
 <li><a href="{{.Base}}/unanswered" {{if eq .Screen "unanswered"}}aria-current="page"{{end}}>{{.L.T "nav.unanswered"}}</a></li>
@@ -31,17 +28,17 @@
 {{/* more screens go here: the list is the one place that knows them */}}
 </ul>
 </nav>
-<p id="connection" class="where" data-connection="{{.Conn.State}}">{{.L.T "where.readonly" .Conn.Where}}</p>
+<a class="cue" href="{{.Base}}/search">{{template "icon-search"}}<span>{{.L.T "search.cue"}}</span><kbd id="keyhint" aria-hidden="true"></kbd></a>
 </header>
 <main id="main" tabindex="-1">
+{{if eq .Screen "page"}}{{with .Page}}<p class="crumb">{{with folder .Path}}{{.}}{{else}}{{$.L.T "page.root"}}{{end}}</p>{{end}}{{end}}
 <h1>{{.Title}}</h1>
 {{template "status" .}}
 {{if or (eq .Status "ready") (eq .Status "empty")}}{{template "screen" .}}{{end}}
 </main>
-</div>
+<footer><p id="connection" class="where" data-connection="{{.Conn.State}}">{{.L.T "where.readonly" .Conn.Where}}</p></footer>
 </body>
 </html>{{end}}
-
 {{define "icon-warn"}}<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 13.5h13Z"/><path d="M8 6.5v3.2M8 11.6v.1"/></svg>{{end}}
 {{define "icon-info"}}<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.8v.1"/></svg>{{end}}
 {{define "icon-search"}}<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9ZM10.5 10.5 14 14"/></svg>{{end}}
@@ -75,35 +72,35 @@
 {{else if eq .Screen "pages"}}{{template "pages" .}}
 {{else if eq .Screen "map"}}{{template "map" .}}{{end}}{{end}}
 
-{{define "searchform"}}<form class="find{{if eq .Screen "home"}} big{{end}}" method="get" action="{{.Base}}/search" role="search"><label class="field">{{template "icon-search"}}<span class="sr">{{.L.T "search.label"}}</span><input type="search" name="q" value="{{.Q}}" maxlength="300" placeholder="{{.L.T "search.label"}}" required></label><button class="btn">{{.L.T "search.button"}}</button></form>{{end}}
+{{define "searchform"}}<form class="find" method="get" action="{{.Base}}/search" role="search"><label class="field">{{template "icon-search"}}<span class="sr">{{.L.T "search.label"}}</span><input id="q" type="search" name="q" value="{{.Q}}" maxlength="300" placeholder="{{.L.T "search.label"}}" required></label><button class="btn primary">{{.L.T "search.button"}}</button></form>{{end}}
 
-{{define "hits"}}<ul class="hits">{{range .Found}}<li>
+{{define "hits"}}<ul class="hits">{{range .Found}}<li class="row">
 {{if .Path}}<a class="title" href="{{$.Base}}/page?path={{.Path}}">{{range hl .Title $.Q}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</a>
 {{else}}<span class="title">{{range hl .Title $.Q}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}
+{{if .Path}}<span class="area">{{folder .Path}}</span>{{with .Updated}}<span class="when">{{$.L.Stamp .}}</span>{{end}}{{else}}<span class="area">{{$.L.T "hit.document" (or .Collection ($.L.T "hit.collection"))}}</span>{{end}}
 {{with .Excerpt}}<p class="excerpt">{{range hl . $.Q}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}
-<span class="meta">{{if .Path}}{{with folder .Path}}{{.}}{{end}}{{if and .Updated (folder .Path)}} · {{end}}{{with .Updated}}{{$.L.Stamp .}}{{end}}{{else}}{{$.L.T "hit.document" (or .Collection ($.L.T "hit.collection"))}}{{end}}</span>
 </li>{{end}}</ul>{{end}}
 
 {{define "home"}}{{template "searchform" .}}
 <div class="panels">
 <section class="panel wide"><h2>{{.L.T "home.recent"}}</h2>{{template "hits" .}}</section>
-{{with .Home}}
+{{with .Home}}<div class="stack">
 {{if .ShowDue}}<section class="panel"><h2>{{$.L.T "home.due"}}</h2>
 {{if eq .DueStatus "error"}}<p class="why"><span class="chip">{{template "icon-info"}} {{$.L.T "chip.na"}}</span></p>
 {{else if .Due}}{{if .DueN}}<ul class="facts">
 {{range .Due.Expired}}<li><p><a href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a></p><div class="why"><span class="chip danger">{{template "icon-warn"}} {{$.L.T "due.chip" ($.L.Date .Until)}}</span></div></li>{{end}}
 {{range .Due.ToCheck}}<li><p><a href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a></p><div class="why">{{if .Checked}}{{$.L.T "due.checked" ($.L.Date .Checked)}}{{else}}{{$.L.T "due.never"}}{{end}}</div></li>{{end}}
 </ul>
-<p><a href="{{$.Base}}/due">{{$.L.T "home.all"}} ({{.DueN}})</a></p>{{else}}<p class="why">{{$.L.T "home.due.none"}}</p>{{end}}{{end}}
+<p class="all"><a href="{{$.Base}}/due">{{$.L.T "home.all"}} ({{.DueN}})</a></p>{{else}}<p class="why">{{$.L.T "home.due.none"}}</p>{{end}}{{end}}
 </section>{{end}}
 {{if .ShowUnanswered}}<section class="panel"><h2>{{$.L.T "home.unanswered"}}</h2>
 {{if eq .UnStatus "na"}}<p class="why"><span class="chip">{{template "icon-info"}} {{$.L.T "chip.needsfull"}}</span> {{$.L.T "home.un.na"}}</p>
 {{else if eq .UnStatus "error"}}<p class="why"><span class="chip">{{template "icon-info"}} {{$.L.T "chip.na"}}</span></p>
 {{else if .UnansweredN}}<ul class="facts">{{range .Unanswered}}<li><p>{{.Question}}</p><div class="why">{{$.L.N "un.asked" .Count ($.L.Date .LastDay)}}</div></li>{{end}}</ul>
-<p><a href="{{$.Base}}/unanswered">{{$.L.T "home.all"}} ({{.UnansweredN}})</a></p>
+<p class="all"><a href="{{$.Base}}/unanswered">{{$.L.T "home.all"}} ({{.UnansweredN}})</a></p>
 {{else}}<p class="why">{{$.L.T "home.un.none"}}</p>{{end}}
 </section>{{end}}
-{{end}}
+</div>{{end}}
 </div>{{end}}
 
 {{define "search"}}{{template "searchform" .}}{{if .Found}}<p class="count">{{.L.N "search.hits" (len .Found) .Q}}</p>{{template "hits" .}}{{end}}{{end}}
@@ -120,11 +117,9 @@
 {{else}}<p class="par">{{template "inl" .Inl}}</p>{{end}}{{end}}
 
 {{define "page"}}{{with .Page}}
-<p class="crumb">{{with folder .Path}}{{.}}{{else}}{{$.L.T "page.root"}}{{end}}</p>
-<div class="chips"><span class="chip">{{$.L.T "page.updated" ($.L.Stamp .Updated)}}</span>{{with .By}}<span class="chip">{{$.L.T "page.by" (who $.L .)}}</span>{{end}}{{with $.Until}}<span class="chip">{{$.L.T "page.until" ($.L.Date .)}}</span>{{end}}{{with $.Checked}}<span class="chip">{{$.L.T "page.checked" ($.L.Date .)}}</span>{{end}}{{with $.Origin}}<span class="chip">{{$.L.T "page.from" .}}</span>{{end}}</div>
-<p><a href="{{$.Base}}/neighbors?path={{.Path}}">{{$.L.T "page.neighbors"}}</a></p>
+<p class="meta-line"><span>{{$.L.T "page.updated" ($.L.Stamp .Updated)}}</span>{{with .By}}<span>{{$.L.T "page.by" (who $.L .)}}</span>{{end}}{{with $.Until}}<span>{{$.L.T "page.until" ($.L.Date .)}}</span>{{end}}{{with $.Checked}}<span>{{$.L.T "page.checked" ($.L.Date .)}}</span>{{end}}{{with $.Origin}}<span>{{$.L.T "page.from" .}}</span>{{end}} <a class="nb" href="{{$.Base}}/neighbors?path={{.Path}}">{{$.L.T "page.neighbors"}}</a></p>
 <article id="body" class="body">
-{{range $.Blocks}}<div class="blk"><div class="md">{{template "block" .}}</div>{{with .Why}}<aside class="note">{{if .Unknown}}{{$.L.T "why.older" ($.L.Date .Day)}}{{else}}{{$.L.T "why.short" (who $.L .By) ($.L.Date .Day)}}{{end}}</aside>{{end}}</div>
+{{range $.Blocks}}<div class="blk"><div class="md">{{template "block" .}}</div>{{with .Why}}<details class="who"><summary aria-label="{{$.L.T "why.title"}}"><span class="dot" aria-hidden="true"></span></summary><div class="sheet" role="note"><p>{{if .Unknown}}{{$.L.T "why.older" ($.L.Date .Day)}}{{else}}{{$.L.T "why.short" (who $.L .By) ($.L.Date .Day)}}{{end}}</p></div></details>{{end}}</div>
 {{else}}<p class="why">{{$.L.T "page.empty"}}</p>{{end}}
 </article>
 {{with .Cut}}<p class="why">{{$.L.T "why.cut"}}</p>{{end}}
@@ -140,10 +135,10 @@
 {{end}}</ul>{{end}}
 </details>{{end}}
 
-{{define "gnode"}}<rect class="g-box" x="{{.Left}}" y="{{.Top}}" width="{{.W}}" height="{{.H}}" rx="4"></rect>{{if .Center}}<image href="{{.Mark}}" x="{{.ImgX}}" y="{{.ImgY}}" width="28" height="28"></image>{{end}}<text class="g-text" x="{{.TextX}}" y="{{.TextY}}" text-anchor="middle">{{.Label}}</text>{{end}}
+{{define "gnode"}}<rect class="g-box" x="{{.Left}}" y="{{.Top}}" width="{{.W}}" height="{{.H}}" rx="{{if .Center}}10{{else}}8{{end}}"></rect>{{if .Center}}<image href="{{.Mark}}" x="{{.ImgX}}" y="{{.ImgY}}" width="28" height="28"></image>{{end}}<text class="g-text" x="{{.TextX}}" y="{{.TextY}}" text-anchor="middle">{{.Label}}</text>{{end}}
 
 {{define "neighbors"}}{{with .Page}}
-<p><a href="{{$.Base}}/page?path={{.Path}}">{{$.L.T "nb.open"}}</a> · <a href="{{$.Base}}/neighbors.json?path={{.Path}}">{{$.L.T "nb.data"}}</a></p>
+<p class="meta-line"><a href="{{$.Base}}/page?path={{.Path}}">{{$.L.T "nb.open"}}</a> <a href="{{$.Base}}/neighbors.json?path={{.Path}}">{{$.L.T "nb.data"}}</a></p>
 <figure class="graph">
 <svg viewBox="0 0 {{$.Graph.W}} {{$.Graph.H}}" role="group" aria-label="{{$.L.T "nb.graph" .Title}}">
 <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path class="g-arrow" d="M0 0L10 5L0 10z"></path></marker></defs>
@@ -153,10 +148,12 @@
 </svg>
 </figure>
 {{if $.Graph.More}}<p class="why">{{$.L.T "nb.more" $.Graph.More}}</p>{{end}}
-<h2>{{$.L.T "nb.list"}}</h2>
-<h3>{{$.L.T "nb.out"}}</h3>{{template "links" (links $ $.OutL)}}
-<h3>{{$.L.T "nb.back"}}</h3>{{template "links" (links $ $.BackL)}}
-<h3>{{$.L.T "nb.related"}}</h3>{{template "links" (links $ $.RelL)}}
+<h2 class="sr">{{$.L.T "nb.list"}}</h2>
+<div class="cols">
+<section><h3>{{$.L.T "nb.out"}}</h3>{{template "links" (links $ $.OutL)}}</section>
+<section><h3>{{$.L.T "nb.back"}}</h3>{{template "links" (links $ $.BackL)}}</section>
+<section><h3>{{$.L.T "nb.related"}}</h3>{{template "links" (links $ $.RelL)}}</section>
+</div>
 {{end}}{{end}}
 
 {{define "links"}}{{if .Items}}<ul class="links">{{range .Items}}<li>{{if .Path}}<a href="{{$.Base}}/page?path={{.Path}}">{{pretty .Path}}</a> <span class="meta">{{folder .Path}}</span>{{else}}<span class="gone">{{.Target}}</span> <span class="chip">{{$.L.T "nb.nosuch"}}</span>{{end}}{{with .Rel}} <span class="chip">{{.}}</span>{{end}}</li>{{end}}</ul>{{else}}<p class="why">{{$.L.T "nb.none"}}</p>{{end}}{{end}}
@@ -172,8 +169,8 @@
 {{end}}</ul>{{end}}
 
 {{define "feed"}}{{range .Groups}}<section class="day"><h2>{{.Day}}</h2><ul class="feed">
-{{range .Items}}<li class="act" data-key="{{.Key}}"{{if .Outcome}} data-outcome="{{.Outcome}}"{{end}}><p>{{range .Parts}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}{{if gt .Times 1}} <span class="chip">{{$.L.N "act.times" .Times}}</span>{{end}}</p><span class="when">{{.When}}</span>
-<details><summary>{{$.L.T "act.details"}}</summary><dl>{{range .Details}}{{if .Label}}<dt>{{.Label}}</dt>{{end}}<dd>{{.Value}}</dd>{{end}}</dl></details></li>
+{{range .Items}}<li class="act" data-key="{{.Key}}"{{if .Outcome}} data-outcome="{{.Outcome}}"{{end}}><details><summary><span class="what">{{range .Parts}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}{{if gt .Times 1}} <span class="times">{{$.L.N "act.times" .Times}}</span>{{end}}</span><span class="when">{{.When}}</span></summary>
+<dl>{{range .Details}}{{if .Label}}<dt>{{.Label}}</dt>{{end}}<dd>{{.Value}}</dd>{{end}}</dl></details></li>
 {{end}}</ul></section>{{end}}{{end}}
 
 {{define "activity"}}<p><span id="live-status" class="chip" role="status" data-text-live="{{.L.T "act.live"}}" data-text-offline="{{.L.T "act.offline"}}">{{.L.T "act.first"}}</span></p>
@@ -181,4 +178,18 @@
 
 {{define "fragment"}}<div id="fragment" data-status="{{.Status}}" data-message="{{.Message}}">{{if or (eq .Status "ready") (eq .Status "empty")}}{{template "feed" .}}{{end}}</div>{{end}}
 
-{{define "pages"}}{{end}}
+{{define "pages"}}{{with .Pages}}
+<p class="count">{{$.L.N "pages.count" (len .Rows)}}{{if .More}} · {{$.L.T "pages.more" (len .Rows)}}{{end}}</p>
+<div class="sorter" id="sorter" hidden>
+<fieldset class="seg"><legend class="sr">{{$.L.T "sort.label"}}</legend>
+<label><input type="radio" name="sort" value="recent" checked><span>{{$.L.T "sort.recent"}}</span></label>
+<label><input type="radio" name="sort" value="degree"{{if .DegreeOff}} disabled aria-describedby="sort-note"{{end}}><span>{{$.L.T "sort.degree"}}</span></label>
+<label><input type="radio" name="sort" value="area"><span>{{$.L.T "sort.area"}}</span></label>
+<label><input type="radio" name="sort" value="due"{{if .DueOff}} disabled aria-describedby="sort-note"{{end}}><span>{{$.L.T "sort.due"}}</span></label>
+</fieldset>
+{{if or .DegreeOff .DueOff}}<p id="sort-note" class="why">{{.DegreeNote}} {{.DueNote}}</p>{{end}}
+</div>
+<ol class="rows wide" id="rows" data-expired="{{.GroupExpired}}" data-long="{{.GroupLong}}" data-rest="{{.GroupRest}}" data-none="{{.GroupNone}}">
+{{range .Rows}}<li class="row" data-path="{{.Path}}" data-updated="{{.Updated}}" data-degree="{{.Degree}}" data-area="{{.Area}}" data-due="{{.Due}}" data-rank="{{.DueRank}}"><a class="title" href="{{$.Base}}/page?path={{.Path}}">{{.Title}}</a><span class="area">{{.Area}}</span><span class="when">{{.When}}</span>{{if $.Pages.HasDegree}}<span class="deg">{{$.L.N "pages.links" .Degree}}</span>{{end}}</li>
+{{end}}</ol>
+{{end}}{{end}}

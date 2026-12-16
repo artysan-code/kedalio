@@ -34,6 +34,7 @@ var actWords = map[string][2]string{
 	"v.due":         {"looked at what to check again", "guardato cosa ricontrollare"},
 	"v.unanswered":  {"looked at the questions without an answer", "guardato le domande senza risposta"},
 	"v.activity":    {"looked at the activity", "guardato l'attività"},
+	"v.graph":       {"looked at the map", "guardato la mappa"},
 	"v.state":       {"looked at the state of the memory", "guardato lo stato della memoria"},
 	"v.tasks":       {"looked at the tasks", "guardato i task"},
 	"v.tasksave":    {"saved a task", "salvato un task"},
@@ -142,6 +143,8 @@ func verb(a Activity) (key string, object bool) {
 			return "v.unanswered", false
 		case "activity":
 			return "v.activity", false
+		case "graph":
+			return "v.graph", false
 		case "health", "stats", "collections", "documents":
 			return "v.state", false
 		}

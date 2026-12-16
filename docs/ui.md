@@ -1,9 +1,9 @@
 # See the memory in a browser
 
 `kedalio-core ui` opens a page in your browser, on your own computer, to read your memory: search, a page with who wrote
-each line and when, the pages it links to and from, what is past its date or not checked for long, the questions the
+each line and when, the pages it links to and from, the list of all pages (which you can reorder), the map of the whole memory, what is past its date or not checked for long, the questions the
 memory could not answer, and what your assistants are reading and writing, live. It only reads: it changes nothing in
-the memory. The page has the Kedalio look (the Manifesto style: two fonts and the octopus's faces are inside the program, so nothing
+the memory. The page has a quiet look of its own, described in «How it looks» below (the font and the octopus's faces are inside the program, so nothing
 is fetched from outside); the screens and their states are in [ui-states.md](ui-states.md), the decisions and the defences in [0010](adr/0010-the-local-page.md).
 
 ```sh
@@ -50,3 +50,50 @@ command line, checks the `Host` and where each request comes from, and sends a s
 it does not defend against, and the rest, is in [0010](adr/0010-the-local-page.md) section 4.
 
 On Linux the page's process asks not to be dumped, so another process of your user cannot read the token from memory.
+
+## How it looks
+
+The guide of the app's look. [MANIFESTO.md](../MANIFESTO.md) stays the style of the site, the videos and the social
+posts; the app takes from it only the symbol and the accent.
+
+- **One quiet column.** No sidebar: the symbol small on the left (it leads home), the screens in the middle (Pages, Map,
+  To check, Unanswered, Activity; the list is in one place of `web/pages.html`), the hint of the search key on the right.
+  Text sits in a narrow reading column; lists and the home use a wider one. On a phone the menu is a row that scrolls
+  under the symbol.
+- **Search first.** A large field the whole width of the column, on the home and on the search screen. `/` or Ctrl K
+  (⌘K on a Mac, written by the page's script from what the browser says of itself) opens it from any screen: the field
+  where there is one, else the search screen. Results and lists are airy rows in aligned columns: title, area, when,
+  with tabular numbers; the whole row is the link.
+- **Hierarchy by size, weight and space**, not by lines and boxes: no rules between rows, no cards. A title is 44 px
+  bold, a section label 15 px semibold, the text 16-17 px; the smallest text is 13 px.
+- **Colour.** Near-white and near-black surfaces with neutral greys; one accent, the brand blue (`#1B3CC4` on light,
+  `#AFBEFF` on dark), only for what is pressed or selected (the current screen with a soft tint, the primary button,
+  the open row, the live dot). Yellow only behind a word the search found. Danger is a soft red chip, never a filled
+  block. The roles are CSS variables at the top of `web/ui.css` (`--ground --surface --text --muted --line --accent
+  --accent-soft` ...), light and dark with the same care; `prefers-color-scheme` decides. Text is at least 4.5:1.
+- **Type.** One font: Inter, variable weight, in the program as `web/inter.woff2` (the Latin range; SIL Open Font
+  License 1.1, `web/OFL-inter.txt`). Nothing is fetched. A code span uses the system's monospace.
+- **Who wrote what** is a dot in the margin of each block; pressing it (a real button, `<summary>`, reachable by Tab,
+  closed by Esc or a press elsewhere) opens a small sheet with the author and the day. Below 1100 px the sheet opens
+  under the dot. The full list is still under «Who wrote what» at the end of the page.
+- **Activity** lines are sentences; a line opens when pressed to show its details, and stays open while the list
+  refreshes.
+- **Neighbours.** The drawing has the page in the middle, on a solid ground: the threads pass under it, never over its
+  name. At 640 px and below the drawing yields to the three lists.
+- **The octopus** appears only on an empty or failed screen, small and still. Waiting is a dimmed layout of grey bars.
+- **Movement** is short and physical (at most 240 ms): a screen rises by a few pixels, a sheet fades in, the rows of
+  the list slide to their new place when reordered (a FLIP with `transform` only), the live dot breathes.
+  With `prefers-reduced-motion` nothing moves.
+- **The order of the pages** (`/pages`): up to 200 pages, in a segmented control: Most recent, Most linked, By area,
+  To check again. The server sends the list most recent first and each row carries `data-updated`, `data-degree`,
+  `data-area`, `data-due` and `data-rank`; `web/pages.js` reorders the same rows in place, with groups for area and for
+  «Past their date» / «Not checked for long». The choice is kept in `localStorage` (no cookie). Without the script the
+  list stays in the server's order and the control is hidden. «Most linked» needs the graph of the memory
+  (`memory_list what=graph`, the owner's full reading); when the core cannot give it the option is off and the page says
+  why, and «To check again» likewise.
+- **Scripts.** `web/app.js` is on every screen (key hint, shortcuts, sheets, the live activity); `web/pages.js` only on
+  the Pages screen; the map has its own. All are the page's own files: the content security policy is unchanged, no
+  inline style or script, no request to anywhere else, and the text of a page is always text.
+- **Checks of the look.** `TestGallery` (see [ui-states.md](ui-states.md)) writes every screen and state with invented
+  Italian data; pictures are taken at 1280 and 390 px, light and dark, and checked for horizontal overflow, text under
+  12 px and contrast under 4.5:1.
