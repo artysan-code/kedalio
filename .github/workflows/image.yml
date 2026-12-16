@@ -150,7 +150,7 @@ jobs:
       - name: MCP registry
         if: ${{ steps.tags.outputs.push == 'true' }}
         env:
-          MCP_PUBLISHER_VERSION: v1.8.16
+          MCP_PUBLISHER_VERSION: v1.8.26
           IMAGE: ${{ steps.tags.outputs.image }}
           VERSION: ${{ steps.tags.outputs.version }}
         run: |
