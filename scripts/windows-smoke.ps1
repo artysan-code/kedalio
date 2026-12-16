@@ -36,8 +36,8 @@ try {
         Expect ($LASTEXITCODE -eq 0) "$shell get.ps1 failed:`n$out"
         Expect ($out -match 'Checksum ok') "$shell get.ps1 did not check the sum:`n$out"
         Expect ($out -match 'Installed kedalio-core and kedalio-restore') "$shell get.ps1 did not install:`n$out"
-        Expect (Test-Path (Join-Path $bin 'kedalio-core.exe')) "$shell: kedalio-core.exe is not in $bin"
-        Expect (Test-Path (Join-Path $bin 'kedalio-restore.exe')) "$shell: kedalio-restore.exe is not in $bin"
+        Expect (Test-Path (Join-Path $bin 'kedalio-core.exe')) "${shell}: kedalio-core.exe is not in $bin"
+        Expect (Test-Path (Join-Path $bin 'kedalio-restore.exe')) "${shell}: kedalio-restore.exe is not in $bin"
         $again = & $shell -NoProfile -ExecutionPolicy Bypass -File $get -NoPlugin 2>&1 | Out-String
         Expect ($LASTEXITCODE -eq 0 -and $again -match 'Already up to date') "$shell second run did not say it was up to date:`n$again"
     }
