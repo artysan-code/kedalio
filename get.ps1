@@ -104,6 +104,10 @@
                 $p = Join-Path $BinDir $f
                 if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Say "removed $p" } else { Say "$p is not there" }
             }
+            # what `kedalio-core update` may have left beside them
+            foreach ($f in @('.kedalio-update.lock', '.kedalio-update.pending') + (Get-ChildItem -Force -LiteralPath $BinDir -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'kedalio-*.exe.old*' } | ForEach-Object { $_.Name })) {
+                Remove-Item -Force -LiteralPath (Join-Path $BinDir $f) -ErrorAction SilentlyContinue
+            }
             Say "The data folder is kept, with your memory and the recovery file: $dataHint"
             Say 'To remove the Claude Code plugin too: claude plugin uninstall kedalio-local@kedalio'
             return

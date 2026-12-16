@@ -292,3 +292,18 @@ func TestUpdateRepairsAnInterruptedPairEvenWhenCoreIsTheLatest(t *testing.T) {
 		t.Errorf("%v\n%s", err, &out)
 	}
 }
+
+func TestCheckSaysRepairAndNotUpdateWhenOnlyThePairIsBroken(t *testing.T) {
+	asVersion(t, "1.8.0")
+	src, _ := fakeRelease(t, "v1.8.0")
+	env, dir, _, _ := install(t, src, false, "")
+	os.Remove(filepath.Join(dir, "kedalio-restore"))
+	var out bytes.Buffer
+	env.out = &out
+	if err := runUpdate(context.Background(), []string{"-check"}, env); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "To repair it") || strings.Contains(out.String(), "An update is available") {
+		t.Errorf("-check said:\n%s", &out)
+	}
+}

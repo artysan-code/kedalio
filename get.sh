@@ -124,6 +124,8 @@ EOF
         say "$bin_dir/$f is not there"
       fi
     done
+    # what `kedalio-core update` may have left beside them
+    rm -f "$bin_dir/.kedalio-update.lock" "$bin_dir/.kedalio-update.pending" "$bin_dir"/kedalio-core.old* "$bin_dir"/kedalio-restore.old*
     say "The data folder is kept, with your memory and the recovery file: $data_hint"
     say "To remove the Claude Code plugin too: claude plugin uninstall kedalio-local@kedalio"
     exit 0

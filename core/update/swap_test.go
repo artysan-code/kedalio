@@ -357,3 +357,50 @@ func TestInstallPutsBackAProgramALostRunLeftAside(t *testing.T) {
 		})
 	}
 }
+
+func TestTheNewestOldCopyIsPutBackWhateverTheFolderIsCalled(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "bin[1]")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "kedalio-core")
+	now := time.Now()
+	for name, at := range map[string]time.Time{".old-00000000000000000001": now.Add(-time.Hour), ".old": now} {
+		os.WriteFile(dst+name, []byte(name), 0o755)
+		os.Chtimes(dst+name, at, at)
+	}
+	recoverMissing(dir, []string{"kedalio-core"})
+	if b, _ := os.ReadFile(dst); string(b) != ".old" {
+		t.Errorf("put back %q, want the newest copy", b)
+	}
+	sweep(dir, []string{"kedalio-core"})
+	if left := asides(dst); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}
+
+func TestAnUndoThatCannotPutAProgramBackKeepsTheMarker(t *testing.T) {
+	dir := t.TempDir()
+	fresh := map[string]string{}
+	names := []string{"kedalio-core", "kedalio-restore"}
+	for _, n := range names {
+		os.WriteFile(filepath.Join(dir, n), []byte("old"), 0o755)
+		fresh[n] = filepath.Join(dir, "new-"+n)
+		os.WriteFile(fresh[n], []byte("new"), 0o755)
+	}
+	was := rename
+	t.Cleanup(func() { rename = was })
+	calls := 0
+	rename = func(a, b string) error {
+		if calls++; calls > 1 { // the core goes in, then nothing moves any more
+			return errors.New("broken")
+		}
+		return was(a, b)
+	}
+	if err := swap(dir, names, fresh, false); err == nil {
+		t.Fatal("no error")
+	}
+	if !Unfinished(dir, "linux") {
+		t.Error("a mixed pair was left without its marker")
+	}
+}

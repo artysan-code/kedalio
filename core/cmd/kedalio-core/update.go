@@ -76,8 +76,8 @@ func runUpdate(ctx context.Context, args []string, e updateEnv) error {
 	fmt.Fprintf(out, "this is   %s\nlatest is %s\n", version, latest)
 	exe, exeErr := resolveExe(e)
 	// an update that was cut off (a power cut between the two replacements) or a program that is missing is mended by
-	// running update again, even when kedalio-core is already the latest release
-	repair := exeErr == nil && update.Unfinished(filepath.Dir(exe), e.goos)
+	// running update again, even when kedalio-core is already the latest release; only where update may replace them
+	repair := exeErr == nil && update.Locate(exe, e.goos) == update.Replaceable && update.Unfinished(filepath.Dir(exe), e.goos)
 	switch update.Judge(version, latest) {
 	case update.Current:
 		if !repair {
@@ -85,6 +85,10 @@ func runUpdate(ctx context.Context, args []string, e updateEnv) error {
 			return nil
 		}
 		fmt.Fprintln(out, "kedalio-core is the latest release, but this folder holds an unfinished update or lacks kedalio-restore.")
+		if *check {
+			fmt.Fprintln(out, "To repair it: run `kedalio-core update`.")
+			return nil
+		}
 	case update.Ahead:
 		fmt.Fprintln(out, "This build is newer than the latest release; nothing to do (an update never goes back).")
 		return nil

@@ -188,18 +188,23 @@ func swap(dir string, names []string, fresh map[string]string, aside bool) error
 	}
 	var moved []*move
 	undo := func() {
+		whole := true
 		for i := len(moved) - 1; i >= 0; i-- {
 			m := moved[i]
 			switch {
 			case m.hadOld && (aside || m.placed):
-				rename(m.old, m.dst) // back over the new file (or into the gap Windows left)
+				if rename(m.old, m.dst) != nil { // back over the new file (or into the gap Windows left)
+					whole = false
+				}
 			case m.hadOld:
 				os.Remove(m.old) // the old file never left dst
 			case m.placed:
 				os.Remove(m.dst) // there was no old file at the start of this run
 			}
 		}
-		os.Remove(pending)
+		if whole { // else the marker stays, so that the next `update` mends the pair
+			os.Remove(pending)
+		}
 	}
 	for _, n := range names {
 		m := &move{dst: filepath.Join(dir, n)}
@@ -246,15 +251,30 @@ func freeAside(dst string) string {
 	return fmt.Sprintf("%s.old-%020d", dst, time.Now().UnixNano())
 }
 
-// asides lists the files that are, or may be, the old copy of a program: <dst>.old and <dst>.old-*; the plain one first.
+// asides lists the old copies of a program, <dst>.old and <dst>.old-*, the most recently installed last. The folder is
+// listed and not globbed: its own name may hold characters a pattern reads.
 func asides(dst string) []string {
-	var out []string
-	if _, err := os.Lstat(dst + ".old"); err == nil {
-		out = append(out, dst+".old")
+	type copyOf struct {
+		path string
+		at   time.Time
 	}
-	more, _ := filepath.Glob(dst + ".old-*")
-	sort.Strings(more)
-	return append(out, more...)
+	var found []copyOf
+	base := filepath.Base(dst) + ".old"
+	entries, _ := os.ReadDir(filepath.Dir(dst))
+	for _, e := range entries {
+		if e.Name() != base && !strings.HasPrefix(e.Name(), base+"-") {
+			continue
+		}
+		if fi, err := e.Info(); err == nil {
+			found = append(found, copyOf{filepath.Join(filepath.Dir(dst), e.Name()), fi.ModTime()})
+		}
+	}
+	sort.Slice(found, func(i, j int) bool { return found[i].at.Before(found[j].at) })
+	out := make([]string, len(found))
+	for i, f := range found {
+		out[i] = f.path
+	}
+	return out
 }
 
 // recoverMissing puts a program back from its old copy when the program is gone: a run that was killed after moving it
@@ -266,7 +286,7 @@ func recoverMissing(dir string, names []string) {
 			continue
 		}
 		if a := asides(dst); len(a) > 0 {
-			rename(a[len(a)-1], dst) // the newest aside name sorts last
+			rename(a[len(a)-1], dst) // the newest is last
 		}
 	}
 }
@@ -283,9 +303,10 @@ func sweep(dir string, names []string) {
 			os.Remove(a)
 		}
 	}
-	if m, err := filepath.Glob(filepath.Join(dir, ".kedalio-update-*")); err == nil {
-		for _, p := range m {
-			os.RemoveAll(p)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".kedalio-update-") {
+			os.RemoveAll(filepath.Join(dir, e.Name()))
 		}
 	}
 }
