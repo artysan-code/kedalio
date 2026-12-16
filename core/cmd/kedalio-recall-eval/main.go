@@ -249,11 +249,16 @@ func (r Result) summary(w io.Writer) {
 			}
 		}
 	}
-	for _, m := range modes {
-		if t, ok := r.None[m]; ok {
-			fmt.Fprintf(w, "none %s: %d questions, %d errors, %d passed (no page returned), %d answered\n",
-				m, t.Count, t.Errors, t.Passed, t.Answered)
-		}
+	// their own modes: a mode may hold only questions of kind none
+	noneModes := make([]string, 0, len(r.None))
+	for m := range r.None {
+		noneModes = append(noneModes, m)
+	}
+	sort.Strings(noneModes)
+	for _, m := range noneModes {
+		t := r.None[m]
+		fmt.Fprintf(w, "none %s: %d questions, %d errors, %d passed (no page returned), %d answered\n",
+			m, t.Count, t.Errors, t.Passed, t.Answered)
 	}
 	if len(r.Weights) > 0 {
 		fmt.Fprintf(w, "weights overridden: %s\n", formatWeights(r.Weights))

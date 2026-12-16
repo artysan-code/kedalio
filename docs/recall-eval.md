@@ -45,7 +45,7 @@ if it is missing, the run lists the text under `missing_vectors`, and you add it
 
 `kind` is optional too and says what the question is about, so a change is judged on the questions it is meant for:
 `update` (the answer changed over time and the current one is expected), `time` (it asks about a moment or a period), or
-`none` (the memory has no answer, so `expect` must be empty). Any other value is an error when the file is read. The
+`none` (the memory has no answer, so `expect` is written `[]`). Any other value is an error when the file is read. The
 summary and the JSON add the totals of `update` and `time` per mode (`kinds` in the JSON), laid out like the totals
 above. A `none` question is totalled apart (`none` in the JSON) and left out of the totals above, so it moves no hit
 rate or MRR: it passes when no page comes back as an answer (the pages in full and the related ones for recall, the
