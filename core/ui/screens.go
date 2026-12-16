@@ -18,10 +18,10 @@ import (
 	"unicode"
 )
 
-//go:embed web/pages.html
+//go:embed web/*.html
 var pagesFS embed.FS
 
-//go:embed web/app.js web/ui.css web/tokens.css web/components.css web/*.woff2 web/*.svg web/favicon.ico web/OFL-bricolage.txt
+//go:embed web/*.js web/*.css web/*.woff2 web/*.svg web/favicon.ico web/*.txt
 var staticFS embed.FS
 
 func init() {
@@ -108,6 +108,9 @@ type view struct {
 	Due        *Due
 	Unanswered []Unanswered
 	Groups     []actGroup
+
+	Pages pagesView // the screen of the list of pages, sortable (pages.go)
+	Map   mapView   // the map of the whole memory (map.go)
 }
 
 var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
@@ -121,7 +124,7 @@ var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
 	},
 	"who":    func(l *loc, by string) string { n, _ := whoIs(l, by); return n },
 	"pretty": prettyPath,
-}).ParseFS(pagesFS, "web/pages.html"))
+}).ParseFS(pagesFS, "web/*.html"))
 
 // screens is the handler of everything under the secret path.
 func (s *Server) screens() http.Handler {
@@ -134,6 +137,10 @@ func (s *Server) screens() http.Handler {
 	m.HandleFunc("GET /due", s.screen("due", "t.due", s.due))
 	m.HandleFunc("GET /unanswered", s.screen("unanswered", "t.unanswered", s.unanswered))
 	m.HandleFunc("GET /activity", s.screen("activity", "t.activity", s.activity))
+	m.HandleFunc("GET /pages", s.screen("pages", "t.pages", s.pagesFill))
+	m.HandleFunc("GET /map", s.screen("map", "t.map", s.mapFill))
+	m.HandleFunc("GET /map/data", s.mapData)
+	m.HandleFunc("GET /map/events", s.mapEvents)
 	m.HandleFunc("GET /activity.fragment", s.fragment)
 	m.HandleFunc("GET /neighbors.json", s.jsonScreen(s.neighborsJSON))
 	m.HandleFunc("GET /state.json", s.stateJSON)

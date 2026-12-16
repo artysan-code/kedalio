@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{{.Base}}/static/components.css">
 <link rel="stylesheet" href="{{.Base}}/static/ui.css">
 {{if eq .Screen "activity"}}<script src="{{.Base}}/static/app.js" defer></script>{{end}}
+{{if eq .Screen "map"}}<link rel="stylesheet" href="{{.Base}}/static/map.css"><script src="{{.Base}}/static/map.js" defer></script>{{end}}
 </head>
 <body data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}">
 <a class="skip" href="#main">{{.L.T "skip"}}</a>
@@ -22,6 +23,8 @@
 <nav aria-label="{{.L.T "screens"}}">
 <ul>
 <li><a href="{{.Base}}/" {{if or (eq .Screen "home") (eq .Screen "search") (eq .Screen "page") (eq .Screen "neighbors")}}aria-current="page"{{end}}>{{.L.T "nav.pages"}}</a></li>
+<li><a href="{{.Base}}/pages" {{if eq .Screen "pages"}}aria-current="page"{{end}}>{{.L.T "nav.pagelist"}}</a></li>
+<li><a href="{{.Base}}/map" {{if eq .Screen "map"}}aria-current="page"{{end}}>{{.L.T "nav.map"}}</a></li>
 <li><a href="{{.Base}}/due" {{if eq .Screen "due"}}aria-current="page"{{end}}>{{.L.T "nav.due"}}</a></li>
 <li><a href="{{.Base}}/unanswered" {{if eq .Screen "unanswered"}}aria-current="page"{{end}}>{{.L.T "nav.unanswered"}}</a></li>
 <li><a href="{{.Base}}/activity" {{if eq .Screen "activity"}}aria-current="page"{{end}}>{{.L.T "nav.activity"}}</a></li>
@@ -68,7 +71,9 @@
 {{else if eq .Screen "neighbors"}}{{template "neighbors" .}}
 {{else if eq .Screen "due"}}{{template "due" .}}
 {{else if eq .Screen "unanswered"}}{{template "unanswered" .}}
-{{else if eq .Screen "activity"}}{{template "activity" .}}{{end}}{{end}}
+{{else if eq .Screen "activity"}}{{template "activity" .}}
+{{else if eq .Screen "pages"}}{{template "pages" .}}
+{{else if eq .Screen "map"}}{{template "map" .}}{{end}}{{end}}
 
 {{define "searchform"}}<form class="find{{if eq .Screen "home"}} big{{end}}" method="get" action="{{.Base}}/search" role="search"><label class="field">{{template "icon-search"}}<span class="sr">{{.L.T "search.label"}}</span><input type="search" name="q" value="{{.Q}}" maxlength="300" placeholder="{{.L.T "search.label"}}" required></label><button class="btn">{{.L.T "search.button"}}</button></form>{{end}}
 
@@ -175,3 +180,5 @@
 <div id="feed">{{template "feed" .}}</div>{{end}}
 
 {{define "fragment"}}<div id="fragment" data-status="{{.Status}}" data-message="{{.Message}}">{{if or (eq .Status "ready") (eq .Status "empty")}}{{template "feed" .}}{{end}}</div>{{end}}
+
+{{define "pages"}}{{end}}
