@@ -1,0 +1,74 @@
+package mcp
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestWriteRefusesADayThatDoesNotExistAndKeepsAMalformedOneEditable(t *testing.T) {
+	r := newRig(t, nil)
+	s := r.session(t)
+	body := func(until, extra string) string {
+		return "---\nuntil: " + until + "\n---\n# Plan\n\nWhat the plan is.\n\nThe plan holds for now." + extra + "\n"
+	}
+	out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/plan.md", "base_rev": 0, "body": body("2026-02-30", "")})
+	if !failed {
+		t.Fatalf("a day that does not exist was written: %v", out)
+	}
+	issue := out["errors"].([]any)[0].(map[string]any)
+	if issue["field"] != "until" || issue["problem"] == "" || !strings.Contains(issue["fix"].(string), "YYYY-MM-DD") {
+		t.Errorf("issue = %v", issue)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/plan.md", "base_rev": 0, "body": body("2026-12-31", "")})
+	// a page that holds a malformed value from before stays editable: the old code could write it
+	if _, err := r.store.Write(ctx, "notes/old.md", body("soon", ""), "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "edit", "path": "notes/old.md", "find": "holds for now.", "replace": "holds for now, and more."})
+	if out, failed := call(t, s, "memory_write", map[string]any{"op": "edit", "path": "notes/old.md", "find": "until: soon", "replace": "until: later"}); !failed {
+		t.Errorf("a changed malformed day was written: %v", out)
+	}
+}
+
+func TestUpkeepKeepsThePageFactsOfWhatItRewritesAndDeletes(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	page := "---\norigin: https://example.com/doc\nchecked: 2026-11-01\nuntil: 2027-01-31\naka: [Cottura]\nstatus: current\n---\n" + cooking
+	if _, err := r.store.Write(ctx, "notes/cooking.md", page, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	up := r.upkeepSession(t)
+	for _, key := range []string{"origin", "checked", "until", "aka", "status"} {
+		var lines []string
+		for _, l := range strings.Split(page, "\n") {
+			if !strings.HasPrefix(l, key+":") {
+				lines = append(lines, l)
+			}
+		}
+		out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": strings.Join(lines, "\n")})
+		if !failed || !strings.Contains(problemOf(out), key) {
+			t.Errorf("%s removed: %v, failed %v", key, out, failed)
+		}
+	}
+	changed := strings.Replace(page, "until: 2027-01-31", "until: 2028-01-31", 1)
+	if out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": changed}); !failed {
+		t.Errorf("until changed by the upkeep: %v", out)
+	}
+	// the text may change, the keys stay
+	same := strings.Replace(page, "Alice bakes", "Alice bakes, always,", 1)
+	if out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": same + "\nAlice bakes, always, sourdough bread on Sunday mornings.\n", "kept_in": []string{}}); failed && strings.Contains(problemOf(out), "front matter") {
+		t.Errorf("keys kept, refused: %v", out)
+	}
+}
+
+func TestUpkeepMarkingALineInferredIsNotLosingIt(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	if _, err := r.store.Write(ctx, "notes/cooking.md", cooking, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	up := r.upkeepSession(t)
+	marked := strings.Replace(cooking, "Alice bakes sourdough bread on Sunday mornings.", "Alice bakes sourdough bread on Sunday mornings. (inferred)", 1)
+	out, failed := call(t, up, "memory_write", map[string]any{"op": "write", "path": "notes/cooking.md", "base_rev": 1, "body": marked})
+	if failed {
+		t.Errorf("the mark made the sentence lost: %v", out)
+	}
+}
