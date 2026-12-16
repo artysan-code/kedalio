@@ -5,11 +5,9 @@ import (
 	"strings"
 )
 
-// graphLimit is how many pages memory_list what=graph answers with unless a limit says otherwise; graphMax is the most.
-const (
-	graphLimit = 5000
-	graphMax   = 6000
-)
+// graphMax is how many pages memory_list what=graph answers with when no limit is given; a limit (at most 1000, as for
+// every listing) lowers it.
+const graphMax = 5000
 
 // listGraph is memory_list what=graph: the memory as a map draws it, in one compact answer. Pages are
 // [path, title, day, links], the links are [from, to] indexes into the pages, so a thousand pages are about 100 KB. No
@@ -19,7 +17,7 @@ func (s *Server) listGraph(ctx context.Context, folder string, limit int) (any, 
 		return nil, refusal("what", "graph is the owner's reading, not for this client", "leave it to the owner's own client")
 	}
 	if limit <= 0 {
-		limit = graphLimit
+		limit = graphMax
 	}
 	prefix := strings.Trim(folder, "/")
 	if prefix != "" {

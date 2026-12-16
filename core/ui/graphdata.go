@@ -10,8 +10,8 @@ import (
 	"kedalio/protocol"
 )
 
-// maxGraph is the most nodes the page asks for and accepts: what the core's tool allows.
-const maxGraph = 6000
+// maxGraph is the most nodes the page accepts: what the core answers with when no limit is given.
+const maxGraph = 5000
 
 // maxLinks is the most links accepted: a bound on what one answer makes the page hold and send on.
 const maxLinks = 200000
@@ -46,7 +46,7 @@ func (r *Reader) Graph(ctx context.Context, folder string) (*GraphData, error) {
 		Total int     `json:"total"`
 		More  bool    `json:"more"`
 	}
-	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "graph", Folder: folder, Limit: 5000}, &raw); err != nil {
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "graph", Folder: folder}, &raw); err != nil {
 		return nil, err
 	}
 	bad := func(why string) error {

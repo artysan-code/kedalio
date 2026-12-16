@@ -70,7 +70,7 @@
           "type": "string"
         },
         "limit": {
-          "maximum": 6000,
+          "maximum": 1000,
           "minimum": 1,
           "type": "integer"
         },
