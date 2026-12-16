@@ -17,11 +17,11 @@ func TestAsOfTodayAnswersAsTheLiveMemoryDoes(t *testing.T) {
 	_, live, _ := evalRun(t, "-testdata", fictionalMemory, "-zone", "UTC", "-now", pin)
 	out, past, _ := evalRun(t, "-testdata", fictionalMemory, "-zone", "UTC", "-now", pin, "-as-of", day, "-timing")
 	for _, mode := range []string{"recall", "search"} {
-		if past.Totals[mode] != live.Totals[mode] || past.Totals[mode].Count != 53 || past.Totals[mode].Errors != 0 {
+		if past.Totals[mode] != live.Totals[mode] || past.Totals[mode].Count != 57 || past.Totals[mode].Errors != 0 {
 			t.Errorf("%s: as of %s %+v, live %+v", mode, day, past.Totals[mode], live.Totals[mode])
 		}
 	}
-	if past.Timing == nil || past.Timing.PagesInSnapshot == 0 || past.Timing.ColdBuildMS <= 0 || past.Timing.Questions != 114 {
+	if past.Timing == nil || past.Timing.PagesInSnapshot == 0 || past.Timing.ColdBuildMS <= 0 || past.Timing.Questions != 122 {
 		t.Errorf("timing: %+v\n%s", past.Timing, out)
 	}
 	if live.Timing != nil {

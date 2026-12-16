@@ -25,6 +25,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - `kedalio-core stats` and `audit` now use the areas of any shipped language, not only Italian and English.
 - Recall puts the page the search found first, or whose title holds the question's words, higher than a hub that many found pages link to: on a real memory two more answers moved up and none down.
+- Recall puts a skill page (`skills`, `competenze`) the search found ahead of the pages of a project that link to one another, so a general question asked from a new project finds the know-how first.
 
 ## 1.7.0 (2026-12-09)
 

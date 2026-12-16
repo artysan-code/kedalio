@@ -107,6 +107,22 @@
       "expect": ["projects/tax-2025.md"],
       "kind": "time"
     },
+    {
+      "q": "The tracker light is red, what is happening and how long do I wait?",
+      "expect": ["skills/gps-tracker-health-and-reporting-limits.md"]
+    },
+    {
+      "q": "Which SIM ID do I use, and why the error 5521?",
+      "expect": ["skills/gps-tracker-health-and-reporting-limits.md"]
+    },
+    {
+      "q": "What does an amber light on a tracker mean?",
+      "expect": ["skills/gps-tracker-health-and-reporting-limits.md"]
+    },
+    {
+      "q": "How many positions can a tracker send in a day?",
+      "expect": ["skills/gps-tracker-health-and-reporting-limits.md"]
+    },
     { "q": "what is Alice's favourite opera", "expect": [], "kind": "none" },
     { "q": "Zanzibar visa requirements", "expect": [], "kind": "none" },
     { "q": "how much does the dentist charge", "expect": [], "kind": "none" },

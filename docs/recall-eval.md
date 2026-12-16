@@ -126,13 +126,19 @@ Candidates, each run on the fictional, the hand-written and the real set; one st
 | order by a blend of seed weight and activation (0.2 to 0.8)                       | taken out: up to 9 answers up on the fictional set, but 1 to 5 down on the others (a page only the graph brings falls) |
 | the share of the query's words the page holds, as a boost                         | taken out: 1 to 3 answers down                                                                                         |
 
+`SkillBoost` 0.5 (2026-12-16): a general question asked from a new project put a skill page behind the project's pages, because
+nothing links to the skill while the project's pages pass each other activation (the search had the skill first, at weight 1.00).
+The page of the skills area the search found now counts up to 50% more by its seed weight. On the fictional set (four invented
+questions on a skill page added) 3 answers moved to rank 1 and none down; on the hand-written and the real set (frozen copy of
+2026-12-07, which has no such page) the JSON is byte for byte the same. 0.3 to 0.8 give the same ranks, 0.1 and 0.2 fix one of two.
+
 With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
 set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.
 
 ## The fictional memory, and the weights
 
-`core/recalleval/testdata` is a made-up memory for alice (65 pages, one markdown file per page whose path under
-`memory/` is the page's path) and `questions.json` (43 questions: plain, paraphrased, multi-hop, with `not`
+`core/recalleval/testdata` is a made-up memory for alice (72 pages, one markdown file per page whose path under
+`memory/` is the page's path) and `questions.json` (62 questions: plain, paraphrased, multi-hop, with `not`
 distractors). `go test ./...` asks it with words only and fails when recall falls under the floors in
 `core/cmd/kedalio-recall-eval/testdata_test.go` (the measured values are in that comment). To look at it by hand:
 
