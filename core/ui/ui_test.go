@@ -131,7 +131,7 @@ func TestNothingWithoutTheSecretPath(t *testing.T) {
 			t.Errorf("GET %s without the secret: %d", path, w.Code)
 		}
 	}
-	if w := p.get("/"); w.Code != 200 || !strings.Contains(w.Body.String(), `class="hits"`) {
+	if w := p.get("/"); w.Code != 200 || !strings.Contains(w.Body.String(), `class="hits"`) && !strings.Contains(w.Body.String(), `id="q"`) {
 		t.Errorf("with the secret: %d", w.Code)
 	}
 }

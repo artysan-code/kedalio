@@ -110,7 +110,7 @@ type view struct {
 	Groups     []actGroup
 
 	Pages pagesView // the screen of the list of pages, sortable (pages.go)
-	Map   mapView   // the map of the whole memory (map.go)
+	Shell shellView // the first screen and the Map around the canvas (shell.go)
 }
 
 var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
@@ -119,13 +119,14 @@ var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"folder": areaOf,
 	"who":    func(l *loc, by string) string { n, _ := whoIs(l, by); return n },
 	"pretty": prettyPath,
+	"words":  words,
 }).ParseFS(pagesFS, "web/*.html"))
 
 // screens is the handler of everything under the secret path.
 func (s *Server) screens() http.Handler {
 	m := http.NewServeMux()
 	m.Handle("GET /static/", http.StripPrefix("/static/", noListing(http.FileServerFS(staticSub()))))
-	m.HandleFunc("GET /{$}", s.screen("home", "t.home", s.home))
+	m.HandleFunc("GET /{$}", s.screen("home", "t.home", s.shellFill("chat")))
 	m.HandleFunc("GET /search", s.screen("search", "t.search", s.search))
 	m.HandleFunc("GET /page", s.screen("page", "t.page", s.page))
 	m.HandleFunc("GET /neighbors", s.screen("neighbors", "t.neighbors", s.neighbors))
@@ -133,7 +134,8 @@ func (s *Server) screens() http.Handler {
 	m.HandleFunc("GET /unanswered", s.screen("unanswered", "t.unanswered", s.unanswered))
 	m.HandleFunc("GET /activity", s.screen("activity", "t.activity", s.activity))
 	m.HandleFunc("GET /pages", s.screen("pages", "t.pages", s.pagesFill))
-	m.HandleFunc("GET /map", s.screen("map", "t.map", s.mapFill))
+	m.HandleFunc("GET /map", s.screen("map", "t.map", s.shellFill("map")))
+	m.HandleFunc("GET /ask", s.ask)
 	m.HandleFunc("GET /map/data", s.mapData)
 	m.HandleFunc("GET /map/events", s.mapEvents)
 	m.HandleFunc("GET /activity.fragment", s.fragment)

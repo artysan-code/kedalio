@@ -1,0 +1,304 @@
+package ui
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
+	m := &mapCaller{graph: mapSample}
+	p := mapServer(t, m)
+	b := p.get("/").Body.String()
+	for _, want := range []string{
+		`data-state="ready"`, `data-map="ready"`, `id="q"`, `id="map"`, `id="scrim"`,
+		`/static/map3d.js`, `/static/shell.js`, `/static/shell.css`,
+		`href="` + p.base + `/pages"`, `href="` + p.base + `/activity"`, `href="` + p.base + `/map"`, `id="chip-list"`,
+		`href="` + p.base + `/page?path=projects%2Finvoices.md"`, "App fatture", `data-k="shell.pv.open"`, `id="palette"`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %q in\n%s", want, b)
+		}
+	}
+	if strings.Contains(b, "<img src=x") {
+		t.Errorf("a title became markup:\n%s", b)
+	}
+	if strings.Contains(b, "style=") || strings.Contains(b, "<script>") {
+		t.Errorf("inline style or script")
+	}
+	for _, gone := range []string{"map.js", "map-worker.js", "map.css", "model", "provider"} {
+		if strings.Contains(b, "/"+gone) || (gone == "model" && strings.Contains(strings.ToLower(b), "model")) {
+			t.Errorf("%q has no place in the first screen", gone)
+		}
+	}
+}
+
+func TestShellEveryLinkKeepsTheSecretPath(t *testing.T) {
+	m := &mapCaller{graph: mapSample}
+	p := mapServer(t, m)
+	href := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+	for _, path := range []string{"/", "/map"} {
+		for _, x := range href.FindAllStringSubmatch(p.get(path).Body.String(), -1) {
+			if u := x[1]; !strings.HasPrefix(u, p.base+"/") && !strings.HasPrefix(u, "#") {
+				t.Errorf("%s: %q leaves the secret path", path, u)
+			}
+		}
+	}
+}
+
+func TestShellMapScreenStartsOnTheMap(t *testing.T) {
+	p := mapServer(t, &mapCaller{graph: mapSample})
+	b := p.get("/map").Body.String()
+	if !strings.Contains(b, `data-mode="map"`) || !strings.Contains(b, `class="shell map"`) || !strings.Contains(b, `data-map="ready"`) {
+		t.Errorf("the Map on the whole screen:\n%s", b)
+	}
+	if h := p.get("/").Body.String(); !strings.Contains(h, `data-mode="chat"`) {
+		t.Error("the first screen starts on the question")
+	}
+}
+
+func TestShellStates(t *testing.T) {
+	few := `{"nodes":[["a.md","A","2026-01-01",1],["b.md","B","2026-01-02",1]],"links":[[0,1]],"total":2}`
+	cases := []struct {
+		name    string
+		m       *mapCaller
+		state   string // the state of the screen
+		mapSt   string // the state of the part behind the question
+		want    []string
+		noCanv  bool
+		hasList bool
+	}{
+		{"few pages", &mapCaller{graph: few}, "ready", "ready", []string{`data-few="true"`, `id="mapnote"`}, false, true},
+		{"no links", &mapCaller{graph: `{"nodes":[["a.md","A","2026-01-01",0],["b/c.md","C","2026-01-02",0]],"links":[],"total":2}`}, "ready", "ready", []string{`data-nolinks="true"`}, false, true},
+		{"no pages", &mapCaller{graph: `{"nodes":[],"links":[],"total":0,"more":false}`}, "empty", "empty", []string{"face-asleep.svg", `id="q"`}, true, false},
+		{"needs full", &mapCaller{err: fmt.Errorf("%w: what: this is the owner's reading", ErrNeedsFull)}, "ready", "needs-full", []string{"needs full access"}, true, true},
+		{"too old", &mapCaller{err: ErrTooOld}, "ready", "too-old", []string{"needs a newer server"}, true, true},
+		{"slow", &mapCaller{err: context.DeadlineExceeded}, "ready", "slow", []string{"slow to answer"}, true, true},
+		{"error", &mapCaller{err: &Refusal{Message: "the store is closed"}}, "ready", "error", []string{"could not be read"}, true, true},
+	}
+	for _, c := range cases {
+		p := mapServer(t, c.m)
+		b := p.get("/").Body.String()
+		for _, w := range append(c.want, `data-state="`+c.state+`"`, `data-map="`+c.mapSt+`"`, `id="q"`) {
+			if !strings.Contains(b, w) {
+				t.Errorf("%s: missing %q in\n%s", c.name, w, b)
+			}
+		}
+		if c.noCanv && (strings.Contains(b, `id="map"`) || strings.Contains(b, "map3d.js")) {
+			t.Errorf("%s: a canvas where there is nothing to draw", c.name)
+		}
+		if has := strings.Contains(b, `id="maplist"`); has != c.hasList {
+			t.Errorf("%s: list present = %v", c.name, has)
+		}
+		if c.hasList && c.noCanv && !strings.Contains(b, `class="shell nomap"`) {
+			t.Errorf("%s: the list is not in place of the Map", c.name)
+		}
+	}
+}
+
+func TestShellOfAnOldCoreStillWorks(t *testing.T) {
+	r := startCore(t)
+	r.Caps = Caps{} // a core before the graph tool
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	b := p.get("/").Body.String()
+	if !strings.Contains(b, `data-map="too-old"`) || !strings.Contains(b, `id="q"`) || !strings.Contains(b, "Garden") {
+		t.Errorf("the first screen of an old core:\n%s", b)
+	}
+	if d := p.get("/map/data").Body.String(); !strings.Contains(d, "too-old") {
+		t.Errorf("/map/data of an old core: %s", d)
+	}
+}
+
+func TestShellFailedConnectionKeepsTheStateScreens(t *testing.T) {
+	p := newPage(t, &Hub{state: NeedsSignIn, err: ErrSignIn, reader: &Reader{}})
+	p.enter()
+	b := p.get("/").Body.String()
+	if !strings.Contains(b, `data-state="needs-sign-in"`) || !strings.Contains(b, `action="`+p.base+`/signin"`) || strings.Contains(b, `id="map"`) {
+		t.Errorf("an expired sign-in:\n%s", b)
+	}
+}
+
+func TestShellChipsCarryTheRealNumbers(t *testing.T) {
+	// a plain core has nothing to check and no unanswered question: no number is invented
+	b := mapServer(t, &mapCaller{graph: mapSample}).get("/").Body.String()
+	if strings.Contains(b, "<b>") || !strings.Contains(b, "To check") || !strings.Contains(b, "Unanswered") {
+		t.Errorf("the chips of an idle memory:\n%s", b)
+	}
+	// the numbers are the ones the core gave: 4 pages to check, 3 questions
+	r := startCore(t)
+	r.c = galleryCaller{Caller: r.c, now: time.Now()}
+	m := &mapCaller{graph: mapSample, Caller: r.c}
+	r.c = m
+	r.Caps.Graph = true
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	b = p.get("/").Body.String()
+	for _, want := range []string{`To check <b>7</b>`, `Unanswered <b>3</b>`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %q in\n%s", want, b)
+		}
+	}
+}
+
+func TestShellItalian(t *testing.T) {
+	p := mapServer(t, &mapCaller{graph: mapSample})
+	p.Server.lang = "it"
+	b := p.get("/").Body.String()
+	for _, want := range []string{`<html lang="it">`, "Chiedi alla tua memoria", "Vedi come elenco", "Da ricontrollare", "Senza risposta", "Attività", `data-k="shell.found.other">%d pagine trovate`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestShellWordsAreInBothLanguages(t *testing.T) {
+	for k, w := range shellWords {
+		if w[0] == "" || w[1] == "" {
+			t.Errorf("%s has no %v", k, w)
+		}
+	}
+	for _, k := range shellJSKeys {
+		if _, ok := cat[k]; !ok {
+			t.Errorf("the script needs %s, which has no words", k)
+		}
+	}
+}
+
+func TestPaletteIsOnEveryScreenAndTheMapOnlyOnTheShell(t *testing.T) {
+	p := mapServer(t, &mapCaller{graph: mapSample})
+	for _, path := range []string{"/", "/map", "/pages", "/due", "/unanswered", "/activity", "/search?q=beans", "/page?path=projects/garden.md"} {
+		b := p.get(path).Body.String()
+		if !strings.Contains(b, `id="palette"`) || !strings.Contains(b, "/static/shell.js") {
+			t.Errorf("%s: no command palette", path)
+		}
+		shell := path == "/" || path == "/map"
+		if strings.Contains(b, "/static/map3d.js") != shell {
+			t.Errorf("%s: the Map engine is %v on a screen that is not the shell's", path, !shell)
+		}
+	}
+}
+
+type searchCaller struct {
+	mapCaller
+	n int
+}
+
+func (s *searchCaller) Call(ctx context.Context, tool string, args any) (json.RawMessage, error) {
+	if tool == "memory_recall" {
+		s.n++
+		return json.RawMessage(`{"results":[
+{"path":"projects/invoices.md","title":"<b>App fatture</b>","excerpt":"Le fatture si emettono in euro, con <script>alert(1)</script> IVA al 22%.","updated":"2026-12-10T10:00:00Z"},
+{"title":"A document with no page","excerpt":"fatture"},
+{"path":"garden.md","title":"","excerpt":""}]}`), nil
+	}
+	return s.mapCaller.Call(ctx, tool, args)
+}
+
+func TestAskIsTheSearchAsDataAndNothingElse(t *testing.T) {
+	m := &searchCaller{mapCaller: mapCaller{graph: mapSample}}
+	r := startCore(t)
+	m.Caller = r.c
+	r.c = m
+	r.Caps.Graph = true
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	w := p.get("/ask?q=" + url.QueryEscape("fatture"))
+	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("content type %q", ct)
+	}
+	var out struct {
+		Status string
+		Q      string
+		Count  int
+		Hits   []struct {
+			Path, Href, Title, Area, When string
+			Snippet                       []struct {
+				T string
+				M bool
+			}
+		}
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err, w.Body.String())
+	}
+	if out.Status != "ready" || out.Count != 2 || len(out.Hits) != 2 || out.Q != "fatture" || m.n != 1 {
+		t.Fatalf("%+v (searches: %d)", out, m.n)
+	}
+	h := out.Hits[0]
+	if h.Path != "projects/invoices.md" || h.Href != p.base+"/page?path=projects%2Finvoices.md" || h.Area != "Projects" || h.When == "" {
+		t.Errorf("a hit: %+v", h)
+	}
+	marked := ""
+	for _, s := range h.Snippet {
+		if s.M {
+			marked += s.T
+		}
+	}
+	if marked != "fatture" {
+		t.Errorf("the word marked is %q: %+v", marked, h.Snippet)
+	}
+	if h.Title != "<b>App fatture</b>" || strings.Contains(w.Body.String(), "<script>") {
+		t.Errorf("a text was not left as text: %s", w.Body.String())
+	}
+	if out.Hits[1].Title == "" {
+		t.Errorf("a page with no title: %+v", out.Hits[1])
+	}
+}
+
+func TestAskChecksTheQuestionAndOnlyReads(t *testing.T) {
+	r := startCore(t)
+	rec := &recorder{Caller: r.c}
+	r.c = rec
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	for _, q := range []string{"", "   ", strings.Repeat("x", maxQuery+1)} {
+		var out struct{ Status string }
+		json.Unmarshal(p.get("/ask?q="+url.QueryEscape(q)).Body.Bytes(), &out)
+		if out.Status != "error" {
+			t.Errorf("a question of %d characters: %q", len(q), out.Status)
+		}
+	}
+	if len(rec.tools) != 0 {
+		t.Errorf("a bad question reached the core: %v", rec.tools)
+	}
+	p.get("/ask?q=beans")
+	p.get("/ask?q=" + url.QueryEscape(`x"}, "op":"write`))
+	if len(rec.tools) != 2 {
+		t.Fatalf("calls: %v", rec.tools)
+	}
+	for i, c := range rec.tools {
+		if c != "memory_recall" || strings.Contains(rec.args[i], `"op":"write"`) || !strings.Contains(rec.args[i], `"mode":"search"`) {
+			t.Errorf("the question made %s %s", c, rec.args[i])
+		}
+	}
+	if w := p.do("POST", p.base+"/ask?q=beans", map[string]string{"Sec-Fetch-Site": "same-origin"}, "x"); w.Code != 405 {
+		t.Errorf("a POST to /ask answered %d", w.Code)
+	}
+}
+
+func TestAskInItalianAndNotReady(t *testing.T) {
+	r := startCoreIn(t, "italian")
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	var out struct {
+		Status string
+		Hits   []struct{ Area, When string }
+	}
+	json.Unmarshal(p.get("/ask?q=beans").Body.Bytes(), &out)
+	if out.Status != "ready" || len(out.Hits) == 0 || out.Hits[0].Area != "Projects" {
+		t.Errorf("%+v", out)
+	}
+	q := newPage(t, &Hub{state: Connecting, reader: &Reader{}})
+	q.enter()
+	out.Status = ""
+	json.Unmarshal(q.get("/ask?q=beans").Body.Bytes(), &out)
+	if out.Status != "connecting" {
+		t.Errorf("a question while connecting: %q", out.Status)
+	}
+}

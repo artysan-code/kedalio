@@ -44,7 +44,8 @@ document.addEventListener("keydown", (e) => {
   const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
   if (combo || slash) {
     e.preventDefault();
-    openSearch();
+    // the command palette (shell.js) opens on the key; the slash, and a screen without the palette, go to the search
+    if (!(combo && window.kdPalette && window.kdPalette())) openSearch();
   }
 });
 

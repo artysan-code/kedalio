@@ -1,0 +1,573 @@
+// The shell of the app: the command palette on every screen, and on the first screen the question field with the Map
+// behind it. The page's own files only, no inline code; every word comes from the page (#shell-words) and every text from
+// the server is put in with textContent, never as markup. The Map itself is window.KedalioMap (map3d.js): if it is not
+// there, or cannot start (no WebGL2), the pages stay available as the list the page already carries.
+(() => {
+  "use strict";
+  const body = document.body;
+  const base = body.dataset.base || "";
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const W = {};
+  for (const e of document.querySelectorAll("#shell-words [data-k]")) W[e.dataset.k] = e.textContent;
+  const t = (k, ...a) => {
+    let s = W[k] != null ? W[k] : k;
+    for (const x of a) s = s.replace(/%[sd]/, x);
+    return s;
+  };
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  const isMac = /mac|iphone|ipad/i.test(platform);
+  const mqReduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const mqDark = matchMedia("(prefers-color-scheme: dark)");
+  const getJSON = (path) =>
+    fetch(base + path, { credentials: "same-origin", headers: { Accept: "application/json" } }).then((r) => r.json());
+
+  const chat = $("#main");
+  const q = $("#q");
+  const canvas = $("#map");
+  const isShell = body.classList.contains("shell");
+  let m = null; // the engine, when there is one
+  let mode = body.dataset.mode === "map" ? "map" : "chat";
+  let hits = new Map(); // path → what the last question found there
+  const idle = { last: Date.now() };
+  const live = $("#live");
+
+  // ---------- what the shell can do, for the palette ----------
+  const shell = {
+    ask() {
+      if (m) setMode("chat");
+      if (q) q.focus({ preventScroll: true });
+    },
+    map() {
+      if (m) setMode("map");
+      else location.href = base + "/map";
+    },
+    list() {
+      if ($("#maplist")) openList();
+      else location.href = base + "/#maplist";
+    },
+  };
+
+  // ---------- mode: the question in front, or the Map ----------
+  function setMode(next) {
+    if (!m || mode === next) return;
+    mode = next;
+    const map = mode === "map";
+    body.classList.toggle("map", map);
+    chat.inert = map;
+    for (const b of document.querySelectorAll("#btn-ask, #btn-list")) b.tabIndex = map ? 0 : -1;
+    const mapnote = $("#mapnote");
+    if (mapnote) mapnote.hidden = !map || !mapnote.textContent;
+    m.setFocus(map ? 1 : 0, { animate: true, duration: mqReduce.matches ? 160 : 700 });
+    if (map) {
+      const a = document.activeElement;
+      if (a && a !== body) a.blur();
+      canvas.focus({ preventScroll: true });
+    } else {
+      m.select(null);
+    }
+  }
+  function goChat(ch) {
+    setMode("chat");
+    if (!q) return;
+    q.focus({ preventScroll: true });
+    if (ch) {
+      q.value += ch;
+      q.dispatchEvent(new Event("input"));
+    }
+  }
+
+  // ---------- the answer: the pages found, with their passage ----------
+  const answer = $("#answer");
+  let asking = 0;
+  function snippet(into, spans) {
+    for (const s of spans || []) {
+      if (s.m) into.append(el("mark", "", s.t));
+      else into.append(s.t);
+    }
+    return into;
+  }
+  async function ask(text) {
+    text = text.trim();
+    if (!text || !answer) return;
+    const n = ++asking;
+    answer.replaceChildren(el("p", "none", t("shell.searching")));
+    let d;
+    try {
+      d = await getJSON("/ask?q=" + encodeURIComponent(text));
+    } catch (e) {
+      d = null;
+    }
+    if (n !== asking) return; // a newer question is on its way
+    answer.replaceChildren();
+    if (!d || d.status !== "ready") {
+      answer.append(el("p", "none", d && d.message ? d.message : t("shell.found.fail")));
+      return;
+    }
+    hits = new Map(d.hits.map((h) => [h.path, h]));
+    const head = el("p", "ans-head");
+    head.append(
+      el(
+        "b",
+        "",
+        d.count === 1
+          ? t("shell.found.one", d.count)
+          : d.count
+          ? t("shell.found.other", d.count)
+          : t("shell.found.none"),
+      ),
+    );
+    if (d.count) head.append(" · " + t("shell.found.basic"));
+    answer.append(head);
+    d.hits.slice(0, 8).forEach((h) => {
+      const a = el("a", "res");
+      a.href = h.href;
+      a.append(h.title_marks && h.title_marks.length ? snippet(el("span", "t"), h.title_marks) : el("span", "t", h.title));
+      if (h.snippet && h.snippet.length) a.append(snippet(el("span", "p"), h.snippet));
+      a.append(el("span", "m", h.when ? h.area + " · " + h.when : h.area));
+      a.addEventListener("click", (e) => {
+        if (!m || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        setMode("map");
+        m.select(h.path);
+      });
+      answer.append(a);
+    });
+    if (m && d.hits.length > 8) answer.append(el("p", "none", t("shell.found.more", d.hits.length - 8)));
+    if (m) m.highlight(d.hits.map((h) => h.path));
+    answer.scrollTop = 0;
+  }
+  if ($("#ask")) {
+    $("#ask").addEventListener("submit", (e) => {
+      e.preventDefault();
+      ask(q.value);
+    });
+    q.addEventListener("input", () => {
+      if (q.value) return;
+      asking++;
+      hits = new Map();
+      answer.replaceChildren();
+      if (m) m.clearHighlight();
+    });
+  }
+
+  // ---------- the preview of a selected page ----------
+  const pv = $("#preview");
+  function day(x) {
+    if (!x) return "";
+    const d = new Date(x);
+    if (isNaN(d)) return String(x);
+    return d.toLocaleDateString(document.documentElement.lang || undefined, {
+      day: "numeric",
+      month: "long",
+      year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    });
+  }
+  function showPreview(path, info) {
+    info = info || {};
+    const h = hits.get(path);
+    pv.replaceChildren();
+    const meta = [info.area, info.updated ? t("shell.pv.updated", day(info.updated)) : ""].filter(Boolean).join(" · ");
+    pv.append(el("p", "meta", meta), el("h2", "", info.title || (h && h.title) || path));
+    if (h && h.snippet && h.snippet.length) pv.append(snippet(el("p", "snip"), h.snippet));
+    const ns = info.neighbours || [];
+    pv.append(el("h3", "", t("shell.pv.links") + " · " + ns.length));
+    const ls = el("div", "links");
+    if (!ns.length) ls.append(el("p", "none", t("shell.pv.none")));
+    for (const x of ns.slice(0, 6)) {
+      const b = el("button", "", x.title || x.path);
+      b.type = "button";
+      b.addEventListener("click", () => m.select(x.path));
+      ls.append(b);
+    }
+    pv.append(ls);
+    const ac = el("div", "pv-actions");
+    const open = el("a", "btn primary", t("shell.pv.open"));
+    open.href = base + "/page?path=" + encodeURIComponent(path);
+    const near = el("a", "btn", t("shell.pv.near"));
+    near.href = base + "/neighbors?path=" + encodeURIComponent(path);
+    const close = el("button", "btn", t("shell.pv.close"));
+    close.type = "button";
+    close.addEventListener("click", () => {
+      m.select(null);
+      canvas.focus({ preventScroll: true });
+    });
+    ac.append(open, near, close);
+    pv.append(ac);
+    pv.hidden = false;
+    pv.dataset.path = path;
+    requestAnimationFrame(() => pv.classList.add("show"));
+  }
+  function hidePreview() {
+    if (!pv) return;
+    pv.classList.remove("show");
+    delete pv.dataset.path;
+    pv.hidden = true;
+  }
+
+  // ---------- the list that stands for the Map ----------
+  const list = $("#maplist");
+  const filter = $("#ml-filter");
+  let listFrom = null;
+  function openList() {
+    if (!list) return;
+    listFrom = document.activeElement;
+    body.classList.add("list-open");
+    list.classList.add("open");
+    chat.inert = true;
+    (filter || list).focus({ preventScroll: true });
+  }
+  function closeList() {
+    body.classList.remove("list-open");
+    list.classList.remove("open");
+    chat.inert = mode === "map";
+    if (location.hash === "#maplist") history.replaceState(null, "", location.pathname + location.search);
+    if (listFrom && listFrom.focus) listFrom.focus({ preventScroll: true });
+    else if (q) q.focus({ preventScroll: true });
+  }
+  if (list) {
+    const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (filter) {
+      filter.hidden = false;
+      const none = el("p", "none", t("shell.list.none"));
+      none.hidden = true;
+      list.append(none);
+      filter.addEventListener("input", () => {
+        const f = fold(filter.value.trim());
+        let any = false;
+        for (const d of list.querySelectorAll("details.area")) {
+          let n = 0;
+          for (const li of d.querySelectorAll("li")) {
+            const ok = !f || fold(li.textContent).includes(f);
+            li.hidden = !ok;
+            if (ok) n++;
+          }
+          d.hidden = n === 0;
+          if (f && n) d.open = true;
+          if (n) any = true;
+        }
+        none.hidden = any;
+      });
+    }
+    const close = $("#ml-close");
+    if (close) {
+      close.addEventListener("click", (e) => {
+        e.preventDefault();
+        closeList();
+      });
+    }
+    const chip = $("#chip-list");
+    if (chip) {
+      chip.addEventListener("click", (e) => {
+        if (body.classList.contains("nomap")) return; // the list is already there, on the page
+        e.preventDefault();
+        openList();
+      });
+    }
+    if (location.hash === "#maplist" && !body.classList.contains("nomap")) openList();
+  }
+  const btnList = $("#btn-list");
+  if (btnList) btnList.addEventListener("click", openList);
+  const btnAsk = $("#btn-ask");
+  if (btnAsk) btnAsk.addEventListener("click", () => goChat());
+  const chipMap = $("#chip-map");
+  if (chipMap) {
+    chipMap.addEventListener("click", (e) => {
+      if (!m) return;
+      e.preventDefault();
+      setMode("map");
+    });
+  }
+  const scrim = $("#scrim");
+  if (scrim) scrim.addEventListener("click", () => setMode("map"));
+
+  // ---------- the Map ----------
+  function fail(key) {
+    m = null;
+    mode = "chat";
+    body.classList.remove("map");
+    body.classList.add("nomap");
+    if (canvas) canvas.hidden = true;
+    if (scrim) scrim.hidden = true;
+    chat.inert = false;
+    const hint = $("#hint");
+    if (hint) hint.textContent = t("shell.ask.hint.nomap");
+    let note = $("#map-note");
+    if (!note) {
+      note = el("p", "note");
+      note.setAttribute("role", "status");
+      note.id = "map-note";
+      note.append(el("span", "", ""));
+      const chips = $("#chips");
+      if (chips) chips.before(note);
+    }
+    const span = note.querySelector("span");
+    (span || note).textContent = t(key);
+  }
+  async function bootMap() {
+    if (!canvas || body.dataset.map !== "ready") return;
+    if (!window.KedalioMap) return fail("shell.map.nowebgl");
+    const slow = setTimeout(() => {
+      const n = $("#mapnote");
+      if (n && !m) {
+        n.textContent = t("shell.loading");
+        n.hidden = false;
+      }
+    }, 1200);
+    let d;
+    try {
+      d = await getJSON("/map/data");
+    } catch (e) {
+      clearTimeout(slow);
+      return fail("shell.map.error");
+    }
+    clearTimeout(slow);
+    if (!d || d.status !== "ready") return fail(d && d.status === "slow" ? "shell.map.slow" : "shell.map.error");
+    let engine;
+    try {
+      engine = window.KedalioMap.create(canvas, {
+        data: { nodes: d.nodes, links: d.links },
+        theme: mqDark.matches ? "dark" : "light",
+        reducedMotion: mqReduce.matches,
+        cacheKey: body.dataset.key || null,
+        strings: { canvas: t("shell.canvas"), root: t("map.area.root") },
+      });
+      await engine.ready;
+    } catch (e) {
+      try {
+        if (engine) engine.destroy();
+      } catch (e2) {}
+      return fail("shell.map.nowebgl");
+    }
+    m = engine;
+    m.onSelect((path, info) => (path ? showPreview(path, info) : hidePreview()));
+    m.setFocus(mode === "map" ? 1 : 0, { animate: false });
+    body.classList.add("map-ready");
+    chat.inert = mode === "map" || body.classList.contains("list-open");
+    for (const b of document.querySelectorAll("#btn-ask, #btn-list")) b.tabIndex = mode === "map" ? 0 : -1;
+    const mapnote = $("#mapnote");
+    if (mapnote) {
+      if (!mapnote.textContent) mapnote.textContent = "";
+      else if (mode === "map") mapnote.hidden = false;
+      else mapnote.hidden = true;
+    }
+    if (mode === "map") canvas.focus({ preventScroll: true });
+    mqDark.addEventListener("change", () => m && m.setTheme(mqDark.matches ? "dark" : "light"));
+    mqReduce.addEventListener("change", () => m && m.setReducedMotion(mqReduce.matches));
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => m && m.resize()).observe(canvas);
+    else addEventListener("resize", () => m && m.resize());
+    addEventListener("pagehide", () => m && m.destroy());
+    poll();
+  }
+
+  // the keyboard on the Map: arrows between linked pages, Enter opens the page, Esc backs out
+  if (canvas) {
+    canvas.addEventListener("keydown", (e) => {
+      if (!m || mode !== "map" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const sel = pv && pv.dataset.path;
+      switch (e.key) {
+        case "ArrowRight":
+        case "ArrowDown":
+          m.step(e.shiftKey ? "neighbour" : "next");
+          break;
+        case "ArrowLeft":
+        case "ArrowUp":
+          m.step(e.shiftKey ? "neighbour" : "prev");
+          break;
+        case "n":
+          m.step("neighbour");
+          break;
+        case "Enter":
+          if (!sel) return;
+          location.href = base + "/page?path=" + encodeURIComponent(sel);
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+    });
+  }
+
+  // typing goes to the question, Esc steps back: the preview first, then the question
+  document.addEventListener("keydown", (e) => {
+    idle.last = Date.now();
+    if (e.defaultPrevented) return;
+    const pal = $("#palette");
+    if (pal && pal.open) return;
+    if (body.classList.contains("list-open")) {
+      if (e.key === "Escape") closeList();
+      return;
+    }
+    if (!m || mode !== "map") return;
+    if (e.key === "Escape") {
+      if (pv && !pv.hidden) {
+        m.select(null);
+        canvas.focus({ preventScroll: true });
+      } else goChat();
+      e.preventDefault();
+      return;
+    }
+    const tag = e.target && e.target.tagName;
+    if (
+      e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      !/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag || "")
+    ) {
+      e.preventDefault();
+      goChat(e.key === " " ? "" : e.key);
+    }
+  });
+  for (const ev of ["pointerdown", "wheel", "touchstart"]) {
+    addEventListener(ev, () => (idle.last = Date.now()), { passive: true });
+  }
+
+  // ---------- the pulse of what the assistants read and write, from the page's own server ----------
+  let cursor = 0;
+  const shown = new Set();
+  async function poll() {
+    let wait = 10000;
+    if (!document.hidden) {
+      if (Date.now() - idle.last > 120000) wait = 60000;
+      try {
+        const d = await getJSON("/map/events" + (cursor ? "?since=" + cursor : ""));
+        if (d && d.status === "ready" && m) {
+          cursor = d.cursor || cursor;
+          for (const ev of d.events || []) {
+            const k = ev.kind + "|" + ev.path + "|" + ev.at;
+            if (shown.has(k)) continue;
+            shown.add(k);
+            m.pulse([ev.path], ev.kind === "write" ? "write" : "read");
+            if (live && ev.text) live.textContent = t("shell.live", ev.text);
+          }
+        }
+      } catch (e) {
+        wait = 60000;
+      }
+    }
+    setTimeout(poll, wait);
+  }
+
+  // ---------- the command palette: where to go, and a page by its words ----------
+  const pal = $("#palette");
+  const pq = $("#pq");
+  const plist = $("#plist");
+  let items = [];
+  let cur = 0;
+  let searchN = 0;
+  let timer = 0;
+  function destinations() {
+    const go = (href) => () => (location.href = base + href);
+    const out = [];
+    if (isShell) out.push([t("shell.home"), t("shell.pal.go"), () => shell.ask()]);
+    else out.push([t("shell.home"), t("shell.pal.go"), go("/")]);
+    out.push([t("nav.pages"), t("shell.pal.go"), go("/pages")]);
+    out.push([t("nav.map"), t("shell.pal.go"), () => shell.map()]);
+    out.push([t("nav.due"), t("shell.pal.go"), go("/due")]);
+    out.push([t("nav.unanswered"), t("shell.pal.go"), go("/unanswered")]);
+    out.push([t("nav.activity"), t("shell.pal.go"), go("/activity")]);
+    out.push([t("shell.list"), t("shell.pal.go"), () => shell.list()]);
+    return out;
+  }
+  const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  function render() {
+    plist.replaceChildren();
+    items.forEach((it, i) => {
+      const li = el("li", i === cur ? "on" : "");
+      li.id = "pi-" + i;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", i === cur ? "true" : "false");
+      li.append(el("span", "", it.label), el("small", "", it.hint || ""));
+      li.addEventListener("click", () => run(it));
+      plist.append(li);
+    });
+    if (!items.length) plist.append(el("li", "none", t("shell.pal.none")));
+    pq.setAttribute("aria-activedescendant", items.length ? "pi-" + cur : "");
+    const on = plist.querySelector(".on");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+  }
+  function run(it) {
+    pal.close();
+    it.run();
+  }
+  let found = [];
+  function refresh() {
+    const f = fold(pq.value.trim());
+    const dest = destinations()
+      .filter((d) => !f || fold(d[0]).includes(f))
+      .map((d) => ({ label: d[0], hint: d[1], run: d[2] }));
+    items = dest.concat(found);
+    cur = Math.min(cur, Math.max(0, items.length - 1));
+    render();
+  }
+  async function searchPages() {
+    const text = pq.value.trim();
+    const n = ++searchN;
+    if (text.length < 2) {
+      found = [];
+      return refresh();
+    }
+    let d;
+    try {
+      d = await getJSON("/ask?q=" + encodeURIComponent(text));
+    } catch (e) {
+      return;
+    }
+    if (n !== searchN || !d || d.status !== "ready") return;
+    found = d.hits.slice(0, 8).map((h) => ({ label: h.title, hint: h.area, run: () => (location.href = h.href) }));
+    refresh();
+  }
+  function openPalette() {
+    if (!pal) return false;
+    if (pal.open) return true;
+    pq.value = "";
+    found = [];
+    cur = 0;
+    refresh();
+    pal.showModal();
+    pq.focus();
+    return true;
+  }
+  if (pal) {
+    window.kdPalette = openPalette;
+    pq.addEventListener("input", () => {
+      cur = 0;
+      refresh();
+      clearTimeout(timer);
+      timer = setTimeout(searchPages, 180);
+    });
+    pq.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (items.length) cur = (cur + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        render();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (items[cur]) run(items[cur]);
+      }
+    });
+    pal.addEventListener("click", (e) => {
+      if (e.target === pal) pal.close(); // a press on the dim part around the sheet
+    });
+    pal.addEventListener("close", () => {
+      if (isShell && mode === "map" && m) canvas.focus({ preventScroll: true });
+    });
+    const b = $("#btn-palette");
+    if (b) b.addEventListener("click", openPalette);
+  }
+  const hint = $("#keyhint");
+  if (hint) {
+    hint.textContent = isMac ? "⌘ K" : "Ctrl K";
+    const b = $("#btn-palette");
+    if (b) b.setAttribute("aria-label", t("shell.cmd.label", isMac ? "⌘ K" : "Ctrl K"));
+  }
+
+  if (canvas) {
+    if (mode === "map") body.classList.add("map");
+    bootMap();
+  }
+  if (isShell && mode !== "map" && q && !location.hash) q.focus({ preventScroll: true });
+})();

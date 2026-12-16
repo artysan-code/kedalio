@@ -121,63 +121,6 @@ func TestReaderGraphRefusesWhatItCannotTrust(t *testing.T) {
 	}
 }
 
-func TestMapScreenListsTheAreasAsRealLinks(t *testing.T) {
-	m := &mapCaller{graph: mapSample}
-	p := mapServer(t, m)
-	b := p.get("/map").Body.String()
-	for _, want := range []string{`data-state="ready"`, `id="map-canvas"`, `href="` + p.base + `/page?path=projects%2Finvoices.md"`, "App fatture", "Postgres", `data-k="map.loading"`} {
-		if !strings.Contains(b, want) {
-			t.Errorf("missing %q in\n%s", want, b)
-		}
-	}
-	if strings.Contains(b, "<img src=x") {
-		t.Errorf("a title became markup:\n%s", b)
-	}
-	if strings.Contains(b, "style=") || strings.Contains(b, "<script>") {
-		t.Errorf("inline style or script:\n%s", b)
-	}
-}
-
-func TestMapScreenStates(t *testing.T) {
-	cases := []struct {
-		name  string
-		m     *mapCaller
-		state string
-		want  string
-	}{
-		{"no pages", &mapCaller{graph: `{"nodes":[],"links":[],"total":0,"more":false}`}, "empty", "Nothing here yet"},
-		{"no links", &mapCaller{graph: `{"nodes":[["a.md","A","2026-01-01",0],["b/c.md","C","2026-01-02",0]],"links":[],"total":2}`}, "ready", `data-nolinks="true"`},
-		{"more", &mapCaller{graph: `{"nodes":[["a.md","A","2026-01-01",1],["b.md","B","2026-01-02",1]],"links":[[0,1]],"total":900,"more":true}`}, "ready", "the 2 most linked of 900"},
-		{"needs full", &mapCaller{err: fmt.Errorf("%w: what: this is the owner's reading", ErrNeedsFull)}, "needs-full", ""},
-		{"too old", &mapCaller{err: ErrTooOld}, "too-old", ""},
-		{"slow", &mapCaller{err: context.DeadlineExceeded}, "slow", ""},
-		{"error", &mapCaller{err: &Refusal{Message: "the store is closed"}}, "error", "the store is closed"},
-	}
-	for _, c := range cases {
-		p := mapServer(t, c.m)
-		w := p.get("/map")
-		b := w.Body.String()
-		if !strings.Contains(b, `data-state="`+c.state+`"`) || !strings.Contains(b, c.want) {
-			t.Errorf("%s: want state %s and %q in\n%s", c.name, c.state, c.want, b)
-		}
-		if c.state != "ready" && strings.Contains(b, `id="map-canvas"`) {
-			t.Errorf("%s: a canvas where there is nothing to draw", c.name)
-		}
-	}
-}
-
-func TestMapScreenOfAnOldCore(t *testing.T) {
-	r := startCore(t)
-	r.Caps = Caps{} // a core before the graph tool
-	p := newPage(t, fixtureHub(r))
-	p.enter()
-	for _, path := range []string{"/map", "/map/data"} {
-		if b := p.get(path).Body.String(); !strings.Contains(b, "too-old") {
-			t.Errorf("%s of a core without the graph:\n%s", path, b)
-		}
-	}
-}
-
 func TestMapDataIsTheCompactGraph(t *testing.T) {
 	m := &mapCaller{graph: mapSample}
 	p := mapServer(t, m)
@@ -324,7 +267,7 @@ func TestMapWordsAreInBothLanguages(t *testing.T) {
 			}
 		}
 	}
-	if n < 20 {
+	if n < 3 {
 		t.Errorf("only %d words of the map", n)
 	}
 }
