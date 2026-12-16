@@ -74,11 +74,12 @@ Then run the command, which is the program's own, from a terminal:
 
 ## 4. Which features to turn on
 
-Call `settings_get` with `key` `features`. Every optional feature is off until the person turns it on, and the answer
-gives each one's name and a line. Tell them in plain words what each does and, when it uses the network, runs by itself or
-changes who sees what, say that first. Ask one by one, yes or no. Then call `settings_set` with `key` `features` and the
-whole object with their choices (all or none are set in one call). If there are none yet, say there is nothing to turn on
-for now; memory, tasks and projects are always on.
+Call `settings_get` with `key` `features`. It answers `{<name>: {on, line}}`: each optional feature with a line that says
+what it does. All are off until the person turns them on. Tell them in plain words what each does and, when it uses the
+network, runs by itself or changes who sees what, say that first. Ask one by one, yes or no. Then call `settings_set` with
+`key` `features` and `{"<name>": true}` for those they accepted (several names go in one call, and either all are set or
+none). If the list is empty, say there is nothing to turn on for now; memory, tasks and projects are always on. Do not
+list features from memory: only what `settings_get` shows exists.
 
 ## 5. The first memory
 
