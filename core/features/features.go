@@ -23,7 +23,7 @@ import (
 type Feature struct {
 	Name, Line  string
 	Instruction string
-	// Cloud: a cloud client (claude.ai, ChatGPT, a phone) is told the Instruction too. Only for a feature that is about how
+	// Cloud: a cloud client (claude.ai, ChatGPT, a phone), or one signed in at a smaller scope, is told the Instruction too. Only for a feature that is about how
 	// any assistant behaves and names no tool such a client lacks.
 	Cloud bool
 }

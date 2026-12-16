@@ -108,11 +108,11 @@ func TestPeopleItalianPage(t *testing.T) {
 	}
 }
 
-// A cloud client's session start hands over what the owner's own does, as it does for the keep page; the instruction
-// is told to the owner's own client only.
+// A cloud client's session start hands over what the owner's own does, as it does for the keep page, and the
+// instruction is told to both; the upkeep is not told.
 func TestPeopleReachesLimitedClientsAsKeepDoes(t *testing.T) {
 	var st *features.Store
-	r, cloud, local, _ := cloudRigWith(t, func(c *Config) {
+	r, cloud, local, up := cloudRigWith(t, func(c *Config) {
 		d, err := db.Open(":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -123,10 +123,11 @@ func TestPeopleReachesLimitedClientsAsKeepDoes(t *testing.T) {
 		}
 		st.Registry = features.Registry
 		c.Features = st
+		// before the sessions connect: the instructions are sent on connecting
+		if err := st.SetOn(ctx, "people", true); err != nil {
+			t.Fatal(err)
+		}
 	})
-	if err := st.SetOn(ctx, "people", true); err != nil {
-		t.Fatal(err)
-	}
 	mustCall(t, r.session(t), "memory_write", map[string]any{"op": "write", "path": "me/what-not-to-keep.md", "base_rev": 0, "body": keepRules})
 	mustCall(t, r.session(t), "memory_write", map[string]any{"op": "write", "path": "me/who-is-speaking.md", "base_rev": 0, "body": peopleText})
 	for who, s := range map[string]*sdk.ClientSession{"cloud": cloud, "local": local} {
@@ -135,8 +136,13 @@ func TestPeopleReachesLimitedClientsAsKeepDoes(t *testing.T) {
 			t.Errorf("%s: keep %v, people %v", who, out["keep"], out["people"])
 		}
 	}
-	if strings.Contains(cloud.InitializeResult().Instructions, "who are you") {
-		t.Error("the cloud client is told the instruction")
+	for who, s := range map[string]*sdk.ClientSession{"cloud": cloud, "local": local} {
+		if !strings.Contains(s.InitializeResult().Instructions, "who are you") {
+			t.Errorf("the %s client is not told the instruction", who)
+		}
+	}
+	if strings.Contains(up.InitializeResult().Instructions, "who are you") {
+		t.Error("the upkeep is told the instruction")
 	}
 }
 
@@ -195,13 +201,16 @@ func TestPeopleInstructionReachesACloudClientAndOnlyIt(t *testing.T) {
 	r, _ := peopleRig(t, "English")
 	const says = "Work out who is speaking"
 	on := features.Set("people,reminders")
-	for who, p := range map[string]*policy{"owner": nil, "cloud": cloudPolicy} {
+	for who, p := range map[string]*policy{"owner": nil, "cloud": cloudPolicy, "phone, read only": composed[scopeKey{levelRead, true}], "phone, inbox": composed[scopeKey{levelInbox, true}]} {
 		if got := r.srv.instructionsWith(p, on); !strings.Contains(got, says) {
 			t.Errorf("%s is not told: %q", who, got)
 		}
 	}
 	if got := r.srv.instructionsWith(cloudPolicy, on); strings.Contains(got, "While reminders is on") {
 		t.Errorf("a cloud client is told of reminders: %q", got)
+	}
+	if got, plain := r.srv.instructionsWith(cloudPolicy, features.Set("reminders,updates")), r.srv.instructionsFor(cloudPolicy); got != plain {
+		t.Errorf("with people off a cloud client's instructions changed: %q", got)
 	}
 	for who, p := range map[string]*policy{"upkeep": upkeepPolicy, "ingest": ingestPolicy} {
 		if got := r.srv.instructionsWith(p, on); strings.Contains(got, says) {
