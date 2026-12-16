@@ -23,7 +23,8 @@ type TraceEvent struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// traceMax bounds a trace: the ranking is cut to its best pages and the rest are counted by their stage.
+// traceMax bounds a trace (events past it are dropped, so the late stages go first); traceRank is how many of the ranking's
+// best pages it lists.
 const (
 	traceMax  = 400
 	traceRank = 30

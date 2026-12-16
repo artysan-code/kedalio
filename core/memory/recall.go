@@ -2227,7 +2227,9 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			used += p.cost()
 		}
 		shown[i] = true
-		tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
+		if tr != nil {
+			tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
+		}
 	}
 	return pages, shown, used, nil
 }

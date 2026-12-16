@@ -135,3 +135,24 @@ func TestTraceFlagExplainsWithoutChangingTheAnswers(t *testing.T) {
 		t.Error("two traced runs differ")
 	}
 }
+
+// The weights of the final order, pinned on questions they move: with the old title bonus and no seed boost a hub that
+// many found pages link to passes the page the question is about; with the defaults it does not.
+func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
+	rank := func(res Result, q string) int {
+		for _, a := range res.Questions {
+			if a.Mode == "recall" && a.Q == q && len(a.Found) > 0 {
+				return a.Found[0].Rank
+			}
+		}
+		t.Fatalf("no recall answer for %q", q)
+		return 0
+	}
+	_, now, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
+	_, old, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "TitleBonus=0.3,SeedBoost=0")
+	for q, want := range map[string][2]int{"goals for this year": {1, 3}, "how many people read the newsletter": {2, 4}} {
+		if got := [2]int{rank(now, q), rank(old, q)}; got != want {
+			t.Errorf("%q: rank with the defaults and with the old weights %v, want %v", q, got, want)
+		}
+	}
+}
