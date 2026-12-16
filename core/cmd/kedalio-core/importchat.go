@@ -33,9 +33,11 @@ import (
 // and does not pile up. A run adds what fits; the rest comes with the next run, after the inbox has been sorted. The
 // numbers are estimates with a margin: the memory's own check has the last word, and a refusal for length ends the run.
 const (
-	inboxWords        = 1000
-	inboxMargin       = 25
-	entryOverhead     = 3 + 9 // the day and time the inbox puts before a line, and the line that says it waits for the owner
+	inboxWords = 1000
+	// a run fills the inbox to about half: what the assistants save in passing (remember, append) goes there too, and a full
+	// inbox refuses it
+	inboxFill         = 500
+	entryOverhead     = 5 + 9 // the day and time the inbox puts before a line (five words), and the line that says it waits for the owner
 	waitsForOwnerLine = "why: token: from import-chat, waits for the owner"
 )
 
@@ -104,13 +106,13 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 	// what fits in the inbox now, in order; the rest waits for the next run
-	room := inboxWords - inboxMargin
+	room := inboxFill
 	if w != nil {
 		room -= w.inboxWords(ctx)
 	}
 	fits := 0
 	for _, it := range fresh {
-		cost := len(strings.Fields(it.Entry())) + entryOverhead
+		cost := chatimport.Words(it.Entry()) + entryOverhead
 		if cost > room {
 			break
 		}
@@ -149,7 +151,7 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "\nAdded %d lines to the inbox. They wait there: nothing became a page.\n", added)
 	if left := len(fresh) - added - refused; left > 0 && (full || fits < len(fresh)) {
-		fmt.Fprintf(out, "%d lines did not fit: the inbox holds about %d words. Sort the inbox (move what is worth keeping to pages), then run this again: it adds the rest and never the same line twice.\n", left, inboxWords)
+		fmt.Fprintf(out, "%d lines did not fit: the inbox holds about %d words. Sort the inbox (what is worth keeping goes to pages, and the line leaves the inbox), then run this again: it adds the rest and never the same line twice.\n", left, inboxWords)
 	}
 	if refused > 0 {
 		var rs []string
@@ -206,7 +208,7 @@ func report(out io.Writer, res *chatimport.Result, dropped []chatimport.Drop, fr
 	}
 	fmt.Fprintf(out, "New for the inbox: %d.\n", len(fresh))
 	if fits < len(fresh) {
-		fmt.Fprintf(out, "The inbox holds about %d words, so %d of them go in this run and %d wait for the next, after the inbox is sorted.\n", inboxWords, fits, len(fresh)-fits)
+		fmt.Fprintf(out, "The inbox is small on purpose (about %d words, and a run fills only half so that the assistants can still save things there): %d of them go in this run and %d wait for the next, after the inbox is sorted.\n", inboxWords, fits, len(fresh)-fits)
 	}
 	const show = 8
 	for i, it := range fresh {
@@ -261,7 +263,7 @@ func (w *chatImporter) has(ctx context.Context, it chatimport.Item) bool {
 	}
 	// the mark closes a line: the same words in the middle of a text are not a line of ours
 	for _, l := range strings.Split(cur.Body, "\n") {
-		if strings.HasSuffix(strings.TrimSpace(l), "(import:"+it.Tag()+")") {
+		if strings.HasSuffix(strings.TrimSpace(l), "import:"+it.Tag()+")") {
 			return true
 		}
 	}
@@ -274,7 +276,7 @@ func (w *chatImporter) inboxWords(ctx context.Context) int {
 	if err != nil || cur == nil {
 		return 0
 	}
-	return len(strings.Fields(cur.Body))
+	return chatimport.Words(cur.Body)
 }
 
 // append adds the item's line to the inbox as memory_write op append would for an assistant. A line the memory's rules

@@ -14,23 +14,22 @@
 # plugin. It never touches an existing data folder (%APPDATA%\Kedalio) and never reads first-run.txt.
 # A plain re-run replaces the two programs: that is the upgrade path.
 #
-# Options: -NoPlugin, -Version V (for example v1.8.0), -Uninstall, -BinDir FOLDER.
+# Options: -NoPlugin, -Version V (for example v1.8.0), -Uninstall, -BinDir FOLDER. Under `irm | iex` there are no options:
+# the environment gives them (KEDALIO_PLUGIN=no, KEDALIO_UNINSTALL=1, below).
 # Environment, for when there is no terminal to ask on: KEDALIO_VERSION, KEDALIO_BASE_URL (where the release files are;
 # default the latest GitHub release), KEDALIO_BIN_DIR, KEDALIO_LANGUAGE (English, Italian, Spanish, French, German or
 # Portuguese, or en, it, es, fr, de, pt) and KEDALIO_PLUGIN (yes or no).
 # For tests only: KEDALIO_TEST_ARCH (AMD64 or ARM64) replaces the processor reported by Windows.
-[CmdletBinding()]
 param(
     [switch]$NoPlugin,
     [string]$Version = $env:KEDALIO_VERSION,
-    [switch]$Uninstall,
+    [switch]$Uninstall = ($env:KEDALIO_UNINSTALL -eq "1"),
     [string]$BinDir = $env:KEDALIO_BIN_DIR
 )
 
-$ErrorActionPreference = 'Stop'
-
 $Repo = 'artysan-code/kedalio'
 $ClientsDoc = "https://github.com/$Repo/blob/HEAD/docs/clients.md"
+$FirstRunDoc = "https://github.com/$Repo/blob/HEAD/plugin/skills/first-run/SKILL.md"
 
 function Say([string]$Text) { Write-Host $Text }
 
@@ -55,7 +54,29 @@ function Test-Loopback([string]$Url) {
     return $Url -match '^http://(localhost|127\.0\.0\.1|\[::1\])([:/]|$)'
 }
 
+function Show-OtherAssistants([string]$Core) {
+    $json = '{"mcpServers": {"kedalio": {"command": "' + $Core.Replace('\', '\\') + '", "args": ["stdio"]}}}'
+    Say 'Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts Kedalio from its configuration. Put this in it'
+    Say '(Claude Desktop: Settings, Developer, Edit Config):'
+    Say "  $json"
+    Say "How, for each assistant: $ClientsDoc"
+    Say "Then tell it: `"Set up Kedalio with me`" and let it follow $FirstRunDoc"
+}
+
 function Install-Kedalio {
+    # under `irm | iex` this runs in the person's own session: what is changed here is put back at the end
+    $savedError = $ErrorActionPreference
+    $savedProgress = $ProgressPreference
+    $ErrorActionPreference = 'Stop'
+    # Windows PowerShell 5.1 draws a progress bar that makes a download many times slower
+    $ProgressPreference = 'SilentlyContinue'
+    try { Install-KedalioNow } finally {
+        $ErrorActionPreference = $savedError
+        $ProgressPreference = $savedProgress
+    }
+}
+
+function Install-KedalioNow {
     # Windows PowerShell 5.1 speaks TLS 1.0 by default, which GitHub refuses
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
@@ -157,7 +178,11 @@ function Install-Kedalio {
                     Stop-Install "cannot replace $dest. Close the assistant that is using Kedalio (Claude Desktop, Cursor...) and run this again."
                 }
             }
-            Copy-Item -LiteralPath $found[$f] -Destination $dest -Force
+            try { Copy-Item -LiteralPath $found[$f] -Destination $dest -Force } catch {
+                # put the old program back rather than leave none
+                if (Test-Path -LiteralPath "$dest.old") { Move-Item -LiteralPath "$dest.old" -Destination $dest -Force }
+                Stop-Install "could not write ${dest}: $($_.Exception.Message)"
+            }
             Remove-Item -LiteralPath "$dest.old" -Force -ErrorAction SilentlyContinue
         }
         $now = $null
@@ -165,7 +190,8 @@ function Install-Kedalio {
         if ($previous -and $now -and $previous -ne $now) { Say "Updated: $previous -> $now (kedalio-core and kedalio-restore are in $BinDir)" }
         elseif ($previous -and $now) { Say "Already up to date: $now (kedalio-core and kedalio-restore reinstalled in $BinDir)" }
         else { Say "Installed kedalio-core and kedalio-restore in $BinDir" }
-        if ($now) { Say $now } else { Say '(could not run kedalio-core -version on this system)' }
+        if (-not $now) { Say '(could not run kedalio-core -version on this system)' }
+        elseif (-not $previous) { Say $now }
         Say "Your assistants start it by its full path: $core"
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -173,7 +199,7 @@ function Install-Kedalio {
 
     if (-not $plugin) {
         Say "Your data stays in $dataHint (created on the first start, never touched here)."
-        Say "To connect an assistant (Claude Desktop, Cursor, Gemini CLI, Codex...): $ClientsDoc"
+        Show-OtherAssistants $core
         return
     }
 
@@ -186,7 +212,7 @@ function Install-Kedalio {
         Say ''
         Say 'Claude Code is not installed here. When it is, connect Kedalio with:'
         $pluginCommands | ForEach-Object { Say $_ }
-        Say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts `"$core`" stdio by itself: $ClientsDoc"
+        Show-OtherAssistants $core
         return
     }
 
@@ -196,7 +222,7 @@ function Install-Kedalio {
         Say ''
         Say 'Claude Code plugin not installed. To add it later:'
         $pluginCommands | ForEach-Object { Say $_ }
-        Say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts `"$core`" stdio by itself: $ClientsDoc"
+        Show-OtherAssistants $core
         return
     }
     & claude plugin marketplace add $Repo
@@ -205,6 +231,7 @@ function Install-Kedalio {
     if ($LASTEXITCODE -ne 0) { Stop-Install 'claude plugin install failed' }
     Say "Plugin installed. Start Claude Code: the first start creates the database in $dataHint, and the recovery code"
     Say 'goes to first-run.txt there. Open that file yourself, copy the code to a password manager, then delete it.'
+    Say 'Then tell Claude Code: "Set up Kedalio with me".'
 }
 
 Install-Kedalio

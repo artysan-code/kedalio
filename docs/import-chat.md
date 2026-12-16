@@ -37,13 +37,15 @@ kedalio-core import-chat -write ~/Downloads/chatgpt-export.zip ~/Downloads/chatg
 - `-source chatgpt` or `-source claude` says where a text file comes from when its name does not.
 - It may run while an assistant is connected; it needs Kedalio to have started once (the assistant does that). Open a
   new session of the assistant afterwards, so that it sees the new lines.
-- **The inbox is small on purpose** (about 1000 words: what waits there must be sorted, not pile up). A run adds what
-  fits, memories first, and says how many wait. Sort the inbox (your assistant helps: what is worth keeping goes to
-  pages), then run the same command again: it adds the next lines and never one it added before.
+- **The inbox is small on purpose** (about 1000 words: what waits there must be sorted, not pile up). A run fills it to
+  about half, so that what your assistants save in passing still has room, memories first, and says how many wait. Sort
+  the inbox (your assistant helps: what is worth keeping goes to pages, line by line as it stands, and the line leaves the
+  inbox), then run the same command again: it adds the next lines and never one it added before.
+- If `kedalio-core` is not found by name, use the full path the installer printed.
 
 ## 3. What it never does
 
-- **It does not write pages.** Every line goes to the inbox through the same rule check as any assistant's write, and
+- **It does not write pages.** Every line goes to the inbox through the same rule check as any assistant's write (a fact, then where it comes from and a mark: `Prefers tea (ChatGPT memory, import:090d248d86eb)`), and
   carries the mark an ingest token's lines carry (`why: token: from import-chat, waits for the owner`): the nightly
   upkeep leaves such a line for you, because what a chat said is not something to act on unseen.
 - **Secrets are left out and counted.** A line that holds a token of a known kind (a key, a JWT, a Bearer header), the

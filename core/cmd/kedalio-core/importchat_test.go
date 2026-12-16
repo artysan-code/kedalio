@@ -88,7 +88,7 @@ func TestImportChatWritesToTheInboxOnceNotTwice(t *testing.T) {
 		t.Fatalf("first run:\n%s", out)
 	}
 	first := inboxBody(t, data)
-	for _, want := range []string{"[ChatGPT memory] Prefers tea to coffee", "[ChatGPT memory] Has a cat called Miso", "[ChatGPT chat] «Trip»", "[Claude chat] «Garden»"} {
+	for _, want := range []string{"Prefers tea to coffee (ChatGPT memory", "Has a cat called Miso (ChatGPT memory", "«Trip»", "«Garden»"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("inbox lacks %q:\n%s", want, first)
 		}

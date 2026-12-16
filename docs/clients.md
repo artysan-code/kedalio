@@ -25,7 +25,7 @@ documentation if it fails. None of these clients was run against Kedalio for thi
 | ChatGPT           | no                               | custom app/plugin, OAuth          | verified        |
 
 In every snippet put **the full path the installer printed** where it says `kedalio-core` or `/home/alice/.local/bin/kedalio-core`
-(on Windows `C:\\Users\\alice\\AppData\\Local\\Programs\\Kedalio\\kedalio-core.exe`): an app you open from a menu does not read your shell's
+(on Windows `C:\Users\alice\AppData\Local\Programs\Kedalio\kedalio-core.exe`; inside a JSON or TOML file each backslash is written twice): an app you open from a menu does not read your shell's
 `PATH`, and a bare name then does not start. `https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
 you commit.
 

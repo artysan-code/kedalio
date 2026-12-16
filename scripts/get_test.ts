@@ -426,9 +426,15 @@ Deno.test("get.sh says an install is an install, and a second run an update or n
 Deno.test("get.sh tells how to put the folder on PATH, and that the full path works without it", async () => {
   const f = await fixture();
   try {
-    const r = await f.get(["--no-plugin"], linux);
+    const r = await f.get(["--no-plugin"], { ...linux, SHELL: "/bin/dash" });
     assertStringIncludes(r.out, `echo 'export PATH="${f.bin}:$PATH"' >> ~/.profile`);
     assertStringIncludes(r.out, `give them the full path, ${f.bin}/kedalio-core`);
+    // the file the person's own shell reads
+    const zsh = await f.get(["--no-plugin"], { ...linux, SHELL: "/bin/zsh" });
+    assertStringIncludes(zsh.out, `>> ~/.zshrc`);
+    // an assistant that is not Claude Code gets the line for its configuration, with the full path
+    assertStringIncludes(r.out, `{"mcpServers": {"kedalio": {"command": "${f.bin}/kedalio-core", "args": ["stdio"]}}}`);
+    assertStringIncludes(r.out, "Set up Kedalio with me");
     // on PATH already: no note
     const on = await f.get(["--no-plugin"], linux, f.bin);
     assert(!on.out.includes("is not on your PATH"), on.out);

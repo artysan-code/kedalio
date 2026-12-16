@@ -417,7 +417,7 @@ Finish with a short summary for the person:
 - This computer: `sh get.sh --uninstall` (or `curl -fsSL https://kedalio.com/get.sh | sh -s -- --uninstall`) deletes
   `kedalio-core` and `kedalio-restore` from `~/.local/bin` (`KEDALIO_BIN_DIR`), prints which were not there and where
   the data folder is. It does not touch the data folder, the plugin, a `~/kedalio` server folder or the Docker volume.
-  On Windows, delete the two files by hand. Leave the
+  On Windows, `get.ps1` does the same with `KEDALIO_UNINSTALL=1` set (or `-Uninstall`, when the file is run by name). Leave the
   data folder in place and tell the person where it is: deleting it cannot be undone, so do it only on their explicit
   word.
 - Server: revoke this computer's sign-in with `docker compose exec core kedalio-core clients list` and

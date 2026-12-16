@@ -614,15 +614,19 @@ func memoryLines(text string) []memLine {
 	inCode := false
 	label := ""
 	for _, ln := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		// a line that only names a secret goes with the line after it, so that the two are judged together
-		if label != "" && strings.TrimSpace(ln) != "" {
-			ln, label = label+" "+strings.TrimSpace(ln), ""
-		} else if secretLabel.MatchString(ln) {
-			label = strings.TrimSpace(ln)
-			continue
-		}
 		if strings.HasPrefix(strings.TrimSpace(ln), "```") {
 			inCode = !inCode
+			continue
+		}
+		// a line that only names a secret is judged with the line after it: together they say a password, or the label was
+		// a heading and goes
+		if label != "" && strings.TrimSpace(ln) != "" {
+			if joined := label + " " + strings.TrimSpace(ln); looksStated(joined) {
+				ln = joined
+			}
+			label = ""
+		} else if secretLabel.MatchString(ln) {
+			label = strings.TrimSpace(ln)
 			continue
 		}
 		t := strings.TrimSpace(ln)
@@ -778,17 +782,24 @@ func (it Item) Tag() string {
 	return hex.EncodeToString(h[:6])
 }
 
-// Entry is the inbox line: where it comes from, the text, the tag. It is at most one line of 1000 characters, the
-// longest an inbox line may be.
+// Entry is the inbox line: the text, then where it comes from and the mark that finds it again. It is one line of at most
+// 900 characters (an inbox line takes 1000, and the line that says it waits for the owner is added). The whole line, mark
+// included, is what goes on a page when the owner keeps it: the inbox gives a line up only when each of its sentences is on
+// a page, so the line is written to be copied as it stands.
 func (it Item) Entry() string {
-	head := "[" + it.Source + " " + string(it.Kind) + "] "
+	body := it.Text
 	if !it.When.IsZero() && it.Kind == Memory {
-		head += it.When.UTC().Format("2006-01-02") + " "
+		body = it.When.UTC().Format("2006-01-02") + " " + body
 	}
-	tail := " (import:" + it.Tag() + ")"
-	room := maxEntryRunes - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)
-	return head + cut(it.Text, room) + tail
+	tail := " (" + it.Source + " " + string(it.Kind) + ", import:" + it.Tag() + ")"
+	room := maxEntryRunes - utf8.RuneCountInString(tail)
+	return cut(body, room) + tail
 }
+
+// Words is how many words the memory counts in the line (letters and digits in a row): the inbox is limited in them.
+func Words(s string) int { return len(wordRe.FindAllString(s, -1)) }
+
+var wordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 // ---- secrets
 
@@ -798,15 +809,37 @@ type Drop struct {
 	Why  string
 }
 
-// secretWord names a password or a key in the languages Kedalio ships in.
-const secretWord = `(?:password|passwd|passphrase|pwd|parola d'ordine|passwort|kennwort|contrase[ñn]a|clave|mot de passe|mdp|senha|api[ _-]?key|secret key|private key|chiave privata|recovery code|codice di recupero|pin|pass)`
+// strongWord names a password or a key; weakWord a word that is one only when a value follows it («pin 4821»), as it is
+// also a thing one pins or passes.
+const (
+	strongWord = `(?:password|passwd|passphrase|passcode|pwd|parola d'ordine|passwort|kennwort|contrase[ñn]a|clave|mot de passe|mdp|senha|api[ _-]?key|secret key|private key|chiave privata|recovery code|codice di recupero)`
+	weakWord   = `(?:pin|pass)`
+)
 
-// statedSecret is a password or key said in words: the word, up to five words later «is», «è», a colon or an equals sign
-// and a value; or the word directly followed by something with a digit or a symbol in it («pass Tr0ub4dor&3»).
-var statedSecret = regexp.MustCompile(`(?i)\b` + secretWord + `\b(?:[\s\p{P}]+[\p{L}\p{N}']+){0,5}?(?:\s+(?:is|are|was|è|ist|es|est|é)\s+|\s*[:=]\s*)\S{4,}|\b` + secretWord + `\b[\s:=]+\S*[0-9!@#$%^&*]\S{3,}`)
+var (
+	// the word, up to five words later «is», «è», a colon or an equals sign, and a value
+	statedSecret = regexp.MustCompile(`(?i)\b` + strongWord + `\b(?:[\s\p{P}]+[\p{L}\p{N}']+){0,5}?(?:\s+(?:is|are|was|è|ist|es|est|é)\s+|\s*[:=]\s*)\S{4,}`)
+	// the word directly followed by a value: for the weak words only one that has a digit or a symbol in it counts
+	wordThenValue = regexp.MustCompile(`(?i)\b(` + strongWord + `|` + weakWord + `)\b(?:\s+(?:is|è)\s+|[\s:=]+)(\S+)`)
+	// the weak words by themselves with a colon or equals sign and a value, or a value of digits: «pin: 4821», «il PIN della carta è 4821»
+	weakStated = regexp.MustCompile(`(?i)\b` + weakWord + `\b(?:[\s\p{P}]+[\p{L}\p{N}']+){0,5}?(?:\s+(?:is|are|was|è|ist|es|est|é)\s+|\s*[:=]\s*)\S*[0-9]\S*`)
+	// a line that only names a secret («Password:»): the value is on the next line, which goes with it
+	secretLabel = regexp.MustCompile(`(?i)^\W*(?:` + strongWord + `|` + weakWord + `)\W*$`)
+)
 
-// secretLabel is a line that only names a secret («Password:»): the value is on the next line, which goes with it.
-var secretLabel = regexp.MustCompile(`(?i)^\W*` + secretWord + `\W*$`)
+// looksStated is whether a text says a password or key in words.
+func looksStated(s string) bool {
+	if statedSecret.MatchString(s) || weakStated.MatchString(s) {
+		return true
+	}
+	for _, m := range wordThenValue.FindAllStringSubmatch(s, -1) {
+		v := strings.Trim(m[2], `"'.,;)(`)
+		if len([]rune(v)) >= 4 && strings.ContainsAny(v, "0123456789!@#$%^&*") {
+			return true
+		}
+	}
+	return false
+}
 
 // Screen splits the items into those safe to offer and those that look like a secret. shapes names the kinds of
 // secret a text holds by its shape (vault.ShapeKinds) and mask hides what the owner's vault holds: a text either would
@@ -817,7 +850,7 @@ func Screen(items []Item, shapes func(string) []string, mask func(string) string
 		if shapes != nil {
 			why = append(why, shapes(it.Text)...)
 		}
-		if statedSecret.MatchString(it.Text) {
+		if looksStated(it.Text) {
 			why = append(why, "a password or key stated in words")
 		}
 		if len(why) == 0 && mask != nil && mask(it.Text) != it.Text {

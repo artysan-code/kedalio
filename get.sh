@@ -37,6 +37,7 @@ main() {
   REPO=artysan-code/kedalio
   INSTALL_DOC="https://github.com/$REPO/blob/HEAD/docs/install.md#windows-powershell"
   CLIENTS_DOC="https://github.com/$REPO/blob/HEAD/docs/clients.md"
+  FIRSTRUN_DOC="https://github.com/$REPO/blob/HEAD/plugin/skills/first-run/SKILL.md"
 
   say() { printf '%s\n' "$*"; }
   die() {
@@ -360,37 +361,54 @@ EOF
     say "Already up to date: $now (kedalio-core and kedalio-restore reinstalled in $bin_dir)"
   else
     say "Installed kedalio-core and kedalio-restore in $bin_dir"
+    [ -z "$now" ] || say "$now"
   fi
-  [ -n "$now" ] && say "$now" || say "(could not run kedalio-core -version on this system)"
+  [ -n "$now" ] || say "(could not run kedalio-core -version on this system)"
 
   case ":${PATH:-}:" in
     *":$bin_dir:"*) ;;
     *)
       say "Note: $bin_dir is not on your PATH, so a new terminal will not find kedalio-core by name. To fix that:"
-      say "  echo 'export PATH=\"$bin_dir:\$PATH\"' >> ~/.profile"
-      say "Your assistants work without it: give them the full path, $bin_dir/kedalio-core."
+      # shellcheck disable=SC2088 # the tilde is shown to the person, who types it in their own shell
+      case "${SHELL:-}" in
+        */zsh) rc="~/.zshrc" ;;
+        */bash) rc="~/.bashrc" ;;
+        *) rc="~/.profile" ;;
+      esac
+      say "  echo 'export PATH=\"$bin_dir:\$PATH\"' >> $rc"
+      say "and open a new terminal window. Your assistants work without it: give them the full path, $bin_dir/kedalio-core."
       ;;
   esac
 
-  if [ "$plugin" = 0 ]; then
-    say "Your data stays in $data_hint (created on the first start, never touched here)."
-    say "To connect an assistant (Claude Desktop, Cursor, Gemini CLI, Codex...): $CLIENTS_DOC"
-    exit 0
-  fi
-
-  # ---- the Claude Code plugin -----------------------------------------------------------------------------------------
   core="$bin_dir/kedalio-core"
   case "$core" in
     /*) ;;
     *) core="$(pwd)/$core" ;;
   esac
 
+  # what any assistant other than Claude Code needs: the line for its configuration, and where to read more
+  other_assistants() {
+    say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts Kedalio from its configuration. Put this in it"
+    say "(Claude Desktop: Settings, Developer, Edit Config):"
+    say "  {\"mcpServers\": {\"kedalio\": {\"command\": \"$core\", \"args\": [\"stdio\"]}}}"
+    say "How, for each assistant: $CLIENTS_DOC"
+    say "Then tell it: \"Set up Kedalio with me\" and let it follow $FIRSTRUN_DOC"
+  }
+
+  if [ "$plugin" = 0 ]; then
+    say "Your data stays in $data_hint (created on the first start, never touched here)."
+    other_assistants
+    exit 0
+  fi
+
+  # ---- the Claude Code plugin -----------------------------------------------------------------------------------------
+
   if ! command -v claude >/dev/null 2>&1; then
     say ""
     say "Claude Code is not installed here. When it is, connect Kedalio with:"
     say "  claude plugin marketplace add $REPO"
     say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=$lang"
-    say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts \"$core\" stdio by itself: $CLIENTS_DOC"
+    other_assistants
     exit 0
   fi
 
@@ -405,7 +423,7 @@ EOF
       say "Claude Code plugin not installed. To add it later:"
       say "  claude plugin marketplace add $REPO"
       say "  claude plugin install kedalio-local@kedalio --config core_path=\"$core\" --config language=$lang"
-      say "Another assistant (Claude Desktop, Cursor, Gemini CLI, Codex...) starts \"$core\" stdio by itself: $CLIENTS_DOC"
+      other_assistants
       exit 0
       ;;
   esac
@@ -415,6 +433,7 @@ EOF
     die "claude plugin install failed"
   say "Plugin installed. Start Claude Code: the first start creates the database in $data_hint, and the recovery code"
   say "goes to first-run.txt there. Open that file yourself, copy the code to a password manager, then delete it."
+  say "Then tell Claude Code: \"Set up Kedalio with me\"."
 }
 
 main "$@"

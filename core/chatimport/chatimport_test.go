@@ -79,7 +79,7 @@ func TestChatGPTConversationsFollowTheActiveBranch(t *testing.T) {
 		t.Fatalf("want 2 conversations (the empty one has nothing the person said), got %d found, items:\n%s", res.ChatsFound, keys(res.Items))
 	}
 	got := keys(res.Items)
-	for _, want := range []string{"[ChatGPT chat] «Trip to Lisbon» (2024-04-05, 3 messages): Plan three days in Lisbon", "How do I descale a kettle? (import:"} {
+	for _, want := range []string{"«Trip to Lisbon» (2024-04-05, 3 messages): Plan three days in Lisbon", "How do I descale a kettle? (ChatGPT chat, import:"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
@@ -122,12 +122,12 @@ func TestClaudeExportInAFolder(t *testing.T) {
 	}
 	got := keys(res.Items)
 	for _, want := range []string{
-		"[Claude chat] «Garden plan» (2025-02-01, 2 messages): Which herbs grow in shade?",
-		"[Claude memory] Lives in a flat with a small balcony",
-		"[Claude memory] Prefers metric units",
-		"[Claude memory] Works on a cookbook.",
-		"[Claude memory] project «Balcony cookbook»: Purpose: a cookbook of balcony recipes",
-		"[Claude project] «Balcony cookbook»: Recipes for small spaces (its instructions begin: Answer like an editor.)",
+		"«Garden plan» (2025-02-01, 2 messages): Which herbs grow in shade?",
+		"Lives in a flat with a small balcony (Claude memory",
+		"Prefers metric units (Claude memory",
+		"Works on a cookbook. Deadline is in spring. (Claude memory",
+		"project «Balcony cookbook»: Purpose: a cookbook of balcony recipes (Claude memory",
+		"«Balcony cookbook»: Recipes for small spaces (its instructions begin: Answer like an editor.)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
@@ -187,7 +187,7 @@ func TestPlainTextAndCSVMemories(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := keys(res.Items)
-	for _, want := range []string{"[ChatGPT memory] Prefers tea to coffee", "[ChatGPT memory] 2025-03-04 Has a cat called Miso", "[ChatGPT memory] Speaks Italian at home", "[Text memory] 2025-05-06 Runs on Sundays", "[Text memory] Dislikes cilantro", "[ChatGPT memory] 2025-01-02 inside a code block"} {
+	for _, want := range []string{"Prefers tea to coffee (ChatGPT memory", "2025-03-04 Has a cat called Miso (ChatGPT memory", "Speaks Italian at home (ChatGPT memory", "2025-05-06 Runs on Sundays (Text memory", "Dislikes cilantro (Text memory", "2025-01-02 inside a code block of Claude's answer (ChatGPT memory"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
@@ -370,5 +370,51 @@ func TestMemoriesOfTwoClaudeProjectsAreTwoAndProjectsWithoutAnIDAreNotMerged(t *
 	}
 	if mem != 2 || proj != 2 {
 		t.Fatalf("memories %d projects %d:\n%s", mem, proj, keys(res.Items))
+	}
+}
+
+func TestStatedSecretsAreCaughtInTheirUsualPhrasingsAndOrdinaryWordsAreNot(t *testing.T) {
+	d := t.TempDir()
+	body := strings.Join([]string{
+		// to be left out
+		"password hunter2", "passcode is 4829", "pin: 4821", "Il codice PIN della carta è 482913",
+		"Password:", "```", "hunter2", "```",
+		// to be kept
+		"The pin on the map is wrong", "Boarding pass is valid", "Pass: Approved", "pass the salt", "I pass 2 hours of work",
+		"Pin", "Locations I like",
+	}, "\n")
+	res, err := Load([]string{write(t, d, "m.txt", body)}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, dropped := Screen(res.Items, vault.ShapeKinds, nil)
+	if len(dropped) != 5 {
+		t.Errorf("dropped %d, want 5 (the four lines and the label with its value):\n%s", len(dropped), keys(kept))
+	}
+	got := keys(kept)
+	for _, want := range []string{"The pin on the map is wrong", "Boarding pass is valid", "Pass: Approved", "pass the salt", "I pass 2 hours of work", "Locations I like"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("an ordinary line was dropped: %q\n%s", want, got)
+		}
+	}
+	for _, leak := range []string{"hunter2", "4829", "4821", "482913"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("%q reached the lines:\n%s", leak, got)
+		}
+	}
+}
+
+func TestAnEntryIsOneLineThatCanBeCopiedToAPageAsItStands(t *testing.T) {
+	d := t.TempDir()
+	res, err := Load([]string{write(t, d, "chatgpt.txt", "Has a cat called Miso\n")}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := res.Items[0].Entry()
+	if !strings.HasPrefix(e, "Has a cat called Miso (ChatGPT memory, import:") || !strings.HasSuffix(e, ")") {
+		t.Fatalf("the line is the fact, then where it comes from and the mark: %q", e)
+	}
+	if Words("2026-12-16 12:00 (import:abcdef012345)") != 7 {
+		t.Fatalf("words are counted as the memory counts them (letters and digits in a row)")
 	}
 }

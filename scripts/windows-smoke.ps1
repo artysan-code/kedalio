@@ -39,7 +39,17 @@ try {
         Expect (Test-Path (Join-Path $bin 'kedalio-core.exe')) "${shell}: kedalio-core.exe is not in $bin"
         Expect (Test-Path (Join-Path $bin 'kedalio-restore.exe')) "${shell}: kedalio-restore.exe is not in $bin"
         $again = & $shell -NoProfile -ExecutionPolicy Bypass -File $get -NoPlugin 2>&1 | Out-String
-        Expect ($LASTEXITCODE -eq 0 -and $again -match 'Already up to date') "$shell second run did not say it was up to date:`n$again"
+        Expect ($LASTEXITCODE -eq 0 -and $again -match 'Already up to date') "${shell}: second run did not say it was up to date:`n$again"
+
+        # the documented way: the script piped into iex, no options, in the person's own session, which it must leave as it was
+        Remove-Item -Recurse -Force $bin
+        $piped = & $shell -NoProfile -ExecutionPolicy Bypass -Command "`$ErrorActionPreference = 'Continue'; Get-Content -Raw -LiteralPath '$get' | Invoke-Expression; Write-Host ('after: ' + `$ErrorActionPreference)" 2>&1 | Out-String
+        Expect ($LASTEXITCODE -eq 0 -and $piped -match 'Installed kedalio-core and kedalio-restore' -and $piped -match 'after: Continue') "${shell}: piping get.ps1 into iex:`n$piped"
+        Expect (Test-Path (Join-Path $bin 'kedalio-core.exe')) "${shell}: the piped install left no kedalio-core.exe"
+        $env:KEDALIO_UNINSTALL = '1'
+        $gone = & $shell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -LiteralPath '$get' | Invoke-Expression" 2>&1 | Out-String
+        Remove-Item Env:KEDALIO_UNINSTALL
+        Expect (-not (Test-Path (Join-Path $bin 'kedalio-core.exe'))) "${shell}: the piped uninstall left the program:`n$gone"
     }
 
     # a tampered sum installs nothing and says so

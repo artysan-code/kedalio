@@ -52,6 +52,12 @@ the same in `%LOCALAPPDATA%\Programs\Kedalio`. A line that ends with `Installed 
 see nothing like that, it did not (a missing `curl` or certificate store looks like silence under `| sh`), and
 `kedalio-core version` tells what you have.
 
+After installing, tell your assistant: **«Set up Kedalio with me»**. With Claude Code and its plugin it asks a few short
+questions (alone or with others, language, what to bring from ChatGPT or Claude, the first memory). With another
+assistant, give it the link to the [first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a
+developer? [docs/local.md](docs/local.md) has the steps for Claude Desktop with the line to paste; the installer prints it
+for you.
+
 The Linux and macOS script downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
 `kedalio-restore` in `~/.local/bin` (no sudo) and, if Claude Code is installed, offers its plugin. Run again, it replaces the binaries with the latest release (that is how you upgrade); it never
 touches your data folder. To read the script
