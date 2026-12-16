@@ -60,10 +60,10 @@ func (s *Server) memoryTools() []*tool {
 			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "Pages (newest first, default), collections, documents, health (orphans, broken links, secrets), stats (counts, growth, audits), due (expired, to re-check).",
 			schema: object(nil,
-				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered"}),
+				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered", "graph"}),
 				str("folder"),
 				choice("kind", kinds),
-				integer("limit", 1, 1000),
+				integer("limit", 1, 6000),
 				str("collection", "documents: id")),
 			run: s.listPages,
 		},
@@ -793,6 +793,9 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.What != "graph" && a.Limit > 1000 { // the schema's 6000 is the graph's
+		return nil, refusal("limit", "at most 1000 here", "name a folder, or use a limit up to 1000")
+	}
 	switch a.What {
 	case "collections":
 		return s.listCollections(ctx)
@@ -806,7 +809,10 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 		return s.due(ctx, a.Folder, a.Limit)
 	case "activity", "unanswered":
 		return s.listActivity(ctx, a.What, a.Limit)
+	case "graph":
+		return s.listGraph(ctx, a.Folder, a.Limit)
 	}
+
 	prefix := strings.Trim(a.Folder, "/")
 	if prefix != "" {
 		prefix += "/"

@@ -25,7 +25,7 @@
           "type": "string"
         },
         "limit": {
-          "maximum": 1000,
+          "maximum": 6000,
           "minimum": 1,
           "type": "integer"
         },
@@ -38,7 +38,8 @@
             "stats",
             "due",
             "activity",
-            "unanswered"
+            "unanswered",
+            "graph"
           ],
           "type": "string"
         }

@@ -76,7 +76,7 @@ func (s *Server) recorded(t *tool, dispatch sdk.ToolHandler) sdk.ToolHandler {
 // a caller sends is its own text and is not kept.
 var opNames = map[string]map[string]bool{
 	protocol.ToolMemoryList: {"pages": true, "collections": true, "documents": true, "health": true, "stats": true,
-		"activity": true, "unanswered": true, "due": true},
+		"activity": true, "unanswered": true, "due": true, "graph": true},
 	protocol.ToolMemoryRecall: {"search": true},
 }
 

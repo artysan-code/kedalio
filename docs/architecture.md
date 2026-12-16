@@ -188,7 +188,8 @@ nothing relevant) and the milliseconds. **Never** the arguments or the text of a
 characters, cleared after `days` days. Rows go after 90 days or beyond 50,000. The log is in the encrypted database, so also in
 its backups. Recording is a bounded queue written in batches by one goroutine and dropped when full: it never slows or fails a
 call. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
-upkeep, named tokens and narrower scopes are refused) and sets it with `settings_set` key `activity`
+upkeep, named tokens and narrower scopes are refused; so is `what` `graph`, the pages and resolved links as compact arrays, read in one pass
+for the local page's map) and sets it with `settings_set` key `activity`
 (`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
 and the offline commands run without a log and write nothing.
 
