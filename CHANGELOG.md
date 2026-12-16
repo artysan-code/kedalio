@@ -9,8 +9,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
-- A page may say where it comes from (`origin`), when it was last checked (`checked`) and until when it holds (`until`) in its front matter, and a line may end with `(inferred)`: a page past its `until` weighs less in recall and the answer says so, and the nightly upkeep never drops these lines.
-- A small log of what clients read and wrote, never the content, and of the questions the memory could not answer; you can read it and turn it off.
+- A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.
 
 ## 1.7.0 (2026-12-09)
