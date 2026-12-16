@@ -86,3 +86,65 @@ fresh while the tab is visible, sets `document.body.dataset.state` to the answer
 - Stylesheets, fonts, images and the script are the page's own files under `/static/` (`tokens.css`, `components.css`, `ui.css`, `app.js`, two `.woff2`, SVGs; the fonts' licence is `OFL-bricolage.txt` beside them); no font, image or script
   from another address, and no inline `style` or `script`: the content security policy forbids them.
 - Nothing in a page of the memory is markup: titles, paths, authors, excerpts and questions are escaped text.
+
+## Mappa
+
+`/map` draws the whole memory as one picture: a point per page, bigger when it has more links, grouped by area (the first
+folder of the path) with a barely-there tint, hairline links. Everything the owner sees on it is also in the page as text
+and real links: the same pages as a list, per area, under the picture.
+
+**Data.** The page's server reads `memory_list what=graph` (the owner's own reading, like the activity: a client with less
+than full access is refused with the same «…is the owner's reading» words, which become `needs-full`). One read gives
+`{nodes: [[path, title, day, degree]], links: [[from, to]], total, more}`; no page text. `Reader.Graph` throws away what
+does not fit (a link to a node that is not there, to itself, repeated) and refuses an answer of the wrong shape. The core
+is checked for the tool by the `what` choices of its schema (`Caps.Graph`), so an older server is the state `too-old`.
+The whole graph is kept 20 s per page server: the screen and its data are one reading of the log, and a reload is not a
+new one. Three JSON answers, all with the screens' `status` words, all built from fixed reads:
+
+| Address                 | Answer                                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `/map/data`             | the graph as above; `?folder=` (a short path) limits it                                       |
+| `/map/data?q=words`     | `{hits: [path]}`, the pages the ordinary search finds (1 to 300 characters); never the graph  |
+| `/map/events?since=<n>` | `{cursor, events: [{path, kind, by, at, text}]}`, `kind` is `read` or `write`, since second n |
+
+The first events answer (no cursor) only says where things stand, so the past never pulses. The cursor is the newest second
+seen, so what happened in that very second comes again and the script drops what it has shown. The page's own lines,
+refused and failed ones are not events. A parameter is a number or a short text and never names a tool or an operation.
+
+**States.**
+
+| State                                          | What is drawn                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `ready`                                        | the picture, the search field, zoom, the areas as buttons, and under them the list                           |
+| `ready`, no links (`data-nolinks="true"`)      | points spread by area, with the sentence «No page links to another yet…»                                     |
+| `ready`, cut (`data-more="true"`)              | a notice «Showing the 5000 most linked of 5230 pages»: the core keeps the best linked                        |
+| `empty`                                        | the asleep octopus and «Nothing here yet», no canvas                                                         |
+| `needs-full`, `too-old`, `slow`, `error`, etc. | the same states and words as every screen; no canvas                                                         |
+| while the layout is made                       | «Preparing the map…»; after 2.5 s «Still working…» (about a second for 5000 pages the first time, then kept) |
+| the script cannot read the data                | the words and a «Try again» button over the stage; the list under it is still there                          |
+
+**How it moves.** The layout is made once, in a Web Worker (`map-worker.js`, same origin), from a seed that is a hash of each
+path: the same memory gives the same map on every opening, nothing wanders when the page opens. It is kept in
+`localStorage` (key = fingerprint of the pages and links, the last three) as 16-bit numbers. The picture is a canvas: links
+and points are drawn into an off-screen picture a little larger than the view; while the camera moves the picture is only
+moved and scaled, so a frame costs the same with 600 pages as with 5000, and at rest it is drawn again, crisp. A pointer
+finds its point through a grid of cells, not by looking at all of them. Names appear as you come closer (the best linked
+first, none on another), areas are named while the whole is in view. `prefers-reduced-motion`: no easing of the camera, no
+inertia, no pulse (a still ring for 12 s on the page that was touched), only states.
+
+**Keyboard and screen reader.** The canvas takes focus: arrows go to the linked point that lies in that direction (Shift
+with arrows pans), Enter opens the preview and moves to «Open the page», Esc closes the preview, then the selection; `+`
+`-` zoom, `0` or Home shows everything; `/` anywhere on the screen goes to the search field (Enter there fits the found
+points, Esc clears it). What is selected, found or touched by an assistant is said in a polite live region. The area
+buttons are toggle buttons (`aria-pressed`). The picture has a text description (`#map-desc`), and the list is the same
+content with real links: every page of an area opens from «All the pages of this area».
+
+**Safety (ADR 0010).** The content security policy is the one of every screen: the worker falls under `script-src 'self'`
+(`worker-src` falls back to it). No inline script or style; titles reach the page only through `textContent` and the
+canvas's `fillText`, never as markup; no request leaves the page's own address; each of the three endpoints makes one
+read of the core (a line of its log), the script asks for events every 3 s while the tab is visible and slows to 8 s and
+15 s when nothing happens.
+
+**Measured** (Chromium headless, software canvas, 1280 by 800, invented memories; the method and the numbers are in the
+notes of the change): the camera holds 60 frames a second while zooming and dragging with 600, 2000 and 5000 pages, and the
+first opening of 5000 pages is ready in about 1.4 s.

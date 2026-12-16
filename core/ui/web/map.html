@@ -1,1 +1,46 @@
-{{define "map"}}{{ end }}
+{{/* The map of the whole memory (map.go, map.js). The script draws; everything here is text and real links. */}}
+{{define "map"}}{{with .Map}}{{if .Has}}
+<section class="map" id="map" data-nolinks="{{.NoLinks}}" data-more="{{.More}}" data-folder="{{.Folder}}"
+  data-pages="{{.Pages}}">
+<div id="map-words" hidden>{{ range.Words }}<span data-k="{{.K}}">{{.V}}</span>{{ end }}</div>
+<p class="map-desc" id="map-desc">{{.Desc}}</p>
+{{if .More}}<p class="map-note" id="map-more">{{.MoreText}}</p>{{ end }}
+{{if .NoLinks}}<p class="map-note" id="map-nolinks">{{$.L.T "map.nolinks"}}</p>{{ end }}
+<div class="map-stage" id="map-stage" role="region" aria-label="{{$.L.T "map.stage"}}">
+<canvas id="map-canvas" class="map-canvas" tabindex="0" role="application" aria-label="{{$.L.T "map.canvas"}}" aria-describedby="map-desc"></canvas>
+<div class="map-bar" id="map-bar" hidden>
+<div class="map-search" role="search">
+<label class="map-sr" for="map-q">{{$.L.T "map.search.label"}}</label>
+<input id="map-q" type="search" maxlength="300" autocomplete="off" spellcheck="false" placeholder="{{$.L.T "map.search.hint"}}">
+<span class="map-found" id="map-found" aria-live="polite"></span>
+</div>
+<div class="map-zoom" role="group" aria-label="{{$.L.T "map.zoom.fit"}}">
+<button type="button" id="map-zin" aria-label="{{$.L.T "map.zoom.in"}}" title="{{$.L.T "map.zoom.in"}}">+</button>
+<button type="button" id="map-zout" aria-label="{{$.L.T "map.zoom.out"}}" title="{{$.L.T "map.zoom.out"}}">&minus;</button>
+<button type="button" id="map-zfit" aria-label="{{$.L.T "map.zoom.fit"}}" title="{{$.L.T "map.zoom.fit"}}">&#9675;</button>
+</div>
+</div>
+<div class="map-areas" id="map-areas" role="group" aria-label="{{$.L.T "map.areas"}}" hidden></div>
+<p class="map-keys" id="map-keys" hidden>{{$.L.T "map.keys"}}</p>
+<div class="map-overlay" id="map-overlay" role="status" hidden><p id="map-overlay-text"></p><button type="button" id="map-retry" hidden></button></div>
+<aside class="map-preview" id="map-preview" aria-label="{{$.L.T "map.preview"}}" hidden>
+<button type="button" class="map-close" id="map-pclose" aria-label="{{$.L.T "map.preview.close"}}">&times;</button>
+<h2 id="map-ptitle"></h2>
+<p class="map-pmeta" id="map-pmeta"></p>
+<h3 class="map-sr">{{$.L.T "map.preview.links"}}</h3>
+<ul class="map-plinks" id="map-plinks"></ul>
+<a class="map-open" id="map-popen" href="#">{{$.L.T "map.preview.open"}}</a>
+</aside>
+</div>
+<p class="map-sr" id="map-live" role="status" aria-live="polite"></p>
+<section class="map-list" aria-labelledby="map-list-h">
+<h2 id="map-list-h">{{$.L.T "map.list"}}</h2>
+{{ range.AreaList }}<details class="map-area" data-area="{{.Key}}">
+<summary><span class="map-aname">{{.Label}}</span> <span class="map-count">{{$.L.N "map.list" .N}}</span></summary>
+<ul>{{ range.Top }}<li><a href="{{.Href}}">{{.Title}}</a></li>{{ end }}</ul>
+<button type="button" class="map-all" data-area="{{.Key}}" hidden>{{$.L.T "map.list.all"}}</button>
+</details>
+{{ end }}
+</section>
+</section>
+{{ end }}{{ end }}{{ end }}
