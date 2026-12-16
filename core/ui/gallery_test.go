@@ -37,6 +37,66 @@ Il codice è nel repository interno. Vedi [[projects/postgres]] per i backup e [
 > Se cambia l'aliquota, si avvisa prima la contabilità.
 `
 
+// galleryPages is the invented memory the pictures show: an invoicing app for two offices, a vegetable garden, a trip, a few
+// people. Each is a page of the list, a day or a few hours old by the invented clock.
+func galleryPages(now time.Time) []Found {
+	ago := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.RFC3339) }
+	h, d := time.Hour, 24*time.Hour
+	return []Found{
+		{Path: "projects/invoices.md", Title: "Architettura di App fatture", Updated: ago(5 * h)},
+		{Path: "casa/orto/calendario.md", Title: "Calendario delle semine", Updated: ago(20 * h)},
+		{Path: "viaggi/portogallo/itinerario.md", Title: "Itinerario in Portogallo", Updated: ago(3 * d)},
+		{Path: "projects/fatturazione-uffici.md", Title: "Regole di fatturazione tra uffici", Updated: ago(4 * d)},
+		{Path: "projects/postgres.md", Title: "Postgres e i backup notturni", Updated: ago(5 * d)},
+		{Path: "persone/alice.md", Title: "Alice Ferrari", Updated: ago(6 * d)},
+		{Path: "uffici/torino.md", Title: "Ufficio di Torino", Updated: ago(7 * d)},
+		{Path: "uffici/bologna.md", Title: "Ufficio di Bologna", Updated: ago(8 * d)},
+		{Path: "persone/bob.md", Title: "Bruno Conti", Updated: ago(9 * d)},
+		{Path: "casa/orto/fornitori.md", Title: "Contatti dei fornitori dell'orto", Updated: ago(12 * d)},
+		{Path: "casa/orto/pomodori.md", Title: "Pomodori: varietà e trapianti", Updated: ago(13 * d)},
+		{Path: "casa/manutenzione/caldaia.md", Title: "Manutenzione della caldaia", Updated: ago(15 * d)},
+		{Path: "viaggi/portogallo/alloggi.md", Title: "Alloggi a Lisbona e Porto", Updated: ago(17 * d)},
+		{Path: "viaggi/portogallo/budget.md", Title: "Budget del viaggio", Updated: ago(18 * d)},
+		{Path: "projects/chiusura-del-mese.md", Title: "Procedura di chiusura del mese", Updated: ago(21 * d)},
+		{Path: "projects/note-di-credito.md", Title: "Note di credito", Updated: ago(22 * d)},
+		{Path: "projects/rilasci.md", Title: "Calendario dei rilasci", Updated: ago(25 * d)},
+		{Path: "persone/chiara.md", Title: "Chiara Moretti", Updated: ago(27 * d)},
+		{Path: "persone/davide.md", Title: "Davide Greco", Updated: ago(31 * d)},
+		{Path: "note/old-plan.md", Title: "Piano vecchio", Updated: ago(40 * d)},
+		{Path: "note/idee-per-l-app.md", Title: "Idee per l'app", Updated: ago(44 * d)},
+		{Path: "casa/orto/fave.md", Title: "Le fave a 600 metri", Updated: ago(52 * d)},
+		{Path: "viaggi/portogallo/ristoranti.md", Title: "Ristoranti da provare", Updated: ago(58 * d)},
+		{Path: "projects/fornitori.md", Title: "Fornitori e scadenze", Updated: ago(63 * d)},
+		{Path: "readme.md", Title: "Come è organizzata questa memoria", Updated: ago(90 * d)},
+	}
+}
+
+// galleryDue is what waits to be checked, by the invented clock.
+func galleryDue() *Due {
+	var d Due
+	json.Unmarshal([]byte(`{"expired":[
+{"path":"projects/chiusura-del-mese.md","title":"Procedura di chiusura del mese","until":"2026-11-30"},
+{"path":"projects/rilasci.md","title":"Calendario dei rilasci","until":"2026-12-10"},
+{"path":"casa/manutenzione/caldaia.md","title":"Manutenzione della caldaia","until":"2026-12-12"}],
+"to_check":[
+{"path":"casa/orto/fornitori.md","title":"Contatti dei fornitori dell'orto"},
+{"path":"offices/torino.md","title":"Ufficio di Torino","checked":"2026-09-02","days":105},
+{"path":"people/alice.md","title":"Alice Ferrari","checked":"2026-10-20","days":57},
+{"path":"viaggi/portogallo/budget.md","title":"Budget del viaggio","checked":"2026-11-25","days":21}]}`), &d)
+	return &d
+}
+
+// galleryGraph gives each invented page a number of links, as the map of the memory will say it.
+func galleryGraph(now time.Time) *GraphData {
+	g := &GraphData{}
+	for i, f := range galleryPages(now) {
+		g.Nodes = append(g.Nodes, GNode{Path: f.Path, Title: f.Title, Degree: (i*7+3)%9 + 1})
+	}
+	g.Nodes[0].Degree, g.Nodes[4].Degree = 14, 11
+	g.Total = len(g.Nodes)
+	return g
+}
+
 // galleryCaller answers the pages that need a cast (several writers, a log with several clients) with invented data and
 // leaves the rest to the real core.
 type galleryCaller struct {
@@ -69,7 +129,30 @@ func (g galleryCaller) Call(ctx context.Context, tool string, args any) (json.Ra
 			}
 			return json.Marshal(m)
 		}
+	case protocol.MemoryRecall:
+		if a.Mode == "search" && strings.Contains(strings.ToLower(a.Query), "fattur") {
+			day := func(n int) string { return g.now.Add(-time.Duration(n) * 24 * time.Hour).UTC().Format(time.RFC3339) }
+			return json.Marshal(map[string]any{"results": []Found{
+				{Path: "projects/invoices.md", Title: "Architettura di App fatture", Updated: day(0), Excerpt: "Le fatture si emettono in euro, con IVA al 22%. Il database è Postgres: due uffici scrivono insieme."},
+				{Path: "projects/fatturazione-uffici.md", Title: "Regole di fatturazione tra uffici", Updated: day(4), Excerpt: "Quando un ufficio compra dall'altro, la fattura nasce nel primo e arriva al secondo già controllata."},
+				{Path: "projects/note-di-credito.md", Title: "Note di credito", Updated: day(22), Excerpt: "Una nota di credito non cancella la fattura: la compensa, e resta scritta accanto."},
+				{Path: "projects/chiusura-del-mese.md", Title: "Procedura di chiusura del mese", Updated: day(21), Excerpt: "Ogni ufficio controlla le fatture emesse e quelle ricevute prima del giorno cinque."},
+				{Path: "offices/torino.md", Title: "Ufficio di Torino", Updated: day(7), Excerpt: "Due persone, usano l'app fatture ogni giorno."}}})
+		}
 	case protocol.MemoryList:
+		if a.What == "" && a.Folder == "" {
+			all := galleryPages(g.now)
+			return json.Marshal(map[string]any{"documents": all[:min(len(all), max(a.Limit, 1))]})
+		}
+		if a.What == "due" {
+			return json.Marshal(galleryDue())
+		}
+		if a.What == "unanswered" {
+			return json.Marshal(map[string]any{"unanswered": []Unanswered{
+				{Question: "Qual è il fuso orario per le scadenze dell'ufficio di Torino?", Count: 3, LastDay: "2026-12-16"},
+				{Question: "Chi approva le note di credito sopra i 5.000 €?", Count: 2, LastDay: "2026-12-15"},
+				{Question: "Quando fioriscono le fave a 600 metri?", Count: 1, LastDay: "2026-12-12"}}})
+		}
 		if a.What == "activity" {
 			ago := func(d time.Duration) string { return g.now.Add(-d).UTC().Format(time.RFC3339) }
 			rows := []Activity{
@@ -141,8 +224,31 @@ func TestGallery(t *testing.T) {
 		return h
 	}
 	inv := "/page?path=" + url.QueryEscape("projects/invoices.md")
+	// the map's reading is G's; here a stand-in answers it, as a core that has it will
+	graphErr := map[*Reader]error{needFull: ErrNeedsFull, old: ErrTooOld}
+	oldGraph := readGraph
+	defer func() { readGraph = oldGraph }()
+	readGraph = func(ctx context.Context, rd *Reader, folder string) (*GraphData, error) {
+		if err := graphErr[rd]; err != nil {
+			return nil, err
+		}
+		return galleryGraph(gnow), nil
+	}
+	noGraph := &Reader{c: cast.c, Caps: r.Caps, Lang: r.Lang}
+	graphErr[noGraph] = ErrNeedsFull
+	oldCast := &Reader{c: cast.c, Lang: r.Lang}
+	graphErr[oldCast] = ErrTooOld
+	slowList := &Reader{c: failing{r.c, "memory_list", context.DeadlineExceeded}, Caps: r.Caps, Lang: r.Lang}
+	brokenList := &Reader{c: failing{r.c, "memory_list", errors.New("la risposta del server non è quella che la pagina si aspetta")}, Caps: r.Caps, Lang: r.Lang}
+	emptyMemory := &Reader{c: emptyList{r.c}, Caps: r.Caps, Lang: r.Lang}
 	shots := []shot{
 		{"home", "/", ready(cast)},
+		{"pages", "/pages", ready(cast)},
+		{"pages-no-graph", "/pages", ready(noGraph)},
+		{"pages-too-old", "/pages", ready(oldCast)},
+		{"pages-empty", "/pages", ready(emptyMemory)},
+		{"pages-slow", "/pages", ready(slowList)},
+		{"pages-error", "/pages", ready(brokenList)},
 		{"search", "/search?q=fatture", ready(cast)},
 		{"search-empty", "/search?q=attraversamento+zebrato", ready(cast)},
 		{"search-none", "/search", ready(cast)},

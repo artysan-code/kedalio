@@ -114,14 +114,9 @@ type view struct {
 }
 
 var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
-	"links": func(v *view, l []Link) linksView { return linksView{v.Base, v.L, l} },
-	"hl":    highlight,
-	"folder": func(p string) string {
-		if i := strings.LastIndex(p, "/"); i > 0 {
-			return prettyPath(p[:i] + ".md")
-		}
-		return ""
-	},
+	"links":  func(v *view, l []Link) linksView { return linksView{v.Base, v.L, l} },
+	"hl":     highlight,
+	"folder": areaOf,
 	"who":    func(l *loc, by string) string { n, _ := whoIs(l, by); return n },
 	"pretty": prettyPath,
 }).ParseFS(pagesFS, "web/*.html"))

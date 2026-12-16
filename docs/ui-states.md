@@ -14,6 +14,7 @@ text. The same words are the `st…` constants of `core/ui/screens.go`.
 | Screen                | Address (under the page's secret path)      | What it shows                                                                                     | Asks the core                                        |
 | --------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Recent pages / search | `/`, `/search?q=`                           | a search box, the newest pages or the hits                                                        | `memory_list`, `memory_recall` (search)              |
+| Pages                 | `/pages`                                    | up to 200 pages in a list the owner reorders (Most recent, Most linked, By area, To check again)  | `memory_list`, `what=due`, `what=graph` (degree)     |
 | Page                  | `/page?path=`                               | the text, `[[links]]` that resolve become links, and **who wrote each run of lines** (`#authors`) | `memory_read` (twice: page with links, then authors) |
 | Neighbours            | `/neighbors?path=`, `/neighbors.json?path=` | pages it links to, pages that link to it, related ones; the JSON is for a graph                   | `memory_read` links                                  |
 | To check again        | `/due`                                      | pages past their `until`, pages not checked for long                                              | `memory_list` `what=due`                             |
@@ -43,6 +44,7 @@ Per screen, what can happen:
 |                 |   ready    |                 empty                  | connecting / signing-in / needs-sign-in / failed | slow |   too-old    | needs-full | not-found | error |
 | --------------- | :--------: | :------------------------------------: | :----------------------------------------------: | :--: | :----------: | :--------: | :-------: | :---: |
 | Recent / search |    yes     |          yes (also: no query)          |                       yes                        | yes  |      no      |     no     |    no     |  yes  |
+| Pages           |    yes     |                  yes                   |                       yes                        | yes  | part (below) |     no     |    no     |  yes  |
 | Page            |    yes     | no (a page may be empty text: `ready`) |                       yes                        | yes  | authors only |     no     |    yes    |  yes  |
 | Neighbours      |    yes     |             yes (no links)             |                       yes                        | yes  |      no      |     no     |    yes    |  yes  |
 | To check again  |    yes     |                  yes                   |                       yes                        | yes  |     yes      |     no     |    no     |  yes  |
@@ -54,19 +56,25 @@ The page's authors section (`#authors`) has its own `data-state`: `ready`, `empt
 
 ## How a state looks
 
-| State                      | Face       | What is drawn                                                                                                                                   |
-| -------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`                    | none       | the content; the one filled blue thing is the screen you are on, in the navigation                                                              |
-| `empty`                    | asleep     | one sentence; no action (the search field is already there). A search with no query has no face                                                 |
-| `connecting`, `signing-in` | none       | the layout dimmed (grey bars), a chip, one sentence; while signing in, the code of this start in words                                          |
-| `needs-sign-in`, `failed`  | none, sigh | one sentence and the one **primary** button (Sign in, Try again); the navigation steps back to an outline so the view has one filled blue thing |
-| `slow`                     | none       | a danger chip with its icon, one sentence, Reload                                                                                               |
-| `too-old`, `needs-full`    | none       | a neutral chip with its icon («Needs a newer Kedalio», «Needs full access»), one sentence                                                       |
-| `not-found`, `error`       | sigh       | one sentence and one action (Back to the pages, Reload)                                                                                         |
+| State                      | Face       | What is drawn                                                                                          |
+| -------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| `ready`                    | none       | the content; the current screen has a soft tint in the menu                                            |
+| `empty`                    | asleep     | one sentence; no action (the search field is already there). A search with no query has no face        |
+| `connecting`, `signing-in` | none       | the layout dimmed (grey bars), a chip, one sentence; while signing in, the code of this start in words |
+| `needs-sign-in`, `failed`  | none, sigh | one sentence and the one **primary** button (Sign in, Try again)                                       |
+| `slow`                     | none       | a danger chip with its icon, one sentence, Reload                                                      |
+| `too-old`, `needs-full`    | none       | a neutral chip with its icon («Needs a newer Kedalio», «Needs full access»), one sentence              |
+| `not-found`, `error`       | sigh       | one sentence and one action (Back to the pages, Reload)                                                |
 
 On a page, the authors section can be in its own state without hiding the page: a chip «Not available» and the words.
 Everything is checked at 390 and 1280 px, in the light and the dark scheme (the page follows the system), with the
-keyboard (a skip link first, then the navigation, a 3 px focus ring everywhere) and with no horizontal overflow.
+keyboard (a skip link first, then the navigation, a 2 px focus ring everywhere) and with no horizontal overflow.
+
+**Pages.** The list is the one thing the screen needs: when it cannot be had the whole screen is the state (`slow`, `error`,
+`needs-sign-in`...), and a memory with no pages is `empty`. «Most linked» (the degree from the graph of the memory) and
+«To check again» each read on their own and, when the core cannot answer (`too-old`, `needs-full`, a slow or failed
+read), their option is switched off with the reason under the control, the list still showing. The control is hidden
+without the script. See [ui.md](ui.md#how-it-looks) for the order and how it is kept.
 
 To see every screen in every state with invented data, run
 `KEDALIO_UI_GALLERY=<an empty folder> go test ./core/ui -run TestGallery`: it writes one HTML file per state that a
@@ -83,7 +91,7 @@ fresh while the tab is visible, sets `document.body.dataset.state` to the answer
 
 - Every address in a link or a form starts with the page's secret path (`data-base` on `<body>`): relative links
   would lose it. The templates in `core/ui/web/pages.html` build them from `{{.Base}}`.
-- Stylesheets, fonts, images and the script are the page's own files under `/static/` (`tokens.css`, `components.css`, `ui.css`, `app.js`, two `.woff2`, SVGs; the fonts' licence is `OFL-bricolage.txt` beside them); no font, image or script
+- Stylesheets, fonts, images and the scripts are the page's own files under `/static/` (`ui.css`, `app.js`, `pages.js` on the Pages screen, `inter.woff2`, SVGs; the font's licence is `OFL-inter.txt` beside it); no font, image or script
   from another address, and no inline `style` or `script`: the content security policy forbids them.
 - Nothing in a page of the memory is markup: titles, paths, authors, excerpts and questions are escaped text.
 
