@@ -61,14 +61,15 @@ func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
 }
 
 // instructionsWith is instructionsFor and the sentence of each feature that is on; only the owner's own client is told
-// them: a cloud client, the upkeep and the narrowed ones may lack the tool a sentence names, and need not learn what is on.
+// them all: the upkeep and the narrowed ones may lack the tool a sentence names, and need not learn what is on; a cloud
+// client is told those marked Cloud, since the people who share an account share it on the web and the phone too.
 func (s *Server) instructionsWith(p *policy, set features.Set) string {
 	text := s.instructionsFor(p)
-	if set == "" || s.cfg.Features == nil || p != nil {
+	if set == "" || s.cfg.Features == nil || p != nil && p != cloudPolicy {
 		return text
 	}
 	for _, f := range s.cfg.Features.Features() {
-		if f.Instruction != "" && set.Has(f.Name) {
+		if f.Instruction != "" && set.Has(f.Name) && (p == nil || f.Cloud) {
 			text += " " + f.Instruction
 		}
 	}

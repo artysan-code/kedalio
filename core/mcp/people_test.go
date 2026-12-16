@@ -188,3 +188,24 @@ func TestPeopleEntryOfTheRegistry(t *testing.T) {
 	}
 	t.Fatal("people is not registered")
 }
+
+// The people who share an account share it on the web and the phone too, so a cloud client is told how to behave; the
+// upkeep and an ingest token talk to nobody and are not.
+func TestPeopleInstructionReachesACloudClientAndOnlyIt(t *testing.T) {
+	r, _ := peopleRig(t, "English")
+	const says = "Work out who is speaking"
+	on := features.Set("people,reminders")
+	for who, p := range map[string]*policy{"owner": nil, "cloud": cloudPolicy} {
+		if got := r.srv.instructionsWith(p, on); !strings.Contains(got, says) {
+			t.Errorf("%s is not told: %q", who, got)
+		}
+	}
+	if got := r.srv.instructionsWith(cloudPolicy, on); strings.Contains(got, "While reminders is on") {
+		t.Errorf("a cloud client is told of reminders: %q", got)
+	}
+	for who, p := range map[string]*policy{"upkeep": upkeepPolicy, "ingest": ingestPolicy} {
+		if got := r.srv.instructionsWith(p, on); strings.Contains(got, says) {
+			t.Errorf("%s is told: %q", who, got)
+		}
+	}
+}

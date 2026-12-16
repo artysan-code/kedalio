@@ -43,3 +43,9 @@ common ones first; not before, because every tool argument is paid by every sess
 With a real assistant and an invented memory of two people: a question on one's subject, one on the other's, an unclear one
 (it must ask), a fact to save before and after it knows who speaks, and a subject that belongs to a skill. With the feature
 off, `session_start` and the tool list are byte for byte what they were.
+
+Done on 2026-12-16 with Claude (two models, a fresh conversation each time) over the local server: thirteen conversations, all
+as wanted. It answered about the right person, asked before an unclear question or an unclear fact, saved the fact on that
+person's page once told the name, and used a skill without asking. With the feature off the same sentence was saved as the
+owner's. A cloud client gets the same instruction, but was not tried with a real one; a client that reads only the first
+512 characters of the instructions (ChatGPT, Codex) may miss it.
