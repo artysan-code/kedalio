@@ -1,0 +1,265 @@
+package activity
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"kedalio/core/db"
+)
+
+var ctx = context.Background()
+
+func openAt(t *testing.T, path string, mask func(string) string) (*Log, *sql.DB) {
+	t.Helper()
+	d, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := New(ctx, d, mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close(); d.Close() })
+	return l, d
+}
+
+func open(t *testing.T) (*Log, *sql.DB) {
+	t.Helper()
+	return openAt(t, filepath.Join(t.TempDir(), "a.db"), nil)
+}
+
+func count(t *testing.T, d *sql.DB, where string) int {
+	t.Helper()
+	var n int
+	if err := d.QueryRow("select count(*) from activity where " + where).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestNCallsGiveNRows(t *testing.T) {
+	l, d := open(t)
+	for i := 0; i < 300; i++ {
+		l.Record(Entry{By: "owner", Tool: "memory_read", Outcome: OK, MS: i})
+	}
+	l.Flush()
+	if n := count(t, d, "1"); n != 300 {
+		t.Fatalf("%d rows for 300 calls", n)
+	}
+}
+
+func TestSecretLookingQuestionStoresNoText(t *testing.T) {
+	mask := func(s string) string { return strings.ReplaceAll(s, "hunter2", "***") }
+	l, d := openAt(t, filepath.Join(t.TempDir(), "a.db"), mask)
+	l.Record(Entry{By: "owner", Tool: "memory_recall", Outcome: Nothing, Question: "what is hunter2 for"})
+	l.Record(Entry{By: "owner", Tool: "memory_recall", Outcome: Nothing, Question: "plain question"})
+	l.Flush()
+	if n := count(t, d, "question like '%hunter2%' or question like '%***%'"); n != 0 {
+		t.Fatal("a masked question left text")
+	}
+	if n := count(t, d, "question is not null"); n != 1 {
+		t.Fatalf("%d texts, want the plain one only", n)
+	}
+	if n := count(t, d, "1"); n != 2 {
+		t.Fatalf("%d rows: the call itself is still recorded", n)
+	}
+}
+
+func TestQuestionIsCut(t *testing.T) {
+	l, d := open(t)
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: strings.Repeat("é", 500)})
+	l.Flush()
+	var q string
+	if err := d.QueryRow("select question from activity").Scan(&q); err != nil || len([]rune(q)) != QuestionChars {
+		t.Fatalf("%d characters, %v", len([]rune(q)), err)
+	}
+}
+
+func TestSettingsClearWhatTheySay(t *testing.T) {
+	l, d := open(t)
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "where is the key"})
+	l.Record(Entry{Tool: "memory_read", Outcome: OK})
+	l.Flush()
+	off := false
+	if _, err := l.Set(ctx, Patch{Questions: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, d, "question is not null") != 0 || count(t, d, "1") != 2 {
+		t.Fatal("questions off clears the texts and keeps the rows")
+	}
+	l.Record(Entry{Tool: "memory_recall", Outcome: Nothing, Question: "again"})
+	l.Flush()
+	if count(t, d, "question is not null") != 0 {
+		t.Fatal("a text was stored with questions off")
+	}
+	if _, err := l.Set(ctx, Patch{Log: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, d, "1") != 0 {
+		t.Fatal("log off clears the table")
+	}
+	l.Record(Entry{Tool: "memory_read", Outcome: OK})
+	l.Flush()
+	if count(t, d, "1") != 0 {
+		t.Fatal("a row was written with the log off")
+	}
+	day := 400
+	if _, err := l.Set(ctx, Patch{Days: &day}); err != ErrDays {
+		t.Fatalf("400 days: %v", err)
+	}
+}
+
+func TestAgeAndCapAndQuestionDays(t *testing.T) {
+	l, d := open(t)
+	now := time.Now()
+	l.Now = func() time.Time { return now }
+	l.Record(Entry{At: now.Add(-91 * 24 * time.Hour), Tool: "old", Outcome: OK})
+	l.Record(Entry{At: now.Add(-10 * 24 * time.Hour), Tool: "q", Outcome: Nothing, Question: "ten days old"})
+	l.Record(Entry{At: now.Add(-time.Hour), Tool: "q", Outcome: Nothing, Question: "recent"})
+	l.Flush()
+	seven := 7
+	if _, err := l.Set(ctx, Patch{Days: &seven}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Purge(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if count(t, d, "tool = 'old'") != 0 {
+		t.Fatal("a row past 90 days stayed")
+	}
+	if count(t, d, "question = 'ten days old'") != 0 || count(t, d, "question = 'recent'") != 1 {
+		t.Fatal("question texts older than the setting's days are cleared, newer stay")
+	}
+	if count(t, d, "tool = 'q'") != 2 {
+		t.Fatal("clearing a text keeps its row")
+	}
+	// the cap: more rows than MaxRows, inserted directly
+	if _, err := d.Exec(`with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
+		insert into activity (at, by, tool, op, paths, outcome, ms) select ?, 'o', 'bulk', '', '', 'ok', 0 from n`, MaxRows+500, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Purge(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, "1"); n != MaxRows {
+		t.Fatalf("%d rows after the purge, cap %d", n, MaxRows)
+	}
+}
+
+func TestTwoLogsOnOneDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.db")
+	a, d := openAt(t, path, nil)
+	b, _ := openAt(t, path, nil)
+	for i := 0; i < 50; i++ {
+		a.Record(Entry{By: "a", Tool: "memory_read", Outcome: OK})
+		b.Record(Entry{By: "b", Tool: "memory_read", Outcome: OK})
+	}
+	a.Flush()
+	b.Flush()
+	if n := count(t, d, "1"); n != 100 {
+		t.Fatalf("%d rows from two writers, want 100", n)
+	}
+	// a setting made by one is honoured by the other at its next flush, even for rows it queued before
+	off := false
+	if _, err := a.Set(ctx, Patch{Log: &off}); err != nil {
+		t.Fatal(err)
+	}
+	b.cached.Store(&Settings{Log: true, Questions: true, Days: 90})
+	b.Record(Entry{By: "b", Tool: "memory_read", Outcome: OK})
+	b.Flush()
+	if n := count(t, d, "1"); n != 0 {
+		t.Fatalf("%d rows written after another process turned the log off", n)
+	}
+}
+
+func TestCloseFlushesAndRecordAfterCloseIsHarmless(t *testing.T) {
+	l, d := open(t)
+	l.Record(Entry{Tool: "memory_read", Outcome: OK})
+	l.Close()
+	l.Record(Entry{Tool: "memory_read", Outcome: OK})
+	if n := count(t, d, "1"); n != 1 {
+		t.Fatalf("%d rows", n)
+	}
+}
+
+func TestFullQueueDropsInsteadOfBlocking(t *testing.T) {
+	l, _ := open(t)
+	l.mu.Lock() // the writer cannot flush while the lock is held
+	done := make(chan struct{})
+	go func() {
+		for i := 0; i < queueSize*3; i++ {
+			l.Record(Entry{Tool: "memory_read", Outcome: OK})
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Record blocked on a full queue")
+	}
+	l.mu.Unlock()
+}
+
+func TestUnansweredGroupsByFoldedText(t *testing.T) {
+	l, _ := open(t)
+	now := time.Now()
+	for i, q := range []string{"Où est la clé", "ou est la cle", "OU EST  LA CLE", "something else"} {
+		l.Record(Entry{At: now.Add(time.Duration(i) * time.Minute), Tool: "memory_recall", Outcome: Nothing, Question: q})
+	}
+	g, err := l.Unanswered(ctx, 10)
+	if err != nil || len(g) != 2 || g[0].Count != 3 || g[1].Count != 1 {
+		t.Fatalf("%+v %v", g, err)
+	}
+	if g[0].LastDay != now.UTC().Format("2006-01-02") && g[0].LastDay != now.Add(2*time.Minute).UTC().Format("2006-01-02") {
+		t.Fatalf("last day %q", g[0].LastDay)
+	}
+}
+
+// 1.7.0: the previous release must start on this database, so the only change to schema_versions is the new name.
+func TestOnlyTheNewNameIsAdded(t *testing.T) {
+	d, err := db.Open(filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`create table schema_versions (name text primary key, version integer not null);
+		insert into schema_versions values ('memory', 3), ('search', 2), ('tasks', 4), ('projects', 1), ('upkeep', 1), ('identity', 2)`); err != nil {
+		t.Fatal(err)
+	}
+	before := versions(t, d)
+	if err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	after := versions(t, d)
+	for k, v := range before {
+		if after[k] != v {
+			t.Fatalf("%s moved from %d to %d", k, v, after[k])
+		}
+	}
+	if len(after) != len(before)+1 || after["activity"] != 1 {
+		t.Fatalf("schema_versions %v", after)
+	}
+}
+
+func versions(t *testing.T, d *sql.DB) map[string]int {
+	t.Helper()
+	rows, err := d.Query("select name, version from schema_versions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	m := map[string]int{}
+	for rows.Next() {
+		var n string
+		var v int
+		if err := rows.Scan(&n, &v); err != nil {
+			t.Fatal(err)
+		}
+		m[n] = v
+	}
+	return m
+}
