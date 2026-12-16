@@ -130,3 +130,25 @@ func TestKeepPagesOfAnItalianMemory(t *testing.T) {
 		t.Errorf("italian session_start: %v", out)
 	}
 }
+
+// A restore puts back an older body whole: it goes through the same rules as a write, so it cannot bring back a word the
+// owner has since asked not to keep, while a clean old version is still restorable.
+func TestRestoreCannotBringBackABlockedWord(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/old.md", "base_rev": 0, "body": "# Old\n\nBluebird is a client.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/old.md", "base_rev": 1, "body": "# Old\n\nA client.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/clean.md", "base_rev": 0, "body": "# Clean\n\nFirst.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/clean.md", "base_rev": 1, "body": "# Clean\n\nSecond.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/what-not-to-keep.md", "base_rev": 0, "body": keepRules})
+	out, failed := call(t, s, "memory_write", map[string]any{"op": "restore", "path": "notes/old.md", "rev": 1})
+	if !wasRefused(out, failed) || !strings.Contains(problems(out), "Bluebird") || !strings.Contains(problems(out), "tell the owner") {
+		t.Fatalf("a blocked word came back by a restore: %v", out)
+	}
+	if out := mustCall(t, s, "memory_read", map[string]any{"path": "notes/old.md"}); strings.Contains(wordsOf(out), "bluebird") {
+		t.Fatalf("the page holds the blocked word: %v", out)
+	}
+	if out := mustCall(t, s, "memory_write", map[string]any{"op": "restore", "path": "notes/clean.md", "rev": 1}); out["restored"] != "notes/clean.md" {
+		t.Fatalf("a clean version is not restorable: %v", out)
+	}
+}
