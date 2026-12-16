@@ -49,8 +49,8 @@ type Caller interface {
 // Caps is which screens this core can serve, worked out from its own tool schemas so an old server gets a state, not
 // an error page.
 type Caps struct {
-	Due, Activity, Unanswered, Authors bool
-	Version                            string
+	Due, Activity, Unanswered, Authors, Graph bool
+	Version                                   string
 }
 
 // capsOf reads the `what` choices of memory_list and the `authors` argument of memory_read from the tool list.
@@ -68,6 +68,8 @@ func capsOf(tools []*sdk.Tool) Caps {
 					c.Activity = true
 				case "unanswered":
 					c.Unanswered = true
+				case "graph":
+					c.Graph = true
 				}
 			}
 		case "memory_read":
