@@ -148,7 +148,7 @@ func TestPrivateShapes(t *testing.T) {
 		"1.347.123.4567":              0,
 		"Tax code rssmra85t10a562s":   1,
 		"2026-12-16 10:00 Deploy: a\n2026-12-16 10:01 Deploy: b\n2026-12-16 10:02 Deploy: c": 0,
-		"+39 347 1234567 and a@example.com": 2,
+		"+39 347 1234567 and a@example.com":                                                  2,
 	} {
 		if got := len(privateHits(text)); got != want {
 			t.Errorf("%q: %d hits, want %d", text, got, want)
