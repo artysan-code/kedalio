@@ -14,7 +14,7 @@ both, together with the Go modules.
 | `release.yml` | a push of a tag `v*`                                         | tests the tag, builds the binaries, publishes a GitHub Release                                                |
 | `vuln.yml`    | every Monday; manual                                         | `scripts/go.sh vuln-strict` on `release` and on `development`: govulncheck, any failure fails the run         |
 
-- **ci**: one job on `ubuntu-latest` (the Go tests run with `-race` there, not on a workstation), Go from `go.mod`, Deno 2.9.7, shellcheck and gitleaks as sha256-checked release
+- **ci**: one job on `ubuntu-latest` (the Go tests run with `-race` there, not on a workstation), Go from `go.mod`, Deno 2.9.9, shellcheck and gitleaks as sha256-checked release
   tarballs. One run per ref, a newer push cancels the older.
 - **vuln**: the merge gate's `go.sh vuln` passes when govulncheck cannot reach its database (and runs on `development`
   only); this weekly run uses `go.sh vuln-strict`, where that is a failure too, so a vulnerability in code the program
