@@ -622,6 +622,9 @@ body.shell.nomap .shell-top {
     position: static;
     transform: none;
   }
+  .area li a {
+    min-height: 44px;
+  }
   .maplist {
     padding-inline: var(--s3);
   }
