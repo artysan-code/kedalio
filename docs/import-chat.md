@@ -49,7 +49,8 @@ kedalio-core import-chat -write ~/Downloads/chatgpt-export.zip ~/Downloads/chatg
 - **It does not write pages.** Every line goes to the inbox through the same rule check as any assistant's write (a fact, then where it comes from and a mark: `Prefers tea (ChatGPT memory, import:090d248d86eb)`), and
   carries the mark an ingest token's lines carry (`why: token: from import-chat, waits for the owner`): the nightly
   upkeep leaves such a line for you, because what a chat said is not something to act on unseen.
-- **Secrets are left out and counted.** A line that holds a token of a known kind (a key, a JWT, a Bearer header), the
+- **Secrets are left out and counted** (it catches what looks like one; a password said in an unusual way can get through,
+  so look at the lines before you keep them). A line that holds a token of a known kind (a key, a JWT, a Bearer header), the
   password of an address, a password or key stated in words, or a value your vault holds is not brought; the preview
   says how many and of what kind, never the value.
 - **Account data is not read** (`users.json`, `user.json`, settings, feedback, the export's own file list), nor

@@ -46,6 +46,19 @@ try {
         $piped = & $shell -NoProfile -ExecutionPolicy Bypass -Command "`$ErrorActionPreference = 'Continue'; Get-Content -Raw -LiteralPath '$get' | Invoke-Expression; Write-Host ('after: ' + `$ErrorActionPreference)" 2>&1 | Out-String
         Expect ($LASTEXITCODE -eq 0 -and $piped -match 'Installed kedalio-core and kedalio-restore' -and $piped -match 'after: Continue') "${shell}: piping get.ps1 into iex:`n$piped"
         Expect (Test-Path (Join-Path $bin 'kedalio-core.exe')) "${shell}: the piped install left no kedalio-core.exe"
+        # and leaves no variable and no function behind
+        $leakScript = Join-Path $work 'leak.ps1'
+        [IO.File]::WriteAllText($leakScript, @'
+$before = @((Get-Variable).Name) + @((Get-Command -CommandType Function).Name)
+Get-Content -Raw -LiteralPath $env:SMOKE_GET | Invoke-Expression | Out-Null
+$after = @((Get-Variable).Name) + @((Get-Command -CommandType Function).Name)
+Write-Host ('leaked: ' + ((@($after | Where-Object { $_ -notin $before -and $_ -ne 'before' })) -join ','))
+'@)
+        Remove-Item -Recurse -Force $bin
+        $env:SMOKE_GET = $get
+        $leak = & $shell -NoProfile -ExecutionPolicy Bypass -File $leakScript 2>&1 | Out-String
+        Remove-Item Env:SMOKE_GET
+        Expect ($leak -match 'leaked: \s*$' -or $leak -match 'leaked: \r?\n') "${shell}: get.ps1 left something in the session:`n$leak"
         $env:KEDALIO_UNINSTALL = '1'
         $gone = & $shell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -LiteralPath '$get' | Invoke-Expression" 2>&1 | Out-String
         Remove-Item Env:KEDALIO_UNINSTALL

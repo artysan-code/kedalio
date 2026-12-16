@@ -67,7 +67,8 @@ Then run the command, which is the program's own, from a terminal:
      page near in meaning it puts the text back in the inbox, which does not help. Never write a secret.
    - Then clear the inbox with the program: `kedalio-core import-chat -clear` takes out the lines that now stand on a page,
      and says how many still wait. Lines the person chose **not** to keep leave with `kedalio-core import-chat -clear
-     -discard` (they were brought once and do not come back). Nothing of the owner's own in the inbox is touched.
+     -discard`, only after you have shown them every group and they said yes: those lines are gone for good (they were
+     brought once and do not come back). Nothing of the owner's own in the inbox is touched.
 5. If the preview said lines are waiting, run the same command with `-write` again now that there is room, and repeat
    from 4; stop when the person has had enough: it can be done any day, and a line already brought never comes twice.
 

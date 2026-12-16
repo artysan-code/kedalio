@@ -64,7 +64,7 @@ func runImportChat(ctx context.Context, args []string, out io.Writer) error {
 	if *discard && !*clear {
 		return fmt.Errorf("-discard goes with -clear; %s", importChatUsage)
 	}
-	if *clear && fs.NArg() > 0 {
+	if *clear && (fs.NArg() > 0 || *write || *chats != "50" || *source != "") {
 		return errNoClearPaths
 	}
 	if fs.NArg() == 0 && !*clear {

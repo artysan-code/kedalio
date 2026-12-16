@@ -106,4 +106,4 @@ func clearInbox(ctx context.Context, w *chatImporter, discard bool, out io.Write
 	return nil
 }
 
-var errNoClearPaths = errors.New("-clear takes no files: it works on the inbox")
+var errNoClearPaths = errors.New("-clear works on the inbox and takes no files, -write, -chats or -source")
