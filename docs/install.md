@@ -248,7 +248,7 @@ ssh <host> 'cd ~/kedalio && docker compose up -d'
 
 On the server itself, `curl -fsSL https://kedalio.com/get.sh | sh -s -- --server https://kedalio.example.com` does the
 download, the `sed` and the `.env` above (`--server` never overwrites an existing `.env` or `compose.yaml`, and starts nothing without `--start`). Running
-`get.sh` again without `--server` replaces the two binaries with the latest release: that is the upgrade path.
+`get.sh` again without `--server` replaces the two binaries with the latest release; on a computer where `kedalio-core` is already installed in a folder you own, `kedalio-core update` does the same after asking (see [upgrade.md](upgrade.md#binary)).
 
 The token is made on the server and stays in its `.env`; it never appears here or on this computer. The port stays
 bound to `127.0.0.1`; never publish it as plain http.

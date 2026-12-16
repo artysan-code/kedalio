@@ -219,6 +219,16 @@ policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not coun
 very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
 aliases and hubs are not followed.
 
+**Updates** (`core/update`, feature `updates`): the one place the core asks the project's own release host anything. `kedalio-core
+update` and the notice share the same fixed GitHub URLs (no setting or environment variable changes the host; a test
+reaches a fake one through the HTTP client's transport). The command downloads the archive over https with size and time
+limits, checks it against `SHA256SUMS`, unpacks only the two expected programs under names of its own, runs the new
+core's `-version`, and swaps the two files in place (the old one moved aside, undone if any step fails). The notice, while
+the switch is on, claims the day's request with one conditional upsert on `memory_meta` (`update_checked`, so several
+stdio processes send one request a day between them), asks in the background with a short timeout, keeps the tag it got
+in `update_latest` only if it is a strict `vX.Y.Z`, and a session start words the sentence itself from that version. No
+table or migration was added; neither `update` nor the notice's request sends the version, the address or anything of the owner.
+
 ## Migrations
 
 Each package that owns tables migrates itself under its own name in `schema_versions` (`core/db`), in order, appending

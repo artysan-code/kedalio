@@ -7,6 +7,15 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- `kedalio-core update` replaces the program with the latest release after asking (`-check` only compares, `-yes` skips the question), checking the download against `SHA256SUMS`, and updates the Claude Code plugin if it finds one.
+- An `updates` switch, off until you turn it on: a session start says when a newer release exists, asking GitHub once a day at most and sending nothing about you.
+
+### Upgrading
+
+- Nothing to do by hand; the README's «no update checks» now reads «only the ones you turn on or ask for».
+
 ## 1.8.0 (2026-12-16)
 
 In short: a memory you can check (where a page comes from, who wrote each line, what is past its date), skills and a short profile for your assistants, your memories brought in from ChatGPT and Claude, and a first page to look at it all in the browser.

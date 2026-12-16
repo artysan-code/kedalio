@@ -25,6 +25,7 @@ import (
 	"kedalio/core/memory/docs"
 	"kedalio/core/memory/search"
 	"kedalio/core/tasks"
+	"kedalio/core/update"
 )
 
 // Config is what a Server is made of.
@@ -91,6 +92,9 @@ type Config struct {
 
 	// Features are the owner's switches for optional features (features.go); nil: every feature is off.
 	Features *features.Store
+
+	// Updates tells session_start that a newer release exists while the feature `updates` is on (core/update); nil: never.
+	Updates *update.Notice
 
 	// Ops are the stores of the session tools (ops.go); nil: those tools are not offered.
 	Ops *Ops

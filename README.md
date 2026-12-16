@@ -347,8 +347,10 @@ move every path.
   one rate-limit bucket, so one outsider can use up the sign-in limits for everyone. With `-client-ip-header` and no
   `-trusted-proxies`, anyone who reaches the core directly can choose the address the limits see, so the core must be
   reachable only through the proxy. Neither warning stops the start.
-- No telemetry: the core sends no usage data, crash reports or update checks, and nothing is phoned home. Its only
-  outgoing calls are the ones you turn on or ask for: copies to the S3-compatible store set with `-backup-s3-endpoint`;
+- No telemetry: the core sends no usage data or crash reports, and nothing is phoned home. Its only
+  outgoing calls are the ones you turn on or ask for: `kedalio-core update`, which asks GitHub for the latest release and
+  downloads it; the `updates` switch (off until you turn it on), which asks GitHub at most once a day whether a newer release
+  exists and sends nothing but a generic client name; copies to the S3-compatible store set with `-backup-s3-endpoint`;
   requests to the embeddings server set with `-embed-url`; and the fetch of a web address you give when adding a
   document to a collection (private and loopback addresses refused). With none of them in use, it makes none.
 - Reading a PDF stops at 2000 pages or 8 MiB of text; the rest is left out of the index without an error.

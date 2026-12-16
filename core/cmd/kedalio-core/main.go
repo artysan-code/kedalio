@@ -211,6 +211,17 @@ func main() {
 		}
 		return
 	}
+	// `kedalio-core update` replaces the program with the latest release, after asking; it never opens the database
+	if len(os.Args) > 1 && os.Args[1] == "update" {
+		ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+		err := runUpdate(ctx, os.Args[2:], realUpdateEnv())
+		cancel()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// `kedalio-core stdio …` serves the same tools over stdin and stdout to a client on this computer (docs/local.md)
 	if len(os.Args) > 1 && os.Args[1] == "stdio" {
 		if err := runStdio(context.Background(), os.Args[2:]); err != nil {

@@ -52,7 +52,22 @@ deletes the volume.
 
 ## Binary
 
-Download the new archive and `SHA256SUMS` from the [releases](https://github.com/artysan-code/kedalio/releases) page,
+`kedalio-core update` does this for you. It says the version you run and the latest release, with the link to its notes,
+and asks before it changes anything (`-yes` skips the question, `-check` only prints the two versions). It downloads
+the archive for your computer from the project's GitHub release, checks it against `SHA256SUMS`, runs the new
+`kedalio-core -version`, and only then replaces `kedalio-core` and `kedalio-restore` next to the running program, both or
+neither. It never goes back to an older version, never opens the database (the new core migrates it on its first
+start, as above), and refuses, printing the commands to run instead, when the program lives in a container, belongs to a
+package manager or sits in a folder you cannot write. A development build (`dev`) is not compared. If `claude` is on
+your PATH and the `kedalio-local` or `kedalio-server` plugin is installed, it then runs `claude plugin update` for it;
+a failure there is reported apart, with the command to run by hand. Close and reopen your clients afterwards.
+
+To be told that a release exists, turn on the `updates` switch (`settings_set` key `features`, value
+`{"updates": true}`): a session start then carries one line about it, and the core asks GitHub for the latest release at
+most once a day, in the background, sending only a generic client name (no version, no address, nothing about you). It
+is off until you turn it on, and while off no request is made. It never installs anything.
+
+By hand: download the new archive and `SHA256SUMS` from the [releases](https://github.com/artysan-code/kedalio/releases) page,
 check the sum, and put `kedalio-core` and `kedalio-restore` over the old ones. Restart whatever runs the core. On a
 computer that uses `kedalio-core stdio`, the client starts the new binary the next time it connects, so close the client
 first and reopen it. If Claude Desktop and Claude Code both use it, close both: an old process left running keeps the
@@ -60,7 +75,8 @@ old code.
 
 ## The plugin
 
-The plugin (`kedalio-local` or `kedalio-server`) holds the skills and the connection settings, not the core. Update it
+The plugin (`kedalio-local` or `kedalio-server`) holds the skills and the connection settings, not the core.
+`kedalio-core update` updates it too when it finds it; otherwise update it
 with `claude plugin update kedalio-local@kedalio` (or `kedalio-server@kedalio`), then run `/reload-plugins --force` or
 start a new session.
 
