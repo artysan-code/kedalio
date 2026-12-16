@@ -38,7 +38,8 @@
             "stats",
             "due",
             "activity",
-            "unanswered"
+            "unanswered",
+            "graph"
           ],
           "type": "string"
         }
