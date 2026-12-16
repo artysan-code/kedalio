@@ -1225,6 +1225,9 @@ type RecallPage struct {
 	Body string
 	// Cut says the body was cut to the budget: memory.read has the rest.
 	Cut bool
+	// Origin and Checked are what the page says of where it comes from and when it was last checked; Expired is its until
+	// when that day is past. All empty for a page that says none.
+	Origin, Checked, Expired string
 	// Passages are, for a collection's source page (its hub), its best passages for the query.
 	Passages []Passage
 }
@@ -1291,6 +1294,8 @@ type RecallOptions struct {
 	Embedder search.Embedder
 	// Now is the clock for the questions of time and for the relations that ended (the current time).
 	Now time.Time
+	// Zone is the account's zone, which decides the day a page's until is compared with; the zone of Now when nil.
+	Zone *time.Location
 	// TaskGroups says, per task page, the group it is in ("active", "closed"…): the active ones seed the core and the
 	// closed ones weigh little. Nil: no task has a group.
 	TaskGroups func(ctx context.Context) (map[string]string, error)
@@ -1356,7 +1361,9 @@ type recallRun struct {
 	window *timeWin
 	asked  string
 	isPast bool
-	terms  []string
+	// today is the day a page's until is compared with: one that ended before it weighs as a superseded page does
+	today string
+	terms []string
 
 	kindOf    map[string]Kind
 	titleOf   map[string]string
@@ -1401,6 +1408,10 @@ func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptio
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
+	}
+	run.today = dayOf(now)
+	if opts.Zone != nil {
+		run.today = dayOf(now.In(opts.Zone))
 	}
 	var err error
 	if run.g, err = run.rc.graph(run.w, dayOf(now)); err != nil {
@@ -1584,7 +1595,7 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 			if err != nil {
 				return nil, err
 			}
-			if d != nil && isSuperseded(d.Body) {
+			if d != nil && (isSuperseded(d.Body) || FactsOf(d.Body).ExpiredOn(run.today) != "") {
 				scores[k] *= supersededShare
 			}
 		}
@@ -2162,7 +2173,9 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		if err != nil {
 			return nil, nil, 0, err
 		}
-		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages})
+		facts := FactsOf(d.Body)
+		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages,
+			Origin: facts.Origin, Checked: facts.Checked, Expired: facts.ExpiredOn(run.today)})
 		used += Tokens(cutBody) + 20
 		for _, p := range passages {
 			used += p.cost()

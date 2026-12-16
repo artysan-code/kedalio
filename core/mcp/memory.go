@@ -165,12 +165,16 @@ func toolNames(body string) string {
 }
 
 type recallPageOut struct {
-	Path     string           `json:"path"`
-	Title    string           `json:"title"`
-	Kind     *string          `json:"kind,omitempty"`
-	By       string           `json:"by,omitempty"`
-	Body     string           `json:"body"`
-	Cut      bool             `json:"cut,omitempty"`
+	Path  string  `json:"path"`
+	Title string  `json:"title"`
+	Kind  *string `json:"kind,omitempty"`
+	By    string  `json:"by,omitempty"`
+	Body  string  `json:"body"`
+	Cut   bool    `json:"cut,omitempty"`
+	// Origin, Checked and Expired say what the page states of its source and standing; absent when it says none.
+	Origin   string           `json:"origin,omitempty"`
+	Checked  string           `json:"checked,omitempty"`
+	Expired  string           `json:"expired,omitempty"`
 	Passages []memory.Passage `json:"passages,omitempty"`
 }
 
@@ -207,7 +211,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	}
 	ans, err := s.cfg.Memory.Recall(ctx, a.Query, memory.RecallOptions{
 		Index: s.cfg.Search, Budget: a.Budget, Embedder: s.cfg.Embedder,
-		TaskGroups: s.cfg.Tasks.TaskGroups, Now: s.cfg.Now, Weights: s.cfg.RecallWeights,
+		TaskGroups: s.cfg.Tasks.TaskGroups, Now: s.cfg.Now, Zone: s.zone, Weights: s.cfg.RecallWeights,
 	})
 	if err != nil {
 		return nil, err
@@ -225,7 +229,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 			body, cut = c, true
 		}
 		cutPage = cutPage || cut
-		out.Pages = append(out.Pages, recallPageOut{p.Path, p.Title, kindp(p.Kind), s.shownAuthor(p.By), body, cut, p.Passages})
+		out.Pages = append(out.Pages, recallPageOut{p.Path, p.Title, kindp(p.Kind), s.shownAuthor(p.By), body, cut, p.Origin, p.Checked, p.Expired, p.Passages})
 	}
 	if cutPage {
 		out.Notes = append(out.Notes, "a page marked cut goes on: memory_read has it whole")
@@ -882,6 +886,9 @@ func (s *Server) writePage(ctx context.Context, path, body string, base *int, di
 			return nil, verdict{errors: e}, nil
 		}
 	}
+	if err := factDays(bodyOf(cur), body); err != nil {
+		return nil, verdict{}, err
+	}
 	v, err := s.check(ctx, p, body, bodyOf(cur), cur == nil, distinct)
 	if err != nil || len(v.errors) > 0 {
 		return nil, v, err
@@ -1045,6 +1052,9 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 		return nil, clientErrorf("the passage occurs %d times: include more context", n)
 	}
 	next := strings.Replace(d.Body, a.Find, a.Replace, 1)
+	if err := factDays(d.Body, next); err != nil {
+		return nil, err
+	}
 	v, err := s.check(ctx, d.Path, next, d.Body, false, false)
 	if err != nil {
 		return nil, err

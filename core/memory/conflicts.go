@@ -74,7 +74,8 @@ func FactLines(body string) []string {
 
 func factWords(s string) []string {
 	var out []string
-	s = leadStamp.ReplaceAllString(stamp.ReplaceAllString(s, ""), "")
+	// the mark that a line is inferred may sit before or after the stamp: it is how the line is known, not a fact
+	s = leadStamp.ReplaceAllString(stamp.ReplaceAllString(WithoutInferred(s), ""), "")
 	for _, w := range wordSplit.Split(s, -1) {
 		if w = strings.TrimRight(w, ".!?"); w != "" {
 			out = append(out, w)

@@ -11,6 +11,7 @@ func init() {
 		DiaryLede: "Ce qui s'est passé le {date}.",
 		InboxLede: "Choses dites en passant, à ranger dans les bonnes pages puis à retirer d'ici.",
 		Done:      "faite", Dropped: "abandonnée", DonePl: "faites", DroppedPl: "abandonnées",
-		Closed: "{n} tâches clôturées : ",
+		Closed:   "{n} tâches clôturées : ",
+		Inferred: "déduit",
 	})
 }

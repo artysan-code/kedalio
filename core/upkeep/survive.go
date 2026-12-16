@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"kedalio/core/frontmatter"
+	"kedalio/core/memory"
 )
 
 // minUnitWords is the words a sentence needs to count as something that can be lost; a list item counts from two.
@@ -54,6 +55,8 @@ func norm(s string) string {
 		}
 		return keyOf(g[1])
 	})
+	// an «(inferred)» mark is how a sentence is known, not what it says: adding or taking it off is not losing the sentence
+	s = memory.WithoutInferred(s)
 	s = accents.Replace(strings.ToLower(s))
 	return strings.TrimSpace(spaces.ReplaceAllString(marks.ReplaceAllString(s, " "), " "))
 }

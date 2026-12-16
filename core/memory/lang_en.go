@@ -11,6 +11,7 @@ func init() {
 		DiaryLede: "What happened on {date}.",
 		InboxLede: "Things said in passing, to sort into the right pages and then take out of here.",
 		Done:      "done", Dropped: "dropped", DonePl: "done", DroppedPl: "dropped",
-		Closed: "closed {n} tasks: ",
+		Closed:   "closed {n} tasks: ",
+		Inferred: "inferred",
 	})
 }

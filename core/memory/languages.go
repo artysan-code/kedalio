@@ -30,6 +30,8 @@ type Language struct {
 	Done, Dropped     string // a lone closure's ending: «[[t-x]] Title: done»
 	DonePl, DroppedPl string // the counts of a grouped one: «2 done, 1 dropped»
 	Closed            string // a grouped closure's head, with {n}: «closed {n} tasks: »
+
+	Inferred string // the word of a line's «(inferred)» mark: what the owner did not say, the assistant concluded
 }
 
 var languages = map[string]*Language{}

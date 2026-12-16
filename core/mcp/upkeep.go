@@ -516,6 +516,9 @@ func (s *Server) survives(ctx context.Context, path, before, after string, keptI
 	if err != nil {
 		return err
 	}
+	if err := keptKeys(before, after, kept); err != nil {
+		return err
+	}
 	lost := upkeep.Lost(before, after, kept)
 	if len(lost) == 0 {
 		return nil
