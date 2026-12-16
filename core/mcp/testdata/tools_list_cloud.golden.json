@@ -5,11 +5,11 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Pages (newest first), collections, their documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
+    "description": "Pages (newest first, default), collections, documents, health (orphans, broken links, secrets), stats (counts, growth, audits), due (expired, to re-check).",
     "inputSchema": {
       "properties": {
         "collection": {
-          "description": "documents: its id",
+          "description": "documents: id",
           "type": "string"
         },
         "folder": {
@@ -30,13 +30,13 @@
           "type": "integer"
         },
         "what": {
-          "description": "default pages",
           "enum": [
             "pages",
             "collections",
             "documents",
             "health",
             "stats",
+            "due",
             "activity",
             "unanswered"
           ],

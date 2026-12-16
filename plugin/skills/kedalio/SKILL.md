@@ -40,6 +40,10 @@ equal ones grouped with their count and last day. `what` `activity` lists the la
 outcome, never any content). Both are for the owner's own client only. The user turns it off with `settings_set` key
 `activity`: `{"log": false}` stops the log and clears it, `{"questions": false}` clears the stored questions and keeps no more.
 
+To see which pages need a look, call `memory_list` with `what` `due` (`folder` and `limit` narrow it): `expired` pages are past
+their `until`, `to_check` ones were checked over 120 days ago or have an https `origin` and no `checked`. Re-check each with the
+user, then update `checked` or the text; never delete a page for being listed.
+
 ## Approve a new client
 
 A new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read

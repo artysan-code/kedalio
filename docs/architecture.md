@@ -59,6 +59,8 @@ The core does the upkeep that needs no model; a nightly `claude -p` job does the
   with the page; a write that brings a day that does not exist is refused. The upkeep may not remove or change them,
   `aka` or `status`, except where the page that keeps the text (`kept_in`) holds them as they are. A line ending
   `(inferred)` is shown as written; the mark is not a fact for `fact_conflicts` or the upkeep's sentence check.
+  `memory_list what=due` lists, from one pass over the live pages (cloud and upkeep may ask, as with `health`), the pages past their
+  `until` and those not checked for over 120 days or with an https `origin` and no `checked`; `session_start` counts them for the project.
 - Marking diary days as summed up by a week page is behind a switch, off until measured on the recall eval.
 
 ## Cloud clients

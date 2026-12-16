@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -120,9 +121,13 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 
 	var card any
 	var stale any
+	var due map[string]int
 	if project != "" {
 		cardPath, err := s.cardPath(ctx, project)
 		if err != nil {
+			return nil, err
+		}
+		if due, err = s.dueIn(ctx, path.Dir(cardPath)+"/"); err != nil {
 			return nil, err
 		}
 		d, err := s.cfg.Memory.Get(ctx, cardPath)
@@ -209,6 +214,9 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if stale != nil {
 		out["memory_stale"] = stale
 	}
+	if len(due) > 0 {
+		out["due_pages"] = due
+	}
 	if len(pending) > 0 {
 		out["pending_onboarding"] = pending
 	}
@@ -282,4 +290,26 @@ func (s *Server) inboxCount(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// dueIn counts, in the project's own folder only (one indexed range, not the whole memory), the pages whose `until` passed
+// in the last memory.ExpiredRecentDays days and those to check again. Nil when both are zero, so the answer carries nothing.
+func (s *Server) dueIn(ctx context.Context, folder string) (map[string]int, error) {
+	today := s.today()
+	d, err := s.cfg.Memory.Due(ctx, folder, today)
+	if err != nil {
+		return nil, err
+	}
+	t, _ := time.Parse("2006-01-02", today)
+	since := t.AddDate(0, 0, -memory.ExpiredRecentDays).Format("2006-01-02")
+	expired := 0
+	for _, e := range d.Expired {
+		if e.Until >= since {
+			expired++
+		}
+	}
+	if expired == 0 && len(d.ToCheck) == 0 {
+		return nil, nil
+	}
+	return map[string]int{"expired": expired, "to_check": len(d.ToCheck)}, nil
 }

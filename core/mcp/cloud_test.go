@@ -24,6 +24,12 @@ const (
 // testLocalToken one registered with a loopback redirect (Claude Code). The upkeep is on too, its token set.
 func cloudRig(t *testing.T) (r *rig, cloud, local, up *sdk.ClientSession) {
 	t.Helper()
+	return cloudRigWith(t, nil)
+}
+
+// cloudRigWith is cloudRig with a change to the configuration, for a test that pins the clock or the zone.
+func cloudRigWith(t *testing.T, tune func(*Config)) (r *rig, cloud, local, up *sdk.ClientSession) {
+	t.Helper()
 	r = newRigWith(t, nil, func(c *Config) {
 		d, err := db.Open(":memory:")
 		if err != nil {
@@ -48,6 +54,9 @@ func cloudRig(t *testing.T) (r *rig, cloud, local, up *sdk.ClientSession) {
 				return "Claude Code", false
 			}
 			return "", false
+		}
+		if tune != nil {
+			tune(c)
 		}
 	})
 	var sessions []*sdk.ClientSession

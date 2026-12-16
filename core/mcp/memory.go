@@ -56,13 +56,13 @@ func (s *Server) memoryTools() []*tool {
 		{
 			name: protocol.ToolMemoryList, kind: read,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "Pages (newest first), collections, their documents, health (orphans, broken links, secrets) or stats (counts, growth, audits).",
+			description: "Pages (newest first, default), collections, documents, health (orphans, broken links, secrets), stats (counts, growth, audits), due (expired, to re-check).",
 			schema: object(nil,
-				choice("what", []string{"pages", "collections", "documents", "health", "stats", "activity", "unanswered"}, "default pages"),
+				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered"}),
 				str("folder"),
 				choice("kind", kinds),
 				integer("limit", 1, 1000),
-				str("collection", "documents: its id")),
+				str("collection", "documents: id")),
 			run: s.listPages,
 		},
 		{
@@ -776,6 +776,8 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 		return s.health(ctx)
 	case "stats":
 		return s.stats(ctx)
+	case "due":
+		return s.due(ctx, a.Folder, a.Limit)
 	case "activity", "unanswered":
 		return s.listActivity(ctx, a.What, a.Limit)
 	}
@@ -1256,4 +1258,34 @@ func (s *Server) deletePage(ctx context.Context, raw []byte) (any, error) {
 	default:
 		return s.deleteSource(ctx, a)
 	}
+}
+
+// today is the account's day, YYYY-MM-DD: the zone decides it, the pinned clock stands in for the time when a run sets one.
+func (s *Server) today() string {
+	now := s.cfg.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now.In(s.zone).Format("2006-01-02")
+}
+
+// due is memory_list what=due: the pages past their `until` and the ones to check again, most overdue first, at most limit
+// of each (pagesLimit when none). Like health it names pages only, so a cloud client and the upkeep may ask.
+func (s *Server) due(ctx context.Context, folder string, limit int) (any, error) {
+	prefix := strings.Trim(folder, "/")
+	if prefix != "" {
+		prefix += "/"
+	}
+	if limit == 0 {
+		limit = pagesLimit
+	}
+	d, err := s.cfg.Memory.Due(ctx, prefix, s.today())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"expired": d.Expired[:min(limit, len(d.Expired))], "to_check": d.ToCheck[:min(limit, len(d.ToCheck))]}
+	if e, c := len(d.Expired)-limit, len(d.ToCheck)-limit; e > 0 || c > 0 {
+		out["more"] = fmt.Sprintf("left out: %d expired, %d to check; pass a limit up to 1000, or name a folder", max(e, 0), max(c, 0))
+	}
+	return out, nil
 }
