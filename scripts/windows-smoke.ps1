@@ -52,7 +52,7 @@ try {
 $before = @((Get-Variable).Name) + @((Get-Command -CommandType Function).Name)
 Get-Content -Raw -LiteralPath $env:SMOKE_GET | Invoke-Expression | Out-Null
 $after = @((Get-Variable).Name) + @((Get-Command -CommandType Function).Name)
-Write-Host ('leaked: ' + ((@($after | Where-Object { $_ -notin $before -and $_ -ne 'before' })) -join ','))
+Write-Host ('leaked: ' + ((@($after | Where-Object { $_ -notin $before -and $_ -notin 'before','LASTEXITCODE' })) -join ','))
 '@)
         Remove-Item -Recurse -Force $bin
         $env:SMOKE_GET = $get
