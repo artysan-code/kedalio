@@ -124,7 +124,7 @@ func TestLaunchKeyExpires(t *testing.T) {
 func TestNothingWithoutTheSecretPath(t *testing.T) {
 	p := newPage(t, fixtureHub(startCore(t)))
 	p.enter()
-	for _, path := range []string{"/", "/search?q=garden", "/page?path=projects/garden.md", "/activity.json", "/static/app.js",
+	for _, path := range []string{"/", "/search?q=garden", "/page?path=projects/garden.md", "/activity.json", "/static/app.js", "/static/ui.css",
 		"/s/" + strings.Repeat("0", 64) + "/", "/s/", p.base[:len(p.base)-1] + "/", "/state.json"} {
 		w := p.do("GET", path, map[string]string{"Sec-Fetch-Site": "same-origin"}, "")
 		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Garden") {
@@ -319,6 +319,9 @@ func TestHostileTitleAndPathAreText(t *testing.T) {
 func TestSearchNeighborsDue(t *testing.T) {
 	p := newPage(t, fixtureHub(startCore(t)))
 	p.enter()
+	if w := p.get("/static/"); w.Code != http.StatusNotFound {
+		t.Errorf("a listing of the static files: %d", w.Code)
+	}
 	if b := p.get("/search?q=beans").Body.String(); !strings.Contains(b, "projects/garden.md") || !strings.Contains(b, `data-state="ready"`) {
 		t.Errorf("search:\n%s", b)
 	}
@@ -468,10 +471,10 @@ func TestServerURL(t *testing.T) {
 	}
 }
 
-func TestChildEnvDropsServerSecrets(t *testing.T) {
+func TestChildEnvIsAnAllowList(t *testing.T) {
 	got := childEnv([]string{"PATH=/bin", "KEDALIO_CORE_TOKEN=x", "KEDALIO_UPKEEP_TOKEN=x", "BACKUP_S3_SECRET_KEY=x", "BACKUP_S3_ACCESS_KEY=x",
-		"KEDALIO_RECOVERY_CODE=x", "KEDALIO_CORE_DATA=/d", "HOME=/h"})
-	if strings.Join(got, " ") != "PATH=/bin KEDALIO_CORE_DATA=/d HOME=/h" {
+		"KEDALIO_RECOVERY_CODE=x", "KEDALIO_CORE_DATA=/d", "HOME=/h", "AWS_SECRET_ACCESS_KEY=x", "GITHUB_TOKEN=x", "TESTTOK=x", "XDG_DATA_HOME=/x", "LC_ALL=C"})
+	if strings.Join(got, " ") != "PATH=/bin KEDALIO_CORE_DATA=/d HOME=/h XDG_DATA_HOME=/x LC_ALL=C" {
 		t.Errorf("%v", got)
 	}
 }

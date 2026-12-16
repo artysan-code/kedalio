@@ -46,6 +46,8 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			if bearer = os.Getenv(*bearerEnv); bearer == "" {
 				return fmt.Errorf("%s is empty", *bearerEnv)
 			}
+			// the browser the page starts must not inherit it
+			os.Unsetenv(*bearerEnv)
 		}
 		ui.HardenProcess()
 		h, err := ui.NewServerHub(*server, bearer, version, func(addr string) error {

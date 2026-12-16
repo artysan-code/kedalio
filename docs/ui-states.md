@@ -17,7 +17,7 @@ text. The same words are the `st…` constants of `core/ui/screens.go`.
 | Neighbours            | `/neighbors?path=`, `/neighbors.json?path=` | pages it links to, pages that link to it, related ones; the JSON is for a graph                   | `memory_read` links                                  |
 | To check again        | `/due`                                      | pages past their `until`, pages not checked for long                                              | `memory_list` `what=due`                             |
 | Unanswered            | `/unanswered`                               | questions the memory could not answer, with how often                                             | `memory_list` `what=unanswered`                      |
-| Activity              | `/activity`, `/activity.json`               | what clients read and wrote, live (the one script of the page polls every 3 s)                    | `memory_list` `what=activity`                        |
+| Activity              | `/activity`, `/activity.json`               | what clients read and wrote, live (the one script of the page polls every 10 s)                   | `memory_list` `what=activity`                        |
 
 ## The states of a screen
 
@@ -55,7 +55,7 @@ The page's authors section (`#authors`) has its own `data-state`: `ready`, `empt
 
 `/activity.json` answers `{status, message?, activity[]}` with the same `status` words. The script keeps the table
 fresh while the tab is visible, sets `document.body.dataset.state` to the answer's status, writes `#live-status`
-("live", or the message), slows to every 10 s while the state is not `ready` or `empty`, and writes text only
+("live", or the message), slows to every 30 s while the state is not `ready` or `empty`, and writes text only
 (`textContent`).
 
 ## What the look must keep

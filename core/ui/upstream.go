@@ -212,7 +212,7 @@ func (r *Reader) Page(ctx context.Context, path string) (*Page, error) {
 	if err := checkPath(path); err != nil {
 		return nil, err
 	}
-	zero := 0
+	room := pageChars
 	var raw struct {
 		Page
 		Links struct {
@@ -222,14 +222,10 @@ func (r *Reader) Page(ctx context.Context, path string) (*Page, error) {
 			More    map[string]int    `json:"more"`
 		} `json:"links"`
 	}
-	if err := r.get(ctx, "memory_read", protocol.MemoryRead{Path: path, Links: true, MaxChars: &zero}, &raw); err != nil {
+	if err := r.get(ctx, "memory_read", protocol.MemoryRead{Path: path, Links: true, MaxChars: &room}, &raw); err != nil {
 		return nil, err
 	}
 	p := raw.Page
-	if len(p.Body) > pageChars {
-		p.Body = p.Body[:pageChars]
-		p.Cut = fmt.Sprintf("the page is longer than %d characters; the rest is not shown here", pageChars)
-	}
 	for _, o := range raw.Links.Out {
 		var s string
 		if json.Unmarshal(o, &s) == nil {
@@ -369,10 +365,19 @@ func (r *Reader) Activity(ctx context.Context, limit int) ([]Activity, error) {
 	var out struct {
 		Activity []Activity `json:"activity"`
 	}
-	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "activity", Limit: clamp(limit, 1, maxLimit, 100)}, &out); err != nil {
+	if err := r.get(ctx, "memory_list", protocol.MemoryList{What: "activity", Limit: maxLimit}, &out); err != nil {
 		return nil, err
 	}
-	return out.Activity, nil
+	// the page's own reading of the log is a line of the log: shown, the list would only ever show its own polling
+	rows := out.Activity[:0]
+	for _, a := range out.Activity {
+		if a.Tool == "memory_list" && a.Op == "activity" {
+			continue
+		}
+		rows = append(rows, a)
+	}
+	// the page's polls are taken out of what was read, so ask for more than is shown
+	return rows[:min(len(rows), clamp(limit, 1, maxLimit, 100))], nil
 }
 
 func clamp(n, lo, hi, def int) int {

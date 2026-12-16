@@ -72,6 +72,11 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// a name is not an address: whatever it resolved to must be loopback
+	if ta, ok := ln.Addr().(*net.TCPAddr); !ok || !ta.IP.IsLoopback() {
+		ln.Close()
+		return nil, errors.New("-listen resolved to an address that is not loopback: the page is for this computer only")
+	}
 	s := &Server{hub: o.Hub, ln: ln, key: secret(), keyUntil: time.Now().Add(keyLife), session: secret(), host: ln.Addr().String()}
 	s.base = "/s/" + s.session
 	if host == "localhost" {
@@ -109,6 +114,8 @@ func (s *Server) LaunchFile(dir string) (string, error) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return "", err
 		}
+		os.Chmod(dir, 0o700) // MkdirAll leaves the mode of a folder that was there
+
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,6 +129,8 @@ func (s *Server) LaunchFile(dir string) (string, error) {
 		`<input type="hidden" name="k" value="%s"><button>Open Kedalio</button></form><script>document.getElementById("f").submit()</script>`,
 		s.host, s.key)
 	s.launch = f.Name()
+	// a key nobody used is dead after keyLife: the file that holds it goes too
+	time.AfterFunc(keyLife, s.dropLaunch)
 	return s.launch, nil
 }
 
@@ -138,7 +147,7 @@ func (s *Server) dropLaunch() {
 // Handler is the page's handler, for tests.
 func (s *Server) Handler() http.Handler { return s.srv.Handler }
 
-// Serve answers until ctx ends, then stops the server and the connection to the core.
+// Serve answers until ctx ends, then stops the server (the caller closes the hub).
 func (s *Server) Serve(ctx context.Context) error {
 	go func() {
 		<-ctx.Done()
@@ -234,12 +243,7 @@ func (s *Server) routes() http.Handler {
 			s.enter(w, r)
 		case p == "/oauth/callback":
 			s.callback(w, r)
-		case strings.HasPrefix(p, s.base+"/") || p == s.base:
-			// the prefix is compared in constant time as a whole, whatever its length
-			if subtle.ConstantTimeCompare([]byte(p[:min(len(p), len(s.base))]), []byte(s.base)) != 1 {
-				deny(w, http.StatusNotFound)
-				return
-			}
+		case s.underBase(p):
 			r2 := r.Clone(r.Context())
 			r2.URL.Path = strings.TrimPrefix(p, s.base)
 			if r2.URL.Path == "" {
@@ -251,6 +255,14 @@ func (s *Server) routes() http.Handler {
 		}
 	})
 	return s.guard(root)
+}
+
+// underBase is whether p is the secret path or below it. The secret is compared in constant time as a whole.
+func (s *Server) underBase(p string) bool {
+	if len(p) < len(s.base) || subtle.ConstantTimeCompare([]byte(p[:len(s.base)]), []byte(s.base)) != 1 {
+		return false
+	}
+	return len(p) == len(s.base) || p[len(s.base)] == '/'
 }
 
 // enter trades the launch key (in the body of the form the launch file posts) for the way in, once.
@@ -281,11 +293,16 @@ func (s *Server) enter(w http.ResponseWriter, r *http.Request) {
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	code := q.Get("code")
-	if q.Get("error") != "" {
+	refused := q.Get("error") != ""
+	if refused {
 		code = "" // the owner said no, or the server did: the connection fails with its own words
 	}
 	if s.hub == nil || !s.hub.Callback(q.Get("state"), code, q.Get("iss")) {
 		http.Error(w, "No sign-in is waiting for this.", http.StatusBadRequest)
+		return
+	}
+	if refused {
+		http.Error(w, "The sign-in was refused. You can close this tab; the Kedalio page says what to do.", http.StatusBadRequest)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

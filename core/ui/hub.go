@@ -46,7 +46,7 @@ type Hub struct {
 	redirect string
 	remote   bool
 	// endpointHost is the only host the page talks to when it is connected to a server.
-	endpointHost string
+	endpointHost, endpointScheme string
 	// code is made at every start and is in the name the page registers under, so the owner can tell its consent page
 	// from one a local program asked for under the same name.
 	code string
@@ -86,7 +86,7 @@ func NewServerHub(serverURL, bearer, version string, open func(string) error) (*
 	}
 	h := &Hub{version: version, state: Connecting, open: open, remote: true, code: launchCode()}
 	h.dial = func(ctx context.Context, h *Hub) (Caller, error) { return h.dialServer(ctx, endpoint, bearer) }
-	h.endpointHost = mustHost(endpoint)
+	h.endpointHost, h.endpointScheme = mustHost(endpoint)
 	return h, nil
 }
 
@@ -107,9 +107,9 @@ func launchCode() string {
 	return string(b)
 }
 
-func mustHost(endpoint string) string {
+func mustHost(endpoint string) (host, scheme string) {
 	u, _ := url.Parse(endpoint)
-	return u.Host
+	return u.Host, u.Scheme
 }
 
 // SetRedirect tells the hub where the sign-in comes back to; the page's server calls it once it listens.
@@ -136,16 +136,17 @@ func (h *Hub) Snapshot() Snapshot {
 }
 
 // Start connects in the background; the page answers with the state meanwhile.
-func (h *Hub) Start(ctx context.Context) {
+func (h *Hub) Start(ctx context.Context) bool {
 	h.mu.Lock()
 	if h.cancel != nil || h.closed {
 		h.mu.Unlock()
-		return
+		return false
 	}
 	ctx, h.cancel = context.WithCancel(ctx)
 	h.state, h.err, h.fetches = Connecting, nil, 0
 	h.mu.Unlock()
 	go h.run(ctx)
+	return true
 }
 
 func (h *Hub) run(ctx context.Context) {
@@ -193,7 +194,12 @@ func (h *Hub) SignIn(ctx context.Context) {
 	h.mu.Lock()
 	h.clicked = true
 	h.mu.Unlock()
-	h.Start(ctx)
+	if !h.Start(ctx) {
+		// a connection attempt is still running: the click was not used and must not open a window later by itself
+		h.mu.Lock()
+		h.clicked = false
+		h.mu.Unlock()
+	}
 }
 
 // Expired is called when a call came back unauthorized: the reader is dropped and a click starts a new sign-in.
@@ -250,7 +256,7 @@ func (h *Hub) Callback(state, code, iss string) bool {
 }
 
 func (h *Hub) dialServer(ctx context.Context, endpoint, bearer string) (Caller, error) {
-	hc := &http.Client{CheckRedirect: sameHostOnly, Transport: lockedTo{host: h.endpointHost, token: bearer}}
+	hc := &http.Client{CheckRedirect: sameHostOnly, Transport: lockedTo{host: h.endpointHost, scheme: h.endpointScheme, token: bearer}}
 	tr := &sdk.StreamableClientTransport{Endpoint: endpoint, HTTPClient: hc, DisableStandaloneSSE: true, MaxRetries: -1}
 	if bearer == "" {
 		h.mu.Lock()
@@ -270,7 +276,7 @@ func (h *Hub) dialServer(ctx context.Context, endpoint, bearer string) (Caller, 
 			// the core's callback carries the issuer (RFC 9207) without its metadata saying so: a matching one is
 			// accepted, a different one is still refused
 			AcceptUnadvertisedIss: true,
-			Client:                &http.Client{CheckRedirect: sameHostOnly, Timeout: 30 * time.Second, Transport: lockedTo{host: h.endpointHost}},
+			Client:                &http.Client{CheckRedirect: sameHostOnly, Timeout: 30 * time.Second, Transport: lockedTo{host: h.endpointHost, scheme: h.endpointScheme}},
 		})
 		if err != nil {
 			return nil, err
@@ -288,20 +294,28 @@ func (h *Hub) dialServer(ctx context.Context, endpoint, bearer string) (Caller, 
 // reads at most maxAnswer bytes of any answer. The sign-in's own steps (metadata, registration, token) use it too, so
 // a server's metadata cannot send the page, or its token, anywhere else.
 type lockedTo struct {
-	host, token string
+	host, scheme, token string
 }
 
 const maxAnswer = 16 << 20
 
+// outbound is the one transport: the system's, with a wait for the server's answer, so a server that takes the
+// request and says nothing shows as a failed connection and not as a page that waits for ever.
+var outbound = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return t
+}()
+
 func (l lockedTo) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.URL.Host != l.host {
-		return nil, fmt.Errorf("the page only talks to %s: refused %s", l.host, r.URL.Host)
+	if r.URL.Host != l.host || r.URL.Scheme != l.scheme {
+		return nil, fmt.Errorf("the page only talks to %s://%s: refused %s://%s", l.scheme, l.host, r.URL.Scheme, r.URL.Host)
 	}
 	r = r.Clone(r.Context())
 	if l.token != "" {
 		r.Header.Set("Authorization", "Bearer "+l.token)
 	}
-	resp, err := http.DefaultTransport.RoundTrip(r)
+	resp, err := outbound.RoundTrip(r)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +333,7 @@ type limited struct {
 // opens by itself in the middle of reading.
 func (h *Hub) fetchCode(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 	u, err := url.Parse(args.URL)
-	if err != nil || u.Host != h.endpointHost || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname()))) {
+	if err != nil || u.Host != h.endpointHost || u.Scheme != h.endpointScheme {
 		return nil, errors.New("the server's sign-in address is not on the server's own host over https: not opened")
 	}
 	state := u.Query().Get("state")
@@ -342,6 +356,13 @@ func (h *Hub) fetchCode(ctx context.Context, args *auth.AuthorizationArgs) (*aut
 	}
 	h.pending, h.authURL, h.state = p, args.URL, SigningIn
 	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		if h.pending == p {
+			h.pending = nil
+		}
+		h.mu.Unlock()
+	}()
 	if h.open != nil {
 		// when it cannot open, the page shows the address and the terminal prints it
 		_ = h.open(args.URL)
@@ -352,9 +373,6 @@ func (h *Hub) fetchCode(ctx context.Context, args *auth.AuthorizationArgs) (*aut
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-time.After(signInWait):
-		h.mu.Lock()
-		h.pending = nil
-		h.mu.Unlock()
 		return nil, fmt.Errorf("%w: no one signed in", ErrSignIn)
 	}
 }

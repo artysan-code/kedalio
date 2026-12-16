@@ -84,7 +84,7 @@ var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
 // screens is the handler of everything under the secret path.
 func (s *Server) screens() http.Handler {
 	m := http.NewServeMux()
-	m.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(staticSub())))
+	m.Handle("GET /static/", http.StripPrefix("/static/", noListing(http.FileServerFS(staticSub()))))
 	m.HandleFunc("GET /{$}", s.screen("home", "Recent pages", s.home))
 	m.HandleFunc("GET /search", s.screen("search", "Search", s.search))
 	m.HandleFunc("GET /page", s.screen("page", "Page", s.page))
@@ -392,4 +392,15 @@ func (s *Server) stateJSON(w http.ResponseWriter, r *http.Request) {
 func (s *Server) signin(w http.ResponseWriter, r *http.Request) {
 	s.hub.SignIn(context.Background())
 	http.Redirect(w, r, s.base+"/", http.StatusSeeOther)
+}
+
+// noListing answers a folder of the static files with nothing, as for any path that is not a file.
+func noListing(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			deny(w, http.StatusNotFound)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

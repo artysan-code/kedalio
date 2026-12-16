@@ -20,8 +20,9 @@ browser ── http://127.0.0.1:<random> ──> kedalio-core ui ──┬─ st
 
 - **Local** (`kedalio-core ui [-data dir]`): the page's server starts `kedalio-core stdio` as a child and speaks MCP to
   it over its pipes. Whoever runs it is the owner, as in [local.md](../local.md): no token. The child is the program's
-  own executable (`os.Executable`), started without a shell, with `-data=<dir>` and an environment without
-  `KEDALIO_CORE_TOKEN`, `KEDALIO_UPKEEP_TOKEN`, `BACKUP_S3_*` and `KEDALIO_RECOVERY_CODE`. It opens the database as any
+  own executable (`os.Executable`), started without a shell, with `-data=<dir>` and an environment cut to an allow-list (`PATH`, `HOME`, `XDG_*`, `LC_*`, the
+  `KEDALIO_CORE_*` settings except the token, and little else), never `KEDALIO_CORE_TOKEN`, `KEDALIO_UPKEEP_TOKEN` or
+  `KEDALIO_RECOVERY_CODE`. It opens the database as any
   second `stdio` client does today (the key file lies in the data folder), and ends when its input ends, so a page
   killed by force takes it along. It has the full power of a local client: the limit is in the page's code (below), not
   in the child.
@@ -35,7 +36,8 @@ browser ── http://127.0.0.1:<random> ──> kedalio-core ui ──┬─ st
   through, and a write tool is not in the list. Editing (a later step) adds its own calls, each one with `base_rev`.
 - Reading is not silent: every call is a line of the core's activity log ([0009](0009-a-memory-that-learns.md)), under
   the client's author, and a search that finds nothing is an unanswered question like any other. That is the log doing
-  its job; the activity screen shows the page's own reads too.
+  its job. The live activity screen would fill the log with its own polling, so it asks every 10 s while the tab is
+  visible, every 60 s once nothing has changed for a minute, and leaves its own lines out of the list.
 
 ### 2. Signing in to a server
 
@@ -61,9 +63,11 @@ browser ── http://127.0.0.1:<random> ──> kedalio-core ui ──┬─ st
   user name, password, query or fragment. Every request the page's server makes for the sign-in (metadata, registration,
   token) and for MCP goes to that host only: a transport refuses another host and every redirect, and reads at most 16
   MiB of an answer. The sign-in address the metadata names must be `https` (or loopback `http`) on the same host before
-  it goes to the system browser, which is started without a shell.
+  it goes to the system browser, which is started without a shell. The transport also refuses any other scheme than the server's
+  own, so an address in the metadata cannot move a code or a token to cleartext on the same host.
 - A headless trial (a test server, a script): `-bearer-env NAME` reads a bearer token from that environment variable
-  (never a flag); it may be the owner's full token, and the page's server then does no OAuth.
+  (never a flag); it may be the owner's full token, and the page's server then does no OAuth. The variable is removed
+  from the page's own environment once read, so the browser it starts does not inherit it.
 
 ### 3. Where the token lives
 

@@ -24,7 +24,9 @@ function draw(list) {
   rows.replaceChildren(frag);
 }
 
-let wait = 3000;
+let wait = 10000;
+let quiet = 0;
+let last = "";
 
 async function tick() {
   if (!document.hidden) {
@@ -34,18 +36,22 @@ async function tick() {
       body.dataset.state = j.status;
       if (j.status === "ready" || j.status === "empty") {
         draw(j.activity || []);
-        wait = 3000;
+        // every poll is a line in the core's log: slow down while nothing changes
+        const now = JSON.stringify(j.activity || []);
+        quiet = now === last ? quiet + 1 : 0;
+        last = now;
+        wait = quiet > 6 ? 60000 : 10000;
       } else {
-        wait = 10000;
+        wait = 30000;
       }
       note.textContent = j.status === "ready" ? "live" : j.message || j.status;
     } catch {
       body.dataset.state = "error";
       note.textContent = "the page's server does not answer";
-      wait = 10000;
+      wait = 30000;
     }
   }
   setTimeout(tick, wait);
 }
 
-if (rows && note && body.dataset.base) setTimeout(tick, wait);
+if (rows && note && body.dataset.base) setTimeout(tick, 1000);

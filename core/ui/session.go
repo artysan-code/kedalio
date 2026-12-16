@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -88,13 +89,14 @@ func refusalOf(text string) error {
 	return &Refusal{Message: strings.TrimSpace(text)}
 }
 
+var unauthorized = regexp.MustCompile(`(?i)\b401\b|\bunauthori[sz]ed\b`)
+
 // wrapErr names a failed sign-in as such, so the page can offer to sign in again.
 func wrapErr(err error) error {
 	if err == nil {
 		return nil
 	}
-	m := err.Error()
-	if strings.Contains(m, "401") || strings.Contains(m, "Unauthorized") || strings.Contains(m, "unauthorized") {
+	if unauthorized.MatchString(err.Error()) {
 		return fmt.Errorf("%w: %v", ErrSignIn, err)
 	}
 	return err
@@ -160,14 +162,20 @@ func sameHostOnly(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// childEnv is the environment of the local core the page starts: the owner's own, without the secrets of a server or
-// of the nightly job, which a reader of the local database has no use for.
+// childEnv is the environment of the local core the page starts: what a program needs to find its folders and the
+// owner's own Kedalio settings, and nothing else, so no other secret of the shell the page was started from follows
+// it. The server's token and the nightly job's are never among them.
 func childEnv(env []string) []string {
-	drop := map[string]bool{"KEDALIO_CORE_TOKEN": true, "KEDALIO_UPKEEP_TOKEN": true, "BACKUP_S3_ACCESS_KEY": true,
-		"BACKUP_S3_SECRET_KEY": true, "KEDALIO_RECOVERY_CODE": true}
+	exact := map[string]bool{"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "TMPDIR": true, "TMP": true, "TEMP": true, "TZ": true,
+		"LANG": true, "LANGUAGE": true, "SYSTEMROOT": true, "USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true, "KEDALIO_EMBED_API_KEY": true}
+	never := map[string]bool{"KEDALIO_CORE_TOKEN": true, "KEDALIO_UPKEEP_TOKEN": true, "KEDALIO_RECOVERY_CODE": true}
 	var out []string
 	for _, e := range env {
-		if k, _, _ := strings.Cut(e, "="); !drop[k] {
+		k, _, _ := strings.Cut(e, "=")
+		if never[k] {
+			continue
+		}
+		if exact[k] || strings.HasPrefix(k, "LC_") || strings.HasPrefix(k, "XDG_") || strings.HasPrefix(k, "KEDALIO_CORE_") {
 			out = append(out, e)
 		}
 	}
