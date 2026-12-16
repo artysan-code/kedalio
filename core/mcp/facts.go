@@ -44,7 +44,8 @@ func keyValue(body, key string) string {
 }
 
 // keptKeys refuses an upkeep write that removes or changes one of upkeepKeys of a page. after is "" for a page the upkeep
-// deletes (a merge): then the keys must be held, as they are, by a page the text moved to (kept).
+// deletes (a merge). A line the page no longer holds must be held as it is by a page the text moved to (kept): a merged
+// page rewritten as a pointer loses nothing when the page that keeps its text carries the line.
 func keptKeys(before, after string, kept []string) error {
 	var lost []string
 	for _, k := range upkeepKeys {
@@ -52,10 +53,7 @@ func keptKeys(before, after string, kept []string) error {
 		if was == "" {
 			continue
 		}
-		if after != "" {
-			if keyValue(after, k) != was {
-				lost = append(lost, k)
-			}
+		if after != "" && keyValue(after, k) == was {
 			continue
 		}
 		if !slices.ContainsFunc(kept, func(b string) bool { return keyValue(b, k) == was }) {
@@ -65,9 +63,6 @@ func keptKeys(before, after string, kept []string) error {
 	if len(lost) == 0 {
 		return nil
 	}
-	fix := "keep the line in this page's front matter as it is"
-	if after == "" {
-		fix = "put the line in the front matter of the page that keeps the text, and name it in kept_in; or do not delete this page"
-	}
+	fix := "keep the line in this page's front matter as it is, or put it as it is in the front matter of the page that keeps the text and name that page in kept_in"
 	return refusal("front matter", strings.Join(lost, ", ")+" would be removed or changed: the upkeep leaves them to the owner", fix)
 }

@@ -54,6 +54,11 @@ The core does the upkeep that needs no model; a nightly `claude -p` job does the
   not write task pages (a task's `log.md` it may edit, to sum a long one up), and cannot edit or rewrite the inbox or
   diary days. Every sentence a page loses must stand on the page itself or
   on the pages named in `kept_in` (never the page being changed), or the write is refused.
+- A page's front matter may hold `origin`, `checked` and `until` ([ADR 0009](adr/0009-a-memory-that-learns.md)): recall
+  counts a page past its `until` (a day in the account's zone) as it counts a superseded one and returns the three
+  with the page; a write that brings a day that does not exist is refused. The upkeep may not remove or change them,
+  `aka` or `status`, except where the page that keeps the text (`kept_in`) holds them as they are. A line ending
+  `(inferred)` is shown as written; the mark is not a fact for `fact_conflicts` or the upkeep's sentence check.
 - Marking diary days as summed up by a week page is behind a switch, off until measured on the recall eval.
 
 ## Cloud clients

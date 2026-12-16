@@ -9,7 +9,7 @@ import (
 const fictionalMemory = "../../recalleval/testdata"
 
 // TestFictionalMemoryRecallStaysAboveItsFloor is the one check of recall's quality that CI runs: the made-up memory of
-// alice (core/recalleval/testdata) asked 52 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
+// alice (core/recalleval/testdata) asked 53 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
 //	recall: hit rate 82.0%, MRR 0.687, rank-1 59.6%, noise 2
@@ -31,7 +31,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]
-		if got.Count != 52 || got.Errors != 0 {
+		if got.Count != 53 || got.Errors != 0 {
 			t.Errorf("%s: %d questions, %d errors", mode, got.Count, got.Errors)
 		}
 		if got.HitRate < f.hit || got.MRR < f.mrr || got.Rank1Share < f.rank1 || got.Noise > f.noise {
@@ -48,7 +48,8 @@ func TestFictionalMemoryReportsTotalsPerKind(t *testing.T) {
 	_, res, _ := evalRun(t, "-testdata", fictionalMemory)
 	for _, mode := range []string{"recall", "search"} {
 		for _, k := range []string{"update", "time"} {
-			if got := res.Kinds[k][mode]; got.Count != 4 || got.Errors != 0 || got.HitRate < 0.5 {
+			wantCount := map[string]int{"update": 5, "time": 4}
+			if got := res.Kinds[k][mode]; got.Count != wantCount[k] || got.Errors != 0 || got.HitRate < 0.5 {
 				t.Errorf("%s %s: %+v", k, mode, got)
 			}
 		}

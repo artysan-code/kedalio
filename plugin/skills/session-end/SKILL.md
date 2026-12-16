@@ -14,6 +14,9 @@ Run this when the work ends. Be short; save what a future session needs, not a d
    `append` for a note, `edit` or `write` to change a page (read it first with `memory_read` and pass `base_rev`).
    When a page is known by another name (another language, a nickname), add it to the page's front matter as
    `aka: [Other name]` so recall and search find the page by it, and a `[[Other name]]` link reaches it.
+   When a page rests on a source, say so in its front matter: `origin:` (an https address, a `[[page]]` or a few words),
+   `checked: YYYY-MM-DD` for the day you last compared it with that source, and `until: YYYY-MM-DD` (the last day it holds)
+   for what you know will go stale, such as a price or a timetable. End a line you concluded rather than were told with `(inferred)`.
 3. Project card: read the project's page, then update its card (what the project is, where it stands, what is next)
    with `memory_write` `op` = `edit`. Keep it short and current; replace stale lines rather than adding below them.
 4. Local only: say plainly what exists only on this machine and is not in Kedalio or a git remote: uncommitted or

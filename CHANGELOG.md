@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- A page may say where it comes from (`origin`), when it was last checked (`checked`) and until when it holds (`until`) in its front matter, and a line may end with `(inferred)`: a page past its `until` weighs less in recall and the answer says so, and the nightly upkeep never drops these lines.
+
 ## 1.7.0 (2026-12-09)
 
 In short: a [[link]] now reaches a page by its other names too, not only by its path or file name.

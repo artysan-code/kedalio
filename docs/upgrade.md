@@ -76,6 +76,13 @@ memory: database was created by a newer Kedalio; upgrade the binary (schema 7, t
 as the one that last opened the database. To go back to an older core for real, restore a backup made before the
 upgrade; do not copy files by hand into a database the newer core has migrated.
 
+## Going back to 1.7.0
+
+The release that adds `origin`, `checked`, `until` and the `(inferred)` mark changes no table, so 1.7.0 still starts on a
+database the newer core has opened. It does not know those keys: it reads and recalls the pages as before, ignoring
+them, and its nightly upkeep may drop the lines when it rewrites a page. Take a backup before going back if the pages
+carry them.
+
 ## When something fails
 
 The startup errors, with what to do about each, are in [troubleshooting.md](troubleshooting.md).

@@ -72,3 +72,24 @@ func TestUpkeepMarkingALineInferredIsNotLosingIt(t *testing.T) {
 		t.Errorf("the mark made the sentence lost: %v", out)
 	}
 }
+
+func TestUpkeepMergeDeletesAPageOnlyWhenTheKeeperCarriesItsFacts(t *testing.T) {
+	r, _ := upkeepRig(t, false)
+	front := "---\norigin: https://example.com/doc\nuntil: 2027-01-31\n---\n"
+	text := "# Plan\n\nWhat the plan is.\n\nThe plan holds for now.\n"
+	for path, body := range map[string]string{"notes/plan.md": "# Plan\n\nWhat the plan is.\n\nThe plan holds for now.\n", "notes/plan-copy.md": front + text} {
+		if _, err := r.store.Write(ctx, path, body, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	up := r.upkeepSession(t)
+	args := map[string]any{"what": "page", "path": "notes/plan-copy.md", "kept_in": []string{"notes/plan.md"}}
+	out, failed := call(t, up, "memory_delete", args)
+	if !failed || !strings.Contains(problemOf(out), "origin") {
+		t.Fatalf("a page with facts was deleted into one without: %v, failed %v", out, failed)
+	}
+	if _, err := r.store.Write(ctx, "notes/plan.md", front+text, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	mustCall(t, up, "memory_delete", args)
+}
