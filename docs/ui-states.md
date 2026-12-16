@@ -107,17 +107,19 @@ and has no words of its own: the page carries them in `#shell-words`.
 
 **What the question does.** Enter asks `/ask?q=` (below): the answer is the pages found, each with its passage and the
 searched word in yellow, and their points light on the Map (`highlight`). Pressing a page selects it on the Map (`select`):
-a preview with area, date, up to six linked pages, «Open the page» and «Neighbours». Pressing outside the card, or the
-«Map» chip, brings the Map to focus (`setFocus(1)`); typing, Esc or «Question» brings the question back (`setFocus(0)`),
+a preview with area, date, up to six linked pages, «Open the page» and «Neighbours». Pressing outside the card, or Ctrl K
+«Map», brings the Map to focus (`setFocus(1)`); typing, Esc or `/` brings the question back (`setFocus(0)`),
 both reversible mid-way. Under the field: «To check again · N» and «Unanswered · N» with the numbers the core gave (the
-second only for a sign-in with full access), Pages, Activity, Map, «See as a list». Ctrl K (⌘K) opens the palette on
-every screen: the destinations and a page by its words (`/ask`), arrows and Enter.
+second only for a sign-in with full access), Pages, Activity: quiet text on one line, no buttons. The Map is reached by the
+click outside and by Ctrl K; «See as a list» is in Ctrl K and in the small guide text at the foot of the Map. Ctrl K (⌘K) opens
+the palette on every screen: the destinations are filtered in the page while typing, with no request; the pages are searched
+only by Enter or by the entry «Search the pages for …» (one `/ask`, one line of the log), and the result count is announced.
 
-| Address       | Answer                                                                                                                                                                                                                                   |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/ask?q=`     | `{status, q, count, hits: [{path, href, title, title_marks?, area, when?, snippet?: [{t, m?}]}]}`: the search, 1 to 300 characters, at most 20 pages; text only, `m` marks a found word; one `memory_recall` (mode search), nothing else |
-| `/map/data`   | the graph `{nodes: [[path, title, day, degree]], links: [[i, j]], total, more}`                                                                                                                                                          |
-| `/map/events` | `{cursor, events: [{path, kind, by, at, text}]}`: the engine pulses the pages an assistant read or wrote; polled every 10 s, 60 s when idle or hidden                                                                                    |
+| Address       | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/ask?q=`     | `{status, q, count, hits: [{path, href, title, title_marks?, area, when?, snippet?: [{t, m?}]}]}`: the search, 1 to 300 characters, at most 20 pages; text only, `m` marks a found word; one `memory_recall` in its default mode with a budget of 1200 tokens (the pages with their passages; a page with none shows about 160 characters of its body around the first word asked for, or its start), nothing else; the question is counted in characters and refuses control characters |
+| `/map/data`   | the graph `{nodes: [[path, title, day, degree]], links: [[i, j]], total, more}`                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `/map/events` | `{cursor, events: [{path, kind, by, at, text}]}`: the engine pulses the pages an assistant read or wrote; polled every 10 s, 60 s after six answers with nothing new (not by the owner's idleness), not at all while the tab is hidden; it stops for `needs-full` and `too-old` and after three failures in a row                                                                                                                                                                        |
 
 **States of the part behind the question** (`body[data-map]`; the question and the other screens work in all of them):
 
@@ -152,7 +154,7 @@ the list («See as a list») is the same content with real links.
 (`worker-src` falls back to it). No inline script or style; titles reach the page only through `textContent` and the
 canvas's `fillText`, never as markup; no request leaves the page's own address; each of the three endpoints makes one
 read of the core (a line of its log), the script asks for events every 10 s while the tab is visible and slows to 60 s after
-about six answers with nothing new (30 s when the answer is not ready; it stops for `needs-full` and `too-old`). Typing
+about six answers with nothing new (it stops for `needs-full` and `too-old`). Typing
 filters titles and paths at once, locally; the text search (a recall, a line in the log and in «Unanswered») runs only on Enter.
 
 **Measured** (Chromium headless, software canvas, 1280 by 800, invented memories; the method and the numbers are in the
@@ -172,7 +174,7 @@ m.setFocus(p, { animate, duration })   // 0 = blurred (chat), 1 = sharp (Map); c
 m.getFocus(); m.highlight(paths); m.clearHighlight(); m.pulse(paths, 'read'|'write')
 m.select(path|null); m.onSelect(cb)    // cb(path|null, { x, y, path, title, area, areaKey, updated, degree, neighbours: [{ path, title }] })
 m.onHover(cb)      // cb(path|null, { x, y, title, area })
-m.filterArea(key|null); m.step('next'|'prev'|'neighbour'); m.areas()   // [{ key, name, color, count, shape, glyph }]
+m.filterArea(key|null); m.step('next'|'prev'|'neighbour'); m.areas()   // [{ key, name, color, count }]
 m.project(path)    // { x, y, visible } in css px of the canvas, for a preview that follows a point; m.resetView()
 m.setTheme(t); m.setReducedMotion(b); m.resize(); m.destroy(); m.stats()
 ```
@@ -182,9 +184,9 @@ nothing: the page shows its list. **0 points**: one transparent frame, no loop. 
 fills less of the view; area names never sit on points that are selected.
 
 **Look.** One colour per area (ten per theme, picked for contrast against the grounds and for distance under protanopia,
-deuteranopia and tritanopia), and never the colour alone: each area has also a shape (circle, diamond, square, triangle,
-plus) and a name in a pill over the picture (HTML, `textContent`, collision-free, the larger area keeps its place). Depth: near
-points are large and crisp, far ones small, soft and faded; the camera drifts slowly so near and far parallax. `p` moves
+deuteranopia and tritanopia), and never the colour alone: every point is a round dot (a shape does not survive the blur: crosses and triangles turn into stars), so the area is told by
+colour and by its name in a pill (shown only when the Map is in focus, not behind the question) over the picture (HTML, `textContent`, collision-free, the larger area keeps its place). Depth: near
+points are large and crisp, far ones small, soft and faded (at the sharp state the 98th percentile dot is 7 times the 2nd, 17 px against 2.5 px on 1920x950); the camera drifts slowly so near and far parallax. `p` moves
 blur, distance and camera together. The canvas is transparent: the page's ground shows through.
 
 **Layout.** A quick deterministic layout (areas on a sphere, points scattered by the hash of their path) is drawn at once
@@ -193,7 +195,7 @@ random number) and the points slide to the refined place, never jumping. The ref
 in `sessionStorage` per `cacheKey` and fingerprint of pages and links (the last three); an entry of the wrong length or with
 non-finite numbers is ignored. The worker is created only from the engine's own origin.
 
-**Keyboard.** The canvas is not focusable by itself: the page calls `step`. `neighbour` walks to the best-linked page, `next`
+**Keyboard.** The canvas is a tab stop only while the Map is the screen (arrows work from it; its thin frame shows for the keyboard only). `neighbour` walks to the best-linked page, `next`
 and `prev` cycle the linked pages of where the walk started; with no selection the best-linked page is chosen.
 Pointer (only when `p` > 0.6): drag turns, wheel or pinch zooms, a tap selects, hovering lights a point and its links.
 `reducedMotion`: no drift, no ring pulses (a still halo), focus changes in 160 ms, no slide.
@@ -205,7 +207,7 @@ only and are checked on both sides.
 **Colours.** Light grounds `#fbfbfd`, dark `#0d0d0f`. Light: `#353fc1 #e64a1b #823b4f #198ce2 #648e50 #a45f83 #5e4784 #b23f09 #8459b3 #4163e4`
 (contrast 3.45 to 7.72). Dark: `#9d6df9 #ef5326 #26e9ec #ffc336 #c1758d #7ab0f9 #b0dd9c #ee8d9f #6193cb #c0af4d` (5.49 to 12.9).
 Smallest distance between two colours (Oklab x100, Machado simulation): light 7.6 (deuteranopia), dark 8.5; under normal
-sight 10.1. Ten colours cannot be farther apart than this: the shape and the name carry the rest.
+sight 10.1. Ten colours cannot be farther apart than this: the colour alone tells two areas apart at 7.6 (deuteranopia) at the least, which is declared here as the floor; the area's name in the label carries the rest.
 
 **Measured** (invented memories, 1280 by 800, chat and Map state, drag, wheel and focus change; real GPU = AMD Radeon via
 ANGLE): Chromium and Firefox with the GPU hold 60 fps at 5, 30, 600, 2000 and 5000 points (uncapped Chromium: over 1800 fps

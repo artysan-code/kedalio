@@ -115,10 +115,10 @@ body.shell {
   touch-action: none;
   outline: none;
 }
+/* only for the keyboard, and a thin line: a click on the Map must not draw a frame round the whole screen */
 #map:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -4px;
-  border-radius: 0;
+  outline: 1px solid color-mix(in srgb, var(--focus) 60%, transparent);
+  outline-offset: -3px;
 }
 #scrim {
   position: fixed;
@@ -151,18 +151,27 @@ body.map #scrim {
   background: color-mix(in srgb, var(--surface) 80%, transparent);
 }
 
+body.shell {
+  --chat-top: clamp(96px, 27vh, 280px);
+}
 body.shell main#main {
   position: fixed;
   z-index: 3;
   left: 50%;
-  top: 50%;
+  top: var(--chat-top);
   width: min(40rem, calc(100vw - 32px));
   max-width: none;
-  max-height: calc(100dvh - 120px);
+  /* never past the bottom: the answer scrolls inside the card */
+  max-height: calc(100dvh - var(--chat-top) - 40px);
+  display: flex;
+  flex-direction: column;
   margin: 0;
-  padding: var(--s4) var(--s5) var(--s5);
-  overflow: auto;
-  transform: translate(-50%, -50%);
+  padding: var(--s3) var(--s3) var(--s2);
+  overflow: hidden;
+  transform: translateX(-50%);
+  /* ui.css gives every main a "rise" animation that ends on transform: none and opacity: 1 (fill both); it would
+     override the centring and the exit below, so this page moves by transitions only */
+  animation: none;
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -175,7 +184,7 @@ body.shell main#main {
     visibility 0s;
 }
 body.shell.map main#main {
-  transform: translate(-50%, calc(-50% - 70vh));
+  transform: translate(-50%, -72px);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -237,30 +246,37 @@ body.shell.map main#main {
 }
 .chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin-top: var(--s4);
+  flex-wrap: nowrap;
+  gap: var(--s1) var(--s1);
+  margin: var(--s1) 0 0;
+  padding: 0 var(--s1);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+/* the other screens are quiet text, not buttons: one line, as in the approved prototype */
 .chip-link {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: var(--s2);
+  gap: var(--s1);
   min-height: 40px;
-  padding: 0 var(--s4);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  color: var(--text);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 12px;
+  color: var(--muted);
   font-size: 14px;
-  font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
-  background: var(--surface);
+  background: transparent;
 }
-.chip-link:hover {
-  background: var(--accent-soft);
+.chip-link:hover,
+.chip-link:focus-visible {
+  background: var(--sunken);
+  color: var(--text);
 }
 .chip-link b {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--text);
 }
 .empty {
   margin-top: var(--s5);
@@ -281,7 +297,12 @@ body.shell.map main#main {
 
 /* the answer: the pages found, each with its passage */
 #answer {
-  margin-top: var(--s4);
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: var(--s2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 #answer:empty {
   display: none;
@@ -324,51 +345,57 @@ body.shell.map main#main {
   font-size: 12px;
 }
 
-/* over the Map: what to do, the preview of a page */
+/* over the Map: a line of small guide text (no buttons), the preview of a page */
 #maphint {
   position: fixed;
   z-index: 3;
   left: 50%;
-  bottom: 84px;
+  bottom: var(--s5);
   display: flex;
   align-items: center;
   gap: var(--s3);
-  padding: var(--s2) var(--s4);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  border: 1px solid var(--line);
+  margin: 0;
+  padding: var(--s1) var(--s3);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   color: var(--muted);
   font-size: 13px;
   transform: translateX(-50%);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity var(--move);
+  transition:
+    opacity var(--move),
+    visibility 0s linear var(--move);
 }
 #maphint i {
-  width: 1px;
-  height: 12px;
-  background: var(--line);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.6;
 }
-#mapbar {
-  position: fixed;
-  z-index: 4;
-  left: 50%;
-  bottom: var(--s5);
-  display: flex;
-  gap: var(--s2);
-  transform: translateX(-50%);
-  opacity: 0;
-  pointer-events: none;
+#maphint button {
+  min-height: 32px;
+  padding: 0 var(--s1);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#maphint button:hover,
+#maphint button:focus-visible {
+  color: var(--text);
+}
+body.map #maphint {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
   transition: opacity var(--move);
 }
-body.map #maphint,
-body.map #mapbar {
-  opacity: 1;
-}
-body.map #mapbar {
-  pointer-events: auto;
-}
-#mapbar button,
 .pv-actions .btn,
 .links button {
   min-height: 44px;
@@ -380,7 +407,6 @@ body.map #mapbar {
   font: 500 14px/1 var(--sans);
   cursor: pointer;
 }
-#mapbar button:hover,
 .links button:hover {
   background: var(--accent-soft);
 }
@@ -557,6 +583,8 @@ body.shell.nomap {
 }
 body.shell.nomap main#main {
   position: static;
+  overflow: visible;
+  display: block;
   width: min(40rem, calc(100vw - 32px));
   max-height: none;
   margin: 88px auto var(--s6);
@@ -602,9 +630,6 @@ body.shell.nomap .shell-top {
   #maphint {
     display: none;
   }
-  #mapbar {
-    bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px));
-  }
   #preview {
     left: var(--s3);
     right: var(--s3);
@@ -645,14 +670,13 @@ body.shell.nomap .shell-top {
       visibility 0s linear 160ms;
   }
   body.shell.map main#main {
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
   }
   #preview {
     transform: none;
     transition: opacity 160ms linear;
   }
-  #maphint,
-  #mapbar {
+  #maphint {
     transition: opacity 160ms linear;
   }
 }

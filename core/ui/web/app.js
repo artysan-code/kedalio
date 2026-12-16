@@ -44,8 +44,10 @@ document.addEventListener("keydown", (e) => {
   const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target);
   if (combo || slash) {
     e.preventDefault();
-    // the command palette (shell.js) opens on the key; the slash, and a screen without the palette, go to the search
-    if (!(combo && globalThis.kdPalette && globalThis.kdPalette())) openSearch();
+    // the command palette (shell.js) opens on the key; the slash goes to the question (on the Map it brings the question
+    // back, shell.js), and a screen without them goes to the search
+    const done = combo ? globalThis.kdPalette && globalThis.kdPalette() : globalThis.kdAsk && globalThis.kdAsk();
+    if (!done) openSearch();
   }
 });
 

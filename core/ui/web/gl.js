@@ -1,5 +1,4 @@
-// The WebGL2 side of the 3D map (map3d.js): one draw call for the points (instanced quads, a shape per area drawn in the
-// fragment shader) and one for the links (instanced screen-space quads). Written by hand, no library, no request.
+// The WebGL2 side of the 3D map (map3d.js): one draw call for the points (instanced quads, every point a round dot) and one for the links (instanced screen-space quads). Written by hand, no library, no request.
 // Nothing is allocated per frame: the page-side code fills the typed arrays and the one `frame` object it owns.
 // Depth is a look, not geometry: near points are large and crisp, far ones small, soft and faded (the canvas is
 // transparent and premultiplied, so a far point fades into the page's own ground).
@@ -9,53 +8,44 @@
 layout(location=0) in vec2 a_c;
 layout(location=1) in vec3 i_a;
 layout(location=2) in vec3 i_b;
-layout(location=3) in vec3 i_meta;   // weight 0..1, area, shape
+layout(location=3) in vec2 i_meta;   // weight 0..1, area
 layout(location=4) in vec4 i_dyn;    // emphasis (-1 dim, 0, 1 lit, 2 selected), found 0..1, live 0..1, live kind (0 read, 1 write)
 uniform mat4 uVP;
 uniform vec2 uVpx;
 uniform vec3 uTint[10];
 uniform float uMix, uBlur, uBase, uFocal, uFocusD, uDpr;
 out vec2 vC;
-out float vExt, vSoft, vFound, vEmph, vFar, vShape, vLive, vKind, vPx;
+out float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx;
 out vec3 vTint;
 void main() {
   vec4 cp = uVP * vec4(mix(i_a, i_b, uMix), 1.0);
   float w = cp.w;
   if (w < 0.08) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  float far = smoothstep(uFocusD * 0.9, uFocusD * 1.9, w);
-  float near = 1.0 - smoothstep(uFocusD * 0.45, uFocusD * 0.95, w);
-  float soft = clamp(uBlur + far * 0.55 * (1.0 - uBlur), 0.0, 1.0);
+  float far = smoothstep(uFocusD * 0.8, uFocusD * 1.55, w);
+  float soft = clamp(uBlur + far * 0.7 * (1.0 - uBlur), 0.0, 1.0);
   float emph = i_dyn.x;
   float lit = clamp(max(emph, 0.0) + i_dyn.y, 0.0, 1.0);
   float base = uBase * (0.55 + i_meta.x * 1.2) * (1.0 + lit * 0.5 + clamp(emph - 1.0, 0.0, 1.0) * 0.35) * uFocal / w;
-  base *= mix(1.0, 0.72, far) * (1.0 + near * 0.18);
-  base = clamp(base, 1.3 * uDpr, 11.0 * uDpr);
+  base *= pow(uFocusD / w, 0.8); // on top of the perspective: near is much larger than far
+  base = clamp(base, 1.1 * uDpr, 15.0 * uDpr);
   float rad = base * (1.0 + soft * 1.6 + uBlur * 1.4);
   float ext = 1.0 + i_dyn.y * 2.4 + lit * 0.9 + clamp(emph - 1.0, 0.0, 1.0) * 1.3 + i_dyn.z * 2.2;
   vec2 off = a_c * rad * ext;
   gl_Position = vec4(cp.xy + off * 2.0 / uVpx * w, cp.z, w);
   vC = a_c * ext; vExt = ext; vSoft = soft; vFound = i_dyn.y; vEmph = emph; vFar = far;
-  vShape = i_meta.z; vLive = i_dyn.z; vKind = i_dyn.w; vPx = rad;
+  vLive = i_dyn.z; vKind = i_dyn.w; vPx = rad;
   vTint = uTint[int(i_meta.y + 0.5)];
 }`;
   const PT_FS = `#version 300 es
 precision mediump float;
 in vec2 vC;
-in float vExt, vSoft, vFound, vEmph, vFar, vShape, vLive, vKind, vPx;
+in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx;
 in vec3 vTint;
 uniform vec3 uAcc, uRead, uWrite;
 uniform float uPulse, uMotion;
 out vec4 o;
-float shape(vec2 p, float s) {
-  float ax = abs(p.x), ay = abs(p.y);
-  if (s < 0.5) return length(p);
-  if (s < 1.5) return (ax + ay) * 0.78;
-  if (s < 2.5) return max(ax, ay) * 0.88;
-  if (s < 3.5) return max(-p.y * 2.0, (ax * 0.866 + p.y * 0.5) * 2.0);
-  return max(max(ax, ay), min(ax, ay) / 0.34) * 0.95;
-}
 void main() {
-  float d = shape(vC, vShape);
+  float d = length(vC);
   if (length(vC) > vExt) discard;
   float px = max(vPx, 1.0);
   float edge = max(vSoft, 1.25 / px);
@@ -70,7 +60,7 @@ void main() {
   float live = vLive * (exp(-pow((dr - (1.0 + (1.0 - vLive) * 2.4 * uMotion)) * 1.5, 2.0)) * 0.75 + exp(-max(dr - 1.0, 0.0) * 1.6) * 0.25);
   float selRing = sel * exp(-pow((dr - 1.9) * 4.0, 2.0)) * 0.9;
   float a = core * mix(1.0, 0.2, clamp(-vEmph, 0.0, 1.0)) + (halo + ring + selRing) * edgeFade;
-  a *= mix(1.0, 0.32, vFar);
+  a *= mix(1.0, 0.18, vFar);
   vec3 col = mix(vTint, uAcc, lit * 0.5);
   vec3 ringCol = mix(col, uAcc, clamp(vFound + sel, 0.0, 1.0));
   vec3 liveCol = vKind > 0.5 ? uWrite : uRead;
@@ -100,7 +90,7 @@ void main() {
   float width = (0.8 + max(i_e, 0.0) * 0.9) * uDpr * (1.0 + uBlur * 3.0);
   vec2 sp = mix(s0, s1, a_c.x) + nrm * a_c.y * width + dir * (a_c.x * 2.0 - 1.0) * width * 0.5;
   gl_Position = vec4(sp / (uVpx * 0.5) * w, mix(c0.z, c1.z, a_c.x), w);
-  vY = a_c.y; vE = i_e; vBlur = uBlur; vFar = smoothstep(uFocusD * 0.9, uFocusD * 1.9, w);
+  vY = a_c.y; vE = i_e; vBlur = uBlur; vFar = smoothstep(uFocusD * 0.8, uFocusD * 1.55, w);
 }`;
   const LN_FS = `#version 300 es
 precision mediump float;
@@ -111,7 +101,7 @@ void main() {
   float soft = mix(0.5, 1.0, vBlur);
   float a = 1.0 - smoothstep(1.0 - soft, 1.0, abs(vY));
   float lvl = vE > 0.0 ? mix(0.22, 0.6, vE) : mix(0.2, 0.03, -vE);
-  a *= lvl * mix(1.0, 0.45, vBlur) * mix(1.0, 0.3, vFar);
+  a *= lvl * mix(1.0, 0.45, vBlur) * mix(1.0, 0.15, vFar);
   vec3 col = mix(uFg, uAcc, clamp(vE, 0.0, 1.0));
   o = vec4(col * a, a);
 }`;
@@ -187,7 +177,7 @@ void main() {
     const r = {
       name: name,
       gl: gl,
-      // (re)build the buffers: posA/posB are the two layouts the shader slides between, meta 3 floats per node,
+      // (re)build the buffers: posA/posB are the two layouts the shader slides between, meta 2 floats per node,
       // edges pairs of node indexes. Called once per graph, again after a lost context.
       setGraph: function (g) {
         for (const b of bufs) gl.deleteBuffer(b);
@@ -204,7 +194,7 @@ void main() {
         const bB = buf(g.posB, gl.DYNAMIC_DRAW);
         attr(2, 3, 0, 0, 1);
         const bM = buf(g.meta);
-        attr(3, 3, 0, 0, 1);
+        attr(3, 2, 0, 0, 1);
         dynBuf = buf(g.dyn, gl.DYNAMIC_DRAW);
         attr(4, 4, 0, 0, 1);
         lnVao = gl.createVertexArray();

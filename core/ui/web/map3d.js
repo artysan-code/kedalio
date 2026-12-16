@@ -9,8 +9,7 @@
   const SRC = (document.currentScript && document.currentScript.src) || "";
   const MAX_NODES = 60000;
   const MAX_LINKS = 400000;
-  const FOV = 1.0; // vertical, radians: wide enough that the near side is clearly bigger than the far side
-  const GLYPH = ["●", "◆", "■", "▲", "✚"]; // circle, diamond, square, triangle, plus: the shape of each area
+  const FOV = 1.15; // vertical, radians: wide enough that the near side is clearly bigger than the far side
 
   // Ten colours per theme, picked from a grid of colours by the farthest-first rule: at least 3.4:1 against the light
   // ground (#fbfbfd), 5.5:1 against the dark one (#0d0d0f), and the most distinct under normal sight, protanopia,
@@ -162,13 +161,26 @@
     return pos;
   }
 
-  // ---- the cache: numbers only, per fingerprint, the last three, in sessionStorage ----
-  const CACHE_KEY = "kedalio.map3d.1.";
+  // ---- the cache: numbers only, in sessionStorage under ONE key, the last three pairs of `cacheKey|fingerprint` ----
+  const CACHE_KEY = "kedalio.map3d.2";
   function bytesToB64(f32) {
     const u8 = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
     let s = "";
     for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
     return btoa(s);
+  }
+  // all the points on one spot (or nearly) is a layout that went wrong: it is not kept and not used
+  function degenerate(f, n) {
+    if (n < 2) return false;
+    const lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30];
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < 3; c++) {
+        const v = f[i * 3 + c];
+        if (v < lo[c]) lo[c] = v;
+        if (v > hi[c]) hi[c] = v;
+      }
+    }
+    return hi[0] - lo[0] + (hi[1] - lo[1]) + (hi[2] - lo[2]) < 1e-3;
   }
   function b64ToFloats(b64, n) {
     if (typeof b64 !== "string" || b64.length > 8 * n * 12) return null;
@@ -178,15 +190,15 @@
     for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
     const f = new Float32Array(u8.buffer);
     for (let i = 0; i < f.length; i++) if (!Number.isFinite(f[i]) || Math.abs(f[i]) > 1e4) return null;
-    return f;
+    return degenerate(f, n) ? null : f;
   }
   function cacheRead(key, fp, n) {
     try {
-      const raw = sessionStorage.getItem(CACHE_KEY + key);
+      const raw = sessionStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const o = JSON.parse(raw);
       if (!o || typeof o !== "object" || !o.e || typeof o.e !== "object") return null;
-      const e = o.e[fp];
+      const e = o.e[key + "|" + fp];
       if (!e || e.n !== n) return null;
       return b64ToFloats(e.b, n);
     } catch (_e) {
@@ -195,21 +207,28 @@
   }
   function cacheWrite(key, fp, n, pos) {
     try {
+      if (degenerate(pos, n)) return;
       let o = null;
       try {
-        o = JSON.parse(sessionStorage.getItem(CACHE_KEY + key) || "null");
+        o = JSON.parse(sessionStorage.getItem(CACHE_KEY) || "null");
       } catch (_e) {
         o = null;
       }
       if (!o || typeof o !== "object" || !Array.isArray(o.order) || !o.e || typeof o.e !== "object") {
         o = { order: [], e: {} };
       }
-      o.order = o.order.filter((x) => x !== fp);
-      o.order.push(fp);
-      o.e[fp] = { n: n, b: bytesToB64(pos) };
+      const k = key + "|" + fp;
+      o.order = o.order.filter((x) => x !== k);
+      o.order.push(k);
+      o.e[k] = { n: n, b: bytesToB64(pos) };
       while (o.order.length > 3) delete o.e[o.order.shift()];
-      for (const k of Object.keys(o.e)) if (!o.order.includes(k)) delete o.e[k];
-      sessionStorage.setItem(CACHE_KEY + key, JSON.stringify(o));
+      for (const x of Object.keys(o.e)) if (!o.order.includes(x)) delete o.e[x];
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify(o));
+      // the first version kept one key per memory state, and they piled up
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const x = sessionStorage.key(i);
+        if (x && x.startsWith("kedalio.map3d.1.")) sessionStorage.removeItem(x);
+      }
     } catch (_e) {
       // storage full or not available: the map is simply laid out again next time
     }
@@ -308,7 +327,7 @@
     const newIdx = new Int32Array(keys.length);
     g.areas = rank.map((old, r) => {
       newIdx[old] = r;
-      return { key: keys[old], count: cnt[old], color: r % 10, shape: (r + Math.floor(r / 10)) % 5 };
+      return { key: keys[old], count: cnt[old], color: r % 10 };
     });
     for (let i = 0; i < n; i++) g.area[i] = newIdx[g.area[i]];
     g.size = Int32Array.from(g.areas, (a) => a.count);
@@ -381,8 +400,6 @@
         name: a.name,
         color: PALETTE[theme][a.color],
         count: a.count,
-        shape: a.shape,
-        glyph: GLYPH[a.shape],
       }));
     const api = {
       areas: areasOut,
@@ -446,12 +463,11 @@
       }
     }
     fillEdges();
-    const meta = new Float32Array(n * 3);
+    const meta = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) {
       const a = g.areas[g.area[i]];
-      meta[i * 3] = Math.sqrt(g.deg[i] / g.maxDeg);
-      meta[i * 3 + 1] = a.color;
-      meta[i * 3 + 2] = a.shape;
+      meta[i * 2] = Math.sqrt(g.deg[i] / g.maxDeg);
+      meta[i * 2 + 1] = a.color;
     }
     // per point: emphasis, found, live, live kind; per link: level. `T` arrays are where they are going.
     const dyn = new Float32Array(n * 4), emphT = new Float32Array(n), foundT = new Float32Array(n);
@@ -497,7 +513,7 @@
       motion: 1,
     };
     let cssW = 1, cssH = 1, dpr = 1;
-    let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, driftT = 0, selBlend = 0;
+    let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, driftT = 0, selBlend = 0;
     let focusP = 0, fFrom = 0, fTo = 0, fT0 = 0, fDur = 0, fAnim = false;
     let mixV = 1, slideT0 = 0, slideDur = 1400;
     let hT0 = -1e9; // when the last highlight was asked: one ring from then
@@ -515,8 +531,11 @@
       cssH = Math.max(1, canvas.clientHeight || canvas.height || 1);
       extra.dpr = dpr;
       renderer.resize(Math.round(cssW * dpr), Math.round(cssH * dpr));
-      const asp = cssW / cssH, fovX = 2 * Math.atan(Math.tan(FOV / 2) * asp);
-      fit = 1.22 / Math.sin(Math.min(FOV, fovX) / 2);
+      // the cloud fills the picture: its height fits the canvas, on a wide canvas it is stretched sideways (a wider cloud
+      // than a sphere), on a tall one its width fits
+      const asp = cssW / cssH, th = Math.tan(FOV / 2);
+      stretch = asp > 1 ? Math.min(0.75 * asp, 1.8) : 1;
+      fit = 1 / Math.sin(Math.atan((asp >= 1 ? th : th * asp) * 0.95));
       fr.dpr = dpr;
       fr.focal = (cssH * dpr * 0.5) / Math.tan(FOV / 2);
       camDirty = true;
@@ -527,7 +546,7 @@
 
     function updateCamera() {
       const p = focusP;
-      const dd = fit * zoom * (1 + 0.5 * (1 - p));
+      const dd = fit * zoom * (1 + 0.12 * (1 - p));
       const yw = yaw + (reduced ? 0 : driftT * 0.05),
         pt = clamp(pitch + (reduced ? 0 : 0.05 * Math.sin(driftT * 0.37)), -1.35, 1.35);
       let tx = reduced ? 0 : 0.035 * Math.sin(driftT * 0.5), ty = reduced ? 0 : 0.028 * Math.cos(driftT * 0.43), tz = 0;
@@ -544,6 +563,7 @@
       camY = ty + dd * Math.sin(pt);
       camZ = tz + dd * cp * Math.cos(yw);
       perspective(proj, FOV, cssW / cssH, 0.05, 40);
+      proj[0] *= stretch;
       lookAt(view, camX, camY, camZ, tx, ty, tz);
       mul(vp, proj, view);
       fr.focusD = dd;
@@ -569,10 +589,8 @@
     }
     // the radius in css px the shader will give a point at depth w (kept in step with gl.js)
     function radiusPx(i, w) {
-      const far = clamp((w - dist * 0.9) / (dist * 1.0), 0, 1),
-        near = 1 - clamp((w - dist * 0.45) / (dist * 0.5), 0, 1);
-      const b = fr.base * (0.55 + meta[i * 3] * 1.2) * (fr.focal / dpr) / w * (1 - 0.28 * far) * (1 + 0.18 * near);
-      return clamp(b, 1.3, 11);
+      const b = fr.base * (0.55 + meta[i * 2] * 1.2) * (fr.focal / dpr) / w * Math.pow(dist / w, 0.8);
+      return clamp(b, 1.1, 15);
     }
     function pick(px, py) {
       let best = -1, bd = 1e9;
@@ -713,7 +731,7 @@
       const el = document.createElement("div"),
         dot = document.createElement("span"),
         txt = document.createElement("span");
-      dot.textContent = GLYPH[a.shape];
+      dot.textContent = "●";
       txt.textContent = a.name;
       el.append(dot, txt);
       const s = el.style;
@@ -729,7 +747,7 @@
       s.fontWeight = "600";
       s.lineHeight = "1.3";
       s.letterSpacing = "0.01em";
-      s.transition = reduced ? "opacity 120ms linear" : "opacity 220ms ease";
+      s.transition = reduced ? "opacity 120ms linear, visibility 120ms" : "opacity 220ms ease, visibility 220ms";
       s.willChange = "transform, opacity";
       dot.style.fontSize = "0.8em";
       overlay.appendChild(el);
@@ -779,7 +797,7 @@
         }
       }
       let placed = 0;
-      const op = 0.88 + 0.12 * focusP;
+      const op = clamp((focusP - 0.5) * 2, 0, 1) * (0.88 + 0.12 * focusP); // only when the Map is in focus
       for (const L of labels) {
         if (L.w === 0) {
           L.w = L.el.offsetWidth;
@@ -832,6 +850,7 @@
         const o2 = show ? (faded ? 0.38 : op) : 0;
         if (L.shown !== show || L.op !== o2) {
           L.el.style.opacity = String(o2);
+          L.el.style.visibility = o2 > 0 ? "visible" : "hidden"; // out of focus the names are not there at all
           L.shown = show;
           L.op = o2;
         }
@@ -1127,11 +1146,18 @@
     canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("pointerleave", onLeave);
     canvas.addEventListener("wheel", onWheel, { passive: false });
+    let lostTimer = 0;
     function onLost(e) {
       e.preventDefault(); // so that the browser may give the context back
       lost = true;
+      // a context that does not come back leaves an empty canvas: after a while the page is told and shows its list
+      clearTimeout(lostTimer);
+      lostTimer = setTimeout(() => {
+        if (lost && !destroyed && typeof opts.onFail === "function") opts.onFail();
+      }, 5000);
     }
     function onRestored() {
+      clearTimeout(lostTimer);
       const r = globalThis.KedalioGL.create(canvas);
       if (!r) return;
       renderer = r;
@@ -1320,7 +1346,11 @@
       },
       setReducedMotion: function (b) {
         reduced = !!b;
-        for (const L of labels) L.el.style.transition = reduced ? "opacity 120ms linear" : "opacity 220ms ease";
+        for (const L of labels) {
+          L.el.style.transition = reduced
+            ? "opacity 120ms linear, visibility 120ms"
+            : "opacity 220ms ease, visibility 220ms";
+        }
         if (reduced) {
           mixV = 1;
           mixE = 1;
@@ -1334,11 +1364,36 @@
       stats: function () {
         const o = Object.assign({}, stats, extra); // a copy: the caller keeps what it read
         extra.cpuMaxMs = 0;
+        // the diameters on screen (css px) of the points inside the picture: the 2nd and the 98th percentile, and the
+        // extremes; the page checks that depth shows in them
+        const d = [], box = [1e9, 1e9, -1e9, -1e9];
+        for (let i = 0; i < n; i++) {
+          dispPos(i);
+          if (!project(posAt[0], posAt[1], posAt[2])) continue;
+          box[0] = Math.min(box[0], pr[0]);
+          box[1] = Math.min(box[1], pr[1]);
+          box[2] = Math.max(box[2], pr[0]);
+          box[3] = Math.max(box[3], pr[1]);
+          if (pr[0] < 0 || pr[1] < 0 || pr[0] > cssW || pr[1] > cssH) continue;
+          d.push(2 * radiusPx(i, pr[2]));
+        }
+        d.sort((a, b) => a - b);
+        const at = (f) => (d.length ? d[Math.min(d.length - 1, Math.floor(f * d.length))] : 0);
+        o.dots = {
+          box: box,
+          canvas: [cssW, cssH],
+          n: d.length,
+          min: at(0),
+          p2: at(0.02),
+          p98: at(0.98),
+          max: d.length ? d[d.length - 1] : 0,
+        };
         return o;
       },
       destroy: function () {
         if (destroyed) return;
         destroyed = true;
+        clearTimeout(lostTimer);
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
         if (worker) worker.terminate();

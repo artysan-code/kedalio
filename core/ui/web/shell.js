@@ -17,15 +17,20 @@
   for (const e of document.querySelectorAll("#shell-words [data-k]")) W[e.dataset.k] = e.textContent;
   const t = (k, ...a) => {
     let s = W[k] != null ? W[k] : k;
-    for (const x of a) s = s.replace(/%[sd]/, x);
+    for (const x of a) s = s.replace(/%[sd]/, () => x); // a function: a «$&» in x is text, not a pattern
     return s;
   };
   const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
   const isMac = /mac|iphone|ipad/i.test(platform);
   const mqReduce = matchMedia("(prefers-reduced-motion: reduce)");
   const mqDark = matchMedia("(prefers-color-scheme: dark)");
-  const getJSON = (path) =>
-    fetch(base + path, { credentials: "same-origin", headers: { Accept: "application/json" } }).then((r) => r.json());
+  // every call has an end: a server that does not answer is a failure after `ms`, not a wait without end
+  const getJSON = (path, ms = 15000) =>
+    fetch(base + path, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined,
+    }).then((r) => r.json());
 
   const chat = $("#main");
   const q = $("#q");
@@ -34,7 +39,6 @@
   let m = null; // the engine, when there is one
   let mode = body.dataset.mode === "map" ? "map" : "chat";
   let hits = new Map(); // path → what the last question found there
-  const idle = { last: Date.now() };
   const live = $("#live");
 
   // ---------- what the shell can do, for the palette ----------
@@ -60,7 +64,8 @@
     const map = mode === "map";
     body.classList.toggle("map", map);
     chat.inert = map;
-    for (const b of document.querySelectorAll("#btn-ask, #btn-list")) b.tabIndex = map ? 0 : -1;
+    for (const b of document.querySelectorAll("#btn-list")) b.tabIndex = map ? 0 : -1;
+    canvas.tabIndex = map ? 0 : -1; // a tab stop only while the Map is the screen: the arrows work from it
     const mapnote = $("#mapnote");
     if (mapnote) mapnote.hidden = !map || !mapnote.textContent;
     m.setFocus(map ? 1 : 0, { animate: true, duration: mqReduce.matches ? 160 : 700 });
@@ -122,7 +127,6 @@
           : t("shell.found.none"),
       ),
     );
-    if (d.count) head.append(" · " + t("shell.found.basic"));
     answer.append(head);
     d.hits.slice(0, 8).forEach((h) => {
       const a = el("a", "res");
@@ -263,6 +267,41 @@
         closeList();
       });
     }
+    if (location.hash === "#maplist") history.replaceState(null, "", location.pathname + location.search);
+    if (listFrom && listFrom.focus) listFrom.focus({ preventScroll: true });
+    else if (q) q.focus({ preventScroll: true });
+  }
+  if (list) {
+    const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (filter) {
+      filter.hidden = false;
+      const none = el("p", "none", t("shell.list.none"));
+      none.hidden = true;
+      list.append(none);
+      filter.addEventListener("input", () => {
+        const f = fold(filter.value.trim());
+        let any = false;
+        for (const d of list.querySelectorAll("details.area")) {
+          let n = 0;
+          for (const li of d.querySelectorAll("li")) {
+            const ok = !f || fold(li.textContent).includes(f);
+            li.hidden = !ok;
+            if (ok) n++;
+          }
+          d.hidden = n === 0;
+          if (f && n) d.open = true;
+          if (n) any = true;
+        }
+        none.hidden = any;
+      });
+    }
+    const close = $("#ml-close");
+    if (close) {
+      close.addEventListener("click", (e) => {
+        e.preventDefault();
+        closeList();
+      });
+    }
     const chip = $("#chip-list");
     if (chip) {
       chip.addEventListener("click", (e) => {
@@ -275,22 +314,13 @@
   }
   const btnList = $("#btn-list");
   if (btnList) btnList.addEventListener("click", openList);
-  const btnAsk = $("#btn-ask");
-  if (btnAsk) btnAsk.addEventListener("click", () => goChat());
-  const chipMap = $("#chip-map");
-  if (chipMap) {
-    chipMap.addEventListener("click", (e) => {
-      if (!m) return;
-      e.preventDefault();
-      setMode("map");
-    });
-  }
   const scrim = $("#scrim");
   if (scrim) scrim.addEventListener("click", () => setMode("map"));
 
   // ---------- the Map ----------
   function fail(key) {
     m = null;
+    pollOn = false;
     mode = "chat";
     body.classList.remove("map");
     body.classList.add("nomap");
@@ -338,6 +368,11 @@
         reducedMotion: mqReduce.matches,
         cacheKey: body.dataset.key || null,
         strings: { label: t("shell.canvas"), root: t("map.area.root") },
+        onFail: () => {
+          // the context was lost and did not come back: an empty canvas says nothing, the list does
+          if (m) m.destroy();
+          fail("shell.map.nowebgl");
+        },
       });
       await engine.ready;
     } catch {
@@ -352,7 +387,8 @@
     m.setFocus(mode === "map" ? 1 : 0, { animate: false });
     body.classList.add("map-ready");
     chat.inert = mode === "map" || body.classList.contains("list-open");
-    for (const b of document.querySelectorAll("#btn-ask, #btn-list")) b.tabIndex = mode === "map" ? 0 : -1;
+    for (const b of document.querySelectorAll("#btn-list")) b.tabIndex = mode === "map" ? 0 : -1;
+    canvas.tabIndex = mode === "map" ? 0 : -1;
     const mapnote = $("#mapnote");
     if (mapnote) {
       if (!mapnote.textContent) mapnote.textContent = "";
@@ -398,7 +434,6 @@
 
   // typing goes to the question, Esc steps back: the preview first, then the question
   document.addEventListener("keydown", (e) => {
-    idle.last = Date.now();
     if (e.defaultPrevented) return;
     const pal = $("#palette");
     if (pal && pal.open) return;
@@ -424,35 +459,46 @@
       goChat(e.key === " " ? "" : e.key);
     }
   });
-  for (const ev of ["pointerdown", "wheel", "touchstart"]) {
-    addEventListener(ev, () => (idle.last = Date.now()), { passive: true });
-  }
 
   // ---------- the pulse of what the assistants read and write, from the page's own server ----------
+  // Slow down when nothing new comes (10 s, then 60 s after six answers with nothing), not when the owner is idle: an
+  // assistant's work is news whoever is looking. Stop when the server says it will not do it (needs-full, too-old) and
+  // after three failures in a row.
   let cursor = 0;
-  const shown = new Set();
+  let pollOn = true;
+  const shown = new Set(); // what has pulsed, bounded: the oldest are forgotten
+  const SHOWN_MAX = 200;
   async function poll() {
+    if (!pollOn || !m) return;
     let wait = 10000;
     if (!document.hidden) {
-      if (Date.now() - idle.last > 120000) wait = 60000;
       try {
-        const d = await getJSON("/map/events" + (cursor ? "?since=" + cursor : ""));
-        if (d && d.status === "ready" && m) {
+        const d = await getJSON("/map/events" + (cursor ? "?since=" + cursor : ""), 10000);
+        if (d && (d.status === "needs-full" || d.status === "too-old")) return (pollOn = false);
+        if (d && d.status === "ready") {
+          failures = 0;
           cursor = d.cursor || cursor;
+          let news = 0;
           for (const ev of d.events || []) {
             const k = ev.kind + "|" + ev.path + "|" + ev.at;
             if (shown.has(k)) continue;
             shown.add(k);
-            m.pulse([ev.path], ev.kind === "write" ? "write" : "read");
+            if (shown.size > SHOWN_MAX) shown.delete(shown.values().next().value);
+            news++;
+            if (m) m.pulse([ev.path], ev.kind === "write" ? "write" : "read");
             if (live && ev.text) live.textContent = t("shell.live", ev.text);
           }
-        }
+          quiet = news ? 0 : quiet + 1;
+        } else if (++failures >= 3) return (pollOn = false);
       } catch {
+        if (++failures >= 3) return (pollOn = false);
         wait = 60000;
       }
     }
+    if (quiet >= 6) wait = 60000;
     setTimeout(poll, wait);
   }
+  let quiet = 0, failures = 0;
 
   // ---------- the command palette: where to go, and a page by its words ----------
   const pal = $("#palette");
@@ -461,7 +507,7 @@
   let items = [];
   let cur = 0;
   let searchN = 0;
-  let timer = 0;
+  let searched = ""; // the words whose pages are in the list now
   function destinations() {
     const go = (href) => () => (location.href = base + href);
     const out = [];
@@ -489,38 +535,62 @@
     });
     if (!items.length) plist.append(el("li", "none", t("shell.pal.none")));
     pq.setAttribute("aria-activedescendant", items.length ? "pi-" + cur : "");
+    pq.setAttribute("aria-expanded", items.length ? "true" : "false");
+    const ps = $("#pal-status");
+    if (ps) {
+      ps.textContent = items.length
+        ? t(items.length === 1 ? "shell.pal.count.one" : "shell.pal.count.other", items.length)
+        : t("shell.pal.none");
+    }
     const on = plist.querySelector(".on");
     if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
   function run(it) {
+    if (!it.run) return;
+    if (it.stay) return it.run(); // the search of the pages: the palette stays open to show them
     pal.close();
     it.run();
   }
   let found = [];
+  // The destinations are filtered here, in the page: nothing goes to the server while the owner types. The pages are
+  // searched when asked for, by Enter or by the entry «Search the pages» (every search is a line of the memory's log, and
+  // one that finds nothing is an unanswered question).
   function refresh() {
-    const f = fold(pq.value.trim());
+    const text = pq.value.trim();
+    const f = fold(text);
     const dest = destinations()
       .filter((d) => !f || fold(d[0]).includes(f))
       .map((d) => ({ label: d[0], hint: d[1], run: d[2] }));
     items = dest.concat(found);
+    if ([...text].length >= 2 && text !== searched) {
+      items.push({
+        label: t("shell.pal.search", text),
+        hint: t("shell.pal.pages"),
+        run: () => searchPages(),
+        stay: true,
+      });
+    }
     cur = Math.min(cur, Math.max(0, items.length - 1));
     render();
   }
   async function searchPages() {
     const text = pq.value.trim();
     const n = ++searchN;
-    if (text.length < 2) {
-      found = [];
-      return refresh();
-    }
+    if ([...text].length < 2) return;
+    searched = text;
+    found = [];
+    items = [{ label: t("shell.pal.searching"), hint: "" }];
+    cur = 0;
+    render();
     let d;
     try {
       d = await getJSON("/ask?q=" + encodeURIComponent(text));
     } catch {
-      return;
+      return refresh();
     }
-    if (n !== searchN || !d || d.status !== "ready") return;
+    if (n !== searchN || !d || d.status !== "ready") return refresh();
     found = d.hits.slice(0, 8).map((h) => ({ label: h.title, hint: h.area, run: () => (location.href = h.href) }));
+    cur = 0;
     refresh();
   }
   function openPalette() {
@@ -528,6 +598,8 @@
     if (pal.open) return true;
     pq.value = "";
     found = [];
+    searched = "";
+    searchN++;
     cur = 0;
     refresh();
     pal.showModal();
@@ -536,11 +608,18 @@
   }
   if (pal) {
     globalThis.kdPalette = openPalette;
+    globalThis.kdAsk = () => {
+      if (!isShell || !q) return false;
+      shell.ask();
+      q.select();
+      return true;
+    };
     pq.addEventListener("input", () => {
       cur = 0;
+      searchN++; // an answer on its way is for words that are gone
+      found = [];
+      searched = "";
       refresh();
-      clearTimeout(timer);
-      timer = setTimeout(searchPages, 180);
     });
     pq.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -579,11 +658,13 @@
     }
     if (ready) {
       if ((!q || !q.value) && !(answer && answer.firstChild)) return location.reload();
-      return setTimeout(() => waitForMap(tries), 5000);
+      // something typed or found would be lost: wait for it to be finished, but not for ever
+      if (tries > 0) setTimeout(() => waitForMap(tries - 1), 5000);
+      return;
     }
     if (tries > 0) setTimeout(() => waitForMap(tries - 1), 10000);
   }
-  if (isShell && body.dataset.map === "slow") waitForMap(6);
+  if (isShell && body.dataset.map === "slow") waitForMap(12);
   if (canvas) {
     if (mode === "map") body.classList.add("map");
     bootMap();
