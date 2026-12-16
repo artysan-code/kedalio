@@ -88,25 +88,72 @@ func TestGraphMasksASecretInATitle(t *testing.T) {
 	}
 }
 
-func TestGraphIsTheOwnersOnly(t *testing.T) {
+// The graph shows a client nothing a read-scope client cannot already read page by page, so every local client may ask
+// for it; a cloud client, the upkeep and the named tokens may not, at any scope. The activity log stays the owner's.
+func TestGraphIsForLocalClientsOnly(t *testing.T) {
 	r, cloud, local, up := cloudRig(t)
+	scope := "read"
 	r.srv.cfg.Scope = func(_ context.Context, token string) (string, error) {
 		if token == testLocalToken {
-			return "read", nil
+			return scope, nil
 		}
 		return "full", nil
 	}
+	const refused = "is the owner's reading, not for this client"
 	mustCall(t, r.session(t), "memory_list", map[string]any{"what": "graph"})
-	for who, s := range map[string]*sdk.ClientSession{"cloud": cloud, "local read scope": local, "upkeep": up} {
+	for _, sc := range []string{"read", "inbox", "full"} {
+		scope = sc
+		if out, failed := call(t, local, "memory_list", map[string]any{"what": "graph"}); failed {
+			t.Errorf("local %s: %v", sc, out)
+		}
+	}
+	for who, s := range map[string]*sdk.ClientSession{"cloud": cloud, "upkeep": up} {
 		out, failed := call(t, s, "memory_list", map[string]any{"what": "graph"})
-		if !failed || !strings.Contains(toJSON(out), "is the owner's reading, not for this client") {
+		if !failed || !strings.Contains(toJSON(out), refused) {
 			t.Errorf("%s: %v", who, out)
 		}
 	}
-	// a named token and the inbox scope carry a policy of their own
-	for who, p := range map[string]*policy{"read": {level: levelRead}, "inbox": {level: levelInbox}, "named": {level: levelFull, who: "agent1"}} {
-		if _, err := r.srv.listGraph(context.WithValue(ctx, policyKey{}, p), "", 0); err == nil || !strings.Contains(err.Error(), "is the owner's reading, not for this client") {
+	// the composed policies of every scope, and the tokens' own
+	upkeepCtx := context.WithValue(ctx, authorKey{}, upkeepAuthor)
+	for who, c := range map[string]struct {
+		ctx context.Context
+		ok  bool
+	}{
+		"owner":        {ctx, true},
+		"local read":   {context.WithValue(ctx, policyKey{}, composed[scopeKey{levelRead, false}]), true},
+		"local inbox":  {context.WithValue(ctx, policyKey{}, composed[scopeKey{levelInbox, false}]), true},
+		"cloud read":   {context.WithValue(ctx, policyKey{}, composed[scopeKey{levelRead, true}]), false},
+		"cloud inbox":  {context.WithValue(ctx, policyKey{}, composed[scopeKey{levelInbox, true}]), false},
+		"cloud full":   {context.WithValue(ctx, policyKey{}, composed[scopeKey{levelFull, true}]), false},
+		"cloud token":  {context.WithValue(ctx, policyKey{}, cloudPolicy), false},
+		"ingest token": {context.WithValue(ctx, policyKey{}, ingestPolicy), false},
+		"upkeep":       {upkeepCtx, false},
+		"other named":  {context.WithValue(ctx, policyKey{}, &policy{level: levelFull, who: "agent1"}), false},
+	} {
+		_, err := r.srv.listGraph(c.ctx, "", 0)
+		if c.ok != (err == nil) || (err != nil && !strings.Contains(err.Error(), refused)) {
 			t.Errorf("%s: %v", who, err)
+		}
+	}
+}
+
+// activity and unanswered stay the owner's own reading: no scope below full local, no cloud client.
+func TestActivityStaysTheOwnersOnly(t *testing.T) {
+	r, _, _, _ := cloudRig(t)
+	for _, what := range []string{"activity", "unanswered"} {
+		for who, p := range map[string]*policy{
+			"local read":  composed[scopeKey{levelRead, false}],
+			"local inbox": composed[scopeKey{levelInbox, false}],
+			"cloud full":  composed[scopeKey{levelFull, true}],
+			"ingest":      ingestPolicy,
+		} {
+			_, err := r.srv.listActivity(context.WithValue(ctx, policyKey{}, p), what, 0)
+			if err == nil || !strings.Contains(err.Error(), "is the owner's reading, not for this client") {
+				t.Errorf("%s %s: %v", what, who, err)
+			}
+		}
+		if _, err := r.srv.listActivity(context.WithValue(ctx, authorKey{}, upkeepAuthor), what, 0); err == nil {
+			t.Errorf("%s upkeep accepted", what)
 		}
 	}
 }
