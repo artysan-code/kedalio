@@ -1020,6 +1020,21 @@ func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// the old body goes through the same rules as a write: it may hold a word the owner's keep page blocks since
+		old, err := s.cfg.Memory.Revision(ctx, path, a.Rev)
+		if err != nil {
+			return nil, err
+		}
+		cur, err := s.cfg.Memory.Get(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		if v, err := s.check(ctx, path, old.Body, bodyOf(cur), cur == nil, false); err != nil || len(v.errors) > 0 {
+			if err != nil {
+				return nil, err
+			}
+			return refuse(v.errors), nil
+		}
 		d, err := s.cfg.Memory.Restore(ctx, path, a.Rev, s.by(ctx))
 		if err != nil {
 			return nil, err
