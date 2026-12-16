@@ -9,6 +9,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
+- Ask the memory as it was on a past day (`memory_recall` with `as_of`, a date): the pages and tasks as they stood at the end of that day, by words only and without collection documents. Off until you turn on `asof` in `settings_set` key `features`.
 - A page may say where it comes from (`origin`), when it was checked (`checked`) and until when it holds (`until`); past that day it weighs less in recall.
 - Ask which pages are past their date or not checked for months; a session start counts them for its project.
 - A log of what clients read and wrote, never the content, and of questions the memory could not answer; you can turn it off.

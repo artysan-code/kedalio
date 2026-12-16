@@ -41,6 +41,8 @@ type MemoryRecall struct {
 	// Version, with Mode search, reads the documents of the collections as they were at that version (the superseded
 	// ones included); by default the current ones.
 	Version string `json:"version,omitempty"`
+	// AsOf (YYYY-MM-DD), with the feature asof on, reads the memory as it was at the end of that day.
+	AsOf string `json:"as_of,omitempty"`
 }
 
 // MemoryRead: a page in full, its rev (the Base of a later write) and its links both ways.

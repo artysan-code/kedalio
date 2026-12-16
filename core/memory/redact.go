@@ -145,6 +145,10 @@ func (s *Store) Redact(ctx context.Context, path string, rev int, redact func(st
 		}
 		out.Conflicts++
 	}
+	// in the same transaction, so a core running in another process sees the past changed (its cached snapshots go stale)
+	if err := bumpEpoch(ctx, tx); err != nil {
+		return Redacted{}, err
+	}
 	err = tx.Commit()
 	s.graphChanged() // a page body is cleaned: its ended relations may read differently
 	return out, err

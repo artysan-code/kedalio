@@ -86,6 +86,9 @@ type Config struct {
 	// or the recall evaluation.
 	Activity *activity.Log
 
+	// AsOf makes the snapshots memory_recall as_of reads (the feature asof); nil: as_of is refused.
+	AsOf *memory.AsOfCache
+
 	// Features are the owner's switches for optional features (features.go); nil: every feature is off.
 	Features *features.Store
 

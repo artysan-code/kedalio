@@ -197,6 +197,19 @@ only then, and a call that still carries it while off is refused. The server a r
 features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
 all or none; owner's own client only).
 
+## The memory as it was on a day
+
+Behind the feature `asof`, `memory_recall` (modes recall and search) takes `as_of` (YYYY-MM-DD, in the owner's zone) and answers
+from the memory as it was at the end of that day. Only `revisions` holds the past, so `core/memory/asof.go` builds a
+**snapshot**: a second database in an encrypted temporary file under `<data>/asof/` (a random key kept in memory, the file
+removed on eviction and at start-up) with, for each page, its highest revision written before the day ended, unless that is a
+deletion (highest revision, not latest stamp: `SetStamps` moves the time of a revision). It holds `docs`, `links`, the words
+index and the tasks' tables, so the unchanged recall and search run over it. It has no vectors (words only) and no collection
+documents, and the answer says so, with the day in `as_of`. `AsOfCache` keeps at most two snapshots, builds each once however
+many ask, drops one after ten minutes idle or an hour of life, and rebuilds a snapshot of today on every write and of a past
+day after a redaction or a stamp, from any process (a one-row table `asof_epoch`, under its own migration name «asof», is bumped in that transaction). The ages of pages are approximate: a page's created day is its first saved revision. Builds run two at a time. No table is added to the live database. Measured on a copy of a real memory (4.7k pages,
+184 MB): the first question of a day takes about a second, later ones 20 ms, peak memory 67 MB (`docs/recall-eval.md`).
+
 ## Migrations
 
 Each package that owns tables migrates itself under its own name in `schema_versions` (`core/db`), in order, appending
