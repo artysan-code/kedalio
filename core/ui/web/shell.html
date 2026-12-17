@@ -53,6 +53,7 @@
 <section id="answer" aria-live="polite"></section>{{end}}
 </main>
 {{if eq .Shell.Map "ready"}}<p id="maphint"><span>{{.L.T "shell.type"}}</span><i></i><kbd>Esc</kbd>{{if .Shell.Areas}}<i></i><button type="button" id="btn-list" tabindex="-1">{{.L.T "shell.list"}}</button>{{end}}</p>
+<p id="mappill"><button type="button" id="pill-ask">{{.L.T "shell.pill.ask"}}</button>{{if .Shell.Areas}}<i></i><button type="button" id="pill-list">{{.L.T "shell.pill.list"}}</button>{{end}}</p>
 <p id="mapnote" role="status" hidden>{{if .Shell.Few}}{{.L.T "shell.few"}}{{else if .Shell.NoLinks}}{{.L.T "map.nolinks"}}{{end}}</p>
 <aside id="preview" class="card" aria-label="{{.L.T "shell.pv"}}" hidden></aside>{{end}}
 {{if .Shell.Areas}}<section id="maplist" class="maplist" aria-labelledby="ml-title">

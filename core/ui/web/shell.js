@@ -185,8 +185,9 @@
     pv.append(el("h3", "", t("shell.pv.links") + " · " + ns.length));
     const ls = el("div", "links");
     if (!ns.length) ls.append(el("p", "none", t("shell.pv.none")));
-    for (const x of ns.slice(0, 6)) {
-      const b = el("button", "", x.title || x.path);
+    for (const x of ns.slice(0, 8)) {
+      const b = el("button", "nb");
+      b.append(el("span", "nb-t", x.title || x.path), el("small", "", x.area || ""));
       b.type = "button";
       b.addEventListener("click", () => m.select(x.path));
       ls.append(b);
@@ -316,6 +317,11 @@
   if (btnList) btnList.addEventListener("click", openList);
   const scrim = $("#scrim");
   if (scrim) scrim.addEventListener("click", () => setMode("map"));
+  // the way back from the Map on a phone, where there is no Esc: to the question, or to the list
+  const pillAsk = $("#pill-ask");
+  if (pillAsk) pillAsk.addEventListener("click", () => goChat());
+  const pillList = $("#pill-list");
+  if (pillList) pillList.addEventListener("click", openList);
 
   // ---------- the Map ----------
   function fail(key) {
@@ -507,17 +513,23 @@
   let cur = 0;
   let searchN = 0;
   let searched = ""; // the words whose pages are in the list now
+  // the numbers the first screen already reads (the chips under the question); none on the other screens
+  function count(href) {
+    const b = document.querySelector('#chips a[href$="' + href + '"] b');
+    return b ? b.textContent.trim() : "";
+  }
   function destinations() {
     const go = (href) => () => (location.href = base + href);
+    const goto = t("shell.pal.go");
+    const act = t("shell.pal.actions");
     const out = [];
-    if (isShell) out.push([t("shell.home"), t("shell.pal.go"), () => shell.ask()]);
-    else out.push([t("shell.home"), t("shell.pal.go"), go("/")]);
-    out.push([t("nav.pages"), t("shell.pal.go"), go("/pages")]);
-    out.push([t("nav.map"), t("shell.pal.go"), () => shell.map()]);
-    out.push([t("nav.due"), t("shell.pal.go"), go("/due")]);
-    out.push([t("nav.unanswered"), t("shell.pal.go"), go("/unanswered")]);
-    out.push([t("nav.activity"), t("shell.pal.go"), go("/activity")]);
-    out.push([t("shell.list"), t("shell.pal.go"), () => shell.list()]);
+    out.push([t("nav.due"), goto, go("/due"), count("/due")]);
+    out.push([t("nav.unanswered"), goto, go("/unanswered"), count("/unanswered")]);
+    out.push([t("nav.pages"), goto, go("/pages")]);
+    out.push([t("nav.activity"), goto, go("/activity")]);
+    out.push([t("nav.map"), goto, () => shell.map()]);
+    out.push([t("shell.home"), act, isShell ? () => shell.ask() : go("/")]);
+    out.push([t("shell.list"), act, () => shell.list()]);
     return out;
   }
   const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -566,7 +578,7 @@
     const f = fold(text);
     const dest = destinations()
       .filter((d) => !f || fold(d[0]).includes(f))
-      .map((d) => ({ label: d[0], group: d[1], run: d[2] }));
+      .map((d) => ({ label: d[0], group: d[1], run: d[2], hint: d[3] }));
     items = dest.concat(found);
     if ([...text].length >= 2 && text !== searched) {
       items.push({

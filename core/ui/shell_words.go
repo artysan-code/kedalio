@@ -20,6 +20,8 @@ var shellWords = map[string][2]string{
 	"shell.list":           {"See as a list", "Vedi come elenco"},
 	"shell.home":           {"Ask a question", "Fai una domanda"},
 	"shell.fullmap":        {"The Map, full screen", "La Mappa a tutto schermo"},
+	"shell.pill.ask":       {"Question", "Domanda"},
+	"shell.pill.list":      {"List", "Elenco"},
 
 	"shell.canvas":  {"Map of the memory. Drag to turn it, wheel or pinch to zoom, arrow keys move between linked pages, Enter opens the page, Escape goes back to the question.", "Mappa della memoria. Trascina per ruotarla, rotella o pizzico per ingrandire, le frecce passano tra pagine collegate, Invio apre la pagina, Esc torna alla domanda."},
 	"shell.type":    {"Type to ask", "Scrivi per chiedere"},
