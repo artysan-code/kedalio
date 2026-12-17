@@ -72,7 +72,7 @@ func (s *Server) pagesFill(ctx context.Context, rd *Reader, r *http.Request, v *
 	pv := &v.Pages
 	pv.GroupExpired, pv.GroupLong, pv.GroupRest, pv.GroupNone = l.T("sort.expired"), l.T("sort.long"), l.T("sort.rest"), l.T("sort.noarea")
 	for _, x := range f {
-		if x.Path == "" {
+		if x.Path == "" || isSystemPage(x.Path) {
 			continue
 		}
 		pv.Rows = append(pv.Rows, pageRow{Path: x.Path, Title: x.Title, Area: areaOf(x.Path), Updated: x.Updated, When: l.Stamp(x.Updated)})

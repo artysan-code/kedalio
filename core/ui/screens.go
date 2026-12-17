@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 //go:embed web/*.html
@@ -544,20 +545,37 @@ type span struct {
 }
 
 // highlight splits text around the words of q (the memory found them: yellow is only ever behind those). Matching is
-// by letters, case folded; q's words under two letters are ignored.
+// by letters, case folded; q's words under two letters are ignored. A word is marked where it starts a word of the
+// text (the stem rule below lets «invoice» mark «invoices»), never inside another one: «ai» is not marked in «said».
 func highlight(text, q string) []span {
 	re := queryRegexp(q)
 	if re == nil {
 		return []span{{Text: text}}
 	}
 	var out []span
-	last := 0
-	for _, m := range re.FindAllStringIndex(text, -1) {
+	last, from := 0, 0
+	for from <= len(text) {
+		m := re.FindStringIndex(text[from:])
+		if m == nil {
+			break
+		}
+		m[0] += from
+		m[1] += from
+		if m[0] > 0 {
+			if r, _ := utf8.DecodeLastRuneInString(text[:m[0]]); unicode.IsLetter(r) || unicode.IsDigit(r) {
+				_, w := utf8.DecodeRuneInString(text[m[0]:])
+				from = m[0] + w // inside a word: look again from the next letter
+				continue
+			}
+		}
 		if m[0] > last {
 			out = append(out, span{Text: text[last:m[0]]})
 		}
 		out = append(out, span{Text: text[m[0]:m[1]], Mark: true})
-		last = m[1]
+		last, from = m[1], m[1]
+		if m[1] == m[0] {
+			break
+		}
 	}
 	return append(out, span{Text: text[last:]})
 }

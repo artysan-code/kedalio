@@ -260,7 +260,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		l := s.loc(Snapshot{Reader: rd})
 		hits := []askHit{}
 		for _, x := range f {
-			if x.Path == "" {
+			if x.Path == "" || isSystemPage(x.Path) {
 				continue // a document of a collection has no page to open here
 			}
 			h := askHit{Path: x.Path, Href: s.pageLink(x.Path), Title: titleOr(x.Title, x.Path), Area: s.areaLabel(l, mapAreaOf(x.Path))}
@@ -326,8 +326,12 @@ func cleanPassage(s, title string) string {
 		s = passageList.ReplaceAllString(s, "$1")
 	}
 	s = strings.Join(strings.Fields(s), " ")
-	if t := strings.TrimSpace(title); t != "" && strings.HasPrefix(strings.ToLower(s), strings.ToLower(t)) {
-		s = strings.TrimSpace(s[len(t):])
+	if t := strings.TrimSpace(title); t != "" {
+		// by runes: lower-casing changes the byte length of some letters (K Kelvin, Ω Ohm)
+		sr, tn := []rune(s), utf8.RuneCountInString(t)
+		if len(sr) >= tn && strings.EqualFold(string(sr[:tn]), t) {
+			s = strings.TrimSpace(string(sr[tn:]))
+		}
 	}
 	return s
 }

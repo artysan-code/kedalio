@@ -480,7 +480,8 @@ func (r *Reader) Activity(ctx context.Context, limit int) ([]Activity, error) {
 		return nil, err
 	}
 	// the page's own readings (the log, the graph, the recent list) are lines of the log: shown, the list would only ever show
-	// its own polling
+	// its own polling. A declared compromise: the recent list sends no op, so an assistant's own memory_list with none is
+	// left out of the log too (documented in docs/ui-states.md)
 	rows := out.Activity[:0]
 	for _, a := range out.Activity {
 		if a.Tool == "memory_list" && (a.Op == "activity" || a.Op == "graph" || a.Op == "") {

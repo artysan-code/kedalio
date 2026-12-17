@@ -60,6 +60,9 @@ func TestPagesListCarriesWhatTheScriptSorts(t *testing.T) {
 	if a := byPath["projects/alpha.md"]; attr(a, "data-degree") != "7" || attr(a, "data-area") != "Projects" || attr(a, "data-updated") == "<none>" {
 		t.Errorf("alpha: %s", a)
 	}
+	if _, ok := byPath["views/today.md"]; ok {
+		t.Errorf("a saved view of the core is listed: %v", byPath)
+	}
 	if byPath["gamma.md"] == "" || byPath["notes/beta.md"] == "" {
 		t.Fatalf("pages are missing: %v", byPath)
 	}

@@ -201,7 +201,8 @@ func (s *searchCaller) Call(ctx context.Context, tool string, args any) (json.Ra
 		return json.RawMessage(`{"query":"fatture","pages":[
 {"path":"projects/invoices.md","title":"<b>App fatture</b>","body":"# x\n\nthe body","passages":[{"title":"t","text":"Le fatture si emettono in euro, con <script>alert(1)</script> IVA al 22%."}]},
 {"path":"garden.md","title":"","body":"Prima riga del giardino, con le fave e i piselli. Ho scritto tante cose prima di arrivare al punto, che e' lontano dall'inizio della pagina. Le fatture del vivaio sono pagate, con ricevuta allegata. E poi ancora altre righe che non servono a nessuno, scritte per allungare il testo oltre la finestra."},
-{"path":"projects/shed.md","title":"Shed","body":"nothing about it here at all"}],
+{"path":"projects/shed.md","title":"Shed","body":"nothing about it here at all"},
+{"path":"views/today.md","title":"Today","body":"fatture, a saved view of the core"}],
 "documents":[{"title":"A document with no page","text":"fatture"}],"related":[]}`), nil
 	}
 	return s.mapCaller.Call(ctx, tool, args)
@@ -380,6 +381,67 @@ func TestCleanPassageIsPlainText(t *testing.T) {
 	for _, c := range cases {
 		if got := cleanPassage(c.in, c.title); got != c.want {
 			t.Errorf("cleanPassage(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// The title is taken off the start of a passage by letters: lower-casing K (Kelvin sign) or Ω (Ohm sign) changes the
+// byte length, which cut a character in half or panicked.
+func TestCleanPassageTitlePrefixIsByLetters(t *testing.T) {
+	cases := []struct{ title, in, want string }{
+		{"K", "\u212A and more", "and more"},
+		{"\u212A", "k and more", "and more"},
+		{"\u2126 unit", "\u03C9 unit is here", "is here"},
+		{"\u03C9", "\u2126", ""},
+		{"Longer title than the text", "\u212A", "\u212A"},
+		{"é", "è non è", "è non è"},
+	}
+	for _, c := range cases {
+		if got := cleanPassage(c.in, c.title); got != c.want {
+			t.Errorf("cleanPassage(%q, %q) = %q, want %q", c.in, c.title, got, c.want)
+		}
+	}
+}
+
+func TestHighlightMarksWordsNotTheMiddleOfWords(t *testing.T) {
+	marked := func(text, q string) []string {
+		var out []string
+		for _, s := range highlight(text, q) {
+			if s.Mark {
+				out = append(out, s.Text)
+			}
+		}
+		return out
+	}
+	cases := []struct {
+		text, q string
+		want    []string
+	}{
+		{"he said ai is here", "ai", []string{"ai"}},
+		{"he said it", "ai", nil},
+		{"the Invoices and invoice", "invoices", []string{"Invoice", "invoice"}},
+		{"reinvoice", "invoice", nil},
+		{"fatture, Fatture", "fatture", []string{"fatture", "Fatture"}},
+		{"àai ai", "ai", []string{"ai"}},
+		{"x2ai ai2", "ai", []string{"ai"}},
+	}
+	for _, c := range cases {
+		got := marked(c.text, c.q)
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("highlight(%q, %q) marks %q, want %q", c.text, c.q, got, c.want)
+		}
+	}
+}
+
+// The script has each block once: a block written twice registers its listeners twice.
+func TestShellScriptHasTheListBlockOnce(t *testing.T) {
+	js, err := staticFS.ReadFile("web/shell.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []string{`$("#ml-filter")`, `$("#ml-close")`, `$("#chip-list")`, `shell.list.none`, `location.hash === "#maplist" &&`} {
+		if n := strings.Count(string(js), m); n != 1 {
+			t.Errorf("%q appears %d times in shell.js, want once", m, n)
 		}
 	}
 }
