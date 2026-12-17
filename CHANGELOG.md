@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: a new page to look at your memory, a question in front and a 3D map behind it; updating with one command; and a switch for two people who share one assistant account.
+
 ### New
 
 - `kedalio-core ui` is now a question with your memory behind it as a living 3D map: ask, then click outside to explore it, read only.
@@ -14,6 +16,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core update` replaces the program with the latest release after asking (`-check` only compares, `-yes` skips the question), checking the download against `SHA256SUMS`, and updates the Claude Code plugin if it finds one.
 - An `updates` switch, off until you turn it on: a session start says when a newer release exists, asking GitHub once a day at most and sending nothing about you.
 - A `people` switch, off until you turn it on, for two people who share one assistant account: a page of your words (`me/who-is-speaking`) says who they are, and the assistant works out who is speaking, asks once when it cannot, and keeps each one's facts on their own pages. It keeps memories apart and hides nothing.
+
+### Improved
+
+- Every dependency is at its latest stable version (SQLite 3.55.0, Go 1.27.5, the MCP SDK 1.9.1, Alpine 3.25.0); a database made by 1.8.0 opens, and 1.8.0 opens it again afterwards.
 
 ### Upgrading
 
