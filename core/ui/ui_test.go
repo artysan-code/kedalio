@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -504,3 +505,19 @@ func TestMaskErr(t *testing.T) {
 }
 
 var _ = io.EOF
+
+// The sign-in address is in the page twice, as a link and as plain text to copy; in the HTML source its & are &amp;
+// (as they must be), and what a browser shows and a copy gives is the address as it is.
+func TestSignInAddressIsCopyableAsIs(t *testing.T) {
+	addr := "https://srv.example.com/oauth/authorize?client_id=c1&code_challenge=x&state=s1"
+	h := &Hub{state: SigningIn, authURL: addr, code: "AB12"}
+	p := newPage(t, h)
+	p.enter()
+	b := p.get("/").Body.String()
+	if !strings.Contains(b, `href="https://srv.example.com/oauth/authorize?client_id=c1&amp;code_challenge=x&amp;state=s1"`) {
+		t.Errorf("the link does not carry the address:\n%s", b)
+	}
+	if n := strings.Count(html.UnescapeString(b), addr); n != 2 {
+		t.Errorf("the address, as a browser reads it, appears %d times, want 2 (link and text)", n)
+	}
+}

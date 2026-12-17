@@ -55,7 +55,8 @@
 {{else if or (eq .Status "connecting") (eq .Status "signing-in")}}<p><span class="chip">{{if eq .Status "signing-in"}}{{.L.T "chip.waiting"}}{{else}}{{.L.T "chip.connecting"}}{{end}}</span></p>{{end}}
 <p class="say">{{.Message}}</p>
 {{if eq .Status "signing-in"}}
-{{with .Conn.AuthURL}}<p><a href="{{.}}" rel="noreferrer noopener" target="_blank">{{$.L.T "signin.open"}}</a></p>{{end}}
+{{with .Conn.AuthURL}}<p><a href="{{.}}" rel="noreferrer noopener" target="_blank">{{$.L.T "signin.open"}}</a></p>
+<p class="why"><code class="url">{{.}}</code></p>{{end}}
 {{with .Conn.Code}}<p class="why">{{$.L.T "signin.code" .}}</p>{{end}}
 {{end}}
 {{if .Action.Label}}{{if .Action.Post}}<form method="post" action="{{.Base}}/signin"><button class="btn primary">{{.Action.Label}}</button></form>
