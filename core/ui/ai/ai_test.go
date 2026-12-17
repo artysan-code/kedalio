@@ -100,9 +100,9 @@ func TestErrorsInAStreamAreFixedCodes(t *testing.T) {
 // fake is a provider: it records the last request and answers as the test says.
 type fake struct {
 	*httptest.Server
-	path, key, ctype string
-	hdr              http.Header
-	body             map[string]any
+	path string
+	hdr  http.Header
+	body map[string]any
 }
 
 func newFake(t *testing.T, h func(w http.ResponseWriter, r *http.Request)) *fake {

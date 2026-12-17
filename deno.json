@@ -14,6 +14,7 @@
       ".archive/",
       ".claude/",
       "LICENSE",
+      "core/ui/web/ai.html",
       "core/ui/web/pages.html",
       "core/ui/web/shell.html",
       "core/ui/web/tokens.css",

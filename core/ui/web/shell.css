@@ -865,10 +865,34 @@ body.shell.nomap .shell-top {
 }
 
 /* answers from a model (ADR 0012): written text, framed apart from the pages it came from */
-.ai-answer { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.ai-by { margin: 0 0 6px; color: var(--muted); font-size: 0.85em; }
-.ai-text { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ai-sentlist { color: var(--muted); font-size: 0.85em; }
-.ai-pages { margin: 4px 0 0; padding-left: 18px; }
-.ai-text .bad, .note.bad { color: var(--danger, #b3261e); }
-.ai-link { text-decoration: underline; }
+.ai-answer {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ai-by {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.ai-text {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-sentlist {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.ai-pages {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.ai-text .bad,
+.note.bad {
+  color: var(--danger, #b3261e);
+}
+.ai-link {
+  text-decoration: underline;
+}
