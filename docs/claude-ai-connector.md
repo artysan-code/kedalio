@@ -8,7 +8,8 @@ cloud Claude Code sessions. What a client like that may do is fixed by the serve
 
 The instance must be reachable over https and started with `-public-url` (or `KEDALIO_CORE_PUBLIC_URL`) set to its
 origin, for example `https://core.example.com`; that turns the OAuth server on. Without it only the static token works,
-and claude.ai cannot sign in. The owner approves the connector's code on the server (see step 3); no passkey is needed.
+and claude.ai cannot sign in. The owner connects it with a passkey, or, with none, by approving a code on the server
+(see step 3).
 
 ## A public address with a tunnel
 
@@ -51,16 +52,23 @@ Then run `/mcp`, pick `kedalio` and sign in. The claude.ai connector is for chat
 
 ## Add it
 
-1. In claude.ai: Settings, Connectors, add a custom connector.
+1. In claude.ai: Plugins, Add, a custom connector (connectors live among the plugins; it is then listed under
+   Connectors as "Custom connector").
 2. URL: the instance's origin plus `/mcp`, for example `https://core.example.com/mcp`. No client id or secret is
    needed: claude.ai registers itself (`/oauth/register`).
-3. claude.ai opens the instance's sign-in page, which names the client and shows a code. The owner approves it on the
-   server with `docker compose exec core kedalio-core approve <code>`, after checking that the command shows kind
-   `cloud: claude.ai` and the address they expect; the page then finishes on its own. A cloud client's code is approved
-   only with that command, never from a chat. Only a client registered with a claude.ai, claude.com or chatgpt.com
-   callback is treated as a cloud client. The code lives ten minutes: if claude.ai's window gives up before, add the
-   connector again and approve the new code.
-4. Enable the connector in the chat or Project that should use it.
+3. claude.ai opens the instance's sign-in page, which names the client. Two ways to connect it:
+   - **With a passkey** (the usual way): sign in with it, then agree on the consent page, which names the client and
+     the access (`read`, `inbox` or `full`, [0008](adr/0008-access-scopes-and-step-up.md)); the passkey signs that very
+     consent, and claude.ai is connected.
+   - **With no passkey**: the page shows a code. Approve it on the server with
+     `docker compose exec core kedalio-core approve <code>`, after checking that the command shows kind `cloud: claude.ai`
+     and the address you expect; the page then finishes on its own. A cloud client's code is approved only with that
+     command, never from a chat. The code lives ten minutes: if claude.ai's window gives up before, add the connector
+     again and approve the new code.
+
+   Only a client registered with a claude.ai, claude.com or chatgpt.com callback is treated as a cloud client.
+4. Enable it in the chat or Project that should use it. The same connector then works in claude.ai on the web, the
+   phone app and the Claude desktop app, where it shows as an MCP server of type Web.
 
 ## What it can do
 

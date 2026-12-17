@@ -306,8 +306,8 @@ computer: the plugin signs in with OAuth only.
 
 ### 3.8 claude.ai and the phone (optional)
 
-The person can add the same address to claude.ai as a custom connector (Settings, Connectors, the address plus `/mcp`)
-and approve the code it shows (3.6). Step by step and what a cloud client may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
+The person can add the same address to claude.ai as a custom connector (Plugins, Add, a custom connector, the address
+plus `/mcp`) and connect it with their passkey, or, with none, approve the code it shows (3.6). Step by step and what a cloud client may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
 
 Then go to section 5.
 
