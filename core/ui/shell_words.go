@@ -49,6 +49,7 @@ var shellWords = map[string][2]string{
 	"shell.pv.close":   {"Close", "Chiudi"},
 	"shell.pv.links":   {"Links", "Legami"},
 	"shell.pv.none":    {"No links yet.", "Nessun legame ancora."},
+	"shell.pv.notext":  {"No text on this page yet.", "Questa pagina non ha ancora testo."},
 	"shell.pv.near":    {"Neighbours", "Vicini"},
 	"shell.pv.updated": {"changed %s", "modificata il %s"},
 
@@ -79,7 +80,7 @@ var shellJSKeys = []string{
 	"shell.canvas", "shell.type", "shell.few", "shell.loading", "shell.cmd.label",
 	"shell.map.nowebgl", "shell.map.error", "shell.map.slow", "shell.ask.hint.nomap",
 	"shell.found.one", "shell.found.other", "shell.found.none", "shell.found.more", "shell.found.fail", "shell.searching",
-	"shell.pv", "shell.pv.open", "shell.pv.close", "shell.pv.links", "shell.pv.none", "shell.pv.near", "shell.pv.updated",
+	"shell.pv", "shell.pv.open", "shell.pv.close", "shell.pv.links", "shell.pv.none", "shell.pv.notext", "shell.pv.near", "shell.pv.updated",
 	"shell.pal", "shell.pal.input", "shell.pal.ph", "shell.pal.go", "shell.pal.pages", "shell.pal.actions", "shell.pal.none", "shell.pal.searching", "shell.pal.search", "shell.pal.count.one", "shell.pal.count.other",
 	"shell.list.none", "shell.list.close", "shell.live", "shell.home", "shell.fullmap", "shell.list", "map.nolinks", "map.area.root",
 	"nav.pages", "nav.due", "nav.unanswered", "nav.activity", "nav.map",

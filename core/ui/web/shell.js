@@ -204,7 +204,10 @@
       getJSON("/map/preview?path=" + encodeURIComponent(path))
         .then((d) => {
           if (pv.dataset.path === mine && d && d.status === "ready" && d.excerpt) sn.textContent = d.excerpt;
-          else if (!sn.textContent) sn.remove();
+          else if (pv.dataset.path === mine && d && d.status === "ready" && !sn.textContent) {
+            sn.textContent = t("shell.pv.notext");
+            sn.classList.add("none");
+          } else if (!sn.textContent) sn.remove();
         })
         .catch(() => sn.remove());
     }

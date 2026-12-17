@@ -480,3 +480,22 @@ func TestMapPreviewIsOneReadAndPlainText(t *testing.T) {
 		t.Errorf("calls: %v", rec.tools)
 	}
 }
+
+func TestPageExcerptDropsFrontMatter(t *testing.T) {
+	front := "---\nkind: concept\norigin: user\nuntil: 2027-01-01\n---\n"
+	cases := []struct{ name, body, want string }{
+		{"front then text", front + "# Lisbona\n\nDa ricordare: il tram 28.", "Da ricordare: il tram 28."},
+		{"front only", front, ""},
+		{"front and the title only", front + "# Lisbona\n", ""},
+		{"no front", "Un testo semplice.", "Un testo semplice."},
+	}
+	for _, c := range cases {
+		got := pageExcerpt(c.body, "Lisbona")
+		if got != c.want {
+			t.Errorf("%s: pageExcerpt = %q, want %q", c.name, got, c.want)
+		}
+		if strings.Contains(got, "kind:") || strings.Contains(got, "origin") {
+			t.Errorf("%s: front matter in the excerpt: %q", c.name, got)
+		}
+	}
+}

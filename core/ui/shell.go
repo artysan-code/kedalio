@@ -293,8 +293,15 @@ func (s *Server) mapPreview(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, "", err
 		}
-		return map[string]any{"path": p.Path, "excerpt": clipRunes(cleanPassage(p.Body, p.Title), previewExcerpt)}, "", nil
+		return map[string]any{"path": p.Path, "excerpt": pageExcerpt(p.Body, p.Title)}, "", nil
 	})(w, r)
+}
+
+// pageExcerpt is the start of a page's text for a card: the front matter block is not text, so it is cut off before the
+// sentence is built. Empty when the page has nothing else.
+func pageExcerpt(body, title string) string {
+	_, text := splitFront(body)
+	return clipRunes(cleanPassage(text, title), previewExcerpt)
 }
 
 func clipRunes(s string, n int) string {
