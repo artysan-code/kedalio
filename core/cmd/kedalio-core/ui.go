@@ -52,7 +52,7 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 		ui.HardenProcess()
 		h, err := ui.NewServerHub(*server, bearer, version, func(addr string) error {
-			fmt.Fprint(stderr, signInNotice(hub.Code(), addr))
+			fmt.Fprintf(stderr, "Sign in to the server here (the page must say “Kedalio page %s”):\n  %s\n", hub.Code(), addr)
 			return open(addr)
 		})
 		if err != nil {
@@ -87,10 +87,4 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "Could not start the browser (%v). Open this file in it (it works once, for two minutes):\n  %s\n", err, launch)
 	}
 	return srv.Serve(ctx)
-}
-
-// signInNotice is what the terminal says when the server's sign-in page is to be opened: the address on a line of its
-// own, exactly as the browser gets it (the terminal is not HTML: no escaping, so a copy of it works).
-func signInNotice(code, addr string) string {
-	return fmt.Sprintf("Sign in to the server here (the page must say “Kedalio page %s”):\n  %s\n", code, addr)
 }
