@@ -515,6 +515,7 @@
       motion: 1,
       sat: 1,
     };
+    let fBlend = 0, foundIdx = []; // the camera leans slowly toward the group the search lit
     let cssW = 1, cssH = 1, dpr = 1;
     let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, stretchY = 1, driftT = 0, selBlend = 0;
     let focusP = 0, fFrom = 0, fTo = 0, fT0 = 0, fDur = 0, fAnim = false;
@@ -552,7 +553,7 @@
     function updateCamera() {
       const p = focusP;
       // behind the chat on a tall screen the cloud is wider than the screen (the sheet covers its lower part), as in the prototype
-      const dd = fit * zoom * (1 + 0.12 * (1 - p)) * (cssW < cssH ? 1 - 0.38 * (1 - p) : 1);
+      let dd = fit * zoom * (1 + 0.12 * (1 - p)) * (cssW < cssH ? 1 - 0.38 * (1 - p) : 1);
       const yw = yaw + (reduced ? 0 : driftT * (cssW < cssH ? 0.11 : 0.085)),
         pt = clamp(pitch + (reduced ? 0 : 0.05 * Math.sin(driftT * 0.37)), -1.35, 1.35);
       let tx = reduced ? 0 : 0.035 * Math.sin(driftT * 0.5), ty = reduced ? 0 : 0.028 * Math.cos(driftT * 0.43), tz = 0;
@@ -563,7 +564,34 @@
         ty += (posAt[1] - ty) * k;
         tz += (posAt[2] - tz) * k;
       }
-      dist = dd;
+      let ddd = dd;
+      if (fBlend > 0.001 && foundIdx.length) {
+        let cx = 0, cy = 0, cz = 0;
+        for (const i of foundIdx) {
+          dispPos(i);
+          cx += posAt[0];
+          cy += posAt[1];
+          cz += posAt[2];
+        }
+        const k = foundIdx.length;
+        cx /= k;
+        cy /= k;
+        cz /= k;
+        let sp = 0;
+        for (const i of foundIdx) {
+          dispPos(i);
+          sp += Math.hypot(posAt[0] - cx, posAt[1] - cy, posAt[2] - cz);
+        }
+        sp /= k;
+        // a gentle lean: toward the group's middle, and a little closer when the group is tight
+        const lean = 0.3 * fBlend * (1 - selBlend);
+        tx += (cx - tx) * lean;
+        ty += (cy - ty) * lean;
+        tz += (cz - tz) * lean;
+        ddd = dd * (1 - 0.16 * fBlend * clamp(1 - sp / 0.9, 0, 1));
+      }
+      dist = ddd;
+      dd = ddd;
       const cp = Math.cos(pt);
       camX = tx + dd * cp * Math.sin(yw);
       camY = ty + dd * Math.sin(pt);
@@ -575,7 +603,7 @@
       mul(vp, proj, view);
       fr.focusD = dd;
       fr.blur = 1 - p;
-      fr.sat = 0.2 + 0.8 * p * p;
+      fr.sat = 0.2 + 0.62 * p * p;
       camDirty = false;
     }
 
@@ -598,7 +626,7 @@
     // the radius in css px the shader will give a point at depth w (kept in step with gl.js)
     function radiusPx(i, w) {
       const b = fr.base * (0.55 + meta[i * 2] * 1.2) * (fr.focal / dpr) / w * Math.pow(dist / w, 0.8);
-      return clamp(b, 1.1, 15);
+      return Math.max(6.5 * (1 - Math.exp(-b / 6.5)), 1.1); // the same soft ceiling as the shader's
     }
     function pick(px, py) {
       let best = -1, bd = 1e9;
@@ -777,9 +805,14 @@
         s.fontSize = small ? "12px" : "12.5px"; // never under 12 px: the area name is text
         s.color = th.text;
         // a plain name with a halo of the ground colour, not a pill with a border
-        s.background = "none";
+        // a soft pill of the ground colour, no edge: the name does not mix with the points behind it
+        s.background = th.pill;
         s.border = "0";
-        s.textShadow = "0 0 3px " + th.halo + ", 0 0 8px " + th.halo + ", 0 0 14px " + th.halo;
+        s.borderRadius = "10px";
+        s.padding = "2px 8px";
+        s.textShadow = "none";
+        s.backdropFilter = "blur(6px)";
+        s.webkitBackdropFilter = "blur(6px)";
         L.dot.style.display = "none";
         L.w = 0; // measured again at the next frame
       }
@@ -823,7 +856,7 @@
           const rpx = rad * (fr.focal / dpr) / pr[2];
           x = clamp(pr[0], L.w / 2 + 6, cssW - L.w / 2 - 6);
           y = pr[1] - rpx * 0.75 - L.h / 2 - 6;
-          y = clamp(y, L.h / 2 + 6, cssH - L.h / 2 - 6);
+          y = clamp(y, L.h / 2 + 6, cssH - L.h / 2 - (cssW < 640 ? 76 : 56));
           // never over the selected point: one try above it, then the name steps aside
           if (Math.abs(sx - x) < L.w / 2 + 14 && Math.abs(sy - y) < L.h / 2 + 14) {
             y = sy - L.h / 2 - 22;
@@ -910,6 +943,15 @@
         camDirty = true;
         labelsDirty = true;
       }
+      {
+        const to = foundIdx.length ? 1 : 0;
+        if (fBlend !== to) {
+          const nb = fBlend + (to - fBlend) * (reduced ? 1 : 1 - Math.exp(-dt * 0.9));
+          fBlend = Math.abs(to - nb) < 0.004 ? to : nb;
+          camDirty = true;
+          labelsDirty = true;
+        }
+      }
       if (hoverDirty && focusP <= 0.6) hoverDirty = false;
       if (hoverDirty && !dragging) {
         hoverDirty = false;
@@ -949,7 +991,7 @@
       for (let i = 0; i < ringN; i++) fpsSum += ring[i];
       stats.fps = ringN > 4 && fpsSum > 0 ? Math.round((1000 * ringN) / fpsSum * 10) / 10 : stats.fps;
       const hot = fAnim || mixV < 1 || dynAnim || liveList.length > 0 || drifting ||
-        selBlend !== (sel >= 0 && focusP > 0.5 ? 1 : 0) ||
+        selBlend !== (sel >= 0 && focusP > 0.5 ? 1 : 0) || fBlend !== (foundIdx.length ? 1 : 0) ||
         (foundCount > 0 && !reduced && now - hT0 < 1600) || hoverDirty;
       if (hot) raf = requestAnimationFrame(frame);
       else {
@@ -975,7 +1017,7 @@
         areaKey: g.areas[g.area[i]].key,
         updated: g.upd[i],
         degree: g.deg[i],
-        neighbours: nb.slice(0, 12).map((j) => ({ path: g.path[j], title: g.title[j] })),
+        neighbours: nb.slice(0, 12).map((j) => ({ path: g.path[j], title: g.title[j], area: g.areas[g.area[j]].name })),
       };
     }
     function emitHover(i) {
@@ -1278,11 +1320,13 @@
         if (destroyed) return;
         foundT.fill(0);
         foundCount = 0;
+        foundIdx = [];
         for (const p of Array.isArray(paths) ? paths : []) {
           const i = indexOf.get(p);
           if (i !== undefined && foundT[i] === 0) {
             foundT[i] = 1;
             foundCount++;
+            foundIdx.push(i);
           }
         }
         hT0 = performance.now();
@@ -1292,6 +1336,7 @@
         if (destroyed) return;
         foundT.fill(0);
         foundCount = 0;
+        foundIdx = [];
         computeTargets();
       },
       pulse: function (paths, kind) {

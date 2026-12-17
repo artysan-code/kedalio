@@ -15,7 +15,7 @@ uniform vec2 uVpx;
 uniform vec3 uTint[10];
 uniform float uMix, uBlur, uBase, uFocal, uFocusD, uDpr;
 out vec2 vC;
-out float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx;
+out float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth;
 out vec3 vTint;
 void main() {
   vec4 cp = uVP * vec4(mix(i_a, i_b, uMix), 1.0);
@@ -27,19 +27,22 @@ void main() {
   float lit = clamp(max(emph, 0.0) + i_dyn.y, 0.0, 1.0);
   float base = uBase * (0.55 + i_meta.x * 1.2) * (1.0 + lit * 0.5 + clamp(emph - 1.0, 0.0, 1.0) * 0.35) * uFocal / w;
   base *= pow(uFocusD / w, 0.8); // on top of the perspective: near is much larger than far
-  base = clamp(base, 1.1 * uDpr, 15.0 * uDpr);
+  // a soft ceiling: the nearest points stay calm small dots (about 13 px across at most), they do not swell into discs
+  float cap = 6.5 * uDpr;
+  base = max(cap * (1.0 - exp(-base / cap)), 1.1 * uDpr);
   float rad = base * (1.0 + soft * 1.9 + uBlur * 2.2);
-  float ext = 1.0 + i_dyn.y * 2.4 + lit * 0.9 + clamp(emph - 1.0, 0.0, 1.0) * 1.3 + i_dyn.z * 2.2;
+  float ext = 1.0 + i_dyn.y * 4.6 + lit * 0.9 + clamp(emph - 1.0, 0.0, 1.0) * 1.3 + i_dyn.z * 2.2;
   vec2 off = a_c * rad * ext;
   gl_Position = vec4(cp.xy + off * 2.0 / uVpx * w, cp.z, w);
   vC = a_c * ext; vExt = ext; vSoft = soft; vFound = i_dyn.y; vEmph = emph; vFar = far;
   vLive = i_dyn.z; vKind = i_dyn.w; vPx = rad;
+  vDepth = smoothstep(uFocusD * 0.6, uFocusD * 1.4, w);
   vTint = uTint[int(i_meta.y + 0.5)];
 }`;
   const PT_FS = `#version 300 es
 precision mediump float;
 in vec2 vC;
-in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx;
+in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth;
 in vec3 vTint;
 uniform vec3 uAcc, uRead, uWrite;
 uniform float uPulse, uMotion, uSat;
@@ -51,20 +54,22 @@ void main() {
   float edge = max(vSoft, 1.25 / px);
   float core = 1.0 - smoothstep(1.0 - edge, 1.0, d);
   core *= mix(1.0, 0.5, vSoft);
-  float lit = clamp(max(vEmph, 0.0) + vFound, 0.0, 1.0);
+  float lit = clamp(max(vEmph, 0.0), 0.0, 1.0);
   float dr = length(vC);
   float sel = clamp(vEmph - 1.0, 0.0, 1.0);
   float edgeFade = 1.0 - smoothstep(vExt - 0.6, vExt, dr);
-  float halo = vFound * exp(-max(dr - 1.0, 0.0) * 1.2) * 0.45;
-  float ring = vFound * exp(-pow((dr - (1.0 + uPulse * 2.2)) * 1.7, 2.0)) * (1.0 - uPulse) * 0.6 * uMotion;
+  // a pale wide glow in the area's own colour: neighbours' glows merge into one soft cloud over the group
+  float halo = vFound * exp(-pow(max(dr - 0.7, 0.0) / (vExt * 0.38), 2.0)) * 0.26;
+  float ring = vFound * exp(-pow((dr - (1.0 + uPulse * 3.4)) * 0.9, 2.0)) * (1.0 - uPulse) * 0.22 * uMotion;
   float live = vLive * (exp(-pow((dr - (1.0 + (1.0 - vLive) * 2.4 * uMotion)) * 1.5, 2.0)) * 0.75 + exp(-max(dr - 1.0, 0.0) * 1.6) * 0.25);
   float selRing = sel * exp(-pow((dr - 1.9) * 4.0, 2.0)) * 0.9;
   float a = core * mix(1.0, 0.2, clamp(-vEmph, 0.0, 1.0)) + (halo + ring + selRing) * edgeFade;
   a *= mix(1.0, 0.1, vFar);
+  a *= 1.0 - 0.45 * vDepth; // farther points are paler as well as smaller
   // behind the chat the colours go to a calm grey; they come back as the Map comes into focus
-  vec3 tint = mix(vec3(dot(vTint, vec3(0.299, 0.587, 0.114))), vTint, uSat);
+  vec3 tint = mix(vec3(dot(vTint, vec3(0.299, 0.587, 0.114))), vTint, max(uSat, vFound));
   vec3 col = mix(tint, uAcc, lit * 0.5);
-  vec3 ringCol = mix(col, uAcc, clamp(vFound + sel, 0.0, 1.0));
+  vec3 ringCol = mix(col, uAcc, clamp(sel, 0.0, 1.0));
   vec3 liveCol = vKind > 0.5 ? uWrite : uRead;
   float la = live * edgeFade;
   float tot = a + la;
