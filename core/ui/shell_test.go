@@ -377,6 +377,7 @@ func TestCleanPassageIsPlainText(t *testing.T) {
 		{"X", "see [[a/b-c|the label]] and [[plain]]", "see the label and Plain"},
 		{"X", "a [text](http://example.com) b", "a text b"},
 		{"X", "a well-known 2*3 rule", "a well-known 23 rule"},
+		{"X", "Vedi [[fatture/fa", "Vedi"}, // a piece cut inside a link leaves no half syntax
 	}
 	for _, c := range cases {
 		if got := cleanPassage(c.in, c.title); got != c.want {
@@ -443,5 +444,39 @@ func TestShellScriptHasTheListBlockOnce(t *testing.T) {
 		if n := strings.Count(string(js), m); n != 1 {
 			t.Errorf("%q appears %d times in shell.js, want once", m, n)
 		}
+	}
+}
+
+func TestMapPreviewIsOneReadAndPlainText(t *testing.T) {
+	r := startCore(t)
+	rec := &recorder{Caller: r.c}
+	r.c = rec
+	p := newPage(t, fixtureHub(r))
+	p.enter()
+	var bad struct{ Status string }
+	for _, path := range []string{"", "a\x00b", strings.Repeat("x", maxPath+1)} {
+		json.Unmarshal(p.get("/map/preview?path="+url.QueryEscape(path)).Body.Bytes(), &bad)
+		if bad.Status != "error" {
+			t.Errorf("path %q: %q", path, bad.Status)
+		}
+	}
+	if len(rec.tools) != 0 {
+		t.Errorf("a bad path reached the core: %v", rec.tools)
+	}
+	w := p.get("/map/preview?path=" + url.QueryEscape("projects/garden.md"))
+	var out struct {
+		Status, Path, Excerpt string
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err, w.Body.String())
+	}
+	if out.Status != "ready" || out.Path != "projects/garden.md" || out.Excerpt == "" || len([]rune(out.Excerpt)) > previewExcerpt+1 {
+		t.Fatalf("%+v", out)
+	}
+	if strings.ContainsAny(out.Excerpt, "#*`[]") || strings.Contains(out.Excerpt, "\n") {
+		t.Errorf("markup in the excerpt: %q", out.Excerpt)
+	}
+	if len(rec.tools) != 1 || rec.tools[0] != "memory_read" {
+		t.Errorf("calls: %v", rec.tools)
 	}
 }

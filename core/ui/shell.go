@@ -283,6 +283,20 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
+const previewExcerpt = 280
+
+// mapPreview is the start of one page as a plain sentence, for the card of a chosen point: one memory_read (a line of the
+// log, as for any reading), nothing written. The text is data; the script only ever sets it as text.
+func (s *Server) mapPreview(w http.ResponseWriter, r *http.Request) {
+	s.jsonScreen(func(ctx context.Context, rd *Reader, r *http.Request) (map[string]any, string, error) {
+		p, err := rd.Page(ctx, r.URL.Query().Get("path"))
+		if err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"path": p.Path, "excerpt": clipRunes(cleanPassage(p.Body, p.Title), previewExcerpt)}, "", nil
+	})(w, r)
+}
+
 func clipRunes(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if utf8.RuneCountInString(s) <= n {
@@ -302,6 +316,7 @@ func hasMark(sp []span) bool {
 
 var (
 	passageLink   = regexp.MustCompile(`\[\[([^\]|]*)(?:\|([^\]]*))?\]\]`)
+	passageOpen   = regexp.MustCompile(`\[\[[^\]]*$`) // a link the excerpt was cut inside
 	passageAnchor = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
 	passageHead   = regexp.MustCompile(`(^|\s)#{1,6}\s`)
 	passageEmph   = regexp.MustCompile("(\\*\\*|__|\\*|`)")
@@ -312,6 +327,7 @@ var (
 // repeats at its head, [[links]] (their label, or the page name as elsewhere), emphasis and list marks are gone. The result
 // is data; the searched words are marked on it afterwards.
 func cleanPassage(s, title string) string {
+	s = passageOpen.ReplaceAllString(s, "")
 	s = passageLink.ReplaceAllStringFunc(s, func(m string) string {
 		g := passageLink.FindStringSubmatch(m)
 		if g[2] != "" {

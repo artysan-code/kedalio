@@ -139,6 +139,7 @@ func (s *Server) screens() http.Handler {
 	m.HandleFunc("GET /ask", s.ask)
 	m.HandleFunc("GET /map/data", s.mapData)
 	m.HandleFunc("GET /map/events", s.mapEvents)
+	m.HandleFunc("GET /map/preview", s.mapPreview)
 	m.HandleFunc("GET /activity.fragment", s.fragment)
 	m.HandleFunc("GET /neighbors.json", s.jsonScreen(s.neighborsJSON))
 	m.HandleFunc("GET /state.json", s.stateJSON)

@@ -22,7 +22,7 @@
 }
 #palette {
   width: min(34rem, calc(100vw - 24px));
-  max-height: min(32rem, calc(100dvh - 24px));
+  max-height: min(36rem, calc(100dvh - 12vh - 12px));
   margin: 12vh auto 0;
   padding: 0;
   overflow: hidden;
@@ -54,7 +54,7 @@
 }
 #plist li.grp {
   min-height: 28px;
-  padding: var(--s3) var(--s3) 0;
+  padding: var(--s2) var(--s3) 0;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
@@ -84,6 +84,8 @@
   border-bottom-color: color-mix(in srgb, var(--muted) 40%, var(--line));
 }
 #plist {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: var(--s2);
@@ -265,7 +267,18 @@ body.shell.map main#main {
   flex: none;
   margin-top: 2px;
 }
+/* the question, the guide line and the links keep their height; only the answer gives way and scrolls */
+#ask,
+.hint,
+.note {
+  flex: none;
+}
+/* once there are results the guide line is spent: the room goes to them */
+#main:has(#answer:not(:empty)) .hint {
+  display: none;
+}
 .chips {
+  flex: none;
   display: flex;
   flex-wrap: nowrap;
   gap: var(--s1) var(--s1);
@@ -321,6 +334,7 @@ body.shell.map main#main {
   flex: 1 1 auto;
   min-height: 0;
   margin-top: var(--s2);
+  padding-bottom: var(--s3);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -441,7 +455,8 @@ body.map #maphint {
     margin: 0;
     padding: 0 var(--s2);
     border-radius: 22px;
-    background: color-mix(in srgb, var(--surface) 72%, var(--accent-soft));
+    background: color-mix(in srgb, var(--sunken) 82%, var(--accent-soft));
+    box-shadow: 0 1px 8px rgba(0, 0, 0, 0.1);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     transform: translateX(-50%);
@@ -464,7 +479,7 @@ body.map #maphint {
     padding: 0 var(--s4);
     border: 0;
     background: transparent;
-    color: var(--muted);
+    color: var(--text);
     font: 500 14px/1 var(--sans);
     cursor: pointer;
   }
@@ -566,11 +581,21 @@ body.map #maphint {
   font-size: 13px;
   font-weight: 600;
 }
-#preview .meta,
-#preview .snip {
+#preview .meta {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+}
+#preview .snip {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
 }
 .links {
   display: flex;
@@ -756,6 +781,11 @@ body.shell.nomap .shell-top {
   .chip-link {
     min-height: 44px;
   }
+  /* four links do not fit one line: they go to a second, none is cut */
+  .chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
   #q {
     font-size: 16px;
   }
@@ -767,6 +797,7 @@ body.shell.nomap .shell-top {
     width: auto;
     max-height: 52dvh;
     transform: translateY(8px);
+    background: var(--surface); /* opaque: names and lines of the Map do not show through the sheet */
   }
   #mapnote {
     top: 60px;
@@ -815,5 +846,20 @@ body.shell.nomap .shell-top {
 @media (prefers-reduced-motion: reduce) and (max-width: 640px) {
   body.shell.map main#main {
     transform: none;
+  }
+}
+
+/* a phone has no Ctrl K to show */
+@media (pointer: coarse) {
+  #keyhint,
+  .pal-foot {
+    display: none;
+  }
+}
+
+/* on a phone the card is a short sheet: the first links, and «Open the page» stays in reach */
+@media (max-width: 640px) {
+  .links .nb:nth-child(n + 5) {
+    display: none;
   }
 }

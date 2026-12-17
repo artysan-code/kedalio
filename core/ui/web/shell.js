@@ -195,7 +195,19 @@
     pv.replaceChildren();
     const meta = [info.area, info.updated ? t("shell.pv.updated", day(info.updated)) : ""].filter(Boolean).join(" · ");
     pv.append(el("p", "meta", meta), el("h2", "", info.title || (h && h.title) || path));
-    if (h && h.snippet && h.snippet.length) pv.append(snippet(el("p", "snip"), h.snippet));
+    const sn = el("p", "snip");
+    pv.append(sn);
+    if (h && h.snippet && h.snippet.length) snippet(sn, h.snippet);
+    else {
+      // the start of the page, read once when the card opens: the engine has only titles
+      const mine = path;
+      getJSON("/map/preview?path=" + encodeURIComponent(path))
+        .then((d) => {
+          if (pv.dataset.path === mine && d && d.status === "ready" && d.excerpt) sn.textContent = d.excerpt;
+          else if (!sn.textContent) sn.remove();
+        })
+        .catch(() => sn.remove());
+    }
     const ns = info.neighbours || [];
     pv.append(el("h3", "", t("shell.pv.links") + " · " + ns.length));
     const ls = el("div", "links");
