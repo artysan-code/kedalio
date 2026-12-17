@@ -24,7 +24,7 @@
 <script src="{{.Base}}/static/map3d.js" defer></script>{{end}}
 <script src="{{.Base}}/static/shell.js" defer></script>
 </head>
-<body class="shell{{if ne .Shell.Map "ready"}} nomap{{end}}{{if eq .Shell.Mode "map"}} map{{end}}" data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}" data-mode="{{.Shell.Mode}}" data-map="{{.Shell.Map}}" data-pages="{{.Shell.Pages}}" data-key="{{.Shell.Key}}" data-few="{{.Shell.Few}}" data-nolinks="{{.Shell.NoLinks}}">
+<body class="shell{{if ne .Shell.Map "ready"}} nomap{{end}}{{if eq .Shell.Mode "map"}} map{{end}}" data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}" data-mode="{{.Shell.Mode}}" data-map="{{.Shell.Map}}" data-pages="{{.Shell.Pages}}" data-key="{{.Shell.Key}}" data-few="{{.Shell.Few}}" data-nolinks="{{.Shell.NoLinks}}"{{with .Shell.AIModel}} data-ai="{{.}}"{{end}}>
 <a class="skip" href="#q">{{.L.T "skip"}}</a>
 {{if eq .Shell.Map "ready"}}<canvas id="map" tabindex="-1" role="application" aria-label="{{.L.T "shell.canvas"}}"></canvas>
 <button type="button" id="scrim" tabindex="-1" aria-label="{{.L.T "shell.scrim"}}"></button>{{end}}
@@ -49,6 +49,7 @@
 {{if .Shell.UnChip}}<a class="chip-link" href="{{.Base}}/unanswered">{{.L.T "nav.unanswered"}}{{if .Home.UnansweredN}} <b>{{.Home.UnansweredN}}</b>{{end}}</a>{{end}}
 <a class="chip-link" href="{{.Base}}/pages">{{.L.T "nav.pages"}}</a>
 <a class="chip-link" href="{{.Base}}/activity">{{.L.T "nav.activity"}}</a>
+<a class="chip-link" href="{{.Base}}/ai/settings">{{if .Shell.AIModel}}{{.L.T "ai.chip.on" .Shell.AIModel}}{{else}}{{.L.T "ai.chip"}}{{end}}</a>
 </nav>
 <section id="answer" aria-live="polite"></section>{{end}}
 </main>

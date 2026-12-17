@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"kedalio/core/ui/ai"
 )
 
 const (
@@ -31,6 +33,11 @@ type Options struct {
 	Lang string
 	// Listen is a loopback address, "127.0.0.1:0" when empty: the system picks a free port.
 	Listen string
+	// AI holds the owner's model key and settings (ADR 0012); nil: a store that lives in memory for this run.
+	AI *ai.Store
+	// Memory names the memory the page reads, "data:<folder>" or "server:<address>": consent to send pages out is
+	// given for one memory at a time.
+	Memory string
 }
 
 // Server is the page's web server: loopback only, a secret per start, every screen a fixed read of the core (ADR 0010).
@@ -45,6 +52,10 @@ type Server struct {
 	ln       net.Listener
 	srv      *http.Server
 	host     string // the only Host header that is accepted, with its port
+
+	ai     *ai.Store
+	memory string
+	ans    answerState
 
 	session string // the secret in the path of every screen: /s/<session>/
 	base    string // "/s/" + session, the front of every link the page makes
@@ -85,7 +96,11 @@ func New(o Options) (*Server, error) {
 		ln.Close()
 		return nil, errors.New("-listen resolved to an address that is not loopback: the page is for this computer only")
 	}
-	s := &Server{hub: o.Hub, lang: codeOf(o.Lang), now: time.Now, ln: ln, key: secret(), keyUntil: time.Now().Add(keyLife), session: secret(), host: ln.Addr().String()}
+	store := o.AI
+	if store == nil {
+		store = ai.OpenStore(nil, "", "", "")
+	}
+	s := &Server{ai: store, memory: o.Memory, hub: o.Hub, lang: codeOf(o.Lang), now: time.Now, ln: ln, key: secret(), keyUntil: time.Now().Add(keyLife), session: secret(), host: ln.Addr().String()}
 	s.base = "/s/" + s.session
 	if host == "localhost" {
 		s.host = net.JoinHostPort("localhost", portOf(ln.Addr()))
@@ -194,7 +209,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 		case http.MethodPost:
-			if !launch && !strings.HasSuffix(r.URL.Path, "/signin") {
+			if !launch && !strings.HasSuffix(r.URL.Path, "/signin") && !s.aiRoute(r.URL.Path) {
 				deny(w, http.StatusMethodNotAllowed)
 				return
 			}
@@ -235,6 +250,12 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 		return origin == "http://"+s.host
 	}
 	return origin == "" || origin == "http://"+s.host
+}
+
+// aiRoute is whether p is exactly one of the two POST routes of the model, under the secret path: matched whole, not by
+// suffix.
+func (s *Server) aiRoute(p string) bool {
+	return p == s.base+"/ai/settings" || p == s.base+"/ai/answer"
 }
 
 func deny(w http.ResponseWriter, code int) {

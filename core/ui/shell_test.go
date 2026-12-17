@@ -32,12 +32,14 @@ func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
 		t.Errorf("inline style or script")
 	}
 	// the other screens are text on one line: Due, Unanswered, Pages, Activity; the Map and the list are not among them
-	if n := strings.Count(b, `class="chip-link"`); n < 2 || n > 4 || strings.Contains(b, `id="chip-map"`) || strings.Contains(b, `id="chip-list"`) ||
+	if n := strings.Count(b, `class="chip-link"`); n < 2 || n > 5 || strings.Contains(b, `id="chip-map"`) || strings.Contains(b, `id="chip-list"`) ||
 		strings.Contains(b, `id="mapbar"`) || strings.Contains(b, `id="btn-ask"`) || strings.Contains(b, "basic answer") {
 		t.Errorf("too many commands under the question: %d links", n)
 	}
-	for _, gone := range []string{"map.js", "map-worker.js", "map.css", "model", "provider"} {
-		if strings.Contains(b, "/"+gone) || (gone == "model" && strings.Contains(strings.ToLower(b), "model")) {
+	for _, gone := range []string{"map.js", "map-worker.js", "map.css", "provider"} {
+		// ADR 0012 adds one chip to the settings of the answers from a model (its word «model» is there); a model picker
+		// or a provider is never on this screen: they are in the settings
+		if strings.Contains(b, "/"+gone) || (gone == "provider" && strings.Contains(strings.ToLower(b), "provider")) || strings.Contains(b, "<select") {
 			t.Errorf("%q has no place in the first screen", gone)
 		}
 	}

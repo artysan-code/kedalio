@@ -1,0 +1,33 @@
+{{/* The settings of the answers from a model (ADR 0012, ai_words.go, ai.js). Every word is here; the script posts the form. */}}
+{{define "ai"}}<section class="ai" id="ai" data-on="{{.AI.On}}" data-env="{{.AI.Env}}" data-agreed="{{.AI.Agreed}}">
+<p>{{.L.T "ai.intro"}}</p>
+{{if .AI.Env}}<p class="why">{{.L.T "ai.store.env"}}</p>{{end}}
+<form id="ai-form" autocomplete="off">
+<p><label for="ai-provider">{{.L.T "ai.provider"}}</label>
+<select id="ai-provider" name="provider"{{if .AI.Env}} disabled{{end}}>{{if not .AI.On}}<option value="" selected></option>{{end}}{{range .AI.Providers}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Label}}</option>{{end}}</select></p>
+<p id="ai-base-row"{{if not .AI.Compatible}} hidden{{end}}><label for="ai-base">{{.L.T "ai.base"}}</label>
+<input id="ai-base" name="base_url" type="text" maxlength="300" spellcheck="false" value="{{.AI.BaseURL}}"{{if .AI.Env}} disabled{{end}}>
+<label class="inline"><input id="ai-localnet" type="checkbox"{{if .AI.LocalNet}} checked{{end}}{{if .AI.Env}} disabled{{end}}> {{.L.T "ai.localnet"}}</label></p>
+<p><label for="ai-key">{{.L.T "ai.key"}}</label>
+<input id="ai-key" name="key" type="password" maxlength="4096" spellcheck="false" autocomplete="off"{{if .AI.Env}} disabled{{end}}>
+<span class="why" id="ai-key-note">{{if .AI.HasKey}}{{if .AI.Last4}}{{.L.T "ai.key.have" .AI.Last4}}{{end}}{{else}}{{.L.T "ai.key.empty"}}{{end}}</span></p>
+<p><label for="ai-model">{{.L.T "ai.model"}}</label>
+<input id="ai-model" name="model" type="text" maxlength="200" spellcheck="false" list="ai-models" value="{{.AI.Model}}">
+<datalist id="ai-models"></datalist>
+<button type="button" id="ai-list" class="ghost">{{.L.T "ai.models"}}</button></p>
+<p><button type="submit" id="ai-save">{{.L.T "ai.save"}}</button>
+{{if and .AI.On (not .AI.Env)}}<button type="button" id="ai-remove" class="ghost">{{.L.T "ai.remove"}}</button>{{end}}</p>
+</form>
+<p class="why">{{if .AI.Env}}{{else if .AI.Durable}}{{.L.T "ai.store.keychain"}}{{else}}{{.L.T "ai.store.memory"}}{{end}}</p>
+{{if .AI.On}}<section id="ai-consent">
+<h2>{{.L.T "ai.consent.head"}}</h2>
+<p>{{.AI.Consent}}</p>
+{{if .AI.Agreed}}<p class="note" role="status">{{.L.T "ai.agreed"}}</p>{{else}}<p><button type="button" id="ai-agree">{{.L.T "ai.agree"}}</button></p>{{end}}
+{{if and .AI.Agreed (not .AI.Model)}}<p class="why">{{.L.T "ai.needmodel"}}</p>{{end}}
+</section>{{end}}
+<p id="ai-status" role="status" aria-live="polite"></p>
+<section id="ai-sent"><h2>{{.L.T "ai.sent"}}</h2>
+{{if .AI.Sent}}<ul class="facts">{{range .AI.Sent}}<li><p>{{.Row}}</p></li>{{end}}</ul>{{else}}<p class="why">{{.L.T "ai.sent.none"}}</p>{{end}}
+</section>
+<div id="ai-words" hidden>{{range aiwords .L}}<span data-k="{{.K}}">{{.V}}</span>{{end}}</div>
+</section>{{end}}

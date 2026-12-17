@@ -161,6 +161,9 @@ type Found struct {
 	Document   string `json:"document,omitempty"`
 	Collection string `json:"collection,omitempty"`
 	Origin     string `json:"origin,omitempty"`
+	// Text is what a model may be given for this page: the page whole when it is short, else its passages. Only Recall
+	// fills it, and it is never sent to the browser as it is.
+	Text string `json:"-"`
 }
 
 // Search is memory_recall in search mode: by words (and by meaning when the core has an embeddings server).
@@ -235,6 +238,11 @@ func (r *Reader) Recall(ctx context.Context, q string) ([]Found, error) {
 		if strings.TrimSpace(f.Excerpt) == "" {
 			f.Excerpt = bodyWindow(p.Body, re, recallWindow)
 		}
+		var texts []string
+		for _, ps := range p.Passages {
+			texts = append(texts, ps.Text)
+		}
+		f.Text = answerText(p.Body, p.Title, texts)
 		found = append(found, f)
 	}
 	return found, nil

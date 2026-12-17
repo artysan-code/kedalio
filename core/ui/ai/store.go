@@ -350,4 +350,3 @@ func (s *Store) persist(old, e *entry) error {
 	}
 	return nil
 }
-

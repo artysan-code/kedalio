@@ -14,6 +14,7 @@
 <script src="{{.Base}}/static/app.js" defer></script>
 <script src="{{.Base}}/static/shell.js" defer></script>
 {{if eq .Screen "pages"}}<script src="{{.Base}}/static/pages.js" defer></script>{{end}}
+{{if eq .Screen "ai"}}<script src="{{.Base}}/static/ai.js" defer></script>{{end}}
 </head>
 <body data-screen="{{.Screen}}" data-state="{{.Status}}" data-base="{{.Base}}">
 <a class="skip" href="#main">{{.L.T "skip"}}</a>
@@ -70,7 +71,8 @@
 {{else if eq .Screen "due"}}{{template "due" .}}
 {{else if eq .Screen "unanswered"}}{{template "unanswered" .}}
 {{else if eq .Screen "activity"}}{{template "activity" .}}
-{{else if eq .Screen "pages"}}{{template "pages" .}}{{end}}{{end}}
+{{else if eq .Screen "pages"}}{{template "pages" .}}
+{{else if eq .Screen "ai"}}{{template "ai" .}}{{end}}{{end}}
 
 {{define "searchform"}}<form class="find" method="get" action="{{.Base}}/search" role="search"><label class="field">{{template "icon-search"}}<span class="sr">{{.L.T "search.label"}}</span><input id="q" type="search" name="q" value="{{.Q}}" maxlength="300" placeholder="{{.L.T "search.label"}}" required></label><button class="btn primary">{{.L.T "search.button"}}</button></form>{{end}}
 

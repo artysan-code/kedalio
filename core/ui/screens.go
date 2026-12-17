@@ -112,15 +112,17 @@ type view struct {
 
 	Pages pagesView // the screen of the list of pages, sortable (pages.go)
 	Shell shellView // the first screen and the Map around the canvas (shell.go)
+	AI    aiView    // the settings of the answers from a model (ai_words.go)
 }
 
 var tmpl = template.Must(template.New("pages").Funcs(template.FuncMap{
-	"links":  func(v *view, l []Link) linksView { return linksView{v.Base, v.L, l} },
-	"hl":     highlight,
-	"folder": areaOf,
-	"who":    func(l *loc, by string) string { n, _ := whoIs(l, by); return n },
-	"pretty": prettyPath,
-	"words":  words,
+	"links":   func(v *view, l []Link) linksView { return linksView{v.Base, v.L, l} },
+	"hl":      highlight,
+	"folder":  areaOf,
+	"who":     func(l *loc, by string) string { n, _ := whoIs(l, by); return n },
+	"pretty":  prettyPath,
+	"words":   words,
+	"aiwords": aiFormWords,
 }).ParseFS(pagesFS, "web/*.html"))
 
 // screens is the handler of everything under the secret path.
@@ -144,6 +146,9 @@ func (s *Server) screens() http.Handler {
 	m.HandleFunc("GET /neighbors.json", s.jsonScreen(s.neighborsJSON))
 	m.HandleFunc("GET /state.json", s.stateJSON)
 	m.HandleFunc("POST /signin", s.signin)
+	m.HandleFunc("GET /ai/settings", s.screen("ai", "t.ai", s.aiFill))
+	m.HandleFunc("POST /ai/settings", s.settings)
+	m.HandleFunc("POST /ai/answer", s.answer)
 	return m
 }
 

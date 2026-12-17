@@ -54,6 +54,9 @@ type shellView struct {
 	More         int // pages the list does not show
 	DueChip      bool
 	UnChip       bool
+	// AIModel is the model that answers the chat, when the owner turned it on for this memory; empty: the plain chat.
+	AIModel string
+	AIChip  string // the words of the chip that leads to the settings
 }
 
 type mapLink struct{ Href, Title string }
@@ -105,6 +108,9 @@ func (s *Server) shellFill(mode string) func(context.Context, *Reader, *http.Req
 		sh := &v.Shell
 		sh.Mode = mode
 		sh.DueChip = mode == "chat" && v.Home.ShowDue && v.Home.DueStatus == "" && v.Home.Due != nil
+		if st := s.aiState(v.L); st["ready"] == true {
+			sh.AIModel, _ = st["model"].(string)
+		}
 		sh.UnChip = mode == "chat" && v.Home.ShowUnanswered && v.Home.UnStatus == ""
 
 		// the Map is not worth a wait: a core that is slow to answer the graph still lets the question in at once
@@ -222,7 +228,7 @@ func titleOr(title, path string) string {
 // words are the texts the script needs, carried by the page: the script never has its own.
 func words(l *loc) []mapWord {
 	out := make([]mapWord, 0, len(shellJSKeys))
-	for _, k := range shellJSKeys {
+	for _, k := range append(append([]string{}, shellJSKeys...), aiJSKeys...) {
 		out = append(out, mapWord{k, l.T(k)})
 	}
 	return out
@@ -257,30 +263,35 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, "", err
 		}
-		l := s.loc(Snapshot{Reader: rd})
-		hits := []askHit{}
-		for _, x := range f {
-			if x.Path == "" || isSystemPage(x.Path) {
-				continue // a document of a collection has no page to open here
-			}
-			h := askHit{Path: x.Path, Href: s.pageLink(x.Path), Title: titleOr(x.Title, x.Path), Area: s.areaLabel(l, mapAreaOf(x.Path))}
-			if x.Updated != "" {
-				h.When = l.Date(x.Updated)
-			}
-			if sp := highlight(h.Title, q); hasMark(sp) {
-				for _, p := range sp {
-					h.TitleMarks = append(h.TitleMarks, askSpan{p.Text, p.Mark})
-				}
-			}
-			if ex := clipRunes(cleanPassage(x.Excerpt, x.Title), askExcerpt); ex != "" {
-				for _, sp := range highlight(ex, q) {
-					h.Snippet = append(h.Snippet, askSpan{sp.Text, sp.Mark})
-				}
-			}
-			hits = append(hits, h)
-		}
+		hits := s.hitsOf(s.loc(Snapshot{Reader: rd}), f, q)
 		return map[string]any{"q": q, "count": len(hits), "hits": hits}, "", nil
 	})(w, r)
+}
+
+// hitsOf is the pages a recall found as the chat shows them: each with its passage, the searched words marked.
+func (s *Server) hitsOf(l *loc, f []Found, q string) []askHit {
+	hits := []askHit{}
+	for _, x := range f {
+		if x.Path == "" || isSystemPage(x.Path) {
+			continue // a document of a collection has no page to open here
+		}
+		h := askHit{Path: x.Path, Href: s.pageLink(x.Path), Title: titleOr(x.Title, x.Path), Area: s.areaLabel(l, mapAreaOf(x.Path))}
+		if x.Updated != "" {
+			h.When = l.Date(x.Updated)
+		}
+		if sp := highlight(h.Title, q); hasMark(sp) {
+			for _, p := range sp {
+				h.TitleMarks = append(h.TitleMarks, askSpan{p.Text, p.Mark})
+			}
+		}
+		if ex := clipRunes(cleanPassage(x.Excerpt, x.Title), askExcerpt); ex != "" {
+			for _, sp := range highlight(ex, q) {
+				h.Snippet = append(h.Snippet, askSpan{sp.Text, sp.Mark})
+			}
+		}
+		hits = append(hits, h)
+	}
+	return hits
 }
 
 const previewExcerpt = 280
