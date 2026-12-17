@@ -15,7 +15,7 @@ uniform vec2 uVpx;
 uniform vec3 uTint[10];
 uniform float uMix, uBlur, uBase, uFocal, uFocusD, uDpr;
 out vec2 vC;
-out float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth;
+out float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth, vW;
 out vec3 vTint;
 void main() {
   vec4 cp = uVP * vec4(mix(i_a, i_b, uMix), 1.0);
@@ -36,13 +36,14 @@ void main() {
   gl_Position = vec4(cp.xy + off * 2.0 / uVpx * w, cp.z, w);
   vC = a_c * ext; vExt = ext; vSoft = soft; vFound = i_dyn.y; vEmph = emph; vFar = far;
   vLive = i_dyn.z; vKind = i_dyn.w; vPx = rad;
+  vW = i_meta.x;
   vDepth = smoothstep(uFocusD * 0.6, uFocusD * 1.4, w);
   vTint = uTint[int(i_meta.y + 0.5)];
 }`;
   const PT_FS = `#version 300 es
 precision mediump float;
 in vec2 vC;
-in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth;
+in float vExt, vSoft, vFound, vEmph, vFar, vLive, vKind, vPx, vDepth, vW;
 in vec3 vTint;
 uniform vec3 uAcc, uRead, uWrite;
 uniform float uPulse, uMotion, uSat;
@@ -59,15 +60,15 @@ void main() {
   float sel = clamp(vEmph - 1.0, 0.0, 1.0);
   float edgeFade = 1.0 - smoothstep(vExt - 0.6, vExt, dr);
   // a pale wide glow in the area's own colour: neighbours' glows merge into one soft cloud over the group
-  float halo = vFound * exp(-pow(max(dr - 0.7, 0.0) / (vExt * 0.38), 2.0)) * 0.26;
+  float halo = vFound * exp(-pow(max(dr - 0.7, 0.0) / (vExt * 0.38), 2.0)) * 0.34 + vFound * exp(-pow(dr / (vExt * 0.95), 2.0)) * 0.12;
   float ring = vFound * exp(-pow((dr - (1.0 + uPulse * 3.4)) * 0.9, 2.0)) * (1.0 - uPulse) * 0.22 * uMotion;
   float live = vLive * (exp(-pow((dr - (1.0 + (1.0 - vLive) * 2.4 * uMotion)) * 1.5, 2.0)) * 0.75 + exp(-max(dr - 1.0, 0.0) * 1.6) * 0.25);
   float selRing = sel * exp(-pow((dr - 1.9) * 4.0, 2.0)) * 0.9;
   float a = core * mix(1.0, 0.2, clamp(-vEmph, 0.0, 1.0)) + (halo + ring + selRing) * edgeFade;
   a *= mix(1.0, 0.1, vFar);
-  a *= 1.0 - 0.45 * vDepth; // farther points are paler as well as smaller
+  a *= mix(0.68, 1.0, vW) * (1.0 - 0.45 * vDepth); // farther points are paler as well as smaller
   // behind the chat the colours go to a calm grey; they come back as the Map comes into focus
-  vec3 tint = mix(vec3(dot(vTint, vec3(0.299, 0.587, 0.114))), vTint, max(uSat, vFound));
+  vec3 tint = mix(vec3(dot(vTint, vec3(0.299, 0.587, 0.114))), vTint, max(uSat, vFound) * mix(0.4, 1.0, vW));
   vec3 col = mix(tint, uAcc, lit * 0.5);
   vec3 ringCol = mix(col, uAcc, clamp(sel, 0.0, 1.0));
   vec3 liveCol = vKind > 0.5 ? uWrite : uRead;

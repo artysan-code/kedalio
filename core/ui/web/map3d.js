@@ -492,7 +492,13 @@
     const readC = new Float32Array(3), writeC = new Float32Array(3);
     function applyTheme() {
       const th = THEME[theme];
-      PALETTE[theme].forEach((h, i) => tints.set(rgb(h), i * 3));
+      // calmer than the picked colours: a share of grey, a little darker on the dark ground (still told apart by the label)
+      const calm = theme === "dark" ? 0.36 : 0.3, dim = theme === "dark" ? 0.9 : 1;
+      PALETTE[theme].forEach((h, i) => {
+        const c = rgb(h), l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+        tints.set(c.map((v) => (v + (l - v) * calm) * dim), i * 3);
+      });
+      fr.base = fr.base0 * (theme === "dark" ? 0.82 : 1);
       fgC.set(rgb(th.fg));
       accC.set(rgb(th.acc));
       readC.set(rgb(th.read));
@@ -510,11 +516,13 @@
       focusD: 2,
       focal: 1,
       base: 0.0075 * clamp(Math.pow(600 / Math.max(n, 1), 0.25), 0.35, 2.2),
+      base0: 0.0075 * clamp(Math.pow(600 / Math.max(n, 1), 0.25), 0.35, 2.2),
       dpr: 1,
       pulse: 1,
       motion: 1,
       sat: 1,
     };
+    let fitS = 1, fitX = 0, fitY = 0; // the picture's own fit on the free part of the screen (see refit)
     let fBlend = 0, foundIdx = []; // the camera leans slowly toward the group the search lit
     let cssW = 1, cssH = 1, dpr = 1;
     let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, stretchY = 1, driftT = 0, selBlend = 0;
@@ -597,14 +605,63 @@
       camY = ty + dd * Math.sin(pt);
       camZ = tz + dd * cp * Math.cos(yw);
       perspective(proj, FOV, cssW / cssH, 0.05, 40);
-      proj[0] *= stretch;
-      proj[5] *= stretchY;
+      // the fit on the free part of the screen, as much as the Map is in focus
+      const fk = clamp((focusP - 0.5) * 2, 0, 1), sE = 1 + (fitS - 1) * fk;
+      proj[0] *= stretch * sE;
+      proj[5] *= stretchY * sE;
+      proj[8] = -fitX * fk;
+      proj[9] = -fitY * fk;
       lookAt(view, camX, camY, camZ, tx, ty, tz);
       mul(vp, proj, view);
       fr.focusD = dd;
       fr.blur = 1 - p;
       fr.sat = 0.2 + 0.62 * p * p;
       camDirty = false;
+    }
+
+    // Keep every point inside the free part of the screen: the whole cloud, a margin of ~8%, clear of the top bar, the
+    // bottom line and, with a page chosen, the card. The box of the projected points is measured and the picture's own
+    // scale and shift are moved toward the fit a little at a time, so the drift does not pump the camera.
+    function refit(dt) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, any = false;
+      for (let i = 0; i < n; i++) {
+        dispPos(i);
+        if (!project(posAt[0], posAt[1], posAt[2])) continue;
+        any = true;
+        if (pr[0] < x0) x0 = pr[0];
+        if (pr[0] > x1) x1 = pr[0];
+        if (pr[1] < y0) y0 = pr[1];
+        if (pr[1] > y1) y1 = pr[1];
+      }
+      if (!any) return;
+      const wide = cssW >= 900, tall = cssW < cssH;
+      const mx = Math.max(0.085 * cssW, 14), my = Math.max(0.085 * cssH, 14);
+      const sb = sel >= 0 ? selBlend : 0;
+      const L = mx, R = cssW - mx - (wide ? 400 * sb : 0);
+      const T = Math.max(my, 68);
+      const B = cssH - Math.max(my, tall ? 92 : 72) - (tall ? cssH * 0.46 * sb : 0);
+      const bw = Math.max(x1 - x0, 1), bh = Math.max(y1 - y0, 1);
+      const k = Math.min((R - L) / bw, (B - T) / bh);
+      if (!(k > 0) || !isFinite(k)) return;
+      // the box centre moves to the middle of the free part; screen px → clip units
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, fx = (L + R) / 2, fy = (T + B) / 2;
+      const kk = clamp(k, 0.5, 2);
+      const fkk = clamp((focusP - 0.5) * 2, 0.5, 1);
+      const r = reduced ? 1 : 1 - Math.exp(-dt * 3.2);
+      const sE = 1 + (fitS - 1) * fkk;
+      const sNew = sE * (1 + (kk - 1) * r);
+      const dx = ((fx - cx) / cssW) * 2 * r, dy = -((fy - cy) / cssH) * 2 * r;
+      const kS = sNew / sE;
+      // ndc' = kS * ndc + shift; the stored offset follows the same law
+      const nx = kS * (fitX * fkk) + dx - (kS - 1) * ((cx / cssW) * 2 - 1);
+      const ny = kS * (fitY * fkk) + dy - (kS - 1) * (1 - (cy / cssH) * 2);
+      if (Math.abs(sNew - sE) > 1e-4 || Math.abs(nx - fitX * fkk) > 1e-4 || Math.abs(ny - fitY * fkk) > 1e-4) {
+        fitS = 1 + (sNew - 1) / fkk;
+        fitX = nx / fkk;
+        fitY = ny / fkk;
+        camDirty = true;
+        labelsDirty = true;
+      }
     }
 
     // the displayed position of a point (the shader mixes the two layouts the same way)
@@ -811,6 +868,7 @@
         s.borderRadius = "10px";
         s.padding = "2px 8px";
         s.textShadow = "none";
+        s.boxShadow = theme === "dark" ? "none" : "0 0 0 1px rgba(0,0,0,0.07), 0 1px 5px rgba(0,0,0,0.09)";
         s.backdropFilter = "blur(6px)";
         s.webkitBackdropFilter = "blur(6px)";
         L.dot.style.display = "none";
@@ -964,6 +1022,7 @@
         }
       }
       if (camDirty) updateCamera();
+      if (focusP > 0.5 && n > 0) refit(dt);
       fr.pulse = reduced ? 1 : clamp((now - hT0) / 1500, 0, 1);
       fr.motion = reduced ? 0 : 1;
       renderer.draw(fr);
