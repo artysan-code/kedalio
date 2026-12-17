@@ -13,11 +13,7 @@
     "exclude": [
       ".archive/",
       ".claude/",
-      "LICENSE",
-      "core/ui/web/pages.html",
-      "core/ui/web/shell.html",
-      "core/ui/web/tokens.css",
-      "core/ui/web/components.css"
+      "LICENSE"
     ]
   },
   "lint": {

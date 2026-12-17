@@ -44,8 +44,7 @@ changing the repository's visibility, settings, environments or rulesets, deleti
   `example.com` and `alice`. What belongs to an installation is data on its server.
 - Secrets never in `.env`, a config file, a command-line argument, a fixture, a log or a tool result; the core reads
   `KEDALIO_CORE_TOKEN`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY` from the environment. Never `wrangler login`. Code that
-  handles a secret masks it everywhere. One exception: a user's own model-provider key may live in the system keychain
-  ([0012](docs/adr/0012-answers-from-a-model.md)), never in a file.
+  handles a secret masks it everywhere.
 - `gofmt`, `go vet`, `staticcheck` are the gate's (`scripts/go.sh`); tooling TypeScript is Deno, strict. Comments say
   why; no speculative code.
 

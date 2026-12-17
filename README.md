@@ -297,7 +297,6 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
 `kedalio-core audit [-data dir] [-cap n] [-json]` (orphans, broken links, long pages, pages with no opening sentence or last written by someone else than you, empty collections, documents no page cites; paths only, never text; a client gets the numbers and the audits that read no page text with `memory_list` `what=stats`),
 `kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` (read your memory in a terminal, read only: [docs/browse.md](docs/browse.md)),
-`kedalio-core ui [-data dir | -server https://host]` (the same in a browser, on this computer or on your server, with who wrote each line and live activity: [docs/ui.md](docs/ui.md)),
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
 text: keep it as you keep the data),

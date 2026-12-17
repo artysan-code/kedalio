@@ -1,6 +1,7 @@
 # 0012 — Answers from a model: the owner's API key in `kedalio-core ui`
 
-- Status: accepted (criticised by three independent reviewers before any code; their findings changed sections 1, 3,
+- Status: withdrawn on 2026-12-17, not built in a release: the page it extends was removed (the code stays on branch
+  `feat/ai-answers`). Before that, accepted (criticised by three independent reviewers before any code; their findings changed sections 1, 3,
   4, 5 and 6, and a reading by a model of another family added the cases in 1, 2, 4 and 5; the owner chose the
   keychain for the key, every found page, and two wire formats)
 - Date: 2026-12-17

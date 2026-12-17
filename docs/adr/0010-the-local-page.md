@@ -1,6 +1,7 @@
 # 0010 — The local page: how `kedalio-core ui` speaks MCP, holds a token and defends loopback
 
-- Status: accepted (criticised by an independent reviewer before any code; its four high findings changed sections 2 and 4)
+- Status: withdrawn on 2026-12-17: the owner removed `kedalio-core ui` from the product after 1.9.0 (not mature enough
+  to keep an app yet). Kept as history; before it, accepted after an independent reviewer's critique.
 - Date: 2026-12-16
 - Builds on [0009](0009-a-memory-that-learns.md) (Sight) and [0008](0008-access-scopes-and-step-up.md) (scopes). It
   changes nothing in them and adds no route, port or table to the server.

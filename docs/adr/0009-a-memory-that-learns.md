@@ -15,7 +15,8 @@ nothing and runs no model. Within that line it grows in four directions, each sh
    page without them is as valid as before. The core keeps a log of what was read and written, without the content; the
    text of a question is kept only when the memory had no answer, masked, for a limited time, and the owner can turn it
    off.
-2. **Sight.** `kedalio-core ui` serves a page on the loopback of the owner's computer. It is a client like any other: it
+2. **Sight** (withdrawn on 2026-12-17 with [0010](0010-the-local-page.md): the page shipped in 1.8.0 and 1.9.0 and was
+   then removed). `kedalio-core ui` serves a page on the loopback of the owner's computer. It is a client like any other: it
    speaks MCP to a local core over stdio or to a server's `/mcp` after the normal sign-in. A server gets no new public
    route for it. It reads first; editing comes later, with the same `base_rev` check as any client.
 3. **Know-how.** What an assistant learns while working may become a page of its own area (`skills`), outside the

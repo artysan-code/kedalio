@@ -2,7 +2,7 @@
 
 Kedalio is one Go program, `core/cmd/kedalio-core`, and one encrypted SQLite database. It gives its owner's agents a
 memory, a task list and a list of projects through one MCP connector. Nothing else runs: there is no app and no second
-service (`kedalio-core ui` is a page on the owner's own computer, [0009](adr/0009-a-memory-that-learns.md), [0010](adr/0010-the-local-page.md)). The decisions are [0005](adr/0005-memory-and-tasks.md), [0006](adr/0006-public-release.md) and, for where it
+service. The decisions are [0005](adr/0005-memory-and-tasks.md), [0006](adr/0006-public-release.md) and, for where it
 goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept as history.
 
 ## The pieces
@@ -12,7 +12,6 @@ goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept 
 | `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).             |
 | `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                     |
 | `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                  |
-| `core/ui`       | `kedalio-core ui`: a read-only page on the owner's computer, a client of a local `stdio` core or a server's `/mcp`.     |
 | `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                   |
 | `core/identity` | OAuth for MCP clients (discovery, registration, token) and the approval of new clients by code (a passkey is optional). |
 | `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                             |
@@ -189,7 +188,7 @@ characters, cleared after `days` days. Rows go after 90 days or beyond 50,000. T
 its backups. Recording is a bounded queue written in batches by one goroutine and dropped when full: it never slows or fails a
 call. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
 upkeep, named tokens and narrower scopes are refused). `what` `graph`, the pages and resolved links as compact arrays, read in one pass
-for the local page's map, is open to the owner and to every local client at any scope, read included (it shows nothing a read
+by a client that draws the whole memory, is open to the owner and to every local client at any scope, read included (it shows nothing a read
 client cannot read page by page); cloud clients, the upkeep and named tokens are refused. The log is set with `settings_set` key `activity`
 (`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
 and the offline commands run without a log and write nothing.

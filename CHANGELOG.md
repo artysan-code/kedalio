@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Upgrading
+
+- `kedalio-core ui` is gone: the page in the browser was not ready to keep; read your memory with `kedalio-core browse` or your assistant.
+
 ## 1.9.0 (2026-12-17)
 
 In short: a new page to look at your memory, a question in front and a 3D map behind it; updating with one command; and a switch for two people who share one assistant account.
