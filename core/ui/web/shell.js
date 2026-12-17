@@ -25,12 +25,20 @@
   const mqReduce = matchMedia("(prefers-reduced-motion: reduce)");
   const mqDark = matchMedia("(prefers-color-scheme: dark)");
   // every call has an end: a server that does not answer is a failure after `ms`, not a wait without end
-  const getJSON = (path, ms = 15000) =>
-    fetch(base + path, {
+  // `cancel` is an optional signal of the caller's: a newer question ends the older one
+  const getJSON = (path, ms = 15000, cancel) => {
+    const sigs = [];
+    if (typeof AbortSignal.timeout === "function") sigs.push(AbortSignal.timeout(ms));
+    if (cancel) sigs.push(cancel);
+    const signal = sigs.length > 1 && typeof AbortSignal.any === "function"
+      ? AbortSignal.any(sigs)
+      : sigs[sigs.length - 1];
+    return fetch(base + path, {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
-      signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(ms) : undefined,
+      signal,
     }).then((r) => r.json());
+  };
 
   const chat = $("#main");
   const q = $("#q");
@@ -90,6 +98,8 @@
   // ---------- the answer: the pages found, with their passage ----------
   const answer = $("#answer");
   let asking = 0;
+  let askText = ""; // the question in flight, so that a held Enter does not send it again
+  let askCtl = null;
   function snippet(into, spans) {
     for (const s of spans || []) {
       if (s.m) into.append(el("mark", "", s.t));
@@ -100,15 +110,20 @@
   async function ask(text) {
     text = text.trim();
     if (!text || !answer) return;
+    if (askCtl && text === askText) return; // the same question is already on its way (a held Enter repeats)
+    if (askCtl) askCtl.abort();
+    const ctl = (askCtl = new AbortController());
+    askText = text;
     const n = ++asking;
     answer.replaceChildren(el("p", "none", t("shell.searching")));
     let d;
     try {
-      d = await getJSON("/ask?q=" + encodeURIComponent(text));
+      d = await getJSON("/ask?q=" + encodeURIComponent(text), 15000, ctl.signal);
     } catch {
       d = null;
     }
     if (n !== asking) return; // a newer question is on its way
+    askCtl = null;
     answer.replaceChildren();
     if (!d || d.status !== "ready") {
       answer.append(el("p", "none", d && d.message ? d.message : t("shell.found.fail")));
@@ -233,41 +248,6 @@
     body.classList.remove("list-open");
     list.classList.remove("open");
     chat.inert = mode === "map";
-    if (location.hash === "#maplist") history.replaceState(null, "", location.pathname + location.search);
-    if (listFrom && listFrom.focus) listFrom.focus({ preventScroll: true });
-    else if (q) q.focus({ preventScroll: true });
-  }
-  if (list) {
-    const fold = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    if (filter) {
-      filter.hidden = false;
-      const none = el("p", "none", t("shell.list.none"));
-      none.hidden = true;
-      list.append(none);
-      filter.addEventListener("input", () => {
-        const f = fold(filter.value.trim());
-        let any = false;
-        for (const d of list.querySelectorAll("details.area")) {
-          let n = 0;
-          for (const li of d.querySelectorAll("li")) {
-            const ok = !f || fold(li.textContent).includes(f);
-            li.hidden = !ok;
-            if (ok) n++;
-          }
-          d.hidden = n === 0;
-          if (f && n) d.open = true;
-          if (n) any = true;
-        }
-        none.hidden = any;
-      });
-    }
-    const close = $("#ml-close");
-    if (close) {
-      close.addEventListener("click", (e) => {
-        e.preventDefault();
-        closeList();
-      });
-    }
     if (location.hash === "#maplist") history.replaceState(null, "", location.pathname + location.search);
     if (listFrom && listFrom.focus) listFrom.focus({ preventScroll: true });
     else if (q) q.focus({ preventScroll: true });
@@ -438,7 +418,7 @@
     });
   }
 
-  // typing goes to the question, Esc steps back: the preview first, then the question
+  // typing goes to the question, Esc steps back: one Esc closes the preview and goes back to the question
   document.addEventListener("keydown", (e) => {
     if (e.defaultPrevented) return;
     const pal = $("#palette");
