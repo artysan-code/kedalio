@@ -198,3 +198,38 @@ func TestCallbackRoute(t *testing.T) {
 		t.Errorf("POST: %d", w.Code)
 	}
 }
+
+func TestOnReadyIsCalledWhenTheConnectionComesUp(t *testing.T) {
+	r := startCore(t)
+	called := make(chan struct{}, 2)
+	h := &Hub{state: Connecting, dial: func(ctx context.Context, h *Hub) (Caller, error) { return r.c, nil }, OnReady: func() { called <- struct{}{} }}
+	t.Cleanup(h.Close)
+	h.Start(context.Background())
+	select {
+	case <-called:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the terminal is not told that the sign-in worked")
+	}
+	if h.Snapshot().State != Ready {
+		t.Error(h.Snapshot().State)
+	}
+}
+
+func TestTheCallbackPageSaysHowToGoBack(t *testing.T) {
+	h := serverHub(t, "127.0.0.1:9")
+	p := newPage(t, h)
+	ch := make(chan *auth.AuthorizationResult, 1)
+	go func() {
+		r, _ := h.fetchCode(context.Background(), &auth.AuthorizationArgs{URL: "http://127.0.0.1:9/a?state=s9"})
+		ch <- r
+	}()
+	for i := 0; i < 100 && h.Snapshot().State != SigningIn; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cross := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+	w := p.do("GET", "/oauth/callback?code=c&state=s9", cross, "")
+	if b := w.Body.String(); !strings.Contains(b, "goes on by itself") || !strings.Contains(b, "close this tab") || strings.Contains(b, "/s/") {
+		t.Errorf("%q", b)
+	}
+	<-ch
+}

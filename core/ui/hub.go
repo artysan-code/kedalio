@@ -42,6 +42,9 @@ type Hub struct {
 	dial func(ctx context.Context, h *Hub) (Caller, error)
 	// open shows an address in the system browser.
 	open func(string) error
+	// OnReady is called, once per connection that comes up, in its own goroutine: the command says in the terminal that
+	// the sign-in worked.
+	OnReady func()
 	// redirect is the callback the sign-in comes back to, on the page's own listener.
 	redirect string
 	remote   bool
@@ -89,6 +92,9 @@ func NewServerHub(serverURL, bearer, version string, open func(string) error) (*
 	h.endpointHost, h.endpointScheme = mustHost(endpoint)
 	return h, nil
 }
+
+// Host is the server this hub talks to, for the words that name it; empty for a local core.
+func (h *Hub) Host() string { return h.endpointHost }
 
 // Code is the short code of this start, shown on the page and in the terminal.
 func (h *Hub) Code() string { return h.code }
@@ -164,6 +170,9 @@ func (h *Hub) run(ctx context.Context) {
 			}
 			h.reader, h.state, h.err, h.authURL, h.wasUp = r, Ready, nil, "", true
 			h.cancel = nil
+			if h.OnReady != nil {
+				go h.OnReady()
+			}
 			return
 		}
 	}

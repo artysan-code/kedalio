@@ -8,9 +8,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"kedalio/core/ui"
+	"kedalio/core/ui/ai"
 )
 
 // runUI is `kedalio-core ui`: a page on this computer that reads the memory, in the owner's browser, from the local
@@ -40,6 +43,12 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if *noOpen {
 		open = func(string) error { return errors.New("-no-open") }
 	}
+	// the owner's model key: from the environment (never stored, and gone from this process's environment before the local
+	// core is started) or from the system keychain; the key lives in this process, which the system is asked not to dump
+	ui.HardenProcess()
+	envKey, envProvider, envBase := ai.TakeEnv()
+	store := ai.OpenStore(ai.SystemKeychain(), envKey, envProvider, envBase)
+	memory := "server:" + *server
 	var hub *ui.Hub
 	if *server != "" {
 		var bearer string
@@ -50,7 +59,6 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			// the browser the page starts must not inherit it
 			os.Unsetenv(*bearerEnv)
 		}
-		ui.HardenProcess()
 		h, err := ui.NewServerHub(*server, bearer, version, func(addr string) error {
 			fmt.Fprintf(stderr, "Sign in to the server here (the page must say “Kedalio page %s”):\n  %s\n", hub.Code(), addr)
 			return open(addr)
@@ -59,14 +67,31 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		hub = h
+		if *bearerEnv == "" {
+			// the sign-in happens in another window: the terminal says when it worked and that this must keep running
+			host := h.Host()
+			h.OnReady = func() {
+				fmt.Fprintf(stderr, "Signed in to %s. Keep this running while you use the page; Ctrl-C to stop.\n", host)
+			}
+		}
 	} else {
 		exe, err := os.Executable()
 		if err != nil {
 			return err
 		}
 		hub = ui.NewLocalHub(exe, *data, version)
+		dir := *data
+		if dir == "" {
+			home, _ := os.UserHomeDir()
+			cfg, _ := os.UserConfigDir()
+			dir, _ = defaultDataDir(runtime.GOOS, home, cfg, os.Getenv("XDG_DATA_HOME"))
+		}
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+		memory = "data:" + dir
 	}
-	srv, err := ui.New(ui.Options{Hub: hub, Listen: *listen, Lang: *lang})
+	srv, err := ui.New(ui.Options{Hub: hub, Listen: *listen, Lang: *lang, AI: store, Memory: memory})
 	if err != nil {
 		return err
 	}

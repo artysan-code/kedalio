@@ -335,5 +335,5 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Kedalio</title><p>Signed in. You can close this tab and go back to the Kedalio page.")
+	fmt.Fprint(w, "<!doctype html><meta charset=utf-8><title>Kedalio</title><p>Signed in. You can close this tab now: the Kedalio page you started from, in your other tab or window, goes on by itself in a few seconds. If it does not, reload it.")
 }
