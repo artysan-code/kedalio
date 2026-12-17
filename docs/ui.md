@@ -43,6 +43,23 @@ says the same before you approve, because any program on your computer could ask
 - A sign-in that ends while the page is open (you revoked it) shows a «Sign in» button; nothing opens by itself.
 - A server older than 1.8.0 serves the search, the pages and the neighbours; the other screens say it is too old.
 
+## Answers from a model
+
+Off until you turn it on, in the chip under the question ("Answers from a model"). You give the API key of a provider
+(Anthropic, OpenAI, OpenRouter, Google AI Studio, or a "compatible" server whose address you type, a local model
+without a key included), pick a model from the list the key allows, and agree to the sentence that names the provider,
+its host and this memory. Then the chat shows, above the pages the memory finds, an answer the model writes from them,
+marked "written by <model> from these pages".
+
+- What leaves the computer: the question and, for up to 8 found pages, path, author and up to 1,500 characters of text
+  (6,000 in all). No page found, no call. The model has no tools. The answer is shown as text; `[[links]]` in it open
+  only pages that were sent.
+- The key: in the system keychain (macOS Keychain, Windows Credential Manager, Secret Service), else in the process
+  memory for this run, never in a file. `KEDALIO_AI_KEY` with `KEDALIO_AI_PROVIDER` (and `KEDALIO_AI_BASE_URL`) wins and
+  is never stored. Changing provider or host forgets the key.
+- Limits: 4,096 output tokens, one answer at a time, 30 an hour. Errors are one of a few fixed sentences; the provider's
+  own words are never shown. The rule is [0012](adr/0012-answers-from-a-model.md).
+
 ## Safe on a shared computer?
 
 The page listens on `127.0.0.1` only, answers nothing without a secret that changes at every start and is never in a

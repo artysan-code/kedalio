@@ -7,6 +7,14 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- `kedalio-core ui` can answer with a model, off until you turn it on: give your own API key (Anthropic, OpenAI, OpenRouter, Google AI Studio, or a server of your own) and choose a model, and the chat shows an answer written from the pages your memory finds, above the same pages. The key stays in your computer's keychain (or in memory for one run, never in a file), only the question and the pages found leave, and you agree once for each provider and memory.
+
+### Fixed
+
+- `kedalio-core ui` says in the terminal when the sign-in worked and that it must keep running, and the sign-in's last page says how to go back to the Kedalio page.
+
 ## 1.9.0 (2026-12-17)
 
 In short: a new page to look at your memory, a question in front and a 3D map behind it; updating with one command; and a switch for two people who share one assistant account.
