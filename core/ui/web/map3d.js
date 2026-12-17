@@ -525,8 +525,10 @@
     let fitS = 1, fitX = 0, fitY = 0; // the picture's own fit on the free part of the screen (see refit)
     let fBlend = 0, foundIdx = []; // the camera leans slowly toward the group the search lit
     let cssW = 1, cssH = 1, dpr = 1;
-    let yaw = 0.6, pitch = 0.22, zoom = 1, fit = 2.1, stretch = 1, stretchY = 1, driftT = 0, selBlend = 0;
+    const VIEW_YAW = 0.6, VIEW_PITCH = 0.22, TAU = Math.PI * 2;
+    let yaw = VIEW_YAW, pitch = VIEW_PITCH, zoom = 1, fit = 2.1, stretch = 1, stretchY = 1, driftT = 0, selBlend = 0;
     let focusP = 0, fFrom = 0, fTo = 0, fT0 = 0, fDur = 0, fAnim = false;
+    let vAnim = false, vT0 = 0, vDur = 0, vYaw0 = 0, vPitch0 = 0, vZoom0 = 1;
     let mixV = 1, slideT0 = 0, slideDur = 1400;
     let hT0 = -1e9; // when the last highlight was asked: one ring from then
     let dynAnim = false, labelsDirty = true, camDirty = true;
@@ -976,6 +978,18 @@
         camDirty = true;
         labelsDirty = true;
       }
+      if (vAnim) {
+        // the way back to the first view, turning the short way round, on the same curve as the focus move
+        const u = vDur > 0 ? (now - vT0) / vDur : 1;
+        const e = u >= 1 ? 1 : smooth(Math.max(u, 0));
+        const dy = ((((VIEW_YAW - vYaw0) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
+        yaw = vYaw0 + dy * e;
+        pitch = vPitch0 + (VIEW_PITCH - vPitch0) * e;
+        zoom = vZoom0 + (1 - vZoom0) * e;
+        if (u >= 1) vAnim = false;
+        camDirty = true;
+        labelsDirty = true;
+      }
       if (mixV < 1) {
         mixV = reduced ? 1 : Math.min(1, (now - slideT0) / slideDur);
         mixE = smooth(mixV);
@@ -1049,7 +1063,7 @@
       let fpsSum = 0;
       for (let i = 0; i < ringN; i++) fpsSum += ring[i];
       stats.fps = ringN > 4 && fpsSum > 0 ? Math.round((1000 * ringN) / fpsSum * 10) / 10 : stats.fps;
-      const hot = fAnim || mixV < 1 || dynAnim || liveList.length > 0 || drifting ||
+      const hot = fAnim || vAnim || mixV < 1 || dynAnim || liveList.length > 0 || drifting ||
         selBlend !== (sel >= 0 && focusP > 0.5 ? 1 : 0) || fBlend !== (foundIdx.length ? 1 : 0) ||
         (foundCount > 0 && !reduced && now - hT0 < 1600) || hoverDirty;
       if (hot) raf = requestAnimationFrame(frame);
@@ -1209,11 +1223,13 @@
       p.y = y;
       if (ptrs.length === 2) {
         const d = Math.hypot(ptrs[0].x - ptrs[1].x, ptrs[0].y - ptrs[1].y);
+        vAnim = false;
         if (pinchD > 0 && d > 0) zoom = clamp(zoom * (pinchD / d), 0.3, 2.4);
         pinchD = d;
         moved = 99;
       } else {
         moved += Math.abs(dx) + Math.abs(dy);
+        vAnim = false;
         yaw -= dx * 0.0065;
         pitch = clamp(pitch + dy * 0.0065, -1.35, 1.35);
       }
@@ -1245,6 +1261,7 @@
     function onWheel(e) {
       if (!interactive()) return;
       e.preventDefault();
+      vAnim = false;
       zoom = clamp(zoom * Math.exp(e.deltaY * (e.deltaMode === 1 ? 0.04 : 0.0012)), 0.3, 2.4);
       camDirty = true;
       labelsDirty = true;
@@ -1444,10 +1461,21 @@
         if (!project(posAt[0], posAt[1], posAt[2])) return null;
         return { x: pr[0], y: pr[1], visible: pr[0] >= 0 && pr[1] >= 0 && pr[0] <= cssW && pr[1] <= cssH };
       },
-      resetView: function () {
-        yaw = 0.6;
-        pitch = 0.22;
-        zoom = 1;
+      resetView: function (o) {
+        if (destroyed) return;
+        if (o && o.animate) {
+          vYaw0 = yaw;
+          vPitch0 = pitch;
+          vZoom0 = zoom;
+          vT0 = performance.now();
+          vDur = Number.isFinite(o.duration) ? Math.max(0, o.duration) : 700;
+          vAnim = true;
+        } else {
+          yaw = VIEW_YAW;
+          pitch = VIEW_PITCH;
+          zoom = 1;
+          vAnim = false;
+        }
         camDirty = true;
         wake();
       },

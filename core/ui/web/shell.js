@@ -83,6 +83,7 @@
       canvas.focus({ preventScroll: true });
     } else {
       m.select(null);
+      m.resetView({ animate: true, duration: mqReduce.matches ? 160 : 700 }); // the chat's blurred Map is the first view, not a zoom left over
     }
   }
   function goChat(ch) {
