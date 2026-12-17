@@ -118,14 +118,30 @@
     const n = ++asking;
     answer.replaceChildren(el("p", "none", t("shell.searching")));
     let d;
+    let stream = null; // the model's answer, when it is on: the rest of the lines after the pages
     try {
-      d = await getJSON("/ask?q=" + encodeURIComponent(text), 15000, ctl.signal);
+      if (body.dataset.ai) {
+        const r = await postLines("/ai/answer", { q: text }, ctl.signal);
+        d = await r.next();
+        stream = r;
+      } else {
+        d = await getJSON("/ask?q=" + encodeURIComponent(text), 15000, ctl.signal);
+      }
     } catch {
       d = null;
     }
     if (n !== asking) return; // a newer question is on its way
     askCtl = null;
     answer.replaceChildren();
+    if (d && d.status === "ai-off") {
+      // the model is not agreed for this memory any more: the plain chat answers
+      stream = null;
+      try {
+        d = await getJSON("/ask?q=" + encodeURIComponent(text), 15000, ctl.signal);
+      } catch {
+        d = null;
+      }
+    }
     if (!d || d.status !== "ready") {
       answer.append(el("p", "none", d && d.message ? d.message : t("shell.found.fail")));
       return;
@@ -163,6 +179,97 @@
     if (m && d.hits.length > 8) answer.append(el("p", "none", t("shell.found.more", d.hits.length - 8)));
     if (m) m.highlight(d.hits.map((h) => h.path));
     answer.scrollTop = 0;
+    if (stream && d.sent) showModel(d, stream, n);
+  }
+  // ---------- the model's answer: written text, framed apart from the pages (ADR 0012) ----------
+  // lines of JSON from a POST, read as they come (fetch, not EventSource: that one reconnects by itself)
+  async function postLines(path, data, signal) {
+    const resp = await fetch(base + path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+      body: JSON.stringify(data),
+      signal,
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    return {
+      async next() {
+        for (;;) {
+          const i = buf.indexOf("\n");
+          if (i >= 0) {
+            const line = buf.slice(0, i);
+            buf = buf.slice(i + 1);
+            return JSON.parse(line);
+          }
+          const { done, value } = await reader.read();
+          if (done) return null;
+          buf += dec.decode(value, { stream: true });
+        }
+      },
+    };
+  }
+  // the text is set as text; a [[link]] becomes a link only when it names a page that was sent, and only once the whole
+  // answer is there (a link cut across two pieces is not one)
+  function linked(into, text, sent) {
+    const byPath = new Map(sent.pages.map((p) => [p.path, p]));
+    let last = 0;
+    for (const mt of text.matchAll(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g)) {
+      into.append(text.slice(last, mt.index));
+      last = mt.index + mt[0].length;
+      const key = mt[1].trim();
+      const pg = byPath.get(key) || byPath.get(key + ".md");
+      if (pg) {
+        const a = el("a", "ai-link", mt[2] || pg.title);
+        a.href = pg.href;
+        into.append(a);
+      } else into.append(mt[0]);
+    }
+    into.append(text.slice(last));
+    return into;
+  }
+  async function showModel(d, stream, n) {
+    const box = el("section", "ai-answer");
+    box.setAttribute("aria-label", t("ai.by", d.sent.model));
+    const head = el("p", "ai-by", t("ai.by", d.sent.model));
+    const out = el("p", "ai-text", t("ai.writing"));
+    const list = el("ul", "ai-pages");
+    d.sent.pages.forEach((p) => list.append(el("li", "", p.title + " · " + p.chars)));
+    const det = el("details", "ai-sentlist");
+    det.append(el("summary", "", t("ai.sentcount", d.sent.count, d.sent.chars)), list);
+    box.append(head, out, det);
+    const first = answer.querySelector(".ans-head");
+    if (first) first.after(box);
+    else answer.prepend(box);
+    let text = "";
+    let finished = false;
+    try {
+      for (;;) {
+        const l = await stream.next();
+        if (n !== asking) return;
+        if (!l) break;
+        if (l.t) {
+          text += l.t;
+          out.textContent = text;
+        } else if (l.end) {
+          finished = true;
+          out.replaceChildren();
+          linked(out, text, d.sent);
+        } else if (l.error) {
+          finished = true;
+          out.replaceChildren();
+          if (text) out.append(text + " ");
+          out.append(el("span", "bad", l.message || ""));
+        }
+      }
+    } catch {
+      /* a closed or cancelled call: the end below says so */
+    }
+    if (n !== asking) return;
+    if (!finished) {
+      out.replaceChildren(text ? text + " " : "", el("span", "bad", t("ai.cut")));
+    }
   }
   if ($("#ask")) {
     $("#ask").addEventListener("submit", (e) => {
