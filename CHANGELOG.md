@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.9.0 (2026-12-17)
+
 In short: a new page to look at your memory, a question in front and a 3D map behind it; updating with one command; and a switch for two people who share one assistant account.
 
 ### New
