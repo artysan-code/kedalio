@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -376,6 +377,54 @@ func TestANewQuestionCancelsTheOlderCall(t *testing.T) {
 	}
 }
 
+// emptyFor answers a recall that mentions word with no page at all.
+type emptyFor struct {
+	*searchCaller
+	word string
+}
+
+func (e emptyFor) Call(ctx context.Context, tool string, args any) (json.RawMessage, error) {
+	if b, _ := json.Marshal(args); tool == "memory_recall" && strings.Contains(string(b), e.word) {
+		return json.RawMessage(`{"query":"","pages":[],"documents":[],"related":[]}`), nil
+	}
+	return e.searchCaller.Call(ctx, tool, args)
+}
+
+// A newer question that finds no page makes no call, but the page has moved on: the older call must stop all the same.
+func TestAQuestionThatFindsNoPageStillCancelsTheOlderCall(t *testing.T) {
+	r := startCore(t)
+	m := &searchCaller{mapCaller: mapCaller{graph: mapSample}}
+	m.Caller = r.c
+	r.c = emptyFor{m, "zzzznothing"}
+	r.Caps.Graph = true
+	h := fixtureHub(r)
+	f := newFakeProvider(t)
+	started := make(chan struct{}, 1)
+	cancelled := make(chan struct{})
+	f.handle = func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-r.Context().Done()
+		close(cancelled)
+	}
+	p, _ := aiPage(t, h, f, true)
+	done := make(chan answerLines, 1)
+	go func() { done <- readAnswer(t, ask(p, "fatture")) }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first call never reached the provider")
+	}
+	if a2 := readAnswer(t, ask(p, "zzzznothing")); a2.First["count"] != float64(0) {
+		t.Fatalf("the second question found pages: %+v", a2.First)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the older call kept running")
+	}
+	<-done
+}
+
 func TestAClosedRequestCancelsTheCall(t *testing.T) {
 	h, _ := searchHub(t)
 	f := newFakeProvider(t)
@@ -405,14 +454,14 @@ func TestThirtyAnswersAnHour(t *testing.T) {
 	var a answerState
 	now := time.Now()
 	for i := 0; i < answersPerHour; i++ {
-		if !a.begin(now, func() {}) {
+		if !a.begin(now) {
 			t.Fatalf("answer %d refused", i)
 		}
 	}
-	if a.begin(now.Add(59*time.Minute), func() {}) {
+	if a.begin(now.Add(59 * time.Minute)) {
 		t.Error("the 31st in an hour")
 	}
-	if !a.begin(now.Add(61*time.Minute), func() {}) {
+	if !a.begin(now.Add(61 * time.Minute)) {
 		t.Error("an hour later it must work again")
 	}
 	// through the route: the message is the fixed one
@@ -420,7 +469,7 @@ func TestThirtyAnswersAnHour(t *testing.T) {
 	f := newFakeProvider(t)
 	p, _ := aiPage(t, h, f, true)
 	for i := 0; i < answersPerHour; i++ {
-		p.ans.begin(p.now(), func() {})
+		p.ans.begin(p.now())
 	}
 	if a := readAnswer(t, ask(p, "fatture")); a.First["status"] != stError || !strings.Contains(a.First["message"].(string), "30 answers an hour") || f.calls.Load() != 0 {
 		t.Errorf("%+v", a.First)
@@ -536,4 +585,73 @@ func TestEnvKeyAnswersAndIsNotInTheForm(t *testing.T) {
 		t.Errorf("%v", a.First)
 	}
 	_ = url.QueryEscape
+}
+
+func TestAnAnswerCutAtTheLimitEndsWithTheNoteAfterItsText(t *testing.T) {
+	h, _ := searchHub(t)
+	f := newFakeProvider(t)
+	f.handle = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"half\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n")
+	}
+	p, _ := aiPage(t, h, f, true)
+	w := ask(p, "fatture")
+	a := readAnswer(t, w)
+	if a.Text != "half" || !a.End || a.Err != "" || !strings.Contains(w.Body.String(), `"cut":"The model stopped at its limit`) {
+		t.Errorf("%+v\n%s", a, w.Body.String())
+	}
+}
+
+func TestRemoveSaysWhenTheKeychainWillNotForget(t *testing.T) {
+	kc := &stubKeychain{}
+	st := ai.OpenStore(kc, "", "", "")
+	if err := st.Save(ai.Settings{Provider: "openai", Model: "m"}, "fk-0123456789abcdef"); err != nil {
+		t.Fatal(err)
+	}
+	kc.failDelete = true
+	srv, err := New(Options{Hub: fixtureHub(startCore(t)), AI: st, Memory: testMemory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.srv.Close(); srv.dropLaunch() })
+	p := &pageServer{Server: srv, t: t}
+	p.enter()
+	w := p.do("POST", p.base+"/ai/settings", jsonHdr, `{"action":"remove"}`)
+	if w.Code == 200 || !strings.Contains(w.Body.String(), "keychain") || strings.Contains(w.Body.String(), "environment") {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+// stubKeychain is a keychain in a map that can refuse to delete.
+type stubKeychain struct {
+	mu         sync.Mutex
+	m          map[string]string
+	failDelete bool
+}
+
+func (k *stubKeychain) Get(a string) (string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if v, ok := k.m[a]; ok {
+		return v, nil
+	}
+	return "", ai.ErrNotFound
+}
+func (k *stubKeychain) Set(a, v string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil {
+		k.m = map[string]string{}
+	}
+	k.m[a] = v
+	return nil
+}
+func (k *stubKeychain) Delete(a string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.failDelete {
+		return errors.New("locked")
+	}
+	delete(k.m, a)
+	return nil
 }

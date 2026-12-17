@@ -73,6 +73,18 @@ type Store struct {
 	kc  Secrets // nil: process memory only
 	cur *entry  // nil: off
 	env bool    // the environment gave the key: nothing is stored
+	// envErr is why a key from the environment was not taken; nil when it was, or none was given
+	envErr error
+	// volatile: the keychain is there but refused a write, so what is held here is not what it keeps
+	volatile bool
+}
+
+// EnvProblem is why the environment's key was refused (unknown provider, a key with a space or a control character, an
+// address that is not valid), or nil.
+func (s *Store) EnvProblem() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.envErr
 }
 
 // current is the pointer to the entry in use; the account itself names provider and host.
@@ -91,13 +103,28 @@ const (
 func OpenStore(kc Secrets, envKey, envProvider, envBase string) *Store {
 	s := &Store{kc: kc}
 	if envKey != "" {
-		if p, ok := Lookup(envProvider); ok {
-			if _, err := p.ParseBase(envBase); err == nil {
-				s.cur = &entry{Settings: Settings{Provider: p.ID, BaseURL: envBase}, Key: envKey}
-				s.env = true
-				s.kc = nil
-				return s
+		// the same checks as the form's: a key with a stray space or a bad address is refused, and EnvProblem says so
+		envKey = strings.TrimSpace(envKey)
+		p, ok := Lookup(envProvider)
+		switch {
+		case !ok:
+			s.envErr = ErrProvider
+		case !cleanToken(envKey, 4096):
+			s.envErr = ErrKeyForm
+		default:
+			u, err := p.ParseBase(envBase)
+			if err != nil {
+				s.envErr = ErrCompatBase
+				break
 			}
+			st := Settings{Provider: p.ID}
+			if p.Compatible {
+				st.BaseURL = u.String()
+			}
+			s.cur = &entry{Settings: st, Key: envKey}
+			s.env = true
+			s.kc = nil
+			return s
 		}
 		// a key with no usable provider is not used: it goes nowhere
 	}
@@ -164,7 +191,7 @@ type View struct {
 func (s *Store) View() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := View{Env: s.env, Durable: s.kc != nil}
+	v := View{Env: s.env, Durable: s.kc != nil && !s.volatile}
 	if s.cur == nil {
 		return v
 	}
@@ -232,7 +259,11 @@ var (
 	ErrModel      = errors.New("the model name is not valid")
 	ErrEnv        = errors.New("the key comes from the environment")
 	ErrCompatBase = errors.New("the address is not valid")
+	ErrKeychain   = errors.New("the system keychain refused to forget the key")
 )
+
+// maxAgreed is how many memories an agreement is kept for; the oldest is dropped past it.
+const maxAgreed = 20
 
 func cleanToken(s string, max int) bool {
 	return len(s) <= max && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
@@ -304,6 +335,9 @@ func (s *Store) Agree(memory string) bool {
 	e := *s.cur
 	if !slices.Contains(e.Agreed, memory) {
 		e.Agreed = append(slices.Clone(e.Agreed), memory)
+		if len(e.Agreed) > maxAgreed {
+			e.Agreed = e.Agreed[len(e.Agreed)-maxAgreed:]
+		}
 	}
 	if err := s.persist(s.cur, &e); err != nil {
 		return false
@@ -323,10 +357,15 @@ func (s *Store) Remove() error {
 		return nil
 	}
 	if s.kc != nil {
+		// a write that failed earlier left nothing to delete, which a keychain says as success; still ask it
 		if err := s.kc.Delete(account(s.cur.Settings)); err != nil {
-			return err
+			return ErrKeychain
 		}
-		s.kc.Delete(current)
+		s.cur = nil
+		if err := s.kc.Delete(current); err != nil {
+			return ErrKeychain
+		}
+		return nil
 	}
 	s.cur = nil
 	return nil
@@ -340,13 +379,18 @@ func (s *Store) persist(old, e *entry) error {
 	}
 	b, _ := json.Marshal(e)
 	acct := account(e.Settings)
+	// the handle stays: a later Remove or a change of provider must still delete what the keychain holds
+	s.volatile = false
 	if err := s.kc.Set(acct, string(b)); err != nil {
-		s.kc = nil
-		return nil
+		s.volatile = true
+	} else if err := s.kc.Set(current, acct); err != nil {
+		s.volatile = true
 	}
-	s.kc.Set(current, acct)
 	if old != nil && account(old.Settings) != acct {
 		s.kc.Delete(account(old.Settings))
+		if s.volatile {
+			s.kc.Delete(current) // it would point at the entry just deleted
+		}
 	}
 	return nil
 }

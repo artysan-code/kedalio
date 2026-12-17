@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -70,12 +71,40 @@ func TestStreamsOfBothFormats(t *testing.T) {
 
 func TestACutStreamIsUnreachable(t *testing.T) {
 	cut := strings.TrimSuffix(chatStream, "data: [DONE]\n\n")
-	if _, err := collect(t, strings.NewReader(cut), Chat); CodeOf(err) != CodeUnreachable {
+	// a connection that breaks is a cut stream; one that closes cleanly after text is how some servers end (no [DONE])
+	broken := io.MultiReader(strings.NewReader(cut), iotest.ErrReader(io.ErrUnexpectedEOF))
+	if _, err := collect(t, broken, Chat); CodeOf(err) != CodeUnreachable {
 		t.Errorf("chat: %v", err)
+	}
+	if got, err := collect(t, strings.NewReader(cut), Chat); err != nil || got != "See [[projects/garden]] now" {
+		t.Errorf("chat clean end: %q %v", got, err)
+	}
+	if _, err := collect(t, strings.NewReader(": ping\n\n"), Chat); CodeOf(err) != CodeUnreachable {
+		t.Errorf("chat clean end without text: %v", err)
 	}
 	cut = messagesStream[:strings.Index(messagesStream, "event: message_stop")]
 	if _, err := collect(t, strings.NewReader(cut), Messages); CodeOf(err) != CodeUnreachable {
 		t.Errorf("messages: %v", err)
+	}
+}
+
+func TestAnswerCutAtTheOutputLimitIsSaidAfterItsText(t *testing.T) {
+	for name, c := range map[string]struct {
+		f  Format
+		in string
+	}{
+		"chat": {Chat, "data: {\"choices\":[{\"delta\":{\"content\":\"half\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"},
+		"messages": {Messages, "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"half\"}}\n\n" +
+			"data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"},
+	} {
+		got, err := collect(t, strings.NewReader(c.in), c.f)
+		if got != "half" || CodeOf(err) != CodeCut {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	// a normal stop is not a cut
+	if _, err := collect(t, strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"), Chat); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -275,6 +304,14 @@ func TestAddressPolicy(t *testing.T) {
 		{"https", true, "192.168.1.9", true}, {"https", true, "127.0.0.1", true}, {"https", true, "93.184.216.34", true},
 		{"http", false, "127.0.0.1", true}, {"http", false, "::1", true}, {"http", true, "192.168.1.9", false},
 		{"http", true, "93.184.216.34", false},
+		// ranges IsPrivate and friends miss
+		{"https", false, "198.18.0.1", false}, {"https", false, "198.19.255.255", false}, {"https", false, "192.0.0.8", false},
+		{"https", false, "240.0.0.1", false}, {"https", false, "255.255.255.255", false}, {"https", false, "100.127.255.255", false},
+		{"https", false, "198.20.0.1", true}, {"https", false, "100.128.0.1", true},
+		// an IPv6 address that carries an IPv4 one lands where that one lands
+		{"https", false, "64:ff9b::7f00:1", false}, {"https", false, "64:ff9b::a00:5", false}, {"https", false, "64:ff9b::5db8:d822", true},
+		{"https", false, "2002:7f00:1::1", false}, {"https", false, "2002:c0a8:109::1", false}, {"https", false, "2002:5db8:d822::1", true},
+		{"https", true, "64:ff9b::7f00:1", true},
 	} {
 		if got := (Policy{Scheme: c.scheme, LocalNet: c.local}).allowed(netip.MustParseAddr(c.ip)); got != c.allowed {
 			t.Errorf("%s local=%v %s: %v", c.scheme, c.local, c.ip, got)
@@ -344,6 +381,46 @@ func TestTheAnswerIsCappedAt4MiB(t *testing.T) {
 	err := clientFor(t, srv, oai, "").Answer(context.Background(), "m", Request{}, func(s string) { n += len(s) })
 	if err == nil || n > MaxBody {
 		t.Errorf("read %d bytes: %v", n, err)
+	}
+}
+
+func TestABodyOfExactlyTheLimitSucceedsAndOneMoreByteFails(t *testing.T) {
+	for _, c := range []struct {
+		size int
+		ok   bool
+	}{{MaxBody, true}, {MaxBody + 1, false}} {
+		c := c
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", strconv.Itoa(c.size))
+			io.CopyN(w, zeroReader{}, int64(c.size))
+		}))
+		u, _ := url.Parse(srv.URL)
+		resp, err := NewHTTPClient(u, Policy{LocalNet: true}).Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		srv.Close()
+		if (err == nil) != c.ok || (c.ok && n != int64(c.size)) {
+			t.Errorf("size %d: read %d, err %v", c.size, n, err)
+		}
+	}
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func TestTheHeadersOfAnAnswerAreCapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Big", strings.Repeat("a", 100<<10))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	if resp, err := NewHTTPClient(u, Policy{LocalNet: true}).Get(srv.URL); err == nil {
+		resp.Body.Close()
+		t.Error("a 100 KiB header was accepted")
 	}
 }
 

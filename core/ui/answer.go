@@ -124,8 +124,8 @@ type sentRecord struct {
 	Chars int
 }
 
-// begin makes room for one answer: the previous one is cancelled. It says false when the hour's count is used up.
-func (a *answerState) begin(now time.Time, cancel context.CancelFunc) bool {
+// begin counts one answer in the hour. It says false when the hour's count is used up.
+func (a *answerState) begin(now time.Time) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	keep := a.times[:0]
@@ -139,11 +139,18 @@ func (a *answerState) begin(now time.Time, cancel context.CancelFunc) bool {
 		return false
 	}
 	a.times = append(a.times, now)
+	return true
+}
+
+// supersede cancels the answer that is running and makes cancel the one to cancel next. Every request does it before
+// its recall: a question that finds no page, or is refused, still means the page has moved on from the older one.
+func (a *answerState) supersede(cancel context.CancelFunc) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.cancel != nil {
 		a.cancel()
 	}
 	a.cancel = cancel
-	return true
 }
 
 func (a *answerState) record(r sentRecord) {
@@ -262,6 +269,10 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		}
 	case "remove":
 		if err := s.ai.Remove(); err != nil {
+			if errors.Is(err, ai.ErrKeychain) {
+				fail(http.StatusBadGateway, "ai.err.keychain")
+				return
+			}
 			fail(http.StatusBadRequest, "ai.err.env")
 			return
 		}
@@ -321,6 +332,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), answerDeadline)
 	defer cancel()
+	s.ans.supersede(cancel)
 	// the recall comes first and is a call like the chat's; the provider is not called without pages, and a question
 	// that is only refused by the memory costs no answer of the hour
 	f, err := snap.Reader.Recall(ctx, q)
@@ -336,7 +348,7 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 		line(first)
 		return
 	}
-	if !s.ans.begin(s.now(), cancel) {
+	if !s.ans.begin(s.now()) {
 		line(map[string]any{"status": stError, "message": l.T("ai.err.limit")})
 		return
 	}
@@ -353,6 +365,9 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		line(map[string]any{"end": true})
+	case ai.CodeOf(err) == ai.CodeCut:
+		// the text is whole as far as it goes; the page says it stopped at the model's limit
+		line(map[string]any{"end": true, "cut": l.T("ai.err.cut")})
 	case errors.Is(err, context.Canceled):
 		// a newer question, or a closed tab: nobody is reading
 	default:

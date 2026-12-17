@@ -56,7 +56,8 @@ marked "written by <model> from these pages".
   only pages that were sent.
 - The key: in the system keychain (macOS Keychain, Windows Credential Manager, Secret Service), else in the process
   memory for this run, never in a file. `KEDALIO_AI_KEY` with `KEDALIO_AI_PROVIDER` (and `KEDALIO_AI_BASE_URL`) wins and
-  is never stored. Changing provider or host forgets the key.
+  is never stored. Changing provider or host forgets the key. A "compatible" provider set this way cannot use "local
+  network" (that tick is in the form only): an `http://` address on this computer works, one on your network does not.
 - Limits: 4,096 output tokens, one answer at a time, 30 an hour. Errors are one of a few fixed sentences; the provider's
   own words are never shown. The rule is [0012](adr/0012-answers-from-a-model.md).
 

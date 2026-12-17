@@ -68,6 +68,8 @@ var aiWords = map[string][2]string{
 	"ai.err.keyform":     {"The key has a space or a character a key does not have.", "La chiave ha uno spazio o un carattere che in una chiave non c'è."},
 	"ai.err.modelname":   {"The model name is not valid.", "Il nome del modello non è valido."},
 	"ai.err.env":         {"The key comes from the environment: change it there.", "La chiave arriva dall'ambiente: cambiala da lì."},
+	"ai.err.keychain":    {"The system keychain would not forget the key: remove it there.", "Il portachiavi del sistema non ha dimenticato la chiave: toglila da lì."},
+	"ai.err.cut":         {"The model stopped at its limit: the answer may be unfinished.", "Il modello si è fermato al suo limite: la risposta può essere incompleta."},
 	"ai.err.base":        {"The address must start with http:// or https://.", "L'indirizzo deve cominciare con http:// o https://."},
 }
 

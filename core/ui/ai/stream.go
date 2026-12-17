@@ -18,6 +18,8 @@ const (
 	CodeUnreachable = "unreachable" // no answer at all, or the stream was cut
 	CodeEmpty       = "empty"       // the model sent no text
 	CodeFailed      = "failed"      // anything else
+	// CodeCut is not a failure: the text is whole as far as it goes, and the model stopped at the output limit.
+	CodeCut = "cut"
 )
 
 // Error is a failed call, as one of the fixed codes.
@@ -39,11 +41,13 @@ const maxLine = 1 << 20
 
 // ReadStream reads a server-sent stream in the given format and calls emit with each piece of text, in order. It
 // returns nil only when the stream ended the way the format says (message_stop, or [DONE]); a stream that stops short is
-// "unreachable". The pieces are not cut at any boundary: a "[[" may end one and start the next.
+// "unreachable". Some Chat servers close the connection without [DONE]: there a clean end after text counts as done.
+// A stream that ended because the model reached the output limit returns the "cut" code, after all its text.
+// The pieces are not cut at any boundary: a "[[" may end one and start the next.
 func ReadStream(r io.Reader, f Format, emit func(string)) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxLine)
-	done := false
+	done, cut, text := false, false, false
 	for sc.Scan() {
 		line := sc.Text()
 		data, ok := strings.CutPrefix(line, "data:")
@@ -55,66 +59,76 @@ func ReadStream(r io.Reader, f Format, emit func(string)) error {
 			continue
 		}
 		var piece string
-		var fin bool
+		var fin, limit bool
 		var err error
 		if f == Messages {
-			piece, fin, err = messagesEvent(data)
+			piece, fin, limit, err = messagesEvent(data)
 		} else {
-			piece, fin, err = chatEvent(data)
+			piece, fin, limit, err = chatEvent(data)
 		}
 		if err != nil {
 			return err
 		}
 		if piece != "" {
+			text = true
 			emit(piece)
 		}
+		cut = cut || limit
 		if fin {
 			done = true
 			break
 		}
 	}
-	if !done {
+	// a read that failed is a cut connection; only a clean end of a Chat stream that gave text may stand for [DONE]
+	if !done && !(f == Chat && text && sc.Err() == nil) {
 		return &Error{CodeUnreachable}
+	}
+	if cut {
+		return &Error{CodeCut}
 	}
 	return nil
 }
 
-func messagesEvent(data string) (piece string, fin bool, err error) {
+func messagesEvent(data string) (piece string, fin, limit bool, err error) {
 	var ev struct {
 		Type  string `json:"type"`
 		Delta struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type       string `json:"type"`
+			Text       string `json:"text"`
+			StopReason string `json:"stop_reason"`
 		} `json:"delta"`
 		Error struct {
 			Type string `json:"type"`
 		} `json:"error"`
 	}
 	if json.Unmarshal([]byte(data), &ev) != nil {
-		return "", false, &Error{CodeFailed}
+		return "", false, false, &Error{CodeFailed}
 	}
 	switch ev.Type {
 	case "content_block_delta":
 		if ev.Delta.Type == "text_delta" {
-			return ev.Delta.Text, false, nil
+			return ev.Delta.Text, false, false, nil
 		}
+	case "message_delta":
+		return "", false, ev.Delta.StopReason == "max_tokens", nil
 	case "message_stop":
-		return "", true, nil
+		return "", true, false, nil
 	case "error":
-		return "", false, &Error{codeOfWords(ev.Error.Type)}
+		return "", false, false, &Error{codeOfWords(ev.Error.Type)}
 	}
-	return "", false, nil
+	return "", false, false, nil
 }
 
-func chatEvent(data string) (piece string, fin bool, err error) {
+func chatEvent(data string) (piece string, fin, limit bool, err error) {
 	if data == "[DONE]" {
-		return "", true, nil
+		return "", true, false, nil
 	}
 	var ev struct {
 		Choices []struct {
 			Delta struct {
 				Content string `json:"content"`
 			} `json:"delta"`
+			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Error *struct {
 			Type string `json:"type"`
@@ -122,19 +136,20 @@ func chatEvent(data string) (piece string, fin bool, err error) {
 		} `json:"error"`
 	}
 	if json.Unmarshal([]byte(data), &ev) != nil {
-		return "", false, &Error{CodeFailed}
+		return "", false, false, &Error{CodeFailed}
 	}
 	if ev.Error != nil {
 		w := ev.Error.Type
 		if s, ok := ev.Error.Code.(string); ok {
 			w += " " + s
 		}
-		return "", false, &Error{codeOfWords(w)}
+		return "", false, false, &Error{codeOfWords(w)}
 	}
 	if len(ev.Choices) > 0 {
-		return ev.Choices[0].Delta.Content, false, nil
+		c := ev.Choices[0]
+		return c.Delta.Content, false, c.FinishReason == "length", nil
 	}
-	return "", false, nil
+	return "", false, false, nil
 }
 
 // codeOfWords maps the type or code a provider names in a stream error to one of ours. Only these words are read; the

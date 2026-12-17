@@ -9,7 +9,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
-- `kedalio-core ui` can answer with a model, off until you turn it on: give your own API key (Anthropic, OpenAI, OpenRouter, Google AI Studio, or a server of your own) and choose a model, and the chat shows an answer written from the pages your memory finds, above the same pages. The key stays in your computer's keychain (or in memory for one run, never in a file), only the question and the pages found leave, and you agree once for each provider and memory.
+- `kedalio-core ui` can answer with a model of your choice from the pages it finds, off until you give your own API key and agree.
 
 ### Fixed
 

@@ -120,7 +120,7 @@ func (c *Client) Answer(ctx context.Context, model string, rq Request, emit func
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err == nil && n == 0 {
+	if n == 0 && (err == nil || CodeOf(err) == CodeCut) {
 		return &Error{CodeEmpty}
 	}
 	return err

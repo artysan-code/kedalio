@@ -48,6 +48,9 @@ func runUI(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	ui.HardenProcess()
 	envKey, envProvider, envBase := ai.TakeEnv()
 	store := ai.OpenStore(ai.SystemKeychain(), envKey, envProvider, envBase)
+	if err := store.EnvProblem(); err != nil {
+		return fmt.Errorf("%s, %s or %s is not usable (%v): the key is not taken", ai.EnvKey, ai.EnvProvider, ai.EnvBaseURL, err)
+	}
 	memory := "server:" + *server
 	var hub *ui.Hub
 	if *server != "" {

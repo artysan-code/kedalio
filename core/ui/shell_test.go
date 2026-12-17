@@ -36,6 +36,14 @@ func TestShellHomeIsTheQuestionWithTheMapBehindIt(t *testing.T) {
 		strings.Contains(b, `id="mapbar"`) || strings.Contains(b, `id="btn-ask"`) || strings.Contains(b, "basic answer") {
 		t.Errorf("too many commands under the question: %d links", n)
 	}
+	// the model is chosen in the settings only: no picker of any kind on the home, and the AI chip is one plain link there
+	if strings.Contains(b, "<select") || strings.Contains(b, "<datalist") || strings.Contains(b, "<textarea") ||
+		strings.Contains(b, ` list="`) || strings.Contains(b, `name="model"`) || strings.Count(b, "<input") != 3 /* palette, question, list filter */ {
+		t.Errorf("the first screen holds a field that is not the question, the palette or the list filter:\n%s", b)
+	}
+	if n := strings.Count(b, p.base+"/ai/"); n != 1 || !strings.Contains(b, `<a class="chip-link" href="`+p.base+`/ai/settings">`) {
+		t.Errorf("the model chip must be one link to …/ai/settings and nothing else of the model: %d", n)
+	}
 	for _, gone := range []string{"map.js", "map-worker.js", "map.css", "provider"} {
 		// ADR 0012 adds one chip to the settings of the answers from a model (its word «model» is there); a model picker
 		// or a provider is never on this screen: they are in the settings

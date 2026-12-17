@@ -3,6 +3,7 @@ package ai
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -263,5 +264,118 @@ func TestTheSystemKeychainWrapperRoundTrips(t *testing.T) {
 	}
 	if err := kc.Delete("ai:x"); err != nil {
 		t.Errorf("deleting what is gone: %v", err)
+	}
+}
+
+// failingSecrets is a keychain whose writes and deletes can be made to fail one by one.
+type failingSecrets struct {
+	*memSecrets
+	failSet, failCurrent, failDelete bool
+}
+
+func (k *failingSecrets) Set(a, v string) error {
+	if k.failSet || (k.failCurrent && a == current) {
+		return errors.New("locked")
+	}
+	return k.memSecrets.Set(a, v)
+}
+
+func (k *failingSecrets) Delete(a string) error {
+	if k.failDelete {
+		return errors.New("locked")
+	}
+	return k.memSecrets.Delete(a)
+}
+
+func TestARefusedWriteKeepsTheHandleSoRemoveAndAChangeStillDelete(t *testing.T) {
+	kc := &failingSecrets{memSecrets: newMem()}
+	s := OpenStore(kc, "", "", "")
+	if err := s.Save(Settings{Provider: "openai", Model: "m"}, longKey); err != nil {
+		t.Fatal(err)
+	}
+	if len(kc.m) == 0 || !s.View().Durable {
+		t.Fatalf("not stored: %v", kc.m)
+	}
+	// the keychain locks: the next save is in memory only, and the entry it replaces is still deleted
+	kc.failSet = true
+	if err := s.Save(Settings{Provider: "anthropic", Model: "m"}, longKey); err != nil {
+		t.Fatal(err)
+	}
+	if s.View().Durable {
+		t.Error("a refused write was reported as kept")
+	}
+	if len(kc.m) != 0 {
+		t.Errorf("the old entry stayed: %v", kc.m)
+	}
+	// the keychain unlocks, a save lands, then it locks and the owner removes the key: the keychain ends empty
+	kc.failSet = false
+	if err := s.Save(Settings{Provider: "anthropic", Model: "m"}, longKey); err != nil || !s.View().Durable || len(kc.m) == 0 {
+		t.Fatalf("%v %v", err, kc.m)
+	}
+	kc.failSet = true
+	s.Save(Settings{Provider: "anthropic", Model: "m2"}, "")
+	if err := s.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if len(kc.m) != 0 || s.View().On {
+		t.Errorf("Remove left %v", kc.m)
+	}
+}
+
+func TestAFailedPointerWriteIsNotDurable(t *testing.T) {
+	kc := &failingSecrets{memSecrets: newMem(), failCurrent: true}
+	s := OpenStore(kc, "", "", "")
+	if err := s.Save(Settings{Provider: "openai", Model: "m"}, longKey); err != nil {
+		t.Fatal(err)
+	}
+	if s.View().Durable {
+		t.Error("the entry cannot be found again at the next start, yet it was reported as kept")
+	}
+}
+
+func TestAKeychainThatWillNotDeleteIsSaidSo(t *testing.T) {
+	kc := &failingSecrets{memSecrets: newMem()}
+	s := OpenStore(kc, "", "", "")
+	s.Save(Settings{Provider: "openai", Model: "m"}, longKey)
+	kc.failDelete = true
+	if err := s.Remove(); !errors.Is(err, ErrKeychain) {
+		t.Errorf("%v", err)
+	}
+	if !s.View().On {
+		t.Error("the key was forgotten here while the keychain still holds it")
+	}
+}
+
+func TestTheEnvironmentKeyIsCheckedLikeTheForms(t *testing.T) {
+	s := OpenStore(nil, "  fk-env-0123456789\n", "openai", "")
+	if r, ok := s.Probe(); !ok || r.Client.Key != "fk-env-0123456789" || s.EnvProblem() != nil {
+		t.Errorf("a key with a trailing newline was not trimmed: %+v %v", r.Client.Key, s.EnvProblem())
+	}
+	for _, c := range []struct{ key, prov, base string }{
+		{"fk bad key", "openai", ""}, {"fk-ok", "nonsense", ""}, {"fk-ok", "compatible", "ftp://x"},
+	} {
+		s := OpenStore(nil, c.key, c.prov, c.base)
+		if s.View().Env || s.EnvProblem() == nil {
+			t.Errorf("%+v was taken or said nothing", c)
+		}
+	}
+	// the parsed base is what is kept: no trailing slash
+	s = OpenStore(nil, "fk-ok-0123456789", "compatible", " https://example.com/v1/ ")
+	if v := s.View(); v.BaseURL != "https://example.com/v1" || v.Host != "example.com" {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestAgreementsAreCappedAndTheOldestIsDropped(t *testing.T) {
+	s := OpenStore(nil, "", "", "")
+	if err := s.Save(Settings{Provider: "openai", Model: "m"}, longKey); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxAgreed+5; i++ {
+		s.Agree("data:/m" + strconv.Itoa(i))
+	}
+	a := s.View().Agreed
+	if len(a) != maxAgreed || a[0] != "data:/m5" || a[len(a)-1] != "data:/m"+strconv.Itoa(maxAgreed+4) {
+		t.Errorf("%d: %v", len(a), a)
 	}
 }

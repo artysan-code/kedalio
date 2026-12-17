@@ -116,6 +116,14 @@
     const ctl = (askCtl = new AbortController());
     askText = text;
     const n = ++asking;
+    try {
+      await runAsk(text, ctl, n);
+    } finally {
+      // the controller stays until the model's text has ended, so a newer question or a cleared box can stop it
+      if (askCtl === ctl) askCtl = null;
+    }
+  }
+  async function runAsk(text, ctl, n) {
     answer.replaceChildren(el("p", "none", t("shell.searching")));
     let d;
     let stream = null; // the model's answer, when it is on: the rest of the lines after the pages
@@ -131,7 +139,6 @@
       d = null;
     }
     if (n !== asking) return; // a newer question is on its way
-    askCtl = null;
     answer.replaceChildren();
     if (d && d.status === "ai-off") {
       // the model is not agreed for this memory any more: the plain chat answers
@@ -179,7 +186,7 @@
     if (m && d.hits.length > 8) answer.append(el("p", "none", t("shell.found.more", d.hits.length - 8)));
     if (m) m.highlight(d.hits.map((h) => h.path));
     answer.scrollTop = 0;
-    if (stream && d.sent) showModel(d, stream, n);
+    if (stream && d.sent) await showModel(d, stream, n);
   }
   // ---------- the model's answer: written text, framed apart from the pages (ADR 0012) ----------
   // lines of JSON from a POST, read as they come (fetch, not EventSource: that one reconnects by itself)
@@ -221,7 +228,8 @@
       const key = mt[1].trim();
       const pg = byPath.get(key) || byPath.get(key + ".md");
       if (pg) {
-        const a = el("a", "ai-link", mt[2] || pg.title);
+        // the label is the page's own title, never the model's words: a link must say where it goes
+        const a = el("a", "ai-link", pg.title);
         a.href = pg.href;
         into.append(a);
       } else into.append(mt[0]);
@@ -256,6 +264,7 @@
           finished = true;
           out.replaceChildren();
           linked(out, text, d.sent);
+          if (l.cut) out.append(" ", el("span", "none", l.cut));
         } else if (l.error) {
           finished = true;
           out.replaceChildren();
@@ -279,6 +288,10 @@
     q.addEventListener("input", () => {
       if (q.value) return;
       asking++;
+      if (askCtl) {
+        askCtl.abort();
+        askCtl = null;
+      }
       hits = new Map();
       answer.replaceChildren();
       if (m) m.clearHighlight();
