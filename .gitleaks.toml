@@ -13,3 +13,10 @@ keywords = ["accesstoken", "refreshtoken", "oauthaccount"]
 [[rules.allowlists]]
 description = "the hooks that look for these fields"
 paths = ['''^\.githooks/''']
+
+# The Map's session-cache slot name in the page script: a plain string constant that the generic key rule mistakes for a
+# credential (the name of a sessionStorage entry holds nothing secret).
+[[allowlists]]
+description = "the Map script's cache slot name"
+paths = ['''(^|/)core/ui/web/map3d\.js$''']
+regexes = ['''CACHE_KEY\s*=\s*"kedalio\.map3d\.\d+"''']
