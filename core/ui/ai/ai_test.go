@@ -81,9 +81,9 @@ func TestACutStreamIsUnreachable(t *testing.T) {
 
 func TestErrorsInAStreamAreFixedCodes(t *testing.T) {
 	for in, want := range map[string]string{
-		`data: {"type":"error","error":{"type":"overloaded_error","message":"sk-secret"}}`:     CodeRate,
-		`data: {"type":"error","error":{"type":"authentication_error","message":"sk-secret"}}`: CodeKey,
-		`data: {"type":"error","error":{"type":"api_error","message":"sk-secret"}}`:            CodeFailed,
+		`data: {"type":"error","error":{"type":"overloaded_error","message":"fk-secret"}}`:     CodeRate,
+		`data: {"type":"error","error":{"type":"authentication_error","message":"fk-secret"}}`: CodeKey,
+		`data: {"type":"error","error":{"type":"api_error","message":"fk-secret"}}`:            CodeFailed,
 		`data: {"type":"error","error":{"type":"not_found_error","message":"model: x"}}`:       CodeModel,
 	} {
 		_, err := collect(t, strings.NewReader(in+"\n\n"), Messages)
@@ -91,7 +91,7 @@ func TestErrorsInAStreamAreFixedCodes(t *testing.T) {
 			t.Errorf("%s: %v", in, err)
 		}
 	}
-	_, err := collect(t, strings.NewReader(`data: {"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"sk-secret"}}`+"\n\n"), Chat)
+	_, err := collect(t, strings.NewReader(`data: {"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"fk-secret"}}`+"\n\n"), Chat)
 	if CodeOf(err) != CodeCredit || strings.Contains(err.Error(), "secret") {
 		t.Errorf("chat: %v", err)
 	}
@@ -138,10 +138,10 @@ func TestRequestsAreInTheProvidersFormat(t *testing.T) {
 
 	srv := newFake(t, sse(messagesStream))
 	var got strings.Builder
-	if err := clientFor(t, srv, anth, "sk-ant").Answer(context.Background(), "claude-x", rq, func(s string) { got.WriteString(s) }); err != nil {
+	if err := clientFor(t, srv, anth, "fk-ant").Answer(context.Background(), "claude-x", rq, func(s string) { got.WriteString(s) }); err != nil {
 		t.Fatal(err)
 	}
-	if srv.path != "/v1/messages" || srv.hdr.Get("x-api-key") != "sk-ant" || srv.hdr.Get("Authorization") != "" || srv.hdr.Get("anthropic-version") == "" {
+	if srv.path != "/v1/messages" || srv.hdr.Get("x-api-key") != "fk-ant" || srv.hdr.Get("Authorization") != "" || srv.hdr.Get("anthropic-version") == "" {
 		t.Errorf("anthropic: %s %v", srv.path, srv.hdr)
 	}
 	if srv.body["max_tokens"] != float64(MaxOutput) || srv.body["stream"] != true || srv.body["system"] != "be brief" || srv.body["model"] != "claude-x" {
@@ -152,10 +152,10 @@ func TestRequestsAreInTheProvidersFormat(t *testing.T) {
 	}
 
 	srv = newFake(t, sse(chatStream))
-	if err := clientFor(t, srv, oai, "sk-oai").Answer(context.Background(), "gpt-x", rq, func(string) {}); err != nil {
+	if err := clientFor(t, srv, oai, "fk-oai").Answer(context.Background(), "gpt-x", rq, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
-	if srv.path != "/v1/chat/completions" || srv.hdr.Get("Authorization") != "Bearer sk-oai" || srv.hdr.Get("x-api-key") != "" {
+	if srv.path != "/v1/chat/completions" || srv.hdr.Get("Authorization") != "Bearer fk-oai" || srv.hdr.Get("x-api-key") != "" {
 		t.Errorf("openai: %s %v", srv.path, srv.hdr)
 	}
 	if _, old := srv.body["max_tokens"]; old || srv.body["max_completion_tokens"] != float64(MaxOutput) {
@@ -192,10 +192,10 @@ func TestHTTPErrorsAreFixedCodesAndNoBodyLeaks(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{401, `{"error":"sk-leak"}`, CodeKey}, {403, `x`, CodeKey}, {402, `x`, CodeCredit},
+		{401, `{"error":"fk-leak"}`, CodeKey}, {403, `x`, CodeKey}, {402, `x`, CodeCredit},
 		{404, `x`, CodeModel}, {429, `{"error":{"code":"insufficient_quota"}}`, CodeCredit}, {429, `{"error":"slow down"}`, CodeRate},
 		{529, `x`, CodeRate}, {400, `{"error":{"message":"Your credit balance is too low"}}`, CodeCredit},
-		{400, `{"error":{"message":"The model gpt-0 does not exist"}}`, CodeModel}, {500, `sk-leak`, CodeFailed}, {302, `x`, CodeFailed},
+		{400, `{"error":{"message":"The model gpt-0 does not exist"}}`, CodeModel}, {500, `fk-leak`, CodeFailed}, {302, `x`, CodeFailed},
 	} {
 		srv := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 			if c.status == 302 {

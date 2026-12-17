@@ -175,7 +175,8 @@ func sameHostOnly(req *http.Request, via []*http.Request) error {
 func childEnv(env []string) []string {
 	exact := map[string]bool{"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "TMPDIR": true, "TMP": true, "TEMP": true, "TZ": true,
 		"LANG": true, "LANGUAGE": true, "SYSTEMROOT": true, "USERPROFILE": true, "APPDATA": true, "LOCALAPPDATA": true, "KEDALIO_EMBED_API_KEY": true}
-	never := map[string]bool{"KEDALIO_CORE_TOKEN": true, "KEDALIO_UPKEEP_TOKEN": true, "KEDALIO_RECOVERY_CODE": true}
+	never := map[string]bool{"KEDALIO_CORE_TOKEN": true, "KEDALIO_UPKEEP_TOKEN": true, "KEDALIO_RECOVERY_CODE": true,
+		"KEDALIO_AI_KEY": true, "KEDALIO_AI_PROVIDER": true, "KEDALIO_AI_BASE_URL": true}
 	var out []string
 	for _, e := range env {
 		k, _, _ := strings.Cut(e, "=")

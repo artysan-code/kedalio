@@ -476,7 +476,7 @@ func TestServerURL(t *testing.T) {
 
 func TestChildEnvIsAnAllowList(t *testing.T) {
 	got := childEnv([]string{"PATH=/bin", "KEDALIO_CORE_TOKEN=x", "KEDALIO_UPKEEP_TOKEN=x", "BACKUP_S3_SECRET_KEY=x", "BACKUP_S3_ACCESS_KEY=x",
-		"KEDALIO_RECOVERY_CODE=x", "KEDALIO_CORE_DATA=/d", "HOME=/h", "AWS_SECRET_ACCESS_KEY=x", "GITHUB_TOKEN=x", "TESTTOK=x", "XDG_DATA_HOME=/x", "LC_ALL=C"})
+		"KEDALIO_RECOVERY_CODE=x", "KEDALIO_AI_KEY=x", "KEDALIO_AI_PROVIDER=x", "KEDALIO_AI_BASE_URL=x", "KEDALIO_CORE_DATA=/d", "HOME=/h", "AWS_SECRET_ACCESS_KEY=x", "GITHUB_TOKEN=x", "TESTTOK=x", "XDG_DATA_HOME=/x", "LC_ALL=C"})
 	if strings.Join(got, " ") != "PATH=/bin KEDALIO_CORE_DATA=/d HOME=/h XDG_DATA_HOME=/x LC_ALL=C" {
 		t.Errorf("%v", got)
 	}
