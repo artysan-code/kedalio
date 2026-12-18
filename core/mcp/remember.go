@@ -161,9 +161,11 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		// the owner has an area of their own: a page by their name (in the root, or none yet) is never where a fact goes
 		ownerPlace := p == "" || !strings.Contains(p, "/")
 		pageOf := ""
-		forOwner := s.aboutOwner(about) && ownerPlace
-		if forOwner {
-			pageOf = s.ownerPage(pages)
+		forOwner := false
+		if ownerPlace {
+			if forOwner, pageOf, err = s.aboutOwner(ctx, about, pages); err != nil {
+				return nil, nil, err
+			}
 		}
 		// a project's facts go to its page, never to its card (replaced whole at each session) or a page outside its area
 		forProject := project != "" && !forOwner && (p == "" || strings.HasSuffix(p, "/card.md"))

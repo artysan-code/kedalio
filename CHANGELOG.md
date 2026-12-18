@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: tasks move between projects and projects merge, a fact about you or a project lands on its own page, and the browser page of 1.9.0 is gone.
+
 ### Fixed
 
 - A task moves to another project when you give its id and the project, alone or with a log line; before, the project was ignored.
