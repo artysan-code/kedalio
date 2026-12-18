@@ -151,16 +151,44 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		if p != "" && isTask(p) {
 			return nil, []string{about + " is a task: write its notes with tasks_save"}, nil
 		}
-		if what := s.upkeepKeepsOutAs(ctx, p, aboutPath); what != "" {
+		project, err := s.projectOf(ctx, about)
+		if err != nil {
+			return nil, nil, err
+		}
+		// the owner has an area of their own: a page by their name (in the root, or none yet) is never where a fact goes
+		ownerPlace := p == "" || !strings.Contains(p, "/")
+		pageOf := ""
+		forOwner := s.aboutOwner(about) && ownerPlace
+		if forOwner {
+			pageOf = s.ownerPage(pages)
+		}
+		// a project's facts go to its page, never to its card (replaced whole at each session) or a page outside its area
+		forProject := project != "" && !forOwner && (p == "" || strings.HasSuffix(p, "/card.md"))
+		path, title := aboutPath, strings.Join(strings.Fields(about), " ")
+		switch {
+		case forOwner:
+			p = pageOf
+		case forProject:
+			p = ""
+			path = s.areas.Projects + "/" + project + ".md"
+			if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
+				return nil, nil, err
+			} else if d != nil {
+				p = path
+			} else if title, err = s.projectPageTitle(ctx, project); err != nil {
+				return nil, nil, err
+			}
+		}
+		if what := s.upkeepKeepsOutAs(ctx, p, path); what != "" {
 			return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
 		}
 		switch {
 		case p != "":
 			tgt = &target{path: p, how: "about"}
+		case forOwner:
+			why = "no page of the owner's own under " + s.areas.Self + "/ yet, so no page by " + about + " is made"
 		default:
 			// a name with no page yet: the page is made, with the text as its first sentence
-			path := aboutPath
-			title := strings.Join(strings.Fields(about), " ")
 			r, n := utf8.DecodeRuneInString(title)
 			body := "# " + string(unicode.ToUpper(r)) + title[n:] + "\n\n" + one + "\n"
 			v, err := s.check(ctx, path, body, "", true, false)

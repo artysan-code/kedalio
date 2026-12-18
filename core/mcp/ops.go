@@ -38,6 +38,9 @@ func (s *Server) knownProjects(ctx context.Context) (map[string]bool, error) {
 			}
 		}
 	}
+	if s.cfg.Ops == nil || s.cfg.Ops.Projects == nil {
+		return known, nil
+	}
 	placed, err := s.cfg.Ops.Projects.Known(ctx)
 	if err != nil {
 		return nil, err

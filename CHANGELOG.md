@@ -13,6 +13,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Renaming a sub-project to its parent merges it into the parent, once the two cards are one.
 - `settings_set` takes the text "null" too, so every client can put a project's environments or session back to inheriting.
 - A task whose project has no page yet links it inside the projects area, so following the link no longer makes a stray page outside it.
+- A fact to remember about you goes to your own page, and one about a project to the project's page, not to a new page by that name.
 
 ### Upgrading
 

@@ -1,0 +1,135 @@
+package mcp
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"kedalio/core/memory"
+)
+
+// What `about` of a remember can mean besides a page: the owner (whose facts belong in the owner's own area, never on a
+// page by their name) and a project (whose facts belong on its page, never in its card, which is replaced whole at
+// every session).
+
+// ownerNames are the names the owner goes by, folded to words, with how far each is from the full name (0 the full name
+// or the id, 1 the first name): the account's owner as the instance was set up, and the account's id.
+func (s *Server) ownerNames() map[string]int {
+	names := map[string]int{}
+	full := words(s.cfg.Owner)
+	if full != "" {
+		names[full] = 0
+		if first, _, ok := strings.Cut(full, " "); ok && utf8.RuneCountInString(first) >= 2 {
+			names[first] = 1
+		}
+	}
+	if me := words(s.cfg.Tasks.Me); me != "" {
+		if _, ok := names[me]; !ok {
+			names[me] = 0
+		}
+	}
+	return names
+}
+
+// aboutOwner reports whether the text names the owner, as the full name, the first name or the account's id.
+func (s *Server) aboutOwner(about string) bool {
+	_, ok := s.ownerNames()[words(about)]
+	return ok
+}
+
+// whoIAm are the titles, folded to words, of a main page that names nobody, in either language.
+var whoIAm = []string{"who i am", "about me", "chi sono"}
+
+// ownerPage is the owner's main page: of the pages in the owner's own area, the one that names the owner (its title,
+// its aka or its file name, a leading «about-» left out), the full name before the first name; else the one that says
+// who they are (whoIAm); else the short profile when it exists. "" when the owner has none: a page by the owner's name
+// is not made.
+func (s *Server) ownerPage(pages []memory.Info) string {
+	names := s.ownerNames()
+	for _, w := range whoIAm {
+		if _, ok := names[w]; !ok {
+			names[w] = 2
+		}
+	}
+	best, bestRank := "", 99
+	for _, p := range pages {
+		if areaOf(p.Path) != s.areas.Self {
+			continue
+		}
+		for _, n := range append([]string{p.Title, strings.TrimPrefix(nameOf(p.Path), "about ")}, p.Aka...) {
+			rank, ok := names[words(n)]
+			if !ok {
+				continue
+			}
+			if rank < bestRank || rank == bestRank && (len(p.Path) < len(best) || len(p.Path) == len(best) && p.Path < best) {
+				best, bestRank = p.Path, rank
+			}
+		}
+	}
+	if best != "" {
+		return best
+	}
+	profile := s.profilePath()
+	for _, p := range pages {
+		if p.Path == profile {
+			return profile
+		}
+	}
+	return ""
+}
+
+// projectOf is the project's path (`personal/foo`) that about names, spelled with or without the projects area in front
+// and in any case; "" when it names none. A project is known by its card, a place or a task.
+func (s *Server) projectOf(ctx context.Context, about string) (string, error) {
+	known, err := s.knownProjects(ctx)
+	if err != nil {
+		return "", err
+	}
+	t := strings.Trim(strings.ReplaceAll(strings.TrimSpace(about), "\\", "/"), "/")
+	if len(t) >= 3 && strings.EqualFold(t[len(t)-3:], ".md") {
+		t = t[:len(t)-3]
+	}
+	cands := []string{t}
+	if rest, ok := cutPrefixFold(t, s.areas.Projects+"/"); ok {
+		cands = append(cands, rest)
+	}
+	keys := make([]string, 0, len(known))
+	for k := range known {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, c := range cands {
+		for _, k := range keys {
+			if strings.EqualFold(k, c) {
+				return k, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func cutPrefixFold(s, prefix string) (string, bool) {
+	if len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix) {
+		return s[len(prefix):], true
+	}
+	return "", false
+}
+
+// projectPageTitle is how a project's new page is titled: its card's title unless that is only the slug, else the last
+// part of the slug, capitalised.
+func (s *Server) projectPageTitle(ctx context.Context, project string) (string, error) {
+	last := project[strings.LastIndex(project, "/")+1:]
+	readable := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(last)), " ")
+	if c, err := s.cfg.Memory.Get(ctx, s.rawCardPath(project)); err != nil {
+		return "", err
+	} else if c != nil {
+		t := strings.TrimSpace(c.Title)
+		if t != "" && !strings.EqualFold(t, project) && !strings.EqualFold(t, last) && !strings.EqualFold(t, s.areas.Projects+"/"+project) {
+			return t, nil
+		}
+	}
+	r, n := utf8.DecodeRuneInString(readable)
+	return string(unicode.ToUpper(r)) + readable[n:], nil
+}
