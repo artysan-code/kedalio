@@ -960,8 +960,11 @@ func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, err
 		withStatus := in
 		withStatus.Status = toStatus.Status
 		onlyProject := withStatus
-		onlyProject.Project = nil
-		// `project` alone only says where to look for a ref, so it is not a change
+		// with a ref, `project` alone only says where to look for it, so it is not a change; a task id needs no
+		// lookup, so there `project` is always the new project (the later steps find the task by id)
+		if !IsID(strings.TrimPrefix(strings.TrimSpace(id), "#")) {
+			onlyProject.Project = nil
+		}
 		if !reflect.DeepEqual(onlyProject, Input{}) {
 			if err := b.saveUpdate(ctx, a, id, project, withStatus); err != nil {
 				return nil, err

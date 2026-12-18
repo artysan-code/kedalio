@@ -181,22 +181,73 @@ func TestProjectsLinkRenameCompletesWhatIsMissing(t *testing.T) {
 	}
 }
 
-func TestProjectsLinkRenameRefusesAPathInsideTheOther(t *testing.T) {
+func TestProjectsLinkRenameRefusesAProjectInsideItself(t *testing.T) {
 	s := newOpsRig(t).session(t)
 	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a", "name": "work/a"})
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/a/b/notes.md", "body": "# Espresso grinder settings\n\nfrom a\n"})
-	for name, args := range map[string]map[string]any{
-		"to inside from": {"project": "work/a", "name": "work/a/b"},
-		"from inside to": {"project": "work/a/b", "name": "work/a"},
-	} {
-		args["op"] = "rename"
-		out, failed := call(t, s, "projects_link", args)
-		if !failed || !strings.Contains(refusedText(t, out), "inside") {
-			t.Errorf("%s: %v", name, out)
-		}
+	out, failed := call(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/a", "name": "work/a/b"})
+	if !failed || !strings.Contains(refusedText(t, out), "inside") {
+		t.Errorf("to inside from: %v", out)
 	}
 	if got := mustCall(t, s, "memory_read", map[string]any{"path": "projects/work/a/b/notes.md"}); got["body"] == nil {
 		t.Errorf("the page moved: %v", got)
+	}
+}
+
+func TestProjectsLinkRenameMergesAChildIntoItsAncestor(t *testing.T) {
+	s := newOpsRig(t).session(t)
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a", "name": "work/a"})
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a/b", "name": "work/a/b"})
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a/b/c", "name": "work/a/b/c"})
+	mustCall(t, s, "settings_set", map[string]any{"key": "project.work/a/b.session", "value": map[string]any{"mode": "work"}})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/a/b", "body": "# work/a/b\n\nThe child.\n", "base_rev": 0})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/a/b/c", "body": "# work/a/b/c\n\nThe grandchild.\n", "base_rev": 0})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/a/b/notes.md", "body": "# Espresso grinder settings\n\nfrom b\n"})
+	t1 := mustCall(t, s, "tasks_save", map[string]any{"title": "Pay the invoice", "project": "work/a/b"})
+	t2 := mustCall(t, s, "tasks_save", map[string]any{"title": "Grandchild task", "project": "work/a/b/c"})
+
+	// the two cards would meet: refused by name, and nothing is half moved
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/a", "body": "# work/a\n\nThe parent.\n", "base_rev": 0})
+	out, failed := call(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/a/b", "name": "work/a"})
+	if text := refusedText(t, out); !failed || !strings.Contains(text, "projects/work/a/card.md") || !strings.Contains(text, "card") {
+		t.Fatalf("card clash: %v", out)
+	}
+	if got := mustCall(t, s, "tasks_get", map[string]any{"id": t1["id"]}); got["task"].(map[string]any)["project"] != "work/a/b" {
+		t.Errorf("a task moved on a refusal: %v", got)
+	}
+	if got := mustCall(t, s, "memory_read", map[string]any{"path": "projects/work/a/b/notes.md"}); got["body"] == nil {
+		t.Errorf("a page moved on a refusal: %v", got)
+	}
+	if b := mustCall(t, s, "settings_get", map[string]any{"key": "project.work/a/b.session"}); b["origin"] != "own" {
+		t.Errorf("a setting moved on a refusal: %v", b)
+	}
+
+	// the parent's card out of the way (kept under another name), the merge goes through
+	mustCall(t, s, "memory_write", map[string]any{"op": "move", "from": "projects/work/a/card.md", "to": "projects/work/a/parent-notes.md"})
+	got := mustCall(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/a/b", "name": "work/a"})
+	if got["project"] != "work/a" || got["from"] != "work/a/b" || got["places"] != 1.0 || got["settings"] != 1.0 ||
+		got["tasks"] != 1.0 || got["pages"] != 2.0 || got["not_moved"] != nil {
+		t.Fatalf("merge %v", got)
+	}
+	if st := mustCall(t, s, "session_start", map[string]any{"dir": "/h/work/a/b"}); st["project"] != "work/a" {
+		t.Errorf("the child's folder is the ancestor's now: %v", st)
+	}
+	if st := mustCall(t, s, "session_start", map[string]any{"dir": "/h/work/a/b/c"}); st["project"] != "work/a/b/c" {
+		t.Errorf("a grandchild keeps its path: %v", st)
+	}
+	if got := mustCall(t, s, "tasks_get", map[string]any{"id": t1["id"]}); got["task"].(map[string]any)["project"] != "work/a" {
+		t.Errorf("task %v", got)
+	}
+	if got := mustCall(t, s, "tasks_get", map[string]any{"id": t2["id"]}); got["task"].(map[string]any)["project"] != "work/a/b/c" {
+		t.Errorf("grandchild task %v", got)
+	}
+	for _, p := range []string{"projects/work/a/card.md", "projects/work/a/notes.md", "projects/work/a/b/c/card.md"} {
+		if got := mustCall(t, s, "memory_read", map[string]any{"path": p}); got["body"] == nil {
+			t.Errorf("%s: %v", p, got)
+		}
+	}
+	if b := mustCall(t, s, "settings_get", map[string]any{"key": "project.work/a.session"}); b["origin"] != "own" {
+		t.Errorf("setting %v", b)
 	}
 }
 

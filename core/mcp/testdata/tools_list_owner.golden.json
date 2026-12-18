@@ -530,7 +530,7 @@
           "type": "string"
         },
         "value": {
-          "description": "null: a project's environments or session inherits"
+          "description": "null, or the text \"null\": a project's environments or session inherits"
         }
       },
       "required": [
@@ -831,7 +831,7 @@
           ]
         },
         "project": {
-          "description": "folder under $HOME, else a short name",
+          "description": "folder under $HOME, else a short name; with a t-… id it moves the task, with a ref it only says where the ref is",
           "type": [
             "string",
             "null"

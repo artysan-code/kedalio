@@ -114,7 +114,7 @@ func (s *Server) taskTools() []*tool {
 				str("id", "id (t-…) or ref"),
 				str("title", "max 80 chars"),
 				choice("status", statuses),
-				nullable(str("project", "folder under $HOME, else a short name")),
+				nullable(str("project", "folder under $HOME, else a short name; with a t-… id it moves the task, with a ref it only says where the ref is")),
 				nullable(str("ref", "project's own name (TASK-495)")),
 				nullable(str("parent", "id or ref")),
 				nullable(str("notes", "whole body (`## Steps`, `## Decisions`, `## Attachments`), replacing it; steps stay if it has none. For a part: find/replace, log, steps_*, attach")),

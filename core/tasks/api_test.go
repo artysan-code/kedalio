@@ -91,9 +91,42 @@ func TestSaveWithoutATitleOrAnythingToDoSaysSo(t *testing.T) {
 	tk := mustAdd(t, b, Input{Title: "x"})
 	_, err = b.Save(ctx, protocol.TasksSave{ID: tk.ID})
 	wantErr(t, err, "nothing to do")
-	// `project` alone only says where to look for a ref: it is not a change
-	_, err = b.Save(ctx, protocol.TasksSave{ID: tk.ID, Project: S("p")})
+	// `project` alone with a ref only says where to look for it: it is not a change
+	tk = mustUpdate(t, b, tk.ID, Input{Ref: S("TASK-1"), Project: S("p")}).Task
+	_, err = b.Save(ctx, protocol.TasksSave{ID: "TASK-1", Project: S("p")})
 	wantErr(t, err, "nothing to do")
+	eq(t, mustGet(t, b, tk.ID).Project, "p")
+}
+
+func TestSaveWithATaskIdAndAProjectMovesTheTask(t *testing.T) {
+	b := newBook(t)
+	tk := mustAdd(t, b, Input{Title: "x", Project: S("a")})
+	// alone
+	r := save(t, b, protocol.TasksSave{ID: tk.ID, Project: S("b")})
+	eq(t, r["project"], any("b"))
+	eq(t, mustGet(t, b, tk.ID).Project, "b")
+	// with a log, a decision, steps and a done: every later step still finds it
+	r = save(t, b, protocol.TasksSave{ID: tk.ID, Project: S("c"), Log: "moved", Decision: "d", StepsAdd: []string{"one"}})
+	eq(t, r["project"], any("c"))
+	got := mustGet(t, b, tk.ID)
+	eq(t, got.Project, "c")
+	eq(t, strings.Contains(got.Notes, "one"), true)
+	r = save(t, b, protocol.TasksSave{ID: tk.ID, Project: S("d"), StepsCheck: []int{0}, Status: "done"})
+	eq(t, r["project"], any("d"))
+	eq(t, mustGet(t, b, tk.ID).Status, Done)
+	// null (an empty string once the tool has read it) clears the project
+	r = save(t, b, protocol.TasksSave{ID: tk.ID, Project: S("")})
+	eq(t, mustGet(t, b, tk.ID).Project, "")
+	eq(t, r["project"] == nil || r["project"] == any(""), true)
+}
+
+func TestSaveMovingATaskByIdKeepsTheRefRuleOfTheNewProject(t *testing.T) {
+	b := newBook(t)
+	mustAdd(t, b, Input{Title: "here", Project: S("a"), Ref: S("TASK-1")})
+	tk := mustAdd(t, b, Input{Title: "there", Project: S("b"), Ref: S("TASK-1")})
+	_, err := b.Save(ctx, protocol.TasksSave{ID: tk.ID, Project: S("a"), Log: "x"})
+	wantErr(t, err, "already")
+	eq(t, mustGet(t, b, tk.ID).Project, "b")
 }
 
 func TestSaveAboutLinksThePageAndNothingIsLinkedBehindTheCallersBack(t *testing.T) {

@@ -573,7 +573,7 @@
           ]
         },
         "project": {
-          "description": "folder under $HOME, else a short name",
+          "description": "folder under $HOME, else a short name; with a t-… id it moves the task, with a ref it only says where the ref is",
           "type": [
             "string",
             "null"

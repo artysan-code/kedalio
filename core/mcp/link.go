@@ -313,9 +313,10 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		return nil, err
 	}
 	ps := s.cfg.Ops.Projects
-	// pages of `to` would count as pages of `from` (or the other way) and land under to/b/...
-	if strings.HasPrefix(to, from+"/") || strings.HasPrefix(from, to+"/") {
-		return nil, refusal("name", from+" and "+to+" are one inside the other", "rename to a path that is not inside the project, or not its parent")
+	// pages of `to` would count as pages of `from` and land under to/b/...; the other way round is a merge of a child
+	// into its ancestor, whose pages are the ancestor's own (a sub-project with a card keeps its path)
+	if strings.HasPrefix(to, from+"/") {
+		return nil, refusal("name", to+" is inside "+from, "rename to a path that is not inside the project; to merge a child into its parent, rename the child to the parent")
 	}
 	if _, _, err := ps.CheckRename(ctx, from, to); err != nil {
 		return nil, placeRefusal("name", err, "do what the reason names, then call rename again")
@@ -335,7 +336,11 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		}
 	}
 	if len(clash) > 0 {
-		return nil, refusal("name", "these pages exist already: "+strings.Join(clash, ", "), "merge or move them away first")
+		fix := "merge or move them away first"
+		if slices.Contains(clash, toPrefix+"card.md") {
+			fix = "the two cards meet: append what to keep of " + from + "'s card to " + to + "'s (memory_write append), delete the old one (memory_delete) or move it under another name, then call rename again; other pages: merge or move them away first"
+		}
+		return nil, refusal("name", "these pages exist already: "+strings.Join(clash, ", "), fix)
 	}
 	var mine []tasks.Task
 	all, err := s.cfg.Tasks.Query(ctx, tasks.Filter{Project: from})
@@ -358,7 +363,7 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 	var notMoved, logNotWritten []string
 	movedTasks, movedPages := 0, 0
 	for _, t := range mine {
-		// tasks_save with only a project reads it as where to look for the task, so the change goes through the book
+		// the move and the log line are two steps so that a failed log is told apart from a task not moved
 		if _, err := s.cfg.Tasks.UpdateWith(ctx, t.ID, func(tasks.Task) (tasks.Input, error) {
 			return tasks.Input{Project: tasks.S(to)}, nil
 		}, ""); err != nil {
@@ -367,7 +372,7 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		}
 		// the task is moved from here on: a failed log line is reported apart, a rerun would not find the task at `from`
 		movedTasks++
-		if _, err := s.cfg.Tasks.Save(ctx, protocol.TasksSave{ID: t.ID, Project: &to, Log: "project renamed from " + from}); err != nil {
+		if _, err := s.cfg.Tasks.Save(ctx, protocol.TasksSave{ID: t.ID, Log: "project renamed from " + from}); err != nil {
 			logNotWritten = append(logNotWritten, t.ID)
 		}
 	}

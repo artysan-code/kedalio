@@ -19,7 +19,8 @@ unrelated to a folder.
    `create` the `name`. Pass `repo` (the remote) and `branch` (the default branch) when the folder has them. Do not ask
    again for a folder the user ignored.
    A wrong link is fixed with the same tool: `op=move` (`dir` and/or `repo`, `project`) gives a place to another
-   project, `op=detach` removes a place, `op=rename` (`project`, `name`) renames a whole project with its tasks and pages.
+   project, `op=detach` removes a place, `op=rename` (`project`, `name`) renames a whole project with its tasks and pages
+   (to a parent's path it merges a sub-project into the parent).
    `op=list` (optionally `project`, to narrow it) answers every project with its folders, repository and open-task
    count: use it to find the exact path before a move, detach or rename. `tasks_brief` takes `project` (only that
    project and below) and `day` (YYYY-MM-DD, seen from that day) when the user asks for one project's or another

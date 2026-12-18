@@ -88,7 +88,7 @@ func (s *Server) settingsSetTool() *tool {
 		description: "Change an account setting, only what the owner asked, and say so. `key`, `value` as in settings_get. Returns the value read.",
 		schema: object([]string{"key"},
 			str("key"),
-			prop{name: "value", def: map[string]any{"description": "null: a project's environments or session inherits"}}),
+			prop{name: "value", def: map[string]any{"description": "null, or the text \"null\": a project's environments or session inherits"}}),
 		run: func(ctx context.Context, raw []byte) (any, error) {
 			a, err := decode[protocol.SettingsSet](raw)
 			if err != nil {
@@ -102,6 +102,9 @@ func (s *Server) settingsSetTool() *tool {
 			if len(value) == 0 {
 				return nil, refusal("value", "missing", "give "+shapeOf(a.Key))
 			}
+			if set == "environments" || set == "session" {
+				value = unwrapJSONString(value)
+			}
 			if err := s.writeSetting(ctx, set, path, value); err != nil {
 				var ce *callError
 				if errors.As(err, &ce) {
@@ -112,6 +115,21 @@ func (s *Server) settingsSetTool() *tool {
 			return s.readSetting(ctx, a.Key)
 		},
 	}
+}
+
+// unwrapJSONString is the JSON a client sent as a string: "null" for null, and an object or a list held in a string,
+// because the `value` property has no type in the schema and some clients send every value as text. Anything else,
+// a plain string included, is returned as it came (and refused by the setting's own check).
+func unwrapJSONString(raw json.RawMessage) json.RawMessage {
+	var text string
+	if len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &text) != nil {
+		return raw
+	}
+	text = strings.TrimSpace(text)
+	if text == "null" || (strings.HasPrefix(text, "{") || strings.HasPrefix(text, "[")) && json.Valid([]byte(text)) {
+		return json.RawMessage(text)
+	}
+	return raw
 }
 
 func shapeOf(key string) string {

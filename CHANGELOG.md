@@ -7,6 +7,12 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Fixed
+
+- A task moves to another project when you give its id and the project, alone or with a log line; before, the project was ignored.
+- Renaming a sub-project to its parent merges it into the parent, once the two cards are one.
+- `settings_set` takes the text "null" too, so every client can put a project's environments or session back to inheriting.
+
 ### Upgrading
 
 - `kedalio-core ui` is gone: the page in the browser was not ready to keep; read your memory with `kedalio-core browse` or your assistant.
