@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"kedalio/core/frontmatter"
 	"kedalio/core/memory"
 )
 
@@ -33,10 +34,54 @@ func (s *Server) ownerNames() map[string]int {
 	return names
 }
 
-// aboutOwner reports whether the text names the owner, as the full name, the first name or the account's id.
-func (s *Server) aboutOwner(about string) bool {
-	_, ok := s.ownerNames()[words(about)]
-	return ok
+// aboutOwner reports whether the text names the owner, and the page a fact about them goes to ("" when there is none).
+// The owner is named as the full name, the first name or the account's id when the server was told the name; most are
+// not, and then the owner's own pages say it: a page the first run made (about-<name>), or the main page, when its text
+// opens with the name.
+func (s *Server) aboutOwner(ctx context.Context, about string, pages []memory.Info) (bool, string, error) {
+	want := words(about)
+	main := s.ownerPage(pages)
+	if _, ok := s.ownerNames()[want]; ok {
+		return true, main, nil
+	}
+	if utf8.RuneCountInString(want) < 2 {
+		return false, "", nil
+	}
+	for _, p := range pages {
+		if n, ok := strings.CutPrefix(nameOf(p.Path), "about "); ok && areaOf(p.Path) == s.areas.Self && (words(n) == want || strings.HasPrefix(words(n), want+" ")) {
+			return true, p.Path, nil
+		}
+	}
+	if main == "" {
+		return false, "", nil
+	}
+	d, err := s.cfg.Memory.Get(ctx, main)
+	if err != nil || d == nil {
+		return false, "", err
+	}
+	return opensWithName(d.Body, want), main, nil
+}
+
+// opensWithName reports whether a page's text, past its front matter and headings, begins with the name (folded to
+// words), each of its words capitalised: «Alice Bianchi, born in…» opens with alice and with alice bianchi.
+func opensWithName(body, name string) bool {
+	for _, line := range strings.Split(frontmatter.Text(body), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		said, want := strings.Fields(line), strings.Fields(name)
+		if len(said) < len(want) {
+			return false
+		}
+		for i, w := range want {
+			if r, _ := utf8.DecodeRuneInString(strings.TrimLeft(said[i], "*_")); words(said[i]) != w || !unicode.IsUpper(r) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // whoIAm are the titles, folded to words, of a main page that names nobody, in either language.

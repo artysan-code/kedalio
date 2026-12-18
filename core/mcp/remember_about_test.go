@@ -167,3 +167,34 @@ func TestRememberAboutAProjectIgnoresACardTitledWithAPath(t *testing.T) {
 		t.Errorf("title: %s", b)
 	}
 }
+
+// The owner's name is an option most installations leave out: then the owner's own pages say it, by the first words of
+// the page that says who they are or by the file name the first run gives (about-<name>).
+func TestRememberAboutTheOwnerOfAServerThatWasNotToldTheName(t *testing.T) {
+	for _, c := range []struct{ name, lang, page, body string }{
+		{"who I am", "English", "me/who-i-am.md", "# Who I am\n\nAlice Bianchi, born in 1990, a developer.\n"},
+		{"chi sono", "Italian", "io/chi-sono.md", "---\nkind: entity\nis: owner\n---\n# Chi sono\n\nAlice Bianchi, nata nel 1990, sviluppatrice.\n"},
+		{"first run", "English", "me/about-alice.md", "# About the owner\n\nA developer.\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newLangRig(t, c.lang, func(c *Config) { c.Owner = "" })
+			seedPage(t, r, c.page, c.body)
+			for i, about := range []string{"Alice", "alice"} {
+				if out := rememberAbout(t, r, "Likes tea "+strings.Repeat("x", i), about); out["remembered"] != c.page {
+					t.Errorf("about %q = %v", about, out)
+				}
+			}
+			// the page made by name before the fix does not win over the owner's own
+			seedPage(t, r, "alice.md", "# Alice\n\nMade by an older version.\n")
+			if out := rememberAbout(t, r, "Likes coffee", "Alice"); out["remembered"] != c.page {
+				t.Errorf("with an old page by name = %v", out)
+			}
+			// another name, and a word the page only happens to hold, are not the owner
+			for about, want := range map[string]string{"Bob": "bob.md", "Developer": "developer.md"} {
+				if out := rememberAbout(t, r, "Something about "+about, about); out["remembered"] != want {
+					t.Errorf("about %q = %v", about, out)
+				}
+			}
+		})
+	}
+}
