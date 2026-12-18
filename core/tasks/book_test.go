@@ -335,7 +335,7 @@ func TestTheProjectItsSlugFindsTheProjectsPageInTheProjectsAreaAndStaysTheSlugIn
 	eq(t, links.Out[0].Path, "progetti/work/acme/site.md")
 	// an editor that sends the slug back changes nothing
 	eq(t, mustUpdate(t, b, tk.ID, Input{Project: S("work/acme/site")}).Task.Project, tk.Project)
-	// no page for it: the slug is kept as it was
+	// no page for it: the answer keeps the slug (the link goes inside the area, see the test below)
 	eq(t, mustAdd(t, b, Input{Title: "Due", Project: S("senza/pagina")}).Project, "senza/pagina")
 	// a page of that exact path elsewhere is the one
 	write(t, b, "work/acme.md", page("Acme"))
@@ -379,7 +379,7 @@ func TestAnOldShapePageIsReadWithItsFieldsAndSavedInTheNewShapeKeepingThemAndMov
 	eq(t, strings.Join(roles(&tk), ","), "part_of:acme,part_of:t-0,blocked_by:t-2,assigned_to:bob")
 	mustUpdate(t, b, "t-1", Input{Labels: L("x")})
 	text := must(b.Store.Get(ctx, "tasks/t-1.md")).Body
-	for _, want := range []string{`kind: "task"`, "- part_of [[work/acme]]", "- part_of [[t-0]]", "- blocked_by [[t-2]]", "- assigned_to name:bob"} {
+	for _, want := range []string{`kind: "task"`, "- part_of [[progetti/work/acme]]", "- part_of [[t-0]]", "- blocked_by [[t-2]]", "- assigned_to name:bob"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in\n%s", want, text)
 		}
@@ -451,4 +451,31 @@ func TestPromoteCopiesTheToConfirmMark(t *testing.T) {
 	plain := mustAdd(t, b, Input{Title: "Plain", Notes: S("## Steps\n\n- [ ] one")})
 	r = must(b.Promote(ctx, plain.ID, []int{0}))
 	eq(t, NeedsConfirm(r.Promoted[0]), false)
+}
+
+// A project with no page yet is still named inside the projects area: the link a client follows must not make a page
+// outside it. Tasks stored with the bare slug and with the area are in one project.
+func TestAProjectWithoutAPageIsLinkedInsideTheProjectsAreaAndBothFormsAreOneProject(t *testing.T) {
+	b := newBook(t)
+	body := func(id string) string { return must(b.Store.Get(ctx, "tasks/"+id+".md")).Body }
+	n := mustAdd(t, b, Input{Title: "New", Project: S("personal/foo")})
+	eq(t, n.Project, "personal/foo")
+	eq(t, strings.Contains(body(n.ID), "- part_of [[progetti/personal/foo]]"), true)
+	// an area already in front is not doubled, and the answer stays the slug
+	d := mustAdd(t, b, Input{Title: "Area", Project: S("progetti/personal/bar")})
+	eq(t, d.Project, "personal/bar")
+	eq(t, strings.Contains(body(d.ID), "[[progetti/progetti/"), false)
+	eq(t, strings.Contains(body(d.ID), "- part_of [[progetti/personal/bar]]"), true)
+	// nor is the other language's area, which every reader takes off as well
+	o := mustAdd(t, b, Input{Title: "Other area", Project: S("projects/personal/baz")})
+	eq(t, o.Project, "personal/baz")
+	eq(t, strings.Contains(body(o.ID), "- part_of [[progetti/personal/baz]]"), true)
+	eq(t, must(b.Store.Get(ctx, "personal/foo.md")) == nil, true)
+	// a task stored before with the bare target is read as the same project, and moves on its next write
+	write(t, b, "tasks/t-20261001-aaaa.md", "---\nid: \"t-20261001-aaaa\"\nkind: task\ntitle: \"Old\"\nstatus: \"todo\"\n"+
+		"created: \"2026-10-01T09:00:00.000Z\"\nupdated: \"2026-10-02T09:00:00.000Z\"\n---\n\n# Old\n\n## Relations\n\n- part_of [[personal/foo]]\n")
+	eq(t, mustGet(t, b, "t-20261001-aaaa").Project, "personal/foo")
+	eq(t, len(must(Query(ctx, b.DB, Filter{Me: "alice", Project: "personal/foo"}))), 2)
+	mustUpdate(t, b, "t-20261001-aaaa", Input{Title: "Old, renamed"})
+	eq(t, strings.Contains(body("t-20261001-aaaa"), "- part_of [[progetti/personal/foo]]"), true)
 }

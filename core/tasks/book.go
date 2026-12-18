@@ -326,7 +326,8 @@ func (b *Book) freshID(ctx context.Context, now time.Time) (string, error) {
 // projectResolver finds the page of each project a relation names, built once for a batch: a project's slug
 // (`work/acme/site`) is the page `<projects area>/work/acme/site` when there is one (the account's projects live in
 // their area), else a page of that exact path, else the only page under the projects area that ends with the slug.
-// None found: the slug as it was. A page list that fails is an error, not "none found".
+// None found: the slug inside the projects area, where the page its link makes belongs. A page list that fails is an
+// error, not "none found".
 func (b *Book) projectResolver(ctx context.Context) func(target string) (string, error) {
 	area := b.Store.Areas.Projects
 	var paths []string
@@ -346,22 +347,25 @@ func (b *Book) projectResolver(ctx context.Context) func(target string) (string,
 				paths = append(paths, i.Path)
 			}
 		}
-		if slices.Contains(paths, area+"/"+t+".md") {
-			return area + "/" + t, nil
+		// the other language's area in front is no part of the slug
+		slug := slugOfProject(t)
+		if slices.Contains(paths, area+"/"+slug+".md") {
+			return area + "/" + slug, nil
 		}
 		if d, err := b.Store.Get(ctx, t); err == nil && d != nil {
 			return t, nil
 		}
 		var ends []string
 		for _, p := range paths {
-			if strings.HasSuffix(p, "/"+t+".md") {
+			if strings.HasSuffix(p, "/"+slug+".md") {
 				ends = append(ends, p)
 			}
 		}
 		if len(ends) == 1 {
 			return strings.TrimSuffix(ends[0], ".md"), nil
 		}
-		return t, nil
+		// none yet: still inside the projects area, so the link a client follows makes its page there
+		return area + "/" + slug, nil
 	}
 }
 

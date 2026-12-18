@@ -12,6 +12,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A task moves to another project when you give its id and the project, alone or with a log line; before, the project was ignored.
 - Renaming a sub-project to its parent merges it into the parent, once the two cards are one.
 - `settings_set` takes the text "null" too, so every client can put a project's environments or session back to inheriting.
+- A task whose project has no page yet links it inside the projects area, so following the link no longer makes a stray page outside it.
 
 ### Upgrading
 
