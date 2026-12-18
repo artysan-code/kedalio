@@ -157,3 +157,13 @@ func TestRememberAboutAnotherNameStillMakesItsPage(t *testing.T) {
 		t.Errorf("remember = %v", out)
 	}
 }
+
+// A card still titled with an old path (the project was renamed) gives no title: the page is named after the project.
+func TestRememberAboutAProjectIgnoresACardTitledWithAPath(t *testing.T) {
+	r := aliceBianchiRig(t, "English")
+	seedPage(t, r, "projects/work/new-name/card.md", "# work/old\n\nWhere we were.\n")
+	rememberAbout(t, r, "Uses sqlite", "work/new-name")
+	if b := pageText(t, r, "projects/work/new-name.md"); !strings.Contains(b, "\n# New name\n") {
+		t.Errorf("title: %s", b)
+	}
+}

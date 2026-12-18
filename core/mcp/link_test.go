@@ -305,3 +305,76 @@ func TestProjectsLinkRenameRefusals(t *testing.T) {
 		t.Errorf("session_start %v", st)
 	}
 }
+
+// A project's own page is <area>/<path>.md, beside its folder: a rename takes it along, so its facts and its tasks' link
+// stay together, and the next fact does not make a second page.
+func TestProjectsLinkRenameMovesTheProjectsOwnPage(t *testing.T) {
+	s := newOpsRig(t).session(t)
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/old", "name": "work/old"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/old", "body": "# work/old\n\nWhere we were.\n", "base_rev": 0})
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/old/sub", "body": "# work/old/sub\n\nA sub-project.\n", "base_rev": 0})
+	mustCall(t, s, "memory_write", map[string]any{"op": "remember", "text": "Uses sqlite", "about": "work/old"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "remember", "text": "Bakes bread", "about": "work/old/sub"})
+	mustCall(t, s, "tasks_save", map[string]any{"title": "Pay the invoice", "project": "work/old"})
+
+	// a page already at the new path is named, and nothing moves
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/new.md", "body": "# Espresso grinder\n\nOther.\n"})
+	out, failed := call(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/old", "name": "work/new"})
+	if text := refusedText(t, out); !failed || !strings.Contains(text, "projects/work/new.md") {
+		t.Fatalf("page clash: %v", out)
+	}
+	mustCall(t, s, "memory_read", map[string]any{"path": "projects/work/old/card.md"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "move", "from": "projects/work/new.md", "to": "topics/grinder.md"})
+
+	got := mustCall(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/old", "name": "work/new"})
+	if got["pages"] != 2.0 || got["tasks"] != 1.0 || got["not_moved"] != nil {
+		t.Fatalf("rename %v", got)
+	}
+	if b, _ := mustCall(t, s, "memory_read", map[string]any{"path": "projects/work/new.md"})["body"].(string); !strings.Contains(b, "Uses sqlite") {
+		t.Errorf("the project's page did not follow: %q", b)
+	}
+	if out, failed := call(t, s, "memory_read", map[string]any{"path": "projects/work/old.md"}); !failed {
+		t.Errorf("the old page is still there: %v", out)
+	}
+	// a sub-project keeps its path, and its page with it
+	mustCall(t, s, "memory_read", map[string]any{"path": "projects/work/old/sub.md"})
+	if got := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "text": "Uses postgres", "about": "work/new"}); got["remembered"] != "projects/work/new.md" || got["how"] != "about" {
+		t.Errorf("remember after the rename: %v", got)
+	}
+}
+
+// Two tasks of one project never share a ref: a merge that would bring them together says so before anything moves.
+func TestProjectsLinkRenameRefusesTwoTasksWithOneRef(t *testing.T) {
+	s := newOpsRig(t).session(t)
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a", "name": "work/a"})
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/work/a/b", "name": "work/a/b"})
+	mustCall(t, s, "tasks_save", map[string]any{"title": "In the parent", "project": "work/a", "ref": "TASK-1"})
+	child := mustCall(t, s, "tasks_save", map[string]any{"title": "In the child", "project": "work/a/b", "ref": "task-1"})
+	out, failed := call(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/a/b", "name": "work/a"})
+	if text := refusedText(t, out); !failed || !strings.Contains(text, "task-1") {
+		t.Fatalf("ref clash: %v", out)
+	}
+	if st := mustCall(t, s, "session_start", map[string]any{"dir": "/h/work/a/b"}); st["project"] != "work/a/b" {
+		t.Errorf("a place moved on a refusal: %v", st)
+	}
+	mustCall(t, s, "tasks_save", map[string]any{"id": child["id"], "ref": "TASK-2"})
+	if got := mustCall(t, s, "projects_link", map[string]any{"op": "rename", "project": "work/a/b", "name": "work/a"}); got["tasks"] != 1.0 || got["not_moved"] != nil {
+		t.Errorf("merge %v", got)
+	}
+}
+
+// A short name finds the one project page that ends with it, unless it is a project of its own.
+func TestATaskOfAShortProjectIsNotGivenToALongerOneWithAPage(t *testing.T) {
+	s := newOpsRig(t).session(t)
+	project := func(title string) any {
+		return mustCall(t, s, "tasks_save", map[string]any{"title": title, "project": "foo"})["project"]
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/foo.md", "body": "# Espresso grinder\n\nOf work.\n"})
+	if got := project("The short name of the only one"); got != "work/foo" {
+		t.Errorf("short name: %v", got)
+	}
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/h/foo", "name": "foo"})
+	if got := project("The project of that very name"); got != "foo" {
+		t.Errorf("a project of its own, by its place: %v", got)
+	}
+}

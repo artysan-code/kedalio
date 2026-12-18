@@ -171,6 +171,10 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Tasks.Diary == nil {
 		cfg.Tasks.Diary = s.diaryLine
 	}
+	// a short name that has a place is a project of its own, not the end of a longer one
+	if cfg.Tasks.Projects == nil && cfg.Ops != nil && cfg.Ops.Projects != nil {
+		cfg.Tasks.Projects = cfg.Ops.Projects.Known
+	}
 	s.collections = &memory.Collections{Store: cfg.Memory, Index: cfg.Search, Fetch: cfg.Fetcher, Slug: slugPath, LegacySlug: legacySlugPath, Screen: s.textSecret}
 	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(), s.opsTools(), s.approvalTools(), {s.upkeepTool()}} {
 		for _, t := range group {

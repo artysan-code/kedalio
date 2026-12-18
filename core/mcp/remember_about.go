@@ -117,8 +117,8 @@ func cutPrefixFold(s, prefix string) (string, bool) {
 	return "", false
 }
 
-// projectPageTitle is how a project's new page is titled: its card's title unless that is only the slug, else the last
-// part of the slug, capitalised.
+// projectPageTitle is how a project's new page is titled: its card's title unless that is only a path (this project's, or
+// the one it had before a rename), else the last part of the slug, capitalised.
 func (s *Server) projectPageTitle(ctx context.Context, project string) (string, error) {
 	last := project[strings.LastIndex(project, "/")+1:]
 	readable := strings.Join(strings.Fields(strings.NewReplacer("-", " ", "_", " ").Replace(last)), " ")
@@ -126,7 +126,8 @@ func (s *Server) projectPageTitle(ctx context.Context, project string) (string, 
 		return "", err
 	} else if c != nil {
 		t := strings.TrimSpace(c.Title)
-		if t != "" && !strings.EqualFold(t, project) && !strings.EqualFold(t, last) && !strings.EqualFold(t, s.areas.Projects+"/"+project) {
+		isPath := strings.Contains(t, "/") && !strings.Contains(t, " ")
+		if t != "" && !isPath && !strings.EqualFold(t, last) {
 			return t, nil
 		}
 	}

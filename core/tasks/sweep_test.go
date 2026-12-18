@@ -140,3 +140,13 @@ func TestReshapeWaitsForTheBookAndReadsEachTaskFresh(t *testing.T) {
 		t.Errorf("the sweep wrote an older copy:\n%s", doc.Body)
 	}
 }
+
+// A task whose project has no page moves once into the projects area, and the next night finds nothing to do.
+func TestReshapeMovesABareProjectInsideTheAreaOnce(t *testing.T) {
+	b := newBook(t)
+	write(t, b, "tasks/t-20261001-aaaa.md", oldTask("t-20261001-aaaa", "Old one"))
+	eq(t, must(b.Reshape(ctx, 50)).Rewritten, 1)
+	eq(t, strings.Contains(must(b.Store.Get(ctx, "tasks/t-20261001-aaaa.md")).Body, "- part_of [[progetti/kedalio]]"), true)
+	eq(t, mustGet(t, b, "t-20261001-aaaa").Project, "kedalio")
+	eq(t, must(b.Reshape(ctx, 50)).Rewritten, 0)
+}

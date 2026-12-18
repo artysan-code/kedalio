@@ -268,7 +268,7 @@ func (s *Server) movePlaces(ctx context.Context, a protocol.ProjectsLink) (any, 
 }
 
 // projectPages are the pages under a project's folder that belong to it: not those in a sub-project's folder (a folder
-// below it that has its own card), which stay with the sub-project.
+// below it that has its own card) nor the sub-project's own page beside that folder, which stay with the sub-project.
 func (s *Server) projectPages(ctx context.Context, path string) ([]string, error) {
 	prefix := s.areas.Projects + "/" + path + "/"
 	infos, err := s.cfg.Memory.List(ctx, prefix, memoryListAll)
@@ -284,7 +284,7 @@ func (s *Server) projectPages(ctx context.Context, path string) ([]string, error
 	var out []string
 	for _, p := range infos {
 		rel := strings.TrimPrefix(p.Path, prefix)
-		own := true
+		own := !subs[strings.TrimSuffix(rel, ".md")]
 		for i, c := range rel {
 			if c == '/' && subs[rel[:i]] {
 				own = false
@@ -326,9 +326,24 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		return nil, err
 	}
 	fromPrefix, toPrefix := s.areas.Projects+"/"+from+"/", s.areas.Projects+"/"+to+"/"
+	ownFrom, ownTo := s.areas.Projects+"/"+from+".md", s.areas.Projects+"/"+to+".md"
+	destOf := func(p string) string {
+		if p == ownFrom {
+			return ownTo
+		}
+		return toPrefix + strings.TrimPrefix(p, fromPrefix)
+	}
+	// the project's own page goes along; in a merge into an ancestor it is in the ancestor's folder already, and stays
+	if !strings.HasPrefix(from, to+"/") {
+		if d, err := s.cfg.Memory.Get(ctx, ownFrom); err != nil {
+			return nil, err
+		} else if d != nil {
+			pages = append(pages, ownFrom)
+		}
+	}
 	var clash []string
 	for _, p := range pages {
-		dest := toPrefix + strings.TrimPrefix(p, fromPrefix)
+		dest := destOf(p)
 		if ex, err := s.cfg.Memory.Get(ctx, dest); err != nil {
 			return nil, err
 		} else if ex != nil {
@@ -352,6 +367,23 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		if t.Project == from {
 			mine = append(mine, t)
 		}
+	}
+	// one ref names one task in a project: checked here, since the moves below go past tasks_save
+	every, err := s.cfg.Tasks.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var twice []string
+	for _, t := range mine {
+		if t.Ref == "" || t.Status == tasks.Dropped {
+			continue
+		}
+		if other := tasks.RefTaken(every, t.Ref, to, t.ID); other != nil {
+			twice = append(twice, t.Ref+" ("+t.ID+" and "+other.ID+")")
+		}
+	}
+	if len(twice) > 0 {
+		return nil, refusal("name", "a task of each project has the same ref: "+strings.Join(twice, ", "), "give one of the two another ref with tasks_save, then call rename again")
 	}
 	places, settings, err := ps.Rename(ctx, from, to)
 	if err != nil {
@@ -377,7 +409,7 @@ func (s *Server) renameProject(ctx context.Context, a protocol.ProjectsLink) (an
 		}
 	}
 	for _, p := range pages {
-		res, err := s.movePage(ctx, protocol.MemoryWrite{From: p, To: toPrefix + strings.TrimPrefix(p, fromPrefix)})
+		res, err := s.movePage(ctx, protocol.MemoryWrite{From: p, To: destOf(p)})
 		if r, ok := res.(refused); ok && err == nil {
 			err = errors.New(strings.Join(r.Errors, "; "))
 		}

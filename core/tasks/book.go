@@ -255,6 +255,10 @@ type Book struct {
 	// the close.
 	Diary func(ctx context.Context, c Closed, now time.Time) error
 
+	// Projects are the paths of the projects that have a place (a folder, a repository), whatever pages they have: a short
+	// name that is one of them is never read as the end of a longer one. Nil: only the pages say what is a project.
+	Projects func(ctx context.Context) ([]string, error)
+
 	// Every change reads, checks and writes under this lock: two requests to one account cannot interleave.
 	mu sync.Mutex
 
@@ -325,12 +329,13 @@ func (b *Book) freshID(ctx context.Context, now time.Time) (string, error) {
 
 // projectResolver finds the page of each project a relation names, built once for a batch: a project's slug
 // (`work/acme/site`) is the page `<projects area>/work/acme/site` when there is one (the account's projects live in
-// their area), else a page of that exact path, else the only page under the projects area that ends with the slug.
+// their area), else a page of that exact path, else, when the slug is no project of its own (a card, a place), the only
+// page under the projects area that ends with it.
 // None found: the slug inside the projects area, where the page its link makes belongs. A page list that fails is an
 // error, not "none found".
 func (b *Book) projectResolver(ctx context.Context) func(target string) (string, error) {
 	area := b.Store.Areas.Projects
-	var paths []string
+	var paths, placed []string
 	loaded := false
 	return func(target string) (string, error) {
 		t := mdSuffix.ReplaceAllString(target, "")
@@ -341,6 +346,11 @@ func (b *Book) projectResolver(ctx context.Context) func(target string) (string,
 			infos, err := b.Store.List(ctx, area+"/", memory.ListOpts{Limit: 100000})
 			if err != nil {
 				return "", err
+			}
+			if b.Projects != nil {
+				if placed, err = b.Projects(ctx); err != nil {
+					return "", err
+				}
 			}
 			loaded = true
 			for _, i := range infos {
@@ -355,8 +365,12 @@ func (b *Book) projectResolver(ctx context.Context) func(target string) (string,
 		if d, err := b.Store.Get(ctx, t); err == nil && d != nil {
 			return t, nil
 		}
+		own := slices.Contains(paths, area+"/"+slug+"/card.md") || slices.Contains(placed, slug)
 		var ends []string
 		for _, p := range paths {
+			if own {
+				break
+			}
 			if strings.HasSuffix(p, "/"+slug+".md") {
 				ends = append(ends, p)
 			}
