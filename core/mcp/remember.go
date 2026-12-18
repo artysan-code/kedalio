@@ -86,6 +86,9 @@ type remembered struct {
 	Line       string  `json:"line"`
 	Score      float64 `json:"score,omitempty"`
 	Reason     string  `json:"reason,omitempty"`
+	// SaidBefore is the feature otherwise's (otherwise.go); rev is the page's revision this wrote
+	SaidBefore []saidLine `json:"said_before,omitempty"`
+	rev        int
 }
 
 // remember keeps a fact; the second value is the reasons it was refused.
@@ -199,7 +202,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 				if _, err := s.cfg.Memory.WriteAt(ctx, path, body, s.by(ctx), 0); err != nil {
 					return nil, nil, err
 				}
-				return &remembered{Remembered: path, How: "new", Line: one}, nil, nil
+				return &remembered{Remembered: path, How: "new", Line: one, rev: 1}, nil, nil
 			}
 			why = "a page for " + about + " would not be made (" + whyTail.ReplaceAllString(v.errors[0], "") + ")"
 		}
@@ -254,7 +257,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 				if err != nil {
 					return nil, nil, err
 				}
-				return &remembered{Remembered: w.Path, How: tgt.how, Line: line, Score: tgt.score}, nil, nil
+				return &remembered{Remembered: w.Path, How: tgt.how, Line: line, Score: tgt.score, rev: w.Rev}, nil, nil
 			}
 			// the reason is for the owner, in plain words: the rules' own message names «this page» in a link
 			reason = cur.Path + " would not take it (" + whyTail.ReplaceAllString(v.errors[0], "") + ")"

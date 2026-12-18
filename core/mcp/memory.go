@@ -906,6 +906,8 @@ type written struct {
 	Written string `json:"written"`
 	Rev     int    `json:"rev"`
 	Title   string `json:"title"`
+	// SaidBefore is the feature otherwise's (otherwise.go)
+	SaidBefore []saidLine `json:"said_before,omitempty"`
 }
 
 // writePage writes a page by the memory's rules: what memory_write op write does. The reasons come in the verdict
@@ -949,10 +951,19 @@ func (s *Server) writePage(ctx context.Context, path, body string, base *int, di
 		return nil, v, err
 	}
 	s.markWeek(ctx, p, body)
-	return &written{d.Path, d.Rev, d.Title}, v, nil
+	return &written{Written: d.Path, Rev: d.Rev, Title: d.Title}, v, nil
 }
 
+// writeMemory is memory_write: the operation, then the feature otherwise's notice on what it answered.
 func (s *Server) writeMemory(ctx context.Context, raw []byte) (any, error) {
+	res, err := s.writeMemoryOp(ctx, raw)
+	if err != nil {
+		return res, err
+	}
+	return s.withSaidBefore(ctx, raw, res), nil
+}
+
+func (s *Server) writeMemoryOp(ctx context.Context, raw []byte) (any, error) {
 	a, err := decode[protocol.MemoryWrite](raw)
 	if err != nil {
 		return nil, err

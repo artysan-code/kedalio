@@ -225,6 +225,18 @@ policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not coun
 very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
 aliases and hubs are not followed.
 
+**Said otherwise** (feature `otherwise`, `core/mcp/otherwise.go`, `core/memory/said.go`): while on, the answer of a
+`memory_write` (ops `write`, `edit` and `remember` that reached a page; not a card, the inbox, the diary, a task, an episode or a
+source, not the upkeep) may carry `said_before`, up to three `{path, line}`: lines the memory already held that say what an
+added line says (cosine from `ConflictSimilarity`, as the nightly conflicts) and differ in a number or a date
+(`DiffersInNumber`, narrower than `DiffersInFact`, and a trailing `(YYYY-MM-DD)` stamp is not a difference). It runs after the
+write has succeeded and only tells. At most five added lines are compared with the page's lines that stay on it and the fact
+lines of the best five pages of the word search for each added line (at most ten pages; not history sections, episodes, sources, tasks,
+or pages past their `until`), in one embedder call; the search and the call share one budget of `embedWait / 2`. No model, a
+timeout or an error: no key and the write is as it was. A caller whose policy waits for the owner or may not call `memory_recall`
+(a cloud client, an ingest token) is told nothing, so a client never learns lines it could not read. Nothing is queued: the
+nightly conflicts are unchanged, and nothing runs while the feature is off.
+
 **Updates** (`core/update`, feature `updates`): the one place the core asks the project's own release host anything. `kedalio-core
 update` and the notice share the same fixed GitHub URLs (no setting or environment variable changes the host; a test
 reaches a fake one through the HTTP client's transport). The command downloads the archive over https with size and time

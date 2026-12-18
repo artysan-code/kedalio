@@ -88,26 +88,35 @@ func factWords(s string) []string {
 // one and not in the other. The stamp of the day a line was said, at its end or its start, is not a fact, and a capital opening the line is
 // grammar, not a name.
 func DiffersInFact(a, b string) bool {
-	only := func(x, y []string) bool {
-		has := map[string]bool{}
-		for _, w := range y {
-			has[strings.ToLower(w)] = true
-		}
-		for i, w := range x {
-			if has[strings.ToLower(w)] {
-				continue
-			}
-			if strings.IndexFunc(w, unicode.IsDigit) >= 0 {
-				return true
-			}
-			if r, _ := utf8.DecodeRuneInString(w); i > 0 && unicode.IsUpper(r) {
-				return true
-			}
-		}
-		return false
-	}
 	wa, wb := factWords(a), factWords(b)
-	return only(wa, wb) || only(wb, wa)
+	return onlyIn(wa, wb, true) || onlyIn(wb, wa, true)
+}
+
+// DiffersInNumber is the narrower question: a number or a date (a word with a digit) that is in one line and not in the
+// other, names and codes without a digit left aside. The stamp of the day a line was said is not one.
+func DiffersInNumber(a, b string) bool {
+	wa, wb := factWords(a), factWords(b)
+	return onlyIn(wa, wb, false) || onlyIn(wb, wa, false)
+}
+
+// onlyIn: x has a word with a digit, or (names) a capitalised word that is not the line's first, that y has not.
+func onlyIn(x, y []string, names bool) bool {
+	has := map[string]bool{}
+	for _, w := range y {
+		has[strings.ToLower(w)] = true
+	}
+	for i, w := range x {
+		if has[strings.ToLower(w)] {
+			continue
+		}
+		if strings.IndexFunc(w, unicode.IsDigit) >= 0 {
+			return true
+		}
+		if r, _ := utf8.DecodeRuneInString(w); names && i > 0 && unicode.IsUpper(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // Conflict is a queued pair: a line the page had and the line that was added near it.
