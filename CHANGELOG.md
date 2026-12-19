@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- A switch, `otherwise`, off until you turn it on: when you save a fact the memory already holds with another number or date, the assistant tells you what it said and where, and changes nothing.
+
 ## 1.10.0 (2026-12-19)
 
 In short: tasks move between projects and projects merge, a fact about you or a project lands on its own page, and the browser page of 1.9.0 is gone.
