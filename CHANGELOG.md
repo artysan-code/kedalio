@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.10.0 (2026-12-19)
+
 In short: tasks move between projects and projects merge, a fact about you or a project lands on its own page, and the browser page of 1.9.0 is gone.
 
 ### Fixed
