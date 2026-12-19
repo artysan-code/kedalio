@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.11.0 (2026-12-19)
+
 In short: when you save something the memory already says with another number or date, your assistant can tell you, if you turn it on.
 
 ### New
