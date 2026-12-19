@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: when you save something the memory already says with another number or date, your assistant can tell you, if you turn it on.
+
 ### New
 
 - A switch, `otherwise`, off until you turn it on: when you save a fact the memory already holds with another number or date, the assistant tells you what it said and where, and changes nothing.
