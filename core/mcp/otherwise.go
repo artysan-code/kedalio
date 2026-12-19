@@ -20,6 +20,8 @@ const (
 	// saidWait is the one time budget of the whole check, the model's call and the word searches together; embedWait is
 	// the most a write waits for the model anywhere else.
 	saidWait = embedWait / 2
+	// saidRest is how long the check is left alone after the model failed or timed out.
+	saidRest = 5 * time.Minute
 	// saidPages is how many pages of the word search for an added line are read, saidPagesAll in all.
 	saidPages, saidPagesAll = 5, 10
 	saidLineChars           = 300
@@ -59,13 +61,17 @@ func (s *Server) withSaidBefore(ctx context.Context, raw []byte, res any) any {
 	if a, err := decode[protocol.MemoryWrite](raw); err != nil || a.Card != "" || !s.enabled(ctx).Has("otherwise") {
 		return res
 	}
-	if s.skipsSaid(path) {
+	if s.skipsSaid(path) || time.Now().UnixNano() < s.saidPause.Load() {
 		return res
 	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, saidWait)
 	defer cancel()
 	found, err := s.saidBefore(ctx, path, rev)
 	if err != nil {
+		if parent.Err() == nil {
+			s.saidPause.Store(time.Now().Add(saidRest).UnixNano())
+		}
 		slog.Debug("said_before unavailable", "err", err)
 		return res
 	}

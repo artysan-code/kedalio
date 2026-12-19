@@ -184,6 +184,7 @@ func TestSaidBeforeAModelThatFailsOrIsSlowLeavesTheWriteAlone(t *testing.T) {
 		t.Fatalf("failing: %v", out)
 	}
 	emb.err, emb.slow = nil, true
+	r.srv.saidPause.Store(0)
 	start := time.Now()
 	out = mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 870 euro a month"})
 	if took := time.Since(start); took > saidWait+time.Second {
@@ -242,4 +243,74 @@ func TestSaidBeforeEntryOfTheRegistry(t *testing.T) {
 		}
 	}
 	t.Fatal("otherwise is not registered")
+}
+
+// After a failure or a timeout the check is left alone for a while, so a slow model does not cost every write.
+func TestSaidBeforeRestsAfterAFailure(t *testing.T) {
+	r, emb, _ := saidRig(t, true)
+	s := r.session(t)
+	emb.err = errors.New("model down")
+	mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 850 euro a month"})
+	asked := emb.calls.Load()
+	emb.err = nil
+	out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 860 euro a month"})
+	if emb.calls.Load() != asked || out["said_before"] != nil {
+		t.Fatalf("the model was asked again during the rest: %d calls, %v", emb.calls.Load()-asked, out)
+	}
+	r.srv.saidPause.Store(0)
+	out = mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 870 euro a month"})
+	if out["said_before"] == nil {
+		t.Fatalf("after the rest: %v", out)
+	}
+}
+
+// A page written again meanwhile is that other write's to tell, not this one's.
+func TestSaidBeforeLeavesAPageWrittenAgainAlone(t *testing.T) {
+	r, _, _ := saidRig(t, true)
+	raw := []byte(`{"op":"remember","about":"people/alice.md","text":"x"}`)
+	d, err := r.store.WriteAt(ctx, "people/alice.md", "# Alice\n\nAlice is the owner.\n\n- Alice's rent is 800 euro a month\n- Alice's rent is 850 euro a month\n", "owner", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.WriteAt(ctx, "people/alice.md", "# Alice\n\nAlice is the owner.\n\n- Alice's rent is 800 euro a month\n- Alice's rent is 850 euro a month\n- Alice's cat is called Pepper\n", "owner", d.Rev); err != nil {
+		t.Fatal(err)
+	}
+	got := r.srv.withSaidBefore(ctx, raw, &remembered{Remembered: d.Path, rev: d.Rev}).(*remembered)
+	if len(got.SaidBefore) != 0 {
+		t.Fatalf("an old revision was told: %+v", got.SaidBefore)
+	}
+}
+
+// A page made over a deleted one is told like any other.
+func TestSaidBeforeAPageMadeOverADeletedOne(t *testing.T) {
+	r, _, _ := saidRig(t, true)
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "people/carl.md", "base_rev": 0,
+		"body": "# Carl\n\nCarl is a friend.\n\n- Carl's rent is 500 euro a month\n"})
+	mustCall(t, s, "memory_delete", map[string]any{"what": "page", "path": "people/carl.md"})
+	out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/carl.md", "text": "Alice's rent is 850 euro a month"})
+	if out["how"] != "new" {
+		t.Fatalf("not a new page: %v", out)
+	}
+	if got := saidOf(out); len(got) != 1 || got[0]["path"] != "people/alice.md" {
+		t.Fatalf("a page over a deleted one: %v", out)
+	}
+}
+
+// The activity log keeps paths and outcomes, never the text of a line the memory said.
+func TestSaidBeforeLeavesNoLineInTheActivityLog(t *testing.T) {
+	r, _, _ := saidRig(t, true)
+	_, d := logRig(t, r, nil)
+	s := r.session(t)
+	out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 850 euro a month"})
+	if len(saidOf(out)) != 1 {
+		t.Fatalf("no notice: %v", out)
+	}
+	var all string
+	if err := d.QueryRow(`select coalesce(group_concat(by || '|' || tool || '|' || op || '|' || paths || '|' || outcome || '|' || coalesce(question, ''), char(10)), '') from activity`).Scan(&all); err != nil {
+		t.Fatal(err)
+	}
+	if all == "" || strings.Contains(all, "800") || strings.Contains(all, "monthly") || strings.Contains(all, "rent") {
+		t.Fatalf("the log: %q", all)
+	}
 }

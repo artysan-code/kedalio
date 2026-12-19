@@ -44,11 +44,13 @@ func TestAddedAndStayingFacts(t *testing.T) {
 }
 
 // wordsEmbedder: a line is the bag of its words that hold no digit.
-type wordsEmbedder struct{ calls int }
+type wordsEmbedder struct{ calls, texts, widest int }
 
 func (*wordsEmbedder) Model() string { return "words" }
 func (e *wordsEmbedder) Embed(_ context.Context, in []string) ([][]float32, error) {
 	e.calls++
+	e.texts += len(in)
+	e.widest = max(e.widest, len(in))
 	vocab := map[string]int{}
 	out := make([][]float32, len(in))
 	for i, t := range in {
@@ -77,7 +79,7 @@ func TestSaidPairsKeepsTheStrongestThreeOnce(t *testing.T) {
 	}
 	e := &wordsEmbedder{}
 	got, err := SaidPairs(context.Background(), e, []string{"Alice's rent is 900 euro a month"}, held)
-	if err != nil || e.calls != 1 {
+	if err != nil || e.calls != 2 || e.widest > saidChunk {
 		t.Fatal(err, e.calls)
 	}
 	// f.md is the same line (no number differs), e.md is another subject, the rest are cut to three, strongest first
@@ -137,5 +139,22 @@ func TestDiffersInNumberReadsTheSameValueWrittenTwoWays(t *testing.T) {
 		if !DiffersInNumber(c[0], c[1]) {
 			t.Errorf("a difference expected: %q | %q", c[0], c[1])
 		}
+	}
+}
+
+// The held lines come in the order of interest and are cut there, not by length: a short line of the page itself stays,
+// and one write embeds a bounded number of lines, a few to a request.
+func TestSaidPairsBoundsTheLinesAndKeepsTheOrder(t *testing.T) {
+	held := []SaidLine{{"a.md", "Rent is 800 euro"}}
+	for i := 0; i < 40; i++ {
+		held = append(held, SaidLine{"b.md", "A very long line about the neighbours and what they do every day of the week and more"})
+	}
+	e := &wordsEmbedder{}
+	got, err := SaidPairs(context.Background(), e, []string{"Rent is 900 euro"}, held)
+	if err != nil || len(got) != 1 || got[0].Path != "a.md" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if e.texts > saidTexts || e.widest > saidChunk {
+		t.Fatalf("%d texts, %d to a request", e.texts, e.widest)
 	}
 }

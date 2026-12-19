@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -133,6 +134,9 @@ type Server struct {
 	known map[*policy]bool
 	// collections are the collections of documents memory_sources and the memory tools work on.
 	collections *memory.Collections
+	// saidPause is the time (UnixNano) before which the otherwise check is not tried again: a model that failed or was
+	// slow would cost every write its whole budget
+	saidPause atomic.Int64
 }
 
 // New makes the server; it refuses to without a token.

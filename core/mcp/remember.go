@@ -201,10 +201,11 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 				return nil, nil, err
 			}
 			if len(v.errors) == 0 {
-				if _, err := s.cfg.Memory.WriteAt(ctx, path, body, s.by(ctx), 0); err != nil {
+				w, err := s.cfg.Memory.WriteAt(ctx, path, body, s.by(ctx), 0)
+				if err != nil {
 					return nil, nil, err
 				}
-				return &remembered{Remembered: path, How: "new", Line: one, rev: 1}, nil, nil
+				return &remembered{Remembered: path, How: "new", Line: one, rev: w.Rev}, nil, nil
 			}
 			why = "a page for " + about + " would not be made (" + whyTail.ReplaceAllString(v.errors[0], "") + ")"
 		}

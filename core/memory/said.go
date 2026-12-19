@@ -17,8 +17,10 @@ const (
 	SaidAdded = 5
 	// SaidReported is the most held lines one write is told about.
 	SaidReported = 3
-	// saidHeld is the most held lines compared in one call, the longest first (they are the ones that carry a fact).
-	saidHeld = 60
+	// saidTexts is the most lines embedded for one write, the added and the held together. They go to the model in
+	// requests of saidChunk: the model answers in the order requests come, so a recall's question sent behind them waits
+	// for one small request, never for the whole check (search.Lanes says why).
+	saidTexts, saidChunk = 20, 4
 )
 
 // SaidLine is a held line and the page it is on.
@@ -72,16 +74,15 @@ func saidText(l string) string {
 }
 
 // SaidPairs are the held lines that say what one of the added lines says (ConflictSimilarity, as the upkeep's conflicts)
-// with another number or date, the strongest first, each line once, at most SaidReported. One embedder call for all the
-// lines; its error is returned and means nothing is known.
+// with another number or date, the strongest first, each line once, at most SaidReported. held is in the order of
+// interest (the page's own lines, then the best page's) and is cut to what fits saidTexts; an embedder error is returned
+// and means nothing is known.
 func SaidPairs(ctx context.Context, e search.Embedder, added []string, held []SaidLine) ([]SaidLine, error) {
 	if len(added) == 0 || len(held) == 0 {
 		return nil, nil
 	}
 	added = added[:min(len(added), SaidAdded)]
-	held = append([]SaidLine(nil), held...)
-	sort.SliceStable(held, func(i, j int) bool { return len(held[i].Line) > len(held[j].Line) })
-	held = held[:min(len(held), saidHeld)]
+	held = held[:min(len(held), saidTexts-len(added))]
 	texts := make([]string, 0, len(added)+len(held))
 	for _, l := range added {
 		texts = append(texts, saidText(l))
@@ -89,9 +90,16 @@ func SaidPairs(ctx context.Context, e search.Embedder, added []string, held []Sa
 	for _, h := range held {
 		texts = append(texts, saidText(h.Line))
 	}
-	vecs, err := e.Embed(ctx, texts)
-	if err != nil || len(vecs) != len(texts) {
-		return nil, err
+	var vecs [][]float32
+	for i := 0; i < len(texts); i += saidChunk {
+		part, err := e.Embed(ctx, texts[i:min(len(texts), i+saidChunk)])
+		if err != nil {
+			return nil, err
+		}
+		if len(part) != min(len(texts), i+saidChunk)-i {
+			return nil, nil
+		}
+		vecs = append(vecs, part...)
 	}
 	for i := range vecs {
 		vecs[i] = search.Normalize(vecs[i])
