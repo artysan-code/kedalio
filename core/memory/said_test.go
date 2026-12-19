@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -156,5 +157,29 @@ func TestSaidPairsBoundsTheLinesAndKeepsTheOrder(t *testing.T) {
 	}
 	if e.texts > saidTexts || e.widest > saidChunk {
 		t.Fatalf("%d texts, %d to a request", e.texts, e.widest)
+	}
+}
+
+// The model is asked only about lines that could be reported: one with no other number never can, and of the rest the
+// ones that share words come first. A slow model answers a handful of lines in the time a write may take, not twenty.
+func TestSaidPairsAsksTheModelOnlyAboutLinesThatCouldBeReported(t *testing.T) {
+	var held []SaidLine
+	for i := 0; i < 30; i++ {
+		held = append(held,
+			SaidLine{"a.md", "Bob walks to the office every day"},
+			SaidLine{"a.md", fmt.Sprintf("The garden has %d roses", i+2)})
+	}
+	held = append(held, SaidLine{"b.md", "Alice's rent is 800 euro a month"})
+	e := &wordsEmbedder{}
+	got, err := SaidPairs(context.Background(), e, []string{"Alice's rent is 900 euro a month"}, held)
+	if err != nil || len(got) != 1 || got[0].Path != "b.md" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if e.texts > 2 {
+		t.Errorf("%d texts for one line that could be reported", e.texts)
+	}
+	e = &wordsEmbedder{}
+	if got, err := SaidPairs(context.Background(), e, []string{"Alice likes tea in the morning"}, held); err != nil || got != nil || e.calls != 0 {
+		t.Errorf("a line with no number: %+v %v, %d calls", got, err, e.calls)
 	}
 }

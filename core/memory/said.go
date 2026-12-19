@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"kedalio/core/memory/search"
 )
@@ -19,8 +21,9 @@ const (
 	SaidReported = 3
 	// saidTexts is the most lines embedded for one write, the added and the held together. They go to the model in
 	// requests of saidChunk: the model answers in the order requests come, so a recall's question sent behind them waits
-	// for one small request, never for the whole check (search.Lanes says why).
-	saidTexts, saidChunk = 20, 4
+	// for one small request, never for the whole check (search.Lanes says why). A small CPU server takes over 0.1 s a
+	// line, so the number is what fits the time a write may take there.
+	saidTexts, saidChunk = 10, 4
 )
 
 // SaidLine is a held line and the page it is on.
@@ -73,15 +76,74 @@ func saidText(l string) string {
 	return l
 }
 
+// couldContradict are the added and the held lines worth a model's time: a pair must differ in a number and share a word
+// that is not one. The held lines that share the larger part of their words come first; equals keep their order.
+func couldContradict(added []string, held []SaidLine) ([]string, []SaidLine) {
+	plain := func(l string) map[string]bool {
+		out := map[string]bool{}
+		for _, w := range factWords(l) {
+			if w = strings.ToLower(w); utf8.RuneCountInString(w) >= 4 && strings.IndexFunc(w, unicode.IsDigit) < 0 {
+				out[w] = true
+			}
+		}
+		return out
+	}
+	words := make([]map[string]bool, len(added))
+	for i, a := range added {
+		words[i] = plain(a)
+	}
+	type cand struct {
+		SaidLine
+		share float64
+	}
+	var cands []cand
+	asked := make([]bool, len(added))
+	for _, h := range held {
+		hw := plain(h.Line)
+		best := 0.0
+		for i, a := range added {
+			n := 0
+			for w := range hw {
+				if words[i][w] {
+					n++
+				}
+			}
+			if n == 0 || !DiffersInNumber(h.Line, a) {
+				continue
+			}
+			asked[i] = true
+			best = max(best, float64(n)/float64(max(len(hw), len(words[i]))))
+		}
+		if best > 0 {
+			cands = append(cands, cand{h, best})
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].share > cands[j].share })
+	var a []string
+	for i, l := range added {
+		if asked[i] {
+			a = append(a, l)
+		}
+	}
+	h := make([]SaidLine, len(cands))
+	for i, c := range cands {
+		h[i] = c.SaidLine
+	}
+	return a, h
+}
+
 // SaidPairs are the held lines that say what one of the added lines says (ConflictSimilarity, as the upkeep's conflicts)
 // with another number or date, the strongest first, each line once, at most SaidReported. held is in the order of
-// interest (the page's own lines, then the best page's) and is cut to what fits saidTexts; an embedder error is returned
-// and means nothing is known.
+// interest (the page's own lines, then the best page's). The model is asked only about the lines that could be reported
+// (couldContradict), cut to what fits saidTexts; an embedder error is returned and means nothing is known.
 func SaidPairs(ctx context.Context, e search.Embedder, added []string, held []SaidLine) ([]SaidLine, error) {
 	if len(added) == 0 || len(held) == 0 {
 		return nil, nil
 	}
-	added = added[:min(len(added), SaidAdded)]
+	added, held = couldContradict(added[:min(len(added), SaidAdded)], held)
+	if len(held) == 0 {
+		return nil, nil
+	}
 	held = held[:min(len(held), saidTexts-len(added))]
 	texts := make([]string, 0, len(added)+len(held))
 	for _, l := range added {

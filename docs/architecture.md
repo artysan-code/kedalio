@@ -232,8 +232,9 @@ added line says (cosine from `ConflictSimilarity`, as the nightly conflicts) and
 (`DiffersInNumber`, narrower than `DiffersInFact`, and a trailing `(YYYY-MM-DD)` stamp is not a difference). It runs after the
 write has succeeded and only tells. At most five added lines are compared with the page's lines that stay on it and the fact
 lines of the best five pages of the word search for each added line (at most ten pages; not history sections, episodes, sources, tasks,
-or pages past their `until`), in one embedder call; the search and the call share one budget of `embedWait / 2`. No model, a
-timeout or an error: no key and the write is as it was. A caller whose policy waits for the owner or may not call `memory_recall`
+or pages past their `until`). The model is asked only about the lines that could be reported, those with another number that
+share a word, ten in all and a few to a request, since a small server takes over 0.1 s a line; the search and the model share
+one budget of `embedWait / 2`. No model, a timeout or an error: no key and the write is as it was. A caller whose policy waits for the owner or may not call `memory_recall`
 (a cloud client, an ingest token) is told nothing, so a client never learns lines it could not read. Nothing is queued: the
 nightly conflicts are unchanged, and nothing runs while the feature is off.
 
