@@ -93,3 +93,49 @@ func TestSaidPairsKeepsTheStrongestThreeOnce(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The same value written another way is no difference; a real one is. When in doubt: no difference.
+func TestDiffersInNumberReadsTheSameValueWrittenTwoWays(t *testing.T) {
+	same := [][2]string{
+		{"The visit is on 12/10/2026 at the clinic", "The visit is on 2026-10-12 at the clinic"},
+		{"The visit is on 12 October 2026 at the clinic", "The visit is on 2026-10-12 at the clinic"},
+		{"The visit is on 12 ottobre 2026 at the clinic", "The visit is on 12/10/2026 at the clinic"},
+		{"The visit is on October 12, 2026 at the clinic", "The visit is on 12 October 2026 at the clinic"},
+		{"The visit is on 12/10/2026 at the clinic", "The visit is on 10/12/2026 at the clinic"}, // ambiguous
+		{"The visit is on 12/10 at the clinic", "The visit is on 12 October at the clinic"},
+		{"The price is 1.000 euro a year", "The price is 1000 euro a year"},
+		{"The price is 1,000 euro a year", "The price is 1000 euro a year"},
+		{"The price is 1.250.000 euro in all", "The price is 1,250,000 euro in all"},
+		{"The price is 1,5 euro a piece", "The price is 1.5 euro a piece"},
+		{"The office opens at 9:30 on weekdays", "The office opens at 9.30 on weekdays"},
+		{"The office opens at 9am on weekdays", "The office opens at 9 on weekdays"},
+		{"The office opens at 17:00 on weekdays", "The office opens at 5pm on weekdays"},
+		{"Alice's rent is 800 euro a month", "Alice's rent is 800€ a month"},
+		{"Alice's rent is 800 euro a month", "Alice's rent is €800 a month"},
+		{"Alice is on the 2nd floor of the building", "Alice is on the 2 floor of the building"},
+		{"Alice's rent is 800 euro (2026-11-01) a month", "Alice's rent is 800 euro a month (2026-12-01)"},
+		{"The cabin sleeps three people in four rooms", "The cabin sleeps 3 people in four rooms"},
+		{"Il rifugio ospita sette persone in quattro stanze", "Il rifugio ospita 7 persone in quattro stanze"},
+	}
+	for _, c := range same {
+		if DiffersInNumber(c[0], c[1]) || DiffersInNumber(c[1], c[0]) {
+			t.Errorf("no difference expected: %q | %q", c[0], c[1])
+		}
+	}
+	differ := [][2]string{
+		{"Alice's rent is 800 euro a month", "Alice's rent is 900 euro a month"},
+		{"The price is 1.5 euro a piece", "The price is 15 euro a piece"},
+		{"The visit is on 12/10 at the clinic", "The visit is on 13/10 at the clinic"},
+		{"The visit is on 12/10/2026 at the clinic", "The visit is on 12/10/2027 at the clinic"},
+		{"The tool is at v1.9 for now", "The tool is at v1.10 for now"},
+		{"The office opens at 9:30 on weekdays", "The office opens at 10:30 on weekdays"},
+		{"The cabin sleeps three people in the loft", "The cabin sleeps 4 people in the loft"},
+		{"The visit is on 12 October 2026 at the clinic", "The visit is on 13 October 2026 at the clinic"},
+		{"The price is 1.000 euro a year", "The price is 2.000 euro a year"},
+	}
+	for _, c := range differ {
+		if !DiffersInNumber(c[0], c[1]) {
+			t.Errorf("a difference expected: %q | %q", c[0], c[1])
+		}
+	}
+}
