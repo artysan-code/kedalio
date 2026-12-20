@@ -20,6 +20,8 @@ write project cards, the owner's page (`me/`) or saved views (`views/`); it make
   of that person, project or topic, or a new page when nothing fits. Add the entry's text there, word for word, under a
   dated line, and end the sentence with the item's `mark` (the core refuses `inbox_placed` without it, so the page says where the
   fact came from). Then `memory_upkeep op: inbox_placed, items: [keys], kept_in: [pages]` for the entries you placed.
+  An entry with no fact to place (a test, a word with no subject): `memory_upkeep op: dismiss, job: inbox, items: [key]`.
+  It stays in the inbox for the owner and is not offered again.
 - **conflicts**: each item is a pair of lines on one page that look like the same fact with a different value. Read the
   page. If the newer line replaces the older one, keep the newer in place and move the older line, word for word, under
   a `## Earlier` section at the end of the same page (recall and this job treat `## Storia`, `## History` and `## Earlier` alike as history). If they are not the same fact, `memory_upkeep op: dismiss,
@@ -33,6 +35,8 @@ write project cards, the owner's page (`me/`) or saved views (`views/`); it make
   lines at most: what was decided, what was done, what is open. Keep every entry of the log as it is.
 - **weeks**: each item is a past week with its days. Write the week page it names: a list of at least three items, one
   per thing that happened or was decided, each with the day and a link to the page it concerns. Do not change the days.
+  If the week page already does this for those days, write nothing: `memory_upkeep op: dismiss, job: weeks, items: [key]`.
+  The week comes back only if one of its days changes.
 
 Never remove or change a page's `origin`, `checked`, `until`, `aka` or `status` line: when you merge or split, they stay on the page that keeps the text (the core refuses the write otherwise).
 

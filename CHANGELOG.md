@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Fixed
+
+- The nightly upkeep no longer gets the same items every night when it cannot or need not do them: your own long pages are not offered to split, and a week page that already stands or an inbox entry with nothing to place can be set aside (the entry stays in the inbox for you).
+
 ## 1.11.0 (2026-12-19)
 
 In short: when you save something the memory already says with another number or date, your assistant can tell you, if you turn it on.

@@ -56,6 +56,11 @@ const upkeepMayList = "memory_upkeep, memory_recall, memory_read, memory_list, m
 // jobs are the kinds of work, in the order `next` offers them.
 var jobs = []string{"inbox", "conflicts", "duplicates", "hubs", "logs", "weeks"}
 
+// dismissable are the jobs whose items the upkeep may turn down, so that a run that cannot or need not do an item does
+// not get it again every night: a pair that is not one fact or subject, a week whose page already stands, an inbox
+// entry with nothing to place (it stays in the inbox for the owner). A hub or a log is always work it can do.
+var dismissable = []string{"inbox", "conflicts", "duplicates", "weeks"}
+
 var (
 	inboxEntryDay  = regexp.MustCompile(`^- (\d{4}-\d{2}-\d{2}) \d{2}:\d{2}`)
 	inboxEntryHead = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} ?`)
@@ -74,7 +79,7 @@ func (s *Server) upkeepTool() *tool {
 		description: "Nightly upkeep (upkeep agent; owner may read worklist, runs). worklist: due per job, or its items with keys. start: open a run, returns run id and items. end: close it. runs: last ten. dismiss: reject items by key. inbox_placed: drop entries placed in kept_in.",
 		schema: object([]string{"op"},
 			choice("op", []string{"worklist", "start", "end", "runs", "dismiss", "inbox_placed"}),
-			choice("job", jobs, "worklist: its items; start: the job; dismiss: duplicates or conflicts"),
+			choice("job", jobs, "worklist: its items; start: the job; dismiss: inbox, conflicts, duplicates or weeks"),
 			str("run", "end: the run id"),
 			choice("status", []string{"ok", "partial", "failed"}, "end"),
 			str("report", "end: max 2000 chars"),
@@ -176,18 +181,25 @@ func (s *Server) upkeepRun(ctx context.Context, raw []byte) (any, error) {
 		}
 		return map[string]any{"runs": out}, nil
 	case "dismiss":
-		if a.Job != "duplicates" && a.Job != "conflicts" {
-			return nil, refusal("job", "only duplicates and conflicts are dismissed", "give job duplicates or conflicts")
+		if !slices.Contains(dismissable, a.Job) {
+			return nil, refusal("job", "only "+strings.Join(dismissable, ", ")+" are dismissed", "give one of those jobs")
 		}
 		if len(a.Items) == 0 {
 			return nil, refusal("items", "missing", "give the keys of the items to dismiss")
 		}
-		for _, k := range a.Items {
+		keys := a.Items
+		if a.Job == "weeks" {
+			// a week is dismissed as its days stand now: a day changed later makes it due again
+			if keys, err = s.weekStamps(ctx, a.Items); err != nil {
+				return nil, err
+			}
+		}
+		for _, k := range keys {
 			if err := upkeep.Dismiss(ctx, d, a.Job, k, now); err != nil {
 				return nil, err
 			}
 		}
-		return map[string]any{"dismissed": len(a.Items), "job": a.Job}, nil
+		return map[string]any{"dismissed": len(keys), "job": a.Job}, nil
 	case "inbox_placed":
 		return s.inboxPlaced(ctx, a)
 	}
@@ -330,6 +342,10 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 			if p.Kind == memory.KindEpisode || p.Kind == memory.KindSource || p.Kind == memory.KindTask {
 				continue
 			}
+			// the write would be refused (upkeepWrite): offered, it came back every night
+			if s.upkeepKeepsOut(p.Page) != "" {
+				continue
+			}
 			if ok, err := s.splittable(ctx, p.Page); err != nil {
 				return nil, err
 			} else if !ok {
@@ -346,15 +362,18 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 			out = append(out, map[string]any{"key": l.ID, "id": l.ID, "path": l.Path, "words": l.Words})
 		}
 	case "weeks":
-		days, err := s.diaryDays(ctx, true)
+		skip, err := upkeep.Dismissed(ctx, d, "weeks")
 		if err != nil {
 			return nil, err
 		}
-		today := time.Now()
-		if !s.cfg.Now.IsZero() {
-			today = s.cfg.Now
+		weeks, err := s.dueWeeks(ctx)
+		if err != nil {
+			return nil, err
 		}
-		for _, w := range upkeep.DueWeeks(days, today.In(s.zone), 0) {
+		for _, w := range weeks {
+			if skip[w.Stamp()] {
+				continue
+			}
 			paths := []string{}
 			for _, d := range w.Days {
 				paths = append(paths, d.Path)
@@ -362,6 +381,10 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 			out = append(out, map[string]any{"key": w.Key, "page": s.weekPage(w.Key), "ends": w.End, "days": paths})
 		}
 	case "inbox":
+		skip, err := upkeep.Dismissed(ctx, d, "inbox")
+		if err != nil {
+			return nil, err
+		}
 		entries, _, err := s.inboxEntries(ctx)
 		if err != nil {
 			return nil, err
@@ -369,12 +392,42 @@ func (s *Server) upkeepAll(ctx context.Context, job string) ([]map[string]any, e
 		for _, e := range entries {
 			// a cloud client's entry is the owner's to place: a model running the upkeep would launder into pages what
 			// a model in someone else's cloud was told by a page or a mail
-			if !e.cloud {
+			if !e.cloud && !skip[e.key] {
 				out = append(out, map[string]any{"key": e.key, "text": e.text, "mark": s.originMark(e)})
 			}
 		}
 	default:
 		return nil, refusal("job", "unknown", "use one of: "+strings.Join(jobs, ", "))
+	}
+	return out, nil
+}
+
+// dueWeeks are the past weeks with days not folded into their page, oldest first, dismissed ones included.
+func (s *Server) dueWeeks(ctx context.Context) ([]upkeep.Week, error) {
+	days, err := s.diaryDays(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	today := time.Now()
+	if !s.cfg.Now.IsZero() {
+		today = s.cfg.Now
+	}
+	return upkeep.DueWeeks(days, today.In(s.zone), 0), nil
+}
+
+// weekStamps are the stamps of the named due weeks (2026-W47), which is what a dismissal of the weeks job keeps.
+func (s *Server) weekStamps(ctx context.Context, keys []string) ([]string, error) {
+	weeks, err := s.dueWeeks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		i := slices.IndexFunc(weeks, func(w upkeep.Week) bool { return w.Key == k })
+		if i < 0 {
+			return nil, refusal("items", k+" is not a week due", "give the keys the weeks worklist answers")
+		}
+		out = append(out, weeks[i].Stamp())
 	}
 	return out, nil
 }
@@ -426,7 +479,7 @@ func (s *Server) diaryDays(ctx context.Context, byPage bool) ([]upkeep.Day, erro
 			}
 		}
 		days = append(days, upkeep.Day{Path: p.Path, Day: day,
-			HasLines: listItem.MatchString(withoutFront(doc.Body)), Summarised: sum})
+			HasLines: listItem.MatchString(withoutFront(doc.Body)), Summarised: sum, Updated: p.Updated})
 	}
 	return days, nil
 }

@@ -114,8 +114,7 @@ func LastStarted(ctx context.Context, d *sql.DB) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// Dismiss records that the owner turned down a proposal (kind "duplicates" or "conflicts", its key), so it is not
-// proposed again.
+// Dismiss records that a proposal was turned down (kind is the job, key the item's), so it is not proposed again.
 func Dismiss(ctx context.Context, d *sql.DB, kind, key string, now time.Time) error {
 	_, err := d.ExecContext(ctx, `insert or replace into upkeep_dismissed (kind, key, at) values (?, ?, ?)`, kind, key, stamp(now))
 	return err

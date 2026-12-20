@@ -271,7 +271,7 @@
           "type": "array"
         },
         "job": {
-          "description": "worklist: its items; start: the job; dismiss: duplicates or conflicts",
+          "description": "worklist: its items; start: the job; dismiss: inbox, conflicts, duplicates or weeks",
           "enum": [
             "inbox",
             "conflicts",
