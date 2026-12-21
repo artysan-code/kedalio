@@ -19,10 +19,11 @@ async function run(cmd: string, args: string[], cwd: string, stdin?: Uint8Array)
   return out.stdout;
 }
 
-/** The nearest v* tag reachable from HEAD, or "" when there is none. */
+/** The nearest v* tag before HEAD, or "" when there is none: from the parent, or a release commit would be compared with itself. */
 async function previousTag(): Promise<string> {
   try {
-    return decoder.decode(await run("git", ["describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD"], root)).trim();
+    return decoder.decode(await run("git", ["describe", "--tags", "--abbrev=0", "--match", "v*", "HEAD^"], root))
+      .trim();
   } catch {
     return "";
   }
