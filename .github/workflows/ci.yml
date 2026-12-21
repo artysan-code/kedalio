@@ -47,10 +47,15 @@ jobs:
         with:
           deno-version-file: .dvmrc
 
-      # Go: the version go.mod names; setup-go caches the module and build caches under the go.sum key.
+      # Go: the version go.mod names; setup-go caches the module and build caches. Both files make a key of our own: under
+      # the default one GitHub's own dependency submission stored an empty cache on `release`, the default branch, which
+      # every other branch then took for a hit, building from nothing at each push.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
 
       - name: tools
         run: |
@@ -90,6 +95,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
 
       - name: build
         shell: pwsh

@@ -132,7 +132,8 @@ jobs:
             org.opencontainers.image.title=kedalio-core
             org.opencontainers.image.description=Kedalio core: memory, tasks and projects behind one MCP connector
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # a tag's cache can be read by that tag alone: written, it only pushes the others out of the quota
+          cache-to: ${{ github.ref == 'refs/heads/development' && 'type=gha,mode=max' || '' }}
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         if: ${{ steps.tags.outputs.push == 'true' }}
