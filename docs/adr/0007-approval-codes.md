@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-24
+- The line numbers cited below are those of the code of that day (1.0.0); the names still find the place.
 
 ## Decision
 
