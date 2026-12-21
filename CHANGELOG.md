@@ -7,9 +7,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: you can ask which assistant used your memory on a given day.
+
 ### New
 
-- The activity log can be narrowed to one assistant and one day (`memory_list` `what: activity` with `by` and `day`): who used your memory on the 18th is one call, not the last 1000 rows.
+- `memory_list` with `what: activity` takes `by` (part of the client's name; `cloud` for claude.ai) and `day`, to see one assistant's calls on one day.
 
 ## 1.11.1 (2026-12-21)
 
