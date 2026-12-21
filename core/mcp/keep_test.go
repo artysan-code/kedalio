@@ -77,6 +77,10 @@ func TestSessionStartHandsOverTheRulesTheProfileAndTheSkills(t *testing.T) {
 	if p := out["profile"].(map[string]any)["text"].(string); !strings.Contains(p, "goals first") {
 		t.Errorf("profile = %v", p)
 	}
+	// the profile travels with what a rule in it is worth: a rule of the owner's own guides the assistant, never binds them
+	if n, _ := out["profile"].(map[string]any)["note"].(string); n != ownRulesNote {
+		t.Errorf("the profile came without the note on the owner's own rules: %q", n)
+	}
 	sk := out["skills"].(map[string]any)
 	linked := sk["linked"].([]any)
 	if sk["count"] != float64(2) || len(linked) != 1 || linked[0].(map[string]any)["path"] != "skills/paid-ads.md" ||

@@ -48,6 +48,11 @@ project, when it has no `origin`, and when it holds an e-mail address, a phone n
 lines of a chat. Whether a page really is about a subject, and what else is private, is for the assistant to judge and the
 owner to confirm.
 
+A rule the owner saved for themselves («from 15 to 19 only study») guides the assistant and never binds the owner. The core
+enforces none of it; it says so in the instructions (`ownRules`) and beside the profile in `session_start` (`note`): remind
+once, then do as asked. «Suspend my rules», or the plugin's `suspend-rules` skill, drops the reminders for one conversation;
+nothing is stored. It never lifts a rule on what the assistant must ask before doing, nor anything the core refuses.
+
 Two pages of the owner's own sit in their area: the rules on what not to keep (`me/what-not-to-keep`, `io/cosa-non-tenere`) and
 a short profile (`me/short-profile`, `io/profilo-breve`). `session_start` hands the assistant the rules' text, the listed words, the
 profile and the skills linked to the project. The core refuses a write, a task included, that brings one of the words the

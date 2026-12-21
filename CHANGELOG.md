@@ -7,8 +7,13 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- Say «suspend my rules» (in Claude Code also `/kedalio-local:suspend-rules`) and the limits you set yourself are off for that conversation; they come back in the next one.
+
 ### Fixed
 
+- A rule you saved for yourself, such as study hours, no longer locks you out: the assistant reminds you once, then does what you ask.
 - The nightly upkeep no longer gets the same items every night when it cannot or need not do them: your own long pages are not offered to split, and a week page that already stands or an inbox entry with nothing to place can be set aside (the entry stays in the inbox for you).
 - `remember` about «me», «myself» or «io» writes on your own page; before, it made a page called «me», as the example on kedalio.com did.
 

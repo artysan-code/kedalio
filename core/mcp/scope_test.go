@@ -468,6 +468,9 @@ func TestInstructionsFollowTheScope(t *testing.T) {
 		t.Errorf("inbox: %s", inbox)
 	}
 	for name, text := range map[string]string{"full": full, "read": read, "inbox": inbox} {
+		if !strings.Contains(text, ownRules) {
+			t.Errorf("%s instructions do not say that the owner's own rules never bind them: %s", name, text)
+		}
 		if n := len(text); n > 512 {
 			t.Errorf("%s instructions are %d characters: ChatGPT and Codex read only the first 512", name, n)
 		}
