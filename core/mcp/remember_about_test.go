@@ -198,3 +198,30 @@ func TestRememberAboutTheOwnerOfAServerThatWasNotToldTheName(t *testing.T) {
 		})
 	}
 }
+
+// «me» or «io» is the owner too: the example on the site's home and in the install guide made a page «me» instead.
+func TestRememberAboutMeGoesToTheOwnersPage(t *testing.T) {
+	for _, c := range []struct {
+		lang, self string
+		abouts     []string
+	}{
+		{"English", "me", []string{"me", "Me", "myself", "the owner"}},
+		{"Italian", "io", []string{"io", "me", "me stesso", "il proprietario", "Io"}},
+	} {
+		t.Run(c.lang, func(t *testing.T) {
+			r := aliceBianchiRig(t, c.lang)
+			seedPage(t, r, c.self+"/about-alice.md", "# Alice Bianchi\n\nWho I am.\n")
+			for i, about := range c.abouts {
+				out := rememberAbout(t, r, "Prefers short answers "+strings.Repeat("x", i), about)
+				if out["remembered"] != c.self+"/about-alice.md" {
+					t.Errorf("about %q = %v", about, out)
+				}
+			}
+			for _, p := range []string{"me.md", "io.md", "myself.md", c.self + "/me.md", c.self + "/io.md"} {
+				if pageText(t, r, p) != "" {
+					t.Errorf("a page %s was made", p)
+				}
+			}
+		})
+	}
+}

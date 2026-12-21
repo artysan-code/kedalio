@@ -41,7 +41,7 @@ func (s *Server) ownerNames() map[string]int {
 func (s *Server) aboutOwner(ctx context.Context, about string, pages []memory.Info) (bool, string, error) {
 	want := words(about)
 	main := s.ownerPage(pages)
-	if _, ok := s.ownerNames()[want]; ok {
+	if _, ok := s.ownerNames()[want]; ok || slices.Contains(selfWords, want) || want == words(s.areas.Self) {
 		return true, main, nil
 	}
 	if utf8.RuneCountInString(want) < 2 {
@@ -83,6 +83,10 @@ func opensWithName(body, name string) bool {
 	}
 	return false
 }
+
+// selfWords are how the owner names themself to an assistant, folded to words, in either language: «remember about
+// me» is the owner's, and made a page «me» before (the example on the site's home did).
+var selfWords = []string{"me", "myself", "the owner", "io", "me stesso", "il proprietario"}
 
 // whoIAm are the titles, folded to words, of a main page that names nobody, in either language.
 var whoIAm = []string{"who i am", "about me", "chi sono"}

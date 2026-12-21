@@ -10,6 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Fixed
 
 - The nightly upkeep no longer gets the same items every night when it cannot or need not do them: your own long pages are not offered to split, and a week page that already stands or an inbox entry with nothing to place can be set aside (the entry stays in the inbox for you).
+- `remember` about «me», «myself» or «io» writes on your own page; before, it made a page called «me», as the example on kedalio.com did.
 
 ## 1.11.0 (2026-12-19)
 
