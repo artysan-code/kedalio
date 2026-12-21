@@ -42,7 +42,8 @@ Say what it shows and no more; a line shown as unknown has no author to name.
 To see what the memory could not answer, call `memory_list` with `what` `unanswered`: the questions of recalls that found nothing,
 equal ones grouped with their count and last day. `what` `activity` lists the latest calls of the core's log (who, tool, pages,
 outcome, never any content); `by` keeps the calls of one client (part of its name, any case) and `day` those of one day
-(YYYY-MM-DD), so «did that assistant use it on the 18th?» is one call. `what` `graph` is the whole memory as a map would draw it (pages and the links between them, never
+(YYYY-MM-DD), so «did that assistant use it on the 18th?» is one call. A client on the web or the phone, claude.ai included, is
+«Claude [cloud]» there: search `cloud`, since `claude.ai` finds nothing. Before saying that nobody used it, look at the day without `by`. `what` `graph` is the whole memory as a map would draw it (pages and the links between them, never
 text; `folder`, `limit` up to 1000 (5000 without), `more` when the least linked were left out). Without a `limit` the graph can be very large (up to 5000 pages, about 400 KB): an assistant passes a small `limit`; the whole answer is for the owner's local page. `graph` is for the owner's local client at any permission, read-only included, never for a cloud client, the nightly upkeep or a named token; `activity` and `unanswered` only for the owner with full access. The user turns it off with `settings_set` key
 `activity`: `{"log": false}` stops the log and clears it, `{"questions": false}` clears the stored questions and keeps no more.
 
