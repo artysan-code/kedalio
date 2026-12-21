@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.11.1 (2026-12-21)
+
 In short: a rule you set yourself no longer locks you out of your assistant, and a fact about «me» lands on your own page.
 
 ### Fixed
