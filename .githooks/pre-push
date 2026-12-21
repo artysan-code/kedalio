@@ -1,24 +1,42 @@
 #!/usr/bin/env bash
-# pre-push — only what CI cannot say after the fact: the subjects of the commits about to leave (a rejected subject
-# cannot be fixed once pushed) and a secret in them (CI's gitleaks finds it only once it is on the forge, and a
-# pushed commit keeps it in history). The gate itself runs in CI. Deliberate bypass: `git push --no-verify`.
+# pre-push — what must be known before the commits leave:
+#
+#   1. their subjects: a rejected one cannot be fixed once pushed
+#   2. no secret in them: a pushed commit keeps it in history
+#   3. a push to `development`, which CI then deploys: the gate (scripts/ci.sh) passes here, on exactly that commit
+#
+# Any other branch is tested by CI. Deliberate bypass: `git push --no-verify`.
 set -uo pipefail
+mapfile -t refs # git's «<local ref> <local sha> <remote ref> <remote sha>», read before anything else can take stdin
+# git tells a hook which repository it serves (GIT_DIR in a worktree): a test that runs git in a temp folder would then
+# act on this one. CI and GITHUB_REF would make the gate a CI run.
+# shellcheck disable=SC2046 # one name per word is what unset takes
+unset $(git rev-parse --local-env-vars) CI GITHUB_REF
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-deno run --quiet --allow-read --allow-run=git scripts/commits.ts || {
-  echo "push blocked: a commit subject is not a Conventional Commit (bypass: git push --no-verify)" >&2
+blocked() {
+  echo "push blocked: $1 (bypass: git push --no-verify)" >&2
   exit 1
 }
 
-# the commits about to leave, scanned with CI's own rules; skipped where gitleaks is not installed (CI requires it)
-mapfile -t refs
-if command -v gitleaks >/dev/null; then
-  for r in "${refs[@]}"; do
-    read -r _ sha _ _ <<<"$r"
-    [[ "$sha" =~ ^0+$ ]] && continue
-    gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="$sha --not --remotes" . >&2 || {
-      echo "push blocked: gitleaks found a secret in the commits about to leave (bypass: git push --no-verify)" >&2
-      exit 1
-    }
-  done
-fi
+deno run --quiet --allow-read --allow-run=git scripts/commits.ts </dev/null ||
+  blocked "a commit subject is not a Conventional Commit"
+
+development=""
+for r in "${refs[@]}"; do
+  read -r _ sha remote _ <<<"$r"
+  [[ "$sha" =~ ^0+$ ]] && continue
+  [[ "$remote" == refs/heads/development ]] && development=$sha
+  # the commits about to leave, with CI's own rules; skipped where gitleaks is not installed (CI requires it)
+  if command -v gitleaks >/dev/null; then
+    gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="$sha --not --remotes" . >&2 </dev/null ||
+      blocked "gitleaks found a secret in the commits about to leave"
+  fi
+done
+
+[[ -n "$development" ]] || exit 0
+[[ "$development" == "$(git rev-parse HEAD)" ]] ||
+  blocked "development gets ${development:0:8}, which is not checked out here, so the gate cannot test it"
+[[ -z "$(git status --porcelain)" ]] ||
+  blocked "the working tree has changes the commit does not have, so the gate would test something else"
+bash scripts/ci.sh >&2 </dev/null || blocked "the gate failed on ${development:0:8}"

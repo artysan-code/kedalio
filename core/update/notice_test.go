@@ -64,6 +64,28 @@ func TestNoticeSaysNewerOnceKnownAndAsksOnceADay(t *testing.T) {
 	}
 }
 
+// A request that answers at once must not reach the session start that sent it: what is stored is read first. now is
+// called as the request starts, so a tag written there stands for an answer that came back immediately.
+func TestNoticeReadsBeforeTheRequestStarts(t *testing.T) {
+	d := openMeta(t, filepath.Join(t.TempDir(), "a.db"))
+	src, _ := tagServer(t, "v1.9.0")
+	n := NewNotice(d, "1.8.0", true, src)
+	n.now = func() time.Time {
+		if _, err := d.Exec("insert or replace into memory_meta (k, v) values (?, 'v1.9.0')", keyLatest); err != nil {
+			t.Error(err)
+		}
+		return time.Date(2030, 1, 1, 9, 0, 0, 0, time.UTC)
+	}
+	if got := n.Check(ctx); got != "" {
+		t.Errorf("the answer to its own request: %q", got)
+	}
+	n.Wait()
+	if got := n.Check(ctx); !strings.Contains(got, "1.9.0") {
+		t.Errorf("the next session start: %q", got)
+	}
+	n.Wait()
+}
+
 func TestNoticeSentenceForAServer(t *testing.T) {
 	d := openMeta(t, filepath.Join(t.TempDir(), "a.db"))
 	src, _ := tagServer(t, "v1.9.0")

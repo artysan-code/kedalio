@@ -6,15 +6,14 @@ part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Build and test
 
-Requirements: Go 1.27, Deno 2.9 and git (shellcheck and gitleaks for the full gate in CI).
+Requirements: Go (the version in `go.mod`), Deno (`.dvmrc`) and git; shellcheck and gitleaks are optional, CI has them.
 
 ```sh
 go build ./core/cmd/kedalio-core
-go test ./...
-scripts/ci.sh --quick   # format, lint, types, shell, commit subjects, Go vet and staticcheck, personal data
+scripts/ci.sh   # the gate: format, lint, types, shell, commit subjects, Go vet, staticcheck and tests, secret scan
 ```
 
-Run both checks and read their exit codes before you open a pull request. A new pure function gets a `_test.go` beside it,
+Run the gate and read its exit code before you open a pull request; CI runs the same command. A new pure function gets a `_test.go` beside it,
 and a bug fix gets the test that would have caught it.
 
 ## Rules

@@ -11,8 +11,14 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - The activity log can be narrowed to one assistant and one day (`memory_list` `what: activity` with `by` and `day`): who used your memory on the 18th is one call, not the last 1000 rows.
 
+## 1.11.1 (2026-12-21)
+
+In short: a rule you set yourself no longer locks you out of your assistant, and a fact about «me» lands on your own page.
+
 ### Fixed
 
+- A rule you saved for yourself, such as study hours, no longer locks you out: the assistant reminds you once, then does what you ask.
+- «Suspend my rules» (in Claude Code also the plugin's `suspend-rules` skill) now works: your own limits are off for that conversation and back in the next one.
 - The nightly upkeep no longer gets the same items every night when it cannot or need not do them: your own long pages are not offered to split, and a week page that already stands or an inbox entry with nothing to place can be set aside (the entry stays in the inbox for you).
 - `remember` about «me», «myself» or «io» writes on your own page; before, it made a page called «me», as the example on kedalio.com did.
 

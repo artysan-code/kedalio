@@ -4,7 +4,7 @@
 
 ## Checks
 
-- [ ] `go test ./...` and `scripts/ci.sh --quick` pass (exit codes read, not the last line)
+- [ ] `scripts/ci.sh` passes (its exit code read, not the last line)
 - [ ] A bug fix has the test that would have caught it; a new pure function has a `_test.go` beside it
 - [ ] A user-visible change adds a line under `## Unreleased` in `CHANGELOG.md`
 - [ ] A change to `protocol/` tool names or arguments updates `plugin/skills/` in the same commit

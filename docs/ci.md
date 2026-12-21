@@ -1,21 +1,25 @@
 # CI and releases on GitHub
 
 The workflows are in `.github/workflows/`. The gate is `scripts/ci.sh`; a new check goes there, not in a workflow.
-Actions are pinned by commit SHA (the version in a comment) and Dependabot (`.github/dependabot.yml`, weekly) moves
-both, together with the Go modules.
+Actions are pinned by commit SHA (the version in a comment) and Dependabot (`.github/dependabot.yml`, one grouped
+pull request a month per ecosystem) moves both, together with the Go modules and the base images.
 
 ## Workflows
 
 | File          | Runs on                                                      | Does                                                                                                          |
 | ------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push, every pull request                               | the full gate (`scripts/ci.sh`); on `development`, after it passes, calls `image.yml` then `deploy.yml`       |
+| `ci.yml`      | every push but those of `release`, every pull request        | the full gate (`scripts/ci.sh`); on `development`, after it passes, calls `image.yml` then `deploy.yml`       |
 | `image.yml`   | called by `ci.yml` on `development`; a push of a tag `v*`    | builds `core/image/Dockerfile` for linux/amd64 and linux/arm64, pushes to `ghcr.io/artysan-code/kedalio-core` |
 | `deploy.yml`  | called by `ci.yml` after the image; manual, on `development` | asks a deployment (Coolify) to redeploy; does nothing (and succeeds) without the two secrets                  |
 | `release.yml` | a push of a tag `v*`                                         | tests the tag, builds the binaries, publishes a GitHub Release                                                |
 | `vuln.yml`    | every Monday; manual                                         | `scripts/go.sh vuln-strict` on `release` and on `development`: govulncheck, any failure fails the run         |
 
-- **ci**: one job on `ubuntu-latest` (the Go tests run with `-race` there, not on a workstation), Go from `go.mod`, Deno 2.9.9, shellcheck and gitleaks as sha256-checked release
-  tarballs. One run per ref, a newer push cancels the older.
+- **ci**: one job on `ubuntu-latest` (the Go tests run with `-race` there, not on a workstation), Go from `go.mod`, Deno from `.dvmrc`, shellcheck and gitleaks as sha256-checked release
+  tarballs. One run per ref, a newer push cancels the older; a run of `development` is never stopped half way:
+  the next push waits, and one still waiting is replaced by a newer push, which carries its commits. After the gate, a push of
+  `development` that changed only documents or tooling since the last green run skips the image and the deploy
+  (`scripts/image-needed.sh`: any other path, or any doubt, builds; a release commit always builds), so the server stays
+  on the earlier commit and `:sha-<short>` exists only for the commits built.
 - **vuln**: the merge gate's `go.sh vuln` passes when govulncheck cannot reach its database (and runs on `development`
   only); this weekly run uses `go.sh vuln-strict`, where that is a failure too, so a vulnerability in code the program
   calls, or a check that never completes, shows as a red run on each of the two branches.
@@ -71,8 +75,11 @@ line under `## Unreleased` in the right subsection; `scripts/release.ts` dates t
 ## Branches, environments and releases
 
 - `release` is the default branch and always points at the latest release. `development` is development: a green push to it builds
-  `:development` and redeploys the maintainer's instance. CI runs the gate on every branch, `release` included, but only `development` builds
+  `:development` and redeploys the maintainer's instance. CI runs the gate on every branch but `release`, and only `development` builds
   an image or deploys.
+- Rulesets: `development` and `release` refuse deletion and force pushes; `release` also requires the check `gate`, so it
+  only takes a commit already green on `development` (nobody is exempt: the owner edits the ruleset if it must be opened);
+  only the owner creates, moves or deletes a tag `v*`.
 - Environments: `development` (used by `deploy.yml`; deployment branches `development` only; the Coolify secrets above) and
   `release` (used by the job of `release.yml` that publishes the GitHub Release; deployment refs: tags `v*` only).
   `image.yml` uses none.

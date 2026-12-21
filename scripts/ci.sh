@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# ci.sh — the whole gate, run by CI on every push of development and of a working branch. A
-# workstation runs only --quick (the pre-commit hook); the full gate is CI's.
+# ci.sh — the gate, one command for people, agents, the pre-push hook and CI. In CI the Go tests also run with the race
+# detector and, on development, govulncheck: both too slow or too dependent on the network for a workstation.
 #
 #   scripts/ci.sh          check, commit subjects, tests, secret scan
-#   scripts/ci.sh --fast   the same without the secret scan
-#   scripts/ci.sh --quick  only the cheap steps: check (fmt, lint, type-check, shellcheck), Go's format and vet, and
-#                          commit subjects
+#   scripts/ci.sh --quick  only the cheap steps, for the pre-commit hook: check (fmt, lint, type-check, shellcheck), Go's
+#                          format and vet, and commit subjects
 # The Go code (go.mod at the root) has its own steps: go_check (gofmt, vet, staticcheck) and, in the full gate, go_test
 # (tests) and, on development, go_vuln (govulncheck), all in scripts/go.sh.
 #
@@ -23,9 +22,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-fast=0 quick=0
-[[ "${1:-}" == --fast ]] && fast=1
-[[ "${1:-}" == --quick ]] && quick=1
+quick=0
+case "${1:-}" in
+"") ;;
+--quick) quick=1 ;;
+*) echo "usage: scripts/ci.sh [--quick]" >&2 && exit 2 ;;
+esac
 
 secrets() {
   if command -v gitleaks >/dev/null; then
@@ -101,7 +103,7 @@ if ((!quick)); then
   # ours, so it runs on development only, and only a vulnerability that affects the code fails it (scripts/go.sh)
   [[ "${CI:-}" == true && "${GITHUB_REF:-}" == refs/heads/development ]] &&
     step go_vuln bash scripts/go.sh vuln
-  ((fast)) || step secrets secrets
+  step secrets secrets
 fi
 
 failed=()

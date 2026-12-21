@@ -54,9 +54,11 @@ func (n *Notice) Check(ctx context.Context) string {
 	if n == nil {
 		return ""
 	}
-	n.refreshSoon()
+	// read before the request starts: a fast answer would otherwise reach the call that asked for it
 	var tag string
-	if err := n.db.QueryRowContext(ctx, "select v from memory_meta where k = ?", keyLatest).Scan(&tag); err != nil {
+	err := n.db.QueryRowContext(ctx, "select v from memory_meta where k = ?", keyLatest).Scan(&tag)
+	n.refreshSoon()
+	if err != nil {
 		return ""
 	}
 	// whatever the key holds is checked again here: the database is not the place a tag is trusted from

@@ -4,7 +4,7 @@
 #   1. engine credentials and env files never enter the repository: only the staged files are looked at
 #   2. secret patterns in the staged lines
 #   3. nothing personal in the staged lines: a real home path, an e-mail address (scripts/personal.ts)
-#   4. the quick check (scripts/ci.sh --quick: format, lint, types, commit subjects; the full gate is CI's) when a file that can break it is staged
+#   4. the quick check (scripts/ci.sh --quick: format, lint, types, commit subjects, Go's format and vet)
 #
 # Deliberate bypass: `git commit --no-verify`.
 set -uo pipefail
@@ -37,10 +37,8 @@ deno run --quiet --allow-read --allow-run=git scripts/personal.ts >&2 || fail=1
   exit 1
 }
 
-if grep -qE '\.(ts|json|sh|toml)$|^\.githooks/|^scripts/' <<<"$(git diff --cached --name-only)"; then
-  nice -n 10 bash scripts/ci.sh --quick || {
-    echo "commit blocked: the quick check failed (bypass: git commit --no-verify)" >&2
-    exit 1
-  }
-fi
+nice -n 10 bash scripts/ci.sh --quick || {
+  echo "commit blocked: the quick check failed (bypass: git commit --no-verify)" >&2
+  exit 1
+}
 exit 0

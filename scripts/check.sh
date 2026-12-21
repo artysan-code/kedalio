@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check.sh — the static gate: formatting, lint and type-check of the repository's TypeScript (its own tooling in
-# scripts/), and the shell scripts (bash -n, shellcheck). Run by `deno task check`, the pre-commit hook (through ci.sh --fast) and
+# scripts/), and the shell scripts (bash -n, shellcheck). Run by `deno task check`, the pre-commit hook (through ci.sh --quick) and
 # scripts/ci.sh.
 # The shellcheck step is optional on a workstation (skipped with a warning) and required in CI (CI=true).
 set -euo pipefail

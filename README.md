@@ -1,6 +1,6 @@
 # Kedalio
 
-[![ci](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml/badge.svg)](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml)
+[![ci](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml)
 [![latest release](https://img.shields.io/github/v/release/artysan-code/kedalio)](https://github.com/artysan-code/kedalio/releases/latest)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 

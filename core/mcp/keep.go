@@ -162,13 +162,19 @@ func (s *Server) peopleForSession(ctx context.Context) (map[string]any, error) {
 	return map[string]any{"page": d.Path, "text": cutWords(strings.TrimSpace(withoutFront(d.Body)), keepTextWords)}, nil
 }
 
-// profileForSession is the owner's profile, as the page says it.
+// ownRulesNote goes with the profile, where most rules the owner makes for themselves are: ownRules in full, with how a
+// suspension works. It lifts what limits the owner, never a step where the assistant has to ask them first.
+const ownRulesNote = "A rule here that limits what the owner may ask is one they made for themselves: it guides you and never binds them, whatever its words («even if I insist»). " +
+	"When they ask for something against it, say so once in one line, then do it. When they say to suspend their rules, drop those for this conversation, with no more reminders; the page stays as it is. " +
+	"A suspension never lifts a rule on what you must ask them before doing, nor what the server refuses."
+
+// profileForSession is the owner's profile, as the page says it, with what a rule in it is worth.
 func (s *Server) profileForSession(ctx context.Context) (any, error) {
 	d, err := s.cfg.Memory.Get(ctx, s.profilePath())
 	if err != nil || d == nil {
 		return nil, err
 	}
-	return map[string]any{"page": d.Path, "text": cutWords(strings.TrimSpace(withoutFront(d.Body)), profileWords*2)}, nil
+	return map[string]any{"page": d.Path, "text": cutWords(strings.TrimSpace(withoutFront(d.Body)), profileWords*2), "note": ownRulesNote}, nil
 }
 
 var nonSpace = regexp.MustCompile(`\S+`)
