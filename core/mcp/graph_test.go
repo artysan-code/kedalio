@@ -14,6 +14,7 @@ import (
 
 	"kedalio/core/db"
 	"kedalio/core/identity"
+	"kedalio/protocol"
 )
 
 func graphRig(t *testing.T) (*rig, *sdk.ClientSession) {
@@ -153,12 +154,12 @@ func TestActivityStaysTheOwnersOnly(t *testing.T) {
 			"cloud full":  composed[scopeKey{levelFull, true}],
 			"ingest":      ingestPolicy,
 		} {
-			_, err := r.srv.listActivity(context.WithValue(ctx, policyKey{}, p), what, 0)
+			_, err := r.srv.listActivity(context.WithValue(ctx, policyKey{}, p), protocol.MemoryList{What: what})
 			if err == nil || !strings.Contains(err.Error(), "is the owner's reading, not for this client") {
 				t.Errorf("%s %s: %v", what, who, err)
 			}
 		}
-		if _, err := r.srv.listActivity(context.WithValue(ctx, authorKey{}, upkeepAuthor), what, 0); err == nil {
+		if _, err := r.srv.listActivity(context.WithValue(ctx, authorKey{}, upkeepAuthor), protocol.MemoryList{What: what}); err == nil {
 			t.Errorf("%s upkeep accepted", what)
 		}
 	}

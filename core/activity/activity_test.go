@@ -311,3 +311,54 @@ func TestLoweringDaysClearsOlderTextsAtOnce(t *testing.T) {
 		t.Fatal("the older text stayed")
 	}
 }
+
+// The owner asks who used the memory and when: «did Giulia's assistant use it on the 18th?» was the last 1000 calls with
+// no way to narrow them.
+func TestListNarrowsByClientAndTime(t *testing.T) {
+	l, _ := open(t)
+	day := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+	at := day
+	l.Now = func() time.Time { return at }
+	for i, c := range []struct {
+		by  string
+		off time.Duration
+	}{
+		{"oauth:Claude Code (plugin)", -time.Hour},
+		{"oauth:claude.ai (Giulia)", time.Hour},
+		{"oauth:Claude Code (plugin)", 2 * time.Hour},
+		{"oauth:claude.ai (Giulia)", 25 * time.Hour},
+	} {
+		at = day.Add(c.off)
+		l.Record(Entry{By: c.by, Tool: "memory_read", Outcome: OK, MS: i})
+	}
+	got := func(f Filter) []int {
+		t.Helper()
+		rows, err := l.List(ctx, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ms []int
+		for _, r := range rows {
+			ms = append(ms, r.MS)
+		}
+		return ms
+	}
+	if ms := got(Filter{}); len(ms) != 4 || ms[0] != 3 {
+		t.Errorf("no filter: %v", ms)
+	}
+	if ms := got(Filter{By: "CLAUDE.AI"}); len(ms) != 2 || ms[0] != 3 || ms[1] != 1 {
+		t.Errorf("by claude.ai: %v", ms)
+	}
+	if ms := got(Filter{From: day, To: day.AddDate(0, 0, 1)}); len(ms) != 2 || ms[0] != 2 || ms[1] != 1 {
+		t.Errorf("the 18th: %v", ms)
+	}
+	if ms := got(Filter{By: "giulia", From: day, To: day.AddDate(0, 0, 1)}); len(ms) != 1 || ms[0] != 1 {
+		t.Errorf("Giulia on the 18th: %v", ms)
+	}
+	if ms := got(Filter{By: "100%_"}); len(ms) != 0 {
+		t.Errorf("a pattern character matched: %v", ms)
+	}
+	if ms := got(Filter{Limit: 1}); len(ms) != 1 {
+		t.Errorf("limit 1: %v", ms)
+	}
+}

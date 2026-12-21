@@ -64,7 +64,9 @@ func (s *Server) memoryTools() []*tool {
 				str("folder"),
 				choice("kind", kinds),
 				integer("limit", 1, 1000),
-				str("collection", "documents: id")),
+				str("collection", "documents: id"),
+				str("by", "activity: part of the client's name"),
+				str("day", "activity: YYYY-MM-DD")),
 			run: s.listPages,
 		},
 		{
@@ -805,7 +807,7 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 	case "due":
 		return s.due(ctx, a.Folder, a.Limit)
 	case "activity", "unanswered":
-		return s.listActivity(ctx, a.What, a.Limit)
+		return s.listActivity(ctx, a)
 	case "graph":
 		return s.listGraph(ctx, a.Folder, a.Limit)
 	}

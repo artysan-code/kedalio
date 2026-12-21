@@ -452,13 +452,33 @@ type Row struct {
 	Q       string   `json:"question,omitempty"`
 }
 
+// Filter narrows List. By is part of the client's name, any case; From and To bound the time, To excluded; a zero one
+// does not bound. Limit is DefaultLimit when not above 0.
+type Filter struct {
+	By       string
+	From, To time.Time
+	Limit    int
+}
+
 // List is the newest rows first.
-func (l *Log) List(ctx context.Context, limit int) ([]Row, error) {
+func (l *Log) List(ctx context.Context, f Filter) ([]Row, error) {
 	l.Flush()
-	if limit <= 0 {
-		limit = DefaultLimit
+	if f.Limit <= 0 {
+		f.Limit = DefaultLimit
 	}
-	rows, err := l.db.QueryContext(ctx, "select at, by, tool, op, paths, outcome, ms, coalesce(question, '') from activity order by id desc limit ?", limit)
+	where, args := []string{"1"}, []any{}
+	if f.By != "" {
+		// instr, not like: a % or _ in the name is the name's
+		where, args = append(where, "instr(lower(by), lower(?)) > 0"), append(args, f.By)
+	}
+	if !f.From.IsZero() {
+		where, args = append(where, "at >= ?"), append(args, f.From.UnixMilli())
+	}
+	if !f.To.IsZero() {
+		where, args = append(where, "at < ?"), append(args, f.To.UnixMilli())
+	}
+	rows, err := l.db.QueryContext(ctx, "select at, by, tool, op, paths, outcome, ms, coalesce(question, '') from activity where "+
+		strings.Join(where, " and ")+" order by id desc limit ?", append(args, f.Limit)...)
 	if err != nil {
 		return nil, err
 	}

@@ -127,7 +127,8 @@ func (s *Server) recordCall(ctx context.Context, t *tool, raw json.RawMessage, n
 
 // listActivity is memory_list what=activity|unanswered: the owner's reading of the log. Only the owner's own full-scope
 // local client reads it; any narrower caller (cloud, upkeep, a named token, a lower scope) is refused.
-func (s *Server) listActivity(ctx context.Context, what string, limit int) (any, error) {
+func (s *Server) listActivity(ctx context.Context, a protocol.MemoryList) (any, error) {
+	what := a.What
 	if s.policyOf(ctx) != nil {
 		return nil, refusal("what", what+" is the owner's reading, not for this client", "leave it to the owner's own client")
 	}
@@ -135,10 +136,18 @@ func (s *Server) listActivity(ctx context.Context, what string, limit int) (any,
 		return nil, refusal("what", "this core keeps no activity log", "use another kind of listing")
 	}
 	if what == "unanswered" {
-		g, err := s.cfg.Activity.Unanswered(ctx, limit)
+		g, err := s.cfg.Activity.Unanswered(ctx, a.Limit)
 		return map[string]any{"unanswered": g}, err
 	}
-	rows, err := s.cfg.Activity.List(ctx, limit)
+	f := activity.Filter{By: strings.TrimSpace(a.By), Limit: a.Limit}
+	if a.Day != "" {
+		day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(a.Day), s.zone)
+		if err != nil {
+			return nil, refusal("day", "not a day", "give it as YYYY-MM-DD")
+		}
+		f.From, f.To = day, day.AddDate(0, 0, 1)
+	}
+	rows, err := s.cfg.Activity.List(ctx, f)
 	return map[string]any{"activity": rows}, err
 }
 

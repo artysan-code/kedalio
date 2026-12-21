@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strings"
 	"testing"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -83,7 +84,7 @@ func TestEveryCallIsARowAndNeverHoldsAnArgument(t *testing.T) {
 
 func TestUnansweredQuestionsAreKeptMaskedAndListed(t *testing.T) {
 	r := newOpsRig(t)
-	logRig(t, r, func(s string) string { return strings.ReplaceAll(s, "hunter2", "***") })
+	l, _ := logRig(t, r, func(s string) string { return strings.ReplaceAll(s, "hunter2", "***") })
 	s := r.session(t)
 	for _, q := range []string{"Où est le plan zorblax", "ou est le plan ZORBLAX"} {
 		mustCall(t, s, "memory_recall", map[string]any{"query": q})
@@ -105,6 +106,25 @@ func TestUnansweredQuestionsAreKeptMaskedAndListed(t *testing.T) {
 	acts := mustCall(t, s, "memory_list", map[string]any{"what": "activity", "limit": 3})
 	if a, _ := acts["activity"].([]any); len(a) != 3 {
 		t.Fatalf("limit 3: %v", acts)
+	}
+	l.Flush()
+	today := time.Now().In(r.srv.zone).Format(time.DateOnly)
+	for _, c := range []struct {
+		args map[string]any
+		some bool
+	}{
+		{map[string]any{"by": "nobody-of-that-name"}, false},
+		{map[string]any{"day": "2001-01-01"}, false},
+		{map[string]any{"day": today}, true},
+	} {
+		c.args["what"] = "activity"
+		a, _ := mustCall(t, s, "memory_list", c.args)["activity"].([]any)
+		if (len(a) > 0) != c.some {
+			t.Errorf("%v: %d rows", c.args, len(a))
+		}
+	}
+	if _, failed := call(t, s, "memory_list", map[string]any{"what": "activity", "day": "18/12"}); !failed {
+		t.Error("a day not YYYY-MM-DD was taken")
 	}
 }
 

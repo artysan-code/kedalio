@@ -8,8 +8,16 @@
     "description": "Pages (newest first, default), collections, documents, health (orphans, broken links, secrets), stats (counts, growth, audits), due (expired, to re-check).",
     "inputSchema": {
       "properties": {
+        "by": {
+          "description": "activity: part of the client's name",
+          "type": "string"
+        },
         "collection": {
           "description": "documents: id",
+          "type": "string"
+        },
+        "day": {
+          "description": "activity: YYYY-MM-DD",
           "type": "string"
         },
         "folder": {

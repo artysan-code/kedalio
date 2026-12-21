@@ -73,6 +73,9 @@ type MemoryList struct {
 	// (counts per area and kind, the database's size, the longest pages, weekly growth (Monday-based, UTC), and the findings of
 	// the audits that read no page text; the others are left to `kedalio-core audit`).
 	What string `json:"what,omitempty"`
+	// By and Day narrow what=activity: part of the client's name (any case), and a day YYYY-MM-DD in the installation's zone.
+	By  string `json:"by,omitempty"`
+	Day string `json:"day,omitempty"`
 }
 
 // MemoryWrite changes the memory; Op picks the operation and the fields it needs.
