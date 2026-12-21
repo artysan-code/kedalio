@@ -6,7 +6,7 @@
 # Images pinned by digest: a tag can be moved, a digest cannot (refresh the tag and the digest together).
 
 # the build stage runs on the builder's own architecture and cross-compiles (no emulated compiler for a multi-arch image)
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 # the module cache first, so a change to the code does not fetch the dependencies again
@@ -21,7 +21,7 @@ ARG TARGETOS TARGETARCH
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags timetzdata -ldflags="-s -w -X main.version=${VERSION}" -o /out/kedalio-core ./core/cmd/kedalio-core \
   && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags timetzdata -ldflags="-s -w" -o /out/kedalio-restore ./core/cmd/kedalio-restore
 
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 # the MCP registry reads this label to check that the image belongs to the server named in server.json
 LABEL io.modelcontextprotocol.server.name="io.github.artysan-code/kedalio"
 # CA certificates: the core calls the offsite backup store over TLS.
