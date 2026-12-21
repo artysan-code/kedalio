@@ -5,12 +5,12 @@
 # their setup actions; shellcheck and gitleaks are release tarballs, sha256-checked. Actions are pinned by commit SHA
 # (the version in the comment; Dependabot moves both).
 #
-# It does not skip a commit whose tree already passed: GitHub shows the check on the commit itself, and a green run
-# of the same tree is cheap enough to repeat.
+# `release` has no run of its own: it only moves to a commit whose gate passed on `development`, and a ruleset refuses any
+# other (docs/ci.md).
 name: ci
 on:
   push:
-    branches: ["**"]
+    branches-ignore: [release]
   pull_request:
 
 concurrency:
@@ -23,7 +23,6 @@ permissions:
 
 env:
   CI: "true"
-  DENO_VERSION: 2.9.9
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
   SHELLCHECK_VERSION: 0.12.0
@@ -33,6 +32,11 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # the last step asks which commit passed last
+    outputs:
+      image: ${{ steps.image.outputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +45,7 @@ jobs:
 
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: ${{ env.DENO_VERSION }}
+          deno-version-file: .dvmrc
 
       # Go: the version go.mod names; setup-go caches the module and build caches under the go.sum key.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -63,6 +67,15 @@ jobs:
 
       - name: gate
         run: bash scripts/ci.sh
+
+      # A push that only changes documents or tooling leaves the server alone: a redeploy stops it for half a minute.
+      - name: does the server need this commit
+        id: image
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/image-needed.sh >>"$GITHUB_OUTPUT"
 
   # Windows: the program builds and starts there, and get.ps1 installs it (scripts/windows-smoke.ps1). Linux runs the
   # gate; this job only covers what the gate cannot see. It does not hold back the image.
@@ -102,9 +115,10 @@ jobs:
 
   # The image of a green `development` (image.yml, pushed to ghcr.io), then the owner's redeploy (deploy.yml, which does nothing
   # without its secrets). A newer push cancels a run of any other branch, never one of `development` (concurrency above).
+  # Both are skipped only on an explicit `skip` of scripts/image-needed.sh; no answer builds.
   image:
     needs: gate
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && needs.gate.outputs.image != 'skip' }}
     uses: ./.github/workflows/image.yml
     permissions:
       contents: read
@@ -114,8 +128,8 @@ jobs:
       attestations: write
 
   deploy:
-    needs: image
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' }}
+    needs: [gate, image]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/development' && needs.gate.outputs.image != 'skip' }}
     uses: ./.github/workflows/deploy.yml
     # the development environment's secrets reach a called workflow only through inherit
     secrets: inherit
