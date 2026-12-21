@@ -23,6 +23,7 @@ In short: a rule you set yourself no longer locks you out of your assistant, and
 
 - A rule you saved for yourself, such as study hours, no longer locks you out: the assistant reminds you once, then does what you ask.
 - «Suspend my rules» (in Claude Code also the plugin's `suspend-rules` skill) now works: your own limits are off for that conversation and back in the next one.
+- Thanks to [Cromocon](https://github.com/Cromocon), who kindly tested this lockout from the inside: not on purpose, but very thoroughly.
 - The nightly upkeep no longer gets the same items every night when it cannot or need not do them: your own long pages are not offered to split, and a week page that already stands or an inbox entry with nothing to place can be set aside (the entry stays in the inbox for you).
 - `remember` about «me», «myself» or «io» writes on your own page; before, it made a page called «me», as the example on kedalio.com did.
 
