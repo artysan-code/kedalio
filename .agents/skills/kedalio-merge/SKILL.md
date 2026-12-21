@@ -11,7 +11,8 @@ and redeploys the instance (ci.yml: gate, then image, then deploy), which stops 
 1. **Locally**: `scripts/ci.sh`, the whole gate (skill `kedalio-gate`). Read the **exit code** (`echo $?` or
    `|| echo FAILED`), never the last line of output: a `tail` or a filter hides a failure.
 2. **A small change by a single session** (a fix, a docs change, a contained feature): commit on `development` and push it,
-   several commits in one push: runs of `development` queue, they do not cancel each other. The pre-push hook runs the gate on
+   several commits in one push: a run of `development` is never stopped half way, the next push waits for it, and a push
+   still waiting is replaced by a newer one (its commits are tested and built with that). The pre-push hook runs the gate on
    the commit about to leave, so it must be checked out in a clean tree.
    The `development` run is the gate and the deploy. If the run goes red, fix forward at once, or revert: the instance keeps
    the last image that passed, nothing red is deployed.

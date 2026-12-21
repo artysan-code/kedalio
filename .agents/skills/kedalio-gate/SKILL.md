@@ -15,11 +15,11 @@ Actions (`.github/workflows/ci.yml`, job `gate`: every push but `release`'s, eve
   and tests (`go.sh test`, with `-race` in CI; `go.sh vuln` on `development`, `vuln-strict` weekly in vuln.yml), and the secret scan (gitleaks).
 - `--quick`: only the cheap steps (check, Go's format and vet, subjects,
   personal, skills).
-- Steps run at once, each into its own log (on a working branch in CI, steps whose inputs did not change are skipped:
-  `test` and `skills` run only when scripts or `.agents/` changed, so a docs-only branch runs the cheap steps); a failed
-  one prints its whole log. `CI_VERBOSE=1` prints every log.
+- Steps run at once, each into its own log. On a working branch in CI a step whose inputs did not change is skipped, and
+  says so (the patterns are in `ci.sh`, so a docs-only branch runs the cheap steps); a failed one prints its whole log.
+  `CI_VERBOSE=1` prints every log.
 - CI runs the whole gate on every run, with no lookup of an earlier run of the same tree and no note: a green run is
-  cheap enough to repeat. A newer push to the same ref cancels the older run.
+  cheap enough to repeat. A newer push to the same branch cancels the older run, never one of `development`.
 - Tools optional on a workstation (shellcheck, gitleaks) are **required in CI** (`CI=true`).
 - **A new check goes into `ci.sh`**, never only into a workflow file, and gets a test next to its script.
 
