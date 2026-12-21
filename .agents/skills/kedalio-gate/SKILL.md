@@ -5,15 +5,15 @@ description: What Kedalio's gate (scripts/ci.sh) runs, how to set up the git hoo
 
 # The gate
 
-`scripts/ci.sh` is the whole gate; CI runs it on GitHub Actions (`.github/workflows/ci.yml`, job `gate`) on every push
-and pull request. The verdict is the run's, shown on the commit: `gh run list --branch <branch>`, `gh run watch <id>
+`scripts/ci.sh` is the whole gate: the same command by hand, in the pre-push hook (a push of `development`) and on GitHub
+Actions (`.github/workflows/ci.yml`, job `gate`: every push but `release`'s, every pull request). The verdict is the run's, shown on the commit: `gh run list --branch <branch>`, `gh run watch <id>
 --exit-status`, `gh run view <id> --log-failed`. On `development`, a green gate goes on to the `image` and `deploy` jobs (docs/ci.md).
 
 - **Full**: `deno fmt --check`, `deno lint`, `deno check`, shell scripts (`bash -n`, shellcheck), Conventional Commit
   subjects (`scripts/commits.ts`), nothing personal (`scripts/personal.ts`), the repository's skills
   (`scripts/skills.ts`), the tooling's tests (`scripts/test.sh`), Go's format, vet and staticcheck (`scripts/go.sh check`)
   and tests (`go.sh test`, with `-race` in CI; `go.sh vuln` on `development`, `vuln-strict` weekly in vuln.yml), and the secret scan (gitleaks).
-- `--fast`: the same without the secret scan. `--quick`: only the cheap steps (check, Go's format and vet, subjects,
+- `--quick`: only the cheap steps (check, Go's format and vet, subjects,
   personal, skills).
 - Steps run at once, each into its own log (on a working branch in CI, steps whose inputs did not change are skipped:
   `test` and `skills` run only when scripts or `.agents/` changed, so a docs-only branch runs the cheap steps); a failed
@@ -38,10 +38,13 @@ CI runners can be slow and shared, so every step has a deadline and competes wit
 
 ## Hooks
 
-`git config core.hooksPath .githooks`, once per clone (they are engine-neutral: plain git).
+`git config core.hooksPath .githooks`, once per clone (they are engine-neutral: plain git). Where a global
+`core.hooksPath` must go on working and calls `.git/hooks/`, link the three there instead:
+`ln -s ../../.githooks/pre-push .git/hooks/pre-push`, and so on.
 
 - `commit-msg`: the subject is a Conventional Commit and the message has no attribution trailer.
 - `pre-commit`: refuses credential files, secret patterns, personal data (home paths, e-mail addresses), and runs
-  `ci.sh --quick` when code changed.
-- `pre-push`: the subjects about to leave, and gitleaks on them.
+  `ci.sh --quick`.
+- `pre-push`: the subjects about to leave, gitleaks on them and, when `development` is the target, `ci.sh` on exactly the
+  commit pushed (checked out, clean tree).
 - Deliberate bypass: `--no-verify`; CI still checks what it can.
