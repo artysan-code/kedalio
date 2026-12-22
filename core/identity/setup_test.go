@@ -96,10 +96,10 @@ func TestAChallengeIsSpentByItsFirstUseAndFitsItsPurposeOnly(t *testing.T) {
 	}
 }
 
-// The setup page asks for a code only when the owner presses the button: opening /setup (a prefetch, a scanner) makes none.
+// The setup page takes a code: opening /setup (a prefetch, a scanner) starts nothing.
 func TestTheSetupPageStartsNothingByItself(t *testing.T) {
-	p := setupPage("en")
-	for _, want := range []string{`data-view="setup"`, `id="create"`, `id="code"`} {
+	p := setupPage("en", true)
+	for _, want := range []string{`data-view="setup"`, `id="create"`, `id="code"`, "lasting key", "docker compose exec core kedalio-core pair -passkey"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the setup page lacks %s", want)
 		}

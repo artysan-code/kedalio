@@ -93,7 +93,7 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 		if n == 0 {
-			writeHTML(w, http.StatusOK, setupPage(lang))
+			writeHTML(w, http.StatusOK, setupPage(lang, i.opt.Container))
 		} else {
 			writeHTML(w, http.StatusOK, setupAddPage(lang, i.Auth.Session(r.Context(), r)))
 		}
@@ -230,7 +230,7 @@ func (i *Identity) pairFailed(w http.ResponseWriter, lang string, err error) {
 			if e.err == ErrPasskeyOnly {
 				status = http.StatusForbidden
 			}
-			command := i.pairCommand()
+			command := pairCommand(i.opt.Container)
 			if e.err == ErrPairForClient {
 				command += " -passkey"
 			}
@@ -239,14 +239,6 @@ func (i *Identity) pairFailed(w http.ResponseWriter, lang string, err error) {
 		}
 	}
 	i.fail(w, err)
-}
-
-// pairCommand is the line that prints a code, as this installation is run.
-func (i *Identity) pairCommand() string {
-	if i.opt.Container {
-		return "docker compose exec core kedalio-core pair"
-	}
-	return "kedalio-core pair"
 }
 
 // wait is how many seconds a POST must wait before it may go (0: now), by the path's bucket.
@@ -310,7 +302,7 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 			writeHTML(w, http.StatusOK, passkeyOnlyPage(lang, client.Name, "/oauth/authorize?"+params.Encode()))
 			return
 		}
-		writeHTML(w, http.StatusOK, approvalPage(lang, client.Name, params))
+		writeHTML(w, http.StatusOK, pairPage(lang, client.Name, params, i.opt.Container))
 		return
 	}
 	if r.Method == http.MethodGet {

@@ -159,7 +159,7 @@ func TestPagesEscapeWhatTheyShowAndKeepTheStringsSafeInTheirScript(t *testing.T)
 	if strings.Contains(p, "<script>alert") || strings.Contains(p, `"><b>`) {
 		t.Error("a client name or a parameter reached the page unescaped")
 	}
-	if strings.Count(setupPage("it"), "</script>") != 2 { // the data block and the script: no string closes one early
+	if strings.Count(setupPage("it", false), "</script>") != 2 { // the data block and the script: no string closes one early
 		t.Error("script data not safe")
 	}
 	if !strings.Contains(consentPage("it", "Claude", nil), "Collega Claude") {
@@ -269,11 +269,11 @@ func TestConsentPageShowsWhereTheSignInGoesAndThatTheNameIsSelfDeclared(t *testi
 	if !strings.Contains(p, "127.0.0.1:41234") {
 		t.Error("the redirect host:port is not on the consent page")
 	}
-	if !strings.Contains(p, "not verified") {
+	if !strings.Contains(p, "cannot check this") {
 		t.Error("the page does not say the client name is unverified")
 	}
 	if it := consentPage("it", "Claude", url.Values{"redirect_uri": {"https://app.example.com/cb"}}); !strings.Contains(it, "app.example.com") ||
-		!strings.Contains(it, "non verificato") {
+		!strings.Contains(it, "non può verificarlo") {
 		t.Error("Italian page lacks the host or the warning")
 	}
 	if strings.Contains(consentPage("en", "Claude", url.Values{"redirect_uri": {"https://x.example.com/<b>"}}), "<b>") {
@@ -314,12 +314,12 @@ func TestRedirectMismatchLogIsTruncatedAndRateLimited(t *testing.T) {
 	}
 }
 
-func TestApprovalPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameters(t *testing.T) {
-	p := approvalPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}})
+func TestThePairPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameters(t *testing.T) {
+	p := pairPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}}, true)
 	if strings.Contains(p, "<script>alert") || strings.Contains(p, `"><b>`) {
 		t.Error("a client name or a parameter reached the page unescaped")
 	}
-	for _, want := range []string{`data-view="pair"`, "app.example.com", "not verified", `name="redirect_uri"`, "started this connection yourself"} {
+	for _, want := range []string{`data-view="pair"`, "app.example.com", "calling itself", `name="redirect_uri"`, "you started this just now"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the page lacks %q", want)
 		}

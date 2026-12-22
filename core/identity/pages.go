@@ -26,29 +26,36 @@ var texts = map[string]map[string]string{
 		"signInIntro":    "Sign in to your Kedalio.",
 		"passkey":        "Sign in with a passkey",
 		"passkeyWhat":    "A passkey is your fingerprint, your face or your device's PIN, in place of a password.",
-		"noPasskey":      "There is no passkey yet. You can make one at /setup (it asks for an approval code on the server).",
+		"noPasskey":      "There is no passkey yet. You can make one at /setup (it asks for a code from your server).",
 		"signedIn":       "You are signed in. You can close this page.",
 		"setupTitle":     "Make a passkey",
-		"setupIntro":     "A passkey lets you sign in without a code. It is optional. Once you have one, a new client connects only with it: approval codes stop working.",
-		"setupCreate":    "Get a code",
+		"setupIntro":     "A passkey lets you sign in without a code. It is optional. Once you have one, a new client connects only with it: codes stop working.",
 		"setupDone":      "Passkey saved. Next time a client connects, choose \"Sign in with a passkey\".",
 		"setupAddIntro":  "This Kedalio has a passkey. To add another, confirm with one you have.",
 		"setupAdd":       "Add a passkey",
 		"connectTitle":   "Connect {client}",
 		"connectIntro":   "{client} asks to use your Kedalio: memory, tasks and your agents.",
-		"connectTo":      "After you allow, the sign-in goes to {to}. The name {client} is what the app calls itself: it is not verified.",
 		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
-		"approveLead":    "To connect, approve this code. It is good for 10 minutes.",
-		"approveWait":    "Getting a code...",
-		"approveCli":     "On the server, run: docker compose exec core kedalio-core approve {code}",
-		"approveAsk":     "Or ask a Claude already connected to this Kedalio, on this computer: approve {code}",
-		"approveCheck":   "Approve only if you started this connection yourself, just now. Someone who asks you to approve a code may be trying to get into your Kedalio.",
-		"approveLeft":    "Expires in {time}",
-		"approveExpired": "The code expired.",
-		"approveAgain":   "Get a new code",
+		"pairAsks":       "An app calling itself {client} wants to use your Kedalio. Access goes to {to}.",
+		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
+		"pairWarn":       "Continue only if you started this just now. If someone sent you the link, close this page.",
+		"pairRunCompose": "On your server, in the folder with compose.yaml, run:",
+		"pairRun":        "On your server, run:",
+		"pairType":       "Type the code it prints:",
+		"pairHelp":       "Command not working?",
+		"pairHelpRemote": "From another computer:",
+		"pairHelpPanel":  "A panel such as Coolify opens a terminal already inside the container. There, run:",
+		"pairHelpSvc":    "If a service runs Kedalio, run the command as the service's user, with its -data folder.",
+		"pairLimit":      "Limit what it can do",
+		"pairLimitFull":  "Everything this kind of client may do",
+		"pairLimitInbox": "Read and leave notes",
+		"pairLimitRead":  "Only read",
+		"pairLater":      "Tired of codes? Make a passkey afterwards.",
+		"pairGo":         "Continue",
+		"setupWarn":      "Whoever uses this code gets a lasting key to your Kedalio.",
+		"setupCreate":    "Make the passkey",
 		"passkeyOnly":    "This Kedalio has a passkey, so a new client connects only with it, in this browser.",
 		"passkeyLost":    "Lost your passkey? On the server, kedalio-core passkeys list and passkeys remove bring the codes back.",
-		"approveDenied":  "The request was refused.",
 		"oldPage":        "This page is from before an update. Reload it.",
 		"pairUnknown":    "That code is not right. Codes never contain 0, O, 1, I or L.",
 		"pairExpired":    "That code expired. Run the command again for a new one.",
@@ -59,7 +66,6 @@ var texts = map[string]map[string]string{
 		"pairForClient":  "That code is for connecting an app. To make a passkey, run: {command}",
 		"given_read":     "Access given: only read.",
 		"given_inbox":    "Access given: read and leave notes.",
-		"setupLead":      "To make the passkey, approve this code on the server. It is good for 10 minutes.",
 		"allow":          "Connect",
 		"stepUpNeeded":   "Connecting a client needs your passkey, and it was not given. Go back and try again.",
 		"stepUpHint":     "Your passkey will ask you to confirm.",
@@ -88,29 +94,36 @@ var texts = map[string]map[string]string{
 		"signInIntro":    "Accedi al tuo Kedalio.",
 		"passkey":        "Accedi con una passkey",
 		"passkeyWhat":    "Una passkey è la tua impronta, il tuo volto o il PIN del dispositivo, al posto di una password.",
-		"noPasskey":      "Non c'è ancora nessuna passkey. Puoi crearla su /setup (chiede un codice di approvazione sul server).",
+		"noPasskey":      "Non c'è ancora nessuna passkey. Puoi crearla su /setup (chiede un codice dal server).",
 		"signedIn":       "Hai effettuato l'accesso. Puoi chiudere questa pagina.",
 		"setupTitle":     "Crea una passkey",
-		"setupIntro":     "Una passkey ti permette di accedere senza codice. È facoltativa. Quando ne hai una, un nuovo client si collega solo con quella: i codici di approvazione non valgono più.",
-		"setupCreate":    "Ottieni un codice",
+		"setupIntro":     "Una passkey ti permette di accedere senza codice. È facoltativa. Quando ne hai una, un nuovo client si collega solo con quella: i codici non valgono più.",
 		"setupDone":      "Passkey salvata. La prossima volta che un client si collega, scegli \"Accedi con una passkey\".",
 		"setupAddIntro":  "Questo Kedalio ha una passkey. Per aggiungerne un’altra, conferma con una che hai.",
 		"setupAdd":       "Aggiungi una passkey",
 		"connectTitle":   "Collega {client}",
 		"connectIntro":   "{client} chiede di usare il tuo Kedalio: memoria, task e i tuoi agenti.",
-		"connectTo":      "Dopo il consenso l'accesso va a {to}. Il nome {client} è quello che l'app dichiara di sé: non verificato.",
 		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
-		"approveLead":    "Per collegarti, approva questo codice. Vale 10 minuti.",
-		"approveWait":    "Preparo il codice...",
-		"approveCli":     "Sul server esegui: docker compose exec core kedalio-core approve {code}",
-		"approveAsk":     "Oppure chiedi a un Claude già collegato a questo Kedalio, su questo computer: approva {code}",
-		"approveCheck":   "Approva solo se hai avviato tu questo collegamento, proprio ora. Chi ti chiede di approvare un codice potrebbe voler entrare nel tuo Kedalio.",
-		"approveLeft":    "Scade tra {time}",
-		"approveExpired": "Il codice è scaduto.",
-		"approveAgain":   "Nuovo codice",
+		"pairAsks":       "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a {to}.",
+		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
+		"pairWarn":       "Continua solo se hai iniziato tu, adesso. Se qualcuno ti ha mandato il link, chiudi la pagina.",
+		"pairRunCompose": "Sul server, nella cartella di compose.yaml, esegui:",
+		"pairRun":        "Sul server, esegui:",
+		"pairType":       "Scrivi il codice che appare:",
+		"pairHelp":       "Il comando non funziona?",
+		"pairHelpRemote": "Da un altro computer:",
+		"pairHelpPanel":  "Un pannello come Coolify apre un terminale già dentro il container. Lì esegui:",
+		"pairHelpSvc":    "Se Kedalio gira come servizio, esegui il comando con l'utente del servizio e la sua cartella -data.",
+		"pairLimit":      "Limita cosa può fare",
+		"pairLimitFull":  "Tutto quello che può fare un client di questo tipo",
+		"pairLimitInbox": "Leggere e lasciare note",
+		"pairLimitRead":  "Solo leggere",
+		"pairLater":      "Stanco dei codici? Dopo, crea una passkey.",
+		"pairGo":         "Continua",
+		"setupWarn":      "Chi usa questo codice ottiene una chiave permanente del tuo Kedalio.",
+		"setupCreate":    "Crea la passkey",
 		"passkeyOnly":    "Questo Kedalio ha una passkey, quindi un nuovo client si collega solo con quella, in questo browser.",
 		"passkeyLost":    "Hai perso la passkey? Sul server, kedalio-core passkeys list e passkeys remove riattivano i codici.",
-		"approveDenied":  "La richiesta è stata rifiutata.",
 		"oldPage":        "Questa pagina è di prima di un aggiornamento. Ricaricala.",
 		"pairUnknown":    "Il codice non è giusto. I codici non contengono mai 0, O, 1, I o L.",
 		"pairExpired":    "Il codice è scaduto. Esegui di nuovo il comando per averne uno nuovo.",
@@ -121,7 +134,6 @@ var texts = map[string]map[string]string{
 		"pairForClient":  "Questo codice serve a collegare un'app. Per creare una passkey esegui: {command}",
 		"given_read":     "Accesso concesso: solo lettura.",
 		"given_inbox":    "Accesso concesso: leggere e lasciare note.",
-		"setupLead":      "Per creare la passkey, approva questo codice sul server. Vale 10 minuti.",
 		"allow":          "Collega",
 		"stepUpNeeded":   "Per collegare un client serve la tua passkey, e non è stata data. Torna indietro e riprova.",
 		"stepUpHint":     "La passkey ti chiederà di confermare.",
@@ -215,10 +227,17 @@ button.ghost{background:none;border-color:transparent;color:var(--accent)}button
 .stack{display:grid;gap:8px;margin-top:20px}
 .note{margin:0 0 20px;padding:10px 12px;border-radius:6px;background:var(--accent-wash);font-size:14px}
 .tag{margin:24px 0 0;padding-top:16px;border-top:1px solid var(--line);color:var(--dim);font-size:13px;text-wrap:balance}
-.code{margin:16px 0 8px;padding:16px;border-radius:6px;background:var(--raised);text-align:center;font:700 32px/1.2 ui-monospace,monospace;letter-spacing:.12em}
 .cmd{margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--raised);font:13px ui-monospace,monospace;word-break:break-all}
 a{color:var(--accent)}
 .hidden{display:none!important}
+ol{margin:0;padding-left:20px}li{margin:0 0 12px}
+label{display:block;margin-bottom:6px}
+#code{width:100%;height:52px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);
+text-align:center;font:700 22px/1.2 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+#code:focus-visible,summary:focus-visible,a.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details{margin:12px 0 0}summary{cursor:pointer;color:var(--dim)}details p{margin:8px 0 6px;font-size:13px}
+.choice{display:flex;gap:8px;align-items:baseline;margin:8px 0 0}
+a.ghost{display:flex;align-items:center;justify-content:center;height:44px;margin-top:8px;color:var(--accent);font-weight:600;text-decoration:none}
 body[data-view=access] .card{max-width:44rem}
 .client{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:6px}
 .client h2{margin:0 0 4px;font-size:16px;word-break:break-word}
@@ -257,25 +276,49 @@ func signInPage(lang, next string, hasPasskey bool) string {
 	return page(lang, "sign-in", `<h1>`+t(lang, "signIn", nil)+`</h1>`, body, map[string]string{"next": next})
 }
 
-// waitBlock is what both approval pages show while the owner approves: the code, the time left, how to approve, and the
-// buttons. The script fills it in.
-func waitBlock(lang, leadKey string, hidden bool) string {
-	class := ""
-	if hidden {
-		class = ` class="hidden"`
+// codeForm is the two steps of using a code: the command to run on the server, as this installation is run, and the field
+// for what it prints. The field has no name, so no browser can put the code in an address.
+func codeForm(lang, command, extra, button string, container bool) string {
+	run := "pairRun"
+	if container {
+		run = "pairRunCompose"
 	}
-	return `<div id="wait"` + class + `><p>` + t(lang, leadKey, nil) + `</p><p id="code" class="code" aria-live="polite">` + t(lang, "approveWait", nil) + `</p>` +
-		`<p id="left" class="hint"></p><div id="how" class="hidden"><p id="cli" class="cmd"></p><p id="ask" class="hint hidden"></p></div>` +
-		`<div class="stack"><button id="again" class="pri hidden">` + t(lang, "approveAgain", nil) + `</button><button id="cancel" class="ghost hidden">` +
-		t(lang, "deny", nil) + `</button></div></div>`
+	return `<form id="pair" method="post"><ol><li>` + t(lang, run, nil) + `<p class="cmd">` + html.EscapeString(command) + `</p></li>` +
+		`<li><label for="code">` + t(lang, "pairType", nil) + `</label><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
+		`autocorrect="off" spellcheck="false" maxlength="32" placeholder="____-____" required></li></ol>` + extra +
+		`<div class="stack"><button id="create" class="pri">` + button + `</button></div></form>`
 }
 
-// setupPage makes a passkey. A code is asked for only when the owner presses the button, so opening the page starts nothing.
-func setupPage(lang string) string {
+// commandHelp is the other ways to run the command, for the owner it did not work for.
+func commandHelp(lang, command string, container bool) string {
+	remote := "ssh -t you@server " + command
+	if container {
+		remote = `ssh -t you@server "cd <folder> && ` + command + `"`
+	}
+	b := `<details><summary>` + t(lang, "pairHelp", nil) + `</summary><p>` + t(lang, "pairHelpRemote", nil) + `</p><p class="cmd">` +
+		html.EscapeString(remote) + `</p>`
+	if container {
+		inside := command[strings.Index(command, "kedalio-core"):]
+		b += `<p>` + t(lang, "pairHelpPanel", nil) + `</p><p class="cmd">` + html.EscapeString(inside) + `</p>`
+	}
+	return b + `<p>` + t(lang, "pairHelpSvc", nil) + `</p></details>`
+}
+
+// pairCommand is the line that prints a code, as this installation is run.
+func pairCommand(container bool) string {
+	if container {
+		return "docker compose exec core kedalio-core pair"
+	}
+	return "kedalio-core pair"
+}
+
+// setupPage makes the first passkey, with a code from the server: opening /setup (a prefetch, a scanner) starts nothing.
+func setupPage(lang string, container bool) string {
+	command := pairCommand(container) + " -passkey"
 	return page(lang, "setup", `<h1>`+t(lang, "setupTitle", nil)+`</h1>`,
-		`<section id="main"><p class="lead">`+t(lang, "setupIntro", nil)+`</p><button id="create" class="pri">`+t(lang, "setupCreate", nil)+
-			`</button><p class="hint">`+t(lang, "passkeyWhat", nil)+`</p>`+waitBlock(lang, "setupLead", true)+`</section><section id="done" class="hidden"><p>`+
-			t(lang, "setupDone", nil)+`</p></section>`, nil)
+		`<section id="main"><p class="lead">`+t(lang, "setupIntro", nil)+`</p><p class="note">`+t(lang, "setupWarn", nil)+`</p>`+
+			codeForm(lang, command, "", t(lang, "setupCreate", nil), container)+commandHelp(lang, command, container)+
+			`<p class="hint">`+t(lang, "passkeyWhat", nil)+`</p></section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
 // consentPage is agreeing to connect an MCP client. The OAuth parameters ride along as hidden fields.
@@ -295,22 +338,47 @@ func consentPage(lang, client string, params map[string][]string) string {
 			`</button><p class="hint">`+t(lang, "stepUpHint", nil)+`</p><button name="decision" value="deny" class="ghost">`+t(lang, "deny", nil)+`</button></div></form>`, nil)
 }
 
-// approvalPage is how a client with no session is connected: the page asks for a code and waits for the owner to
-// approve it (kedalio-core approve, or a connected client), then goes on to the client. The OAuth parameters ride along
-// as hidden fields and the script posts them. It is for an owner with no passkey (passkeyOnlyPage is the other).
-func approvalPage(lang, client string, params map[string][]string) string {
+// pairPage is how a client with no session is connected: the owner runs `kedalio-core pair` on the server and types the
+// code here, and only this browser goes on to the client. The OAuth parameters ride along as hidden fields and the
+// script posts them with the code. It is for an owner with no passkey (passkeyOnlyPage is the other).
+func pairPage(lang, client string, params map[string][]string, container bool) string {
 	var hidden strings.Builder
 	for k, vs := range params {
 		for _, v := range vs {
 			hidden.WriteString(`<input type="hidden" name="` + html.EscapeString(k) + `" value="` + html.EscapeString(v) + `">`)
 		}
 	}
-	vars := map[string]string{"client": client}
-	to := map[string]string{"client": client, "to": redirectTarget(params["redirect_uri"])}
-	body := `<p class="lead">` + t(lang, "connectIntro", vars) + `</p><p class="hint">` + t(lang, "connectTo", to) + `</p>` +
-		`<form id="params">` + hidden.String() + `</form><p class="note">` + t(lang, "approveCheck", nil) + `</p>` +
-		waitBlock(lang, "approveLead", false)
-	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`, `<section id="main">`+body+`</section>`, nil)
+	vars := map[string]string{"client": client, "to": redirectHostShown(params["redirect_uri"])}
+	asks := "pairAsks"
+	if uris := params["redirect_uri"]; len(uris) > 0 && isLoopback(uris[0]) {
+		asks = "pairAsksLocal"
+	}
+	var limit strings.Builder
+	limit.WriteString(`<details><summary>` + t(lang, "pairLimit", nil) + `</summary>`)
+	for i, o := range [][2]string{{ScopeFull, "pairLimitFull"}, {ScopeInbox, "pairLimitInbox"}, {ScopeRead, "pairLimitRead"}} {
+		checked := ""
+		if i == 0 {
+			checked = " checked"
+		}
+		limit.WriteString(`<label class="choice"><input type="radio" name="scope" value="` + o[0] + `"` + checked + `> ` + t(lang, o[1], nil) + `</label>`)
+	}
+	limit.WriteString(`</details>`)
+	// Cancel goes back to the app with access_denied; the address is one the client registered (CheckAuthorize)
+	cancel := ""
+	if to, err := (&Auth{}).Denied(url.Values(params)); err == nil {
+		cancel = `<a class="ghost" href="` + html.EscapeString(to) + `">` + t(lang, "deny", nil) + `</a>`
+	}
+	command := pairCommand(container)
+	body := `<p class="lead">` + t(lang, asks, vars) + `</p><p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
+		`<form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +
+		`<div id="granted" class="hidden"><p id="notice" class="note" role="status"></p><a id="go" class="pri">` + t(lang, "pairGo", nil) + `</a></div>` +
+		commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
+	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", map[string]string{"client": client})+`</h1>`, `<section id="main">`+body+`</section>`, nil)
+}
+
+// redirectHostShown is where a remote client's access goes, as the owner knows it: the host alone.
+func redirectHostShown(uris []string) string {
+	return strings.TrimPrefix(redirectTarget(uris), "https://")
 }
 
 // passkeyLink signs in with a passkey and comes back to next.

@@ -452,3 +452,33 @@ func TestTheTokensOfAConnectedClientKeepRefreshingWhateverComesAfter(t *testing.
 		t.Errorf("approved clients: %v %v", list, err)
 	}
 }
+
+func TestThePairPageSaysTheCommandOfTheInstallationAndWhereTheAccessGoes(t *testing.T) {
+	remote := url.Values{"redirect_uri": {claudeRedirect}, "state": {"s"}}
+	local := url.Values{"redirect_uri": {"http://127.0.0.1:4000/cb"}}
+	for _, c := range []struct {
+		page string
+		want []string
+		not  string
+	}{
+		{pairPage("en", "Claude", remote, true), []string{"An app calling itself Claude wants to use your Kedalio. Access goes to claude.ai.",
+			"in the folder with compose.yaml", "docker compose exec core kedalio-core pair", "ssh -t you@server", "Coolify",
+			`href="https://claude.ai/api/mcp/auth_callback?error=access_denied`, `id="code"`, `value="read"`}, "program on this computer"},
+		{pairPage("en", "Claude Code", local, false), []string{"Access goes to a program on this computer.", ">kedalio-core pair</p>"}, "docker"},
+		{pairPage("it", "Claude", remote, true), []string{"Collega Claude", "L&#39;accesso va a claude.ai.", "chiudi la pagina"}, "Continue only"},
+	} {
+		body, _, _ := strings.Cut(c.page, `<script type="application/json"`)
+		for _, w := range c.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("no %q in %s", w, body)
+			}
+		}
+		if strings.Contains(body, c.not) {
+			t.Errorf("%q in %s", c.not, body)
+		}
+	}
+	// the code field has no name: no browser can put it in an address
+	if p := pairPage("en", "Claude", remote, true); strings.Contains(p, `name="code"`) {
+		t.Error("the code field has a name")
+	}
+}

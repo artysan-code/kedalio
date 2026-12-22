@@ -1,5 +1,5 @@
 "use strict";
-// The pages' one script: the WebAuthn calls and the JSON API of the sign-in, of the approval of a new client and of the first passkey's setup.
+// The pages' one script: the WebAuthn calls and the JSON API of the sign-in, of the pair code of a new client and of the first passkey's setup.
 (() => {
   const S = JSON.parse(document.getElementById("strings").textContent);
   const D = document.body.dataset;
@@ -141,104 +141,41 @@
       await makePasskey(made.waiter, made.options);
     });
   }
-  const show = (id, on) => $(id).classList.toggle("hidden", !on);
-  const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-  // approval waits for the owner to approve a code: the page asks for the code when begin is called, not before (a link
-  // scanner that opens the page must not make one). handle gets each answer that is neither pending nor expired and
-  // says whether it dealt with it; anything else is a refusal.
-  const approval = (startBody, handle) => {
-    let waiter = "";
-    let ticking = 0;
-    let waiting = 0;
-    const stop = () => {
-      clearInterval(ticking);
-      clearTimeout(waiting);
-    };
-    const ended = (text) => {
-      stop();
-      waiter = "";
-      $("code").textContent = text;
-      $("left").textContent = "";
-      show("how", false);
-      show("cancel", false);
-      show("again", true);
-    };
-    const poll = async () => {
-      let r;
+  // pair sends what `kedalio-core pair` printed. The server's words for a code it does not take are shown as they are.
+  const pair = (fn) => {
+    $("pair").onsubmit = async (e) => {
+      e.preventDefault();
+      fail("");
+      $("create").disabled = true;
       try {
-        r = await post("/api/auth/approval/poll", { waiter });
-      } catch {
-        // a failed poll (the network, a limit) is tried again, not shown
-        waiting = setTimeout(poll, 2000);
-        return;
-      }
-      if (r.state === "pending") {
-        waiting = setTimeout(poll, 2000);
-        return;
-      }
-      if (r.state === "expired") return ended(S.approveExpired);
-      stop();
-      try {
-        if (!(await handle(r, waiter))) ended(S.approveDenied);
+        await fn();
       } catch (err) {
-        ended("");
-        fail(S.failed.replace("{why}", err.message));
+        fail(err.message);
       }
+      $("create").disabled = false;
     };
-    const begin = guard(async () => {
-      stop();
-      show("again", false);
-      $("code").textContent = S.approveWait;
-      let r;
-      try {
-        r = await post("/api/auth/approval/start", startBody());
-      } catch (err) {
-        ended("");
-        throw err;
-      }
-      waiter = r.waiter;
-      const deadline = Date.now() + r.expires_in * 1000;
-      const tick = () =>
-        $("left").textContent = S.approveLeft.replace(
-          "{time}",
-          clock(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))),
-        );
-      tick();
-      ticking = setInterval(tick, 1000);
-      $("code").textContent = r.code;
-      $("cli").textContent = S.approveCli.replace("{code}", r.code);
-      $("ask").textContent = S.approveAsk.replace("{code}", r.code);
-      show("ask", r.local);
-      show("how", true);
-      show("cancel", true);
-      waiting = setTimeout(poll, 2000);
-    });
-    $("again").onclick = begin;
-    $("cancel").onclick = guard(async () => {
-      await post("/api/auth/approval/cancel", { waiter });
-      clearTimeout(waiting);
-      await poll();
-    });
-    return begin;
   };
-  if (D.view === "approval") {
+  if (D.view === "pair") {
     const params = Object.fromEntries(new FormData($("params")));
-    approval(() => ({ params }), (r) => {
-      if (!r.redirect) return false;
-      location.assign(r.redirect);
-      return true;
-    })();
+    pair(async () => {
+      const scope = document.querySelector('input[name="scope"]:checked').value;
+      const r = await post("/api/auth/pair", { code: $("code").value, scope, params });
+      if (!r.notice) return location.assign(r.redirect);
+      // less than asked: said before going back to the app
+      $("notice").textContent = r.notice;
+      $("go").href = r.redirect;
+      $("pair").classList.add("hidden");
+      document.querySelector("a.ghost")?.classList.add("hidden");
+      $("granted").classList.remove("hidden");
+    });
   }
   if (D.view === "setup") {
-    const begin = approval(() => ({ purpose: "passkey" }), async (r, waiter) => {
-      if (r.state !== "approved" || !r.options) return false;
-      await makePasskey(waiter, r.options);
-      return true;
+    // the code is spent once: a passkey dialog closed or failed is tried again with what the code gave
+    let made;
+    pair(async () => {
+      made ??= await post("/api/auth/pair", { purpose: "passkey", code: $("code").value });
+      $("code").disabled = true;
+      await makePasskey(made.waiter, made.options);
     });
-    $("create").onclick = () => {
-      show("create", false);
-      show("wait", true);
-      begin();
-    };
   }
 })();
