@@ -94,7 +94,7 @@ func (s *Server) memoryTools() []*tool {
 				str("replace", "edit: its replacement"),
 				choice("where", []string{"diary", "diario", "inbox"}, "default diary"),
 				str("text", "append: a line; remember: the fact"),
-				str("about", "remember: page or name"),
+				str("about", "remember: always give it, a page or name; «me»: the owner"),
 				str("from", "move: the page"),
 				str("to", "move: its new path"),
 				integer("rev", 1, 0, "restore: the version")),

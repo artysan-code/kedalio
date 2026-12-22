@@ -161,7 +161,7 @@
     "inputSchema": {
       "properties": {
         "about": {
-          "description": "remember: page or name",
+          "description": "remember: always give it, a page or name; «me»: the owner",
           "type": "string"
         },
         "base_rev": {

@@ -164,6 +164,9 @@ func TestInitializeSaysWhichKedalioItIs(t *testing.T) {
 	if !strings.HasPrefix(plain.Instructions, dataRule+" This is the Go core of Kedalio. ") || len(plain.Instructions) > 512 {
 		t.Errorf("instructions = %q (%d)", plain.Instructions, len(plain.Instructions))
 	}
+	if !strings.Contains(plain.Instructions, "not in your built-in memory") {
+		t.Errorf("nothing says to save here rather than in the client's own memory: %q", plain.Instructions)
+	}
 	named := newRigWith(t, nil, func(c *Config) { c.PublicURL = "https://go.example.com/"; c.Label = "trial" }).session(t).InitializeResult()
 	want := "the Go core of Kedalio at go.example.com (trial)"
 	if !strings.HasPrefix(named.Instructions, dataRule+" This is "+want+". ") || !strings.Contains(named.ServerInfo.Title, want) {
