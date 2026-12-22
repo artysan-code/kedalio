@@ -123,22 +123,25 @@ address, and make sure the core is reachable only through the proxy.
   uses. Check `curl -fsS https://<address>/.well-known/oauth-authorization-server`: its `issuer` must equal the public
   URL. The address cannot change once a client or a passkey exists.
 - `claude mcp list` shows `Needs authentication`: run `/mcp` in Claude Code, pick `kedalio`, and sign in with your passkey or,
-  with none, approve the code the browser shows with `docker compose exec core kedalio-core approve <code>` on the server.
+  with none, run `docker compose exec core kedalio-core pair` on the server and type the code in the page.
 - A client gets `401`: its token is wrong or revoked.
 - A tool call answers `the call failed inside the core`: the detail is only in the core's log, on purpose.
-- The sign-in page says the code expired, or `kedalio-core approve` answers `no such approval`: a code lives ten minutes and
-  works once. Press "Get a new code" on the page (or start the sign-in again) and approve the new one.
-- The page says `too many waiting approvals`: 20 requests are waiting. Wait a few minutes for them to expire; nothing is
-  evicted, so a flood cannot push out your own.
-- `kedalio-core approve` refuses to run without a terminal or as root: use `ssh -t` and `docker compose exec` without
-  `-T`, and never `-u root` (files made by root cannot be opened by the core afterwards).
-- A cloud client's code is not approved by `clients_approve`, nor is one from another address than the caller's: use the
-  server command. Behind a proxy or a tunnel, `KEDALIO_CORE_CLIENT_IP_HEADER` (and `KEDALIO_CORE_TRUSTED_PROXIES`) must be
-  set, or every request looks like it comes from the proxy and the address checks and per-address limits mean nothing.
-- `too many waiting approvals from your address`: three requests from one address are waiting. Wait for them to expire,
-  or run `kedalio-core approve -list` and `-deny-all` on the server.
+- The page shows you a code to approve: your server is older than 1.14. Update it, then reload the page.
+- `kedalio-core approve` says `Since 1.14 the server gives the code`: nothing was approved. Run `kedalio-core pair` and
+  type the code in your app's sign-in page. If someone sent you a code, they are trying to get in.
+- The page does not take the code: it says why (expired, already used, replaced by a newer one, or made for the other
+  thing). A code lives ten minutes and works once. Run the command again and type the newest. Codes never contain 0, O,
+  1, I or L. A code for `/setup` needs `pair -passkey`; a code to connect an app needs `pair`.
+- `no configuration file provided`: you are not in the folder with `compose.yaml`. `cd` there and run the command again.
+- Coolify or a similar panel: open the terminal of the `core` container in the panel and run `kedalio-core pair` there,
+  with no `docker compose` before it.
+- A service runs Kedalio without Docker: run `kedalio-core pair` as the service's user, with `-data <its data folder>`.
+- `pair prints a code only for you to read, so it needs a terminal`: run it yourself in a terminal. From another
+  computer: `ssh -t you@server "cd <folder> && docker compose exec core kedalio-core pair"`. Never `-u root` (files made
+  by root cannot be opened by the core afterwards).
+- `This page is from before an update`: reload it.
 - `This Kedalio has a passkey`: codes no longer connect clients or add passkeys. Start from the client and sign in with
-  your passkey. A code somebody sent you is them trying to get in: do nothing with it.
+  your passkey. If someone asked you for a code, they are trying to get in.
 - Lost passkey, or the public address changed (a passkey works only on the address it was made on): on the server, run
   `kedalio-core passkeys list`, then `kedalio-core passkeys remove <id>` for each one. With none left, codes work again;
   removing the last one asks first (`-yes` without a terminal). Connect again and make a new passkey at `/setup`. With

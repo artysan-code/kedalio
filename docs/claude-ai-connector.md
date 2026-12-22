@@ -8,7 +8,7 @@ cloud Claude Code sessions. What a client like that may do is fixed by the serve
 
 The instance must be reachable over https and started with `-public-url` (or `KEDALIO_CORE_PUBLIC_URL`) set to its
 origin, for example `https://core.example.com`; that turns the OAuth server on. Without it only the static token works,
-and claude.ai cannot sign in. The owner connects it with a passkey, or, with none, by approving a code on the server
+and claude.ai cannot sign in. The owner connects it with a passkey, or, with none, by typing a code the server prints
 (see step 3).
 
 ## A public address with a tunnel
@@ -41,7 +41,7 @@ and the core says so in its log at start ([troubleshooting.md](troubleshooting.m
 ## Claude Code and the connector
 
 Claude Code does not need the claude.ai connector. With the `kedalio-server` plugin it signs in to the same address, with its
-own sign-in (passkey or, with none, approval code), and gets the owner's full tools, not the cloud policy below:
+own sign-in (passkey or, with none, a code from the server), and gets the owner's full tools, not the cloud policy below:
 
 ```sh
 claude plugin marketplace add artysan-code/kedalio
@@ -60,11 +60,10 @@ Then run `/mcp`, pick `kedalio` and sign in. The claude.ai connector is for chat
    - **With a passkey** (the usual way): sign in with it, then agree on the consent page, which names the client and
      the access (`read`, `inbox` or `full`, [0008](adr/0008-access-scopes-and-step-up.md)); the passkey signs that very
      consent, and claude.ai is connected.
-   - **With no passkey**: the page shows a code (with a passkey it never does). Approve it on the server with
-     `docker compose exec core kedalio-core approve <code>`, after checking that the command shows kind `cloud: claude.ai`
-     and the address you expect; the page then finishes on its own. A cloud client's code is approved only with that
-     command, never from a chat. The code lives ten minutes: if claude.ai's window gives up before, add the connector
-     again and approve the new code.
+   - **With no passkey**: the page asks for a code. On the server run `docker compose exec core kedalio-core pair`
+     and type the code it prints in that page, then press Connect. Continue only if you started this just now. The code
+     lives ten minutes and works once: for a new one, run the command again. The terminal then says who used it, which
+     should be an app calling itself Claude, cloud.
 
    Only a client registered with a claude.ai, claude.com or chatgpt.com callback is treated as a cloud client.
 4. Enable it in the chat or Project that should use it. The same connector then works in claude.ai on the web, the
@@ -102,7 +101,7 @@ docker exec <container> kedalio-core clients revoke <client-id>
 
 `list` shows each client's id, name, redirect host, kind (`cloud` or `local`), creation time, last use and how many
 tokens are still live; never a token value. `revoke` deletes all the client's access and refresh tokens and the client
-itself: its next call is refused, and to come back it has to register again and be approved again. Also
+itself: its next call is refused, and to come back it has to register again and be connected again. Also
 remove the connector in claude.ai, or it will keep asking to sign in. The core need not stop; a core still locked
 (no key file in the data folder) cannot be reached this way.
 
@@ -144,5 +143,5 @@ The exact requests are in [integrations.md](integrations.md).
 
 - Revoking is a command on the server, not a button in a page.
 - Cloud clients cannot read or write anything the policy does not list; there is no per-client setting.
-- Anyone may register a client (RFC 7591), but nothing is issued until the owner confirms it with the passkey or, with none, approves its code. A code can be relayed by someone who starts their own flow: approve only a code you started (see [SECURITY.md](../SECURITY.md)).
+- Anyone may register a client (RFC 7591), but nothing is issued until the owner confirms it with the passkey or, with none, types a code from the server in its page. Never give that code to anyone (see [SECURITY.md](../SECURITY.md)).
 - ChatGPT uses the same path with its own callback; it is not covered by this page.

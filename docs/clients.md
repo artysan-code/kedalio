@@ -5,7 +5,7 @@ Kedalio speaks MCP two ways, and every client below uses one or both:
 - **Local (stdio).** The client starts `kedalio-core stdio` itself. No server, no port, no token; see
   [local.md](local.md) for the install.
 - **Remote (HTTPS).** The client reaches a running instance at `https://core.example.com/mcp`. It signs in with OAuth
-  (the instance must have `-public-url` set, and you confirm the new client with your passkey or, with none, approve a short code on the server; see
+  (the instance must have `-public-url` set, and you confirm the new client with your passkey or, with none, type in its page a short code that `kedalio-core pair` prints on the server; see
   [claude-ai-connector.md](claude-ai-connector.md)) or sends the static bearer token (`KEDALIO_CORE_TOKEN`) as
   `Authorization: Bearer <token>`.
 
@@ -31,9 +31,9 @@ you commit.
 
 ## Seeing and narrowing what is connected
 
-Open `/access` on your Kedalio (sign in with your passkey first). It lists each client you approved: its name, whether it
-is local or cloud, its scope, when it was approved and when it was last used. You can revoke a client (it has to be
-approved again) or lower its scope from `full` to `inbox` or `read`. Raising a scope is not there: run
+Open `/access` on your Kedalio (sign in with your passkey first). It lists each client you connected: its name, whether it
+is local or cloud, its scope, when it was connected and when it was last used. You can revoke a client (it has to be
+connected again) or lower its scope from `full` to `inbox` or `read`. Raising a scope is not there: run
 `kedalio-core clients scope <id> <level>` on the server.
 
 ## Claude Code

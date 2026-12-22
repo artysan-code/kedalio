@@ -26,12 +26,11 @@ with its instance key, is outside what the core defends against.
 
 ## Client scopes and rolling back
 
-A client is approved with a scope: `read` (it only reads), `inbox` (it reads and leaves facts in the inbox, which wait
-for you) or `full` (as before; the default). `kedalio-core approve -scope read <code>` or the `clients_approve` tool's
-`scope` sets it, and `kedalio-core clients scope <id> read|inbox|full` changes it later, for tokens already issued too.
+A client is connected with a scope: `read` (it only reads), `inbox` (it reads and leaves facts in the inbox, which wait
+for you) or `full` (as before; the default). The consent page or `kedalio-core pair -scope` sets it, and `kedalio-core clients scope <id> read|inbox|full` changes it later, for tokens already issued too.
 A client whose scope the core cannot read, after one retry, is treated as `read`.
 
-`/access`, a page for a signed-in owner (link on the sign-in page after signing in), lists the approved clients and can
+`/access`, a page for a signed-in owner (link on the sign-in page after signing in), lists the connected clients and can
 revoke one or lower its scope. It asks for the session only, because both acts only narrow access; raising a scope is
 never on the page (use `kedalio-core clients scope <id> <level>`, or the consent page with your passkey). A stolen
 session cookie can therefore revoke or narrow your clients, but not connect or widen one.
@@ -68,34 +67,31 @@ owner's due tasks behind a URL that holds the secret, because a calendar app can
 
 ## Approval codes and phishing
 
-**With a passkey, codes are off** ([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)): a new client
-connects only by signing in with the passkey in your browser and confirming the consent page.
+**Use a passkey.** It is the phishing-resistant way to sign in, and it is optional. With one, there are no codes: a new
+client connects only by signing in with it in your browser and confirming the consent page
+([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)).
 
-**Without a passkey**, a new client is authorized when you approve a short code its sign-in page shows, and that is not
-phishing-resistant. An attacker can start the sign-in against your instance (their own claude.ai account, or a program on
-their machine), read the code from their screen and ask you to approve it. If you do, they are connected as you. A
-relayed `/setup` code is worse: it gives them a passkey of their own, which stays after you revoke clients. The code
-cannot tell who started the request, so you have to:
+**With no passkey**, you run `kedalio-core pair` on the server and type the code it prints in the page your app opened
+([0014](docs/adr/0014-the-server-gives-the-code.md)). Only that browser is connected. The code is a key while it lives:
+whoever has it can connect their own client, or with `pair -passkey` make a passkey of their own. What is left to you:
 
-- approve only a code you started yourself, just now, and never one somebody sent you;
-- read what `kedalio-core approve` shows before you answer: the client name and the host it claims (anyone can claim
-  them), whether it is a cloud client or a local program, and the address that asked.
+- never read or send a code to anyone, an assistant included;
+- type it only on your own Kedalio's address, in a page you opened yourself just now. A lookalike site can ask for the
+  code and use it on the real one;
+- close a page somebody sent you the link to: completing it with your code connects what they started;
+- read what `pair` says once the code is used, and revoke a client you do not know.
 
-What a passkey leaves: someone can send you a link to an authorization request of their own. You would have to confirm it
-with your passkey in your own browser; the consent page says where it goes. Connect only what you started yourself.
+A code is eight symbols, lives ten minutes, works once, is stored hashed and is never logged. A new one replaces the
+earlier one of its kind. Guessing one in its ten minutes, at 10,000 tries a second, is about 7 chances in a million.
+`pair` needs the server's shell and a terminal.
+
+With a passkey, someone can still send you a link to an authorization request of their own. You would have to confirm it
+with your passkey; the page says where it goes. Connect only what you started yourself.
+
+A backup older than the first passkey turns the codes back on when restored. Adding another passkey needs a confirmation
+by one you have. The core logs each passkey it adds. Look at `kedalio-core passkeys list` and `kedalio-core clients list`
+now and then, and remove what you do not know (`passkeys remove <id>` also signs every browser out).
 
 Behind a proxy or a tunnel (a cloud client always reaches you that way), set `KEDALIO_CORE_CLIENT_IP_HEADER` and
-`KEDALIO_CORE_TRUSTED_PROXIES`. Without them every request appears to come from the proxy, and three things stop
-meaning anything: the "Asked from" address that `kedalio-core approve` shows, the limit of three waiting requests per
-address, and the `clients_approve` tool's check that a request came from the caller's own address.
-
-Defences in the core: a code is eight symbols, lives ten minutes and works once; at most 20 are waiting at a time, 3 from one address and 2 for passkeys (nothing is evicted, so one address cannot push out the owner's request, and `kedalio-core approve -deny-all` clears them); it is
-stored hashed and never logged; approving needs the server's shell or an owner-class client, so nobody can guess codes
-from outside; the `clients_approve` tool answers only for the owner's token or a local client, shows the details first,
-approves only a request that came from the address the call comes from (a program an attacker runs on their machine also
-has a loopback redirect, so "local" alone is not enough), needs the redirect host repeated, and refuses cloud clients and
-passkeys. A passkey is the phishing-resistant way to sign in, and it is optional.
-A backup older than the first passkey turns the codes back on when restored.
-The first passkey is approved with a code, only on the server; another one needs a confirmation by an existing passkey.
-The core logs each passkey it adds. Look at `kedalio-core passkeys list` and `kedalio-core clients list` now and then, and
-remove what you do not know (`passkeys remove <id>` also signs every browser out).
+`KEDALIO_CORE_TRUSTED_PROXIES`. Without them every request appears to come from the proxy: the address `pair` reports
+means nothing, and everyone shares the sign-in rate limits.

@@ -203,8 +203,8 @@ finishes. Obsidian only reads the export: edits made in the vault do not go back
 
 Close every client, then copy the whole folder (`core.db` and `kek`, plus a `core.db-wal` or `-shm` if one is left) to
 the server's data folder and start `kedalio-core` there as in the [README](../README.md#install-by-hand). The key file travels
-with it, so nothing needs unlocking. With `-public-url` set, the first start on the server prints the link that makes
-your passkey. The reverse works too: a server's data folder copied to the computer opens with `stdio`.
+with it, so nothing needs unlocking. With `-public-url` set, you connect clients with a code from the server
+or make a passkey at `/setup` ([install.md](install.md#36-connect-your-first-client)). The reverse works too: a server's data folder copied to the computer opens with `stdio`.
 
 A folder that has `core.db` but no `kek` does not open in stdio mode; put the key file back, or start a server on it and
 unlock with the recovery code (`POST` it to `/unlock`, as in [troubleshooting.md](troubleshooting.md#the-core-is-locked)).

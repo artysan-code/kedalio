@@ -7,6 +7,24 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.
+
+### New
+
+- `kedalio-core pair` prints a one-time code that you type in your app's sign-in page, then says who used it.
+- `kedalio-core pair -passkey` gives the code that makes your first passkey at `/setup`.
+
+### Fixed
+
+- Security: with no passkey, a stranger can no longer get in by asking you to approve their code.
+
+### Upgrading
+
+- `kedalio-core approve` and the `clients_approve` tool are gone, so scripts that use them fail; use `kedalio-core tokens create` instead.
+- Sign-ins that are waiting during the update start again: reload the page.
+- Connected clients keep working.
+- Going back to 1.13.x brings back the weaker codes that the sign-in page shows.
+
 ## 1.13.1 (2026-12-22)
 
 In short: if your server has a passkey, nobody gets in any more by having you approve a code.

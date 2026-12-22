@@ -236,9 +236,8 @@ ssh <host> 'mkdir -p ~/kedalio && cd ~/kedalio &&
 The `sed` line turns on `KEDALIO_CORE_PUBLIC_URL`, which `compose.yaml` ships commented out; without it sign-in
 stays off. Behind a proxy or a tunnel (which is how a cloud client reaches the server), also uncomment
 `KEDALIO_CORE_CLIENT_IP_HEADER` and `KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml` and add their values to `.env`; this
-is required, not optional, for approval codes: without it every request appears to come from the proxy, so the address
-`kedalio-core approve` shows as "Asked from", the limit of three waiting requests per address and the address check of
-the `clients_approve` tool all stop meaning anything (see the configuration table in the
+is required, not optional: without it every request appears to come from the proxy, so the address `kedalio-core pair`
+reports means nothing and everyone shares the sign-in rate limits (see the configuration table in the
 [README](https://github.com/artysan-code/kedalio#configuration)). If port 8787 is taken on the server, add
 `KEDALIO_PORT` to `.env`. Then start it:
 
@@ -261,7 +260,7 @@ curl -fsS https://kedalio.example.com/.well-known/oauth-authorization-server
 ```
 
 The first must answer `{"status":"ok"}`. The second must have an `issuer` equal to the public address: that means
-sign-in for new clients (OAuth: the passkey or, with none, an approval code) is on.
+sign-in for new clients (OAuth: the passkey or, with none, a code from the server) is on.
 
 ### 3.5 Recovery code
 
@@ -272,24 +271,27 @@ ssh <host> 'cd ~/kedalio && docker compose exec core cat /data/core/first-run.tx
 ```
 
 They copy the recovery code to a password manager, then delete the file. It holds only the recovery code. A passkey is
-optional and not needed to connect clients (see "Approve your first client").
+optional and not needed to connect clients (see "Connect your first client").
 
-### 3.6 Approve your first client
+### 3.6 Connect your first client
 
-With no passkey, a new client shows a code in the browser; the owner approves it on the server. Tell the person this, and have them run
-it in their own terminal with the code the page shows (an example code here):
+With no passkey, a new client's sign-in page asks for a code that the server prints. **Never run `pair` yourself**, never
+ask to see the code and never type it: the person does all of it. Tell them to run this in their own terminal, not here:
 
 ```sh
-ssh -t <host> 'cd ~/kedalio && docker compose exec core kedalio-core approve 4F7K-92QD'
+ssh -t <host> 'cd ~/kedalio && docker compose exec core kedalio-core pair'
 ```
 
-The command shows the client and asks whether they started it themselves, just now `[y/N]`. Never run it yourself for a code you started: approving is the
-person's decision. Never approve a code someone else sent them. Do not use `-u root`. A code lives ten minutes and works
-once. `kedalio-core approve -list` shows the requests waiting (never their codes) and `-deny-all` refuses them all, if
-requests appear that nobody started. To make a passkey too (optional), the person opens `/setup` on the server's address, presses the button and
-approves the code it shows the same way. Once there is a passkey, codes are off: a new client connects only by signing in
-with it in the browser, and `approve` answers with an error. A machine with no browser uses the static token or
-`kedalio-core tokens create -policy cloud`.
+Then they type the code in the page their app opened (3.7 or 3.8) and press Connect. The code lives ten minutes and
+works once; running the command again replaces it. The terminal waits and says who used it, and how to revoke it
+(Ctrl-C stops the waiting, not the code). Tell them: give the code to nobody, not even an assistant, and close a page
+whose link someone else sent. Do not use `-u root`. Without `-t` the command refuses, because it prints a code only to a
+terminal. `-scope read` or `-scope inbox` limits what the client gets.
+
+A passkey is optional. To make the first one, the person opens `/setup` on the server's address, runs the same command
+with `pair -passkey` at the end, and types that code there. Once there is a passkey there are no codes: a new client
+connects only by signing in with it in the browser. A program with no browser uses the static token or
+`kedalio-core tokens create <name> -policy cloud`.
 
 ### 3.7 Connect Claude Code on this computer
 
@@ -303,13 +305,15 @@ claude plugin install kedalio-server@kedalio --config server_url=https://kedalio
 Without it: `claude mcp add -s user --transport http kedalio https://kedalio.example.com/mcp`.
 
 `claude mcp list` then shows the server as `Needs authentication`. The person runs `/mcp` in Claude Code, picks
-`kedalio` and chooses Authenticate. The browser shows a code, which the person approves as in 3.6, or, with a passkey, asks them to sign in with it. It then shows `Connected`. No token is copied to this
+`kedalio` and chooses Authenticate. The browser asks for a code, which the person gets and types as in 3.6, or, with a
+passkey, asks them to sign in with it. It then shows `Connected`. After a first remote connection, suggest making a
+passkey (3.6). No token is copied to this
 computer: the plugin signs in with OAuth only.
 
 ### 3.8 claude.ai and the phone (optional)
 
 The person can add the same address to claude.ai as a custom connector (Plugins, Add, a custom connector, the address
-plus `/mcp`) and connect it with their passkey, or, with none, approve the code it shows (3.6). Step by step and what a cloud client may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
+plus `/mcp`) and connect it with their passkey, or, with none, type in its page a code from `pair` (3.6). Step by step and what a cloud client may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
 
 Then go to section 5.
 
@@ -381,7 +385,7 @@ The time zone of a new database is `TZ` in `compose.yaml` (default `UTC`). The R
 `KEDALIO_CORE_CLIENT_IP_HEADER` (for example `x-forwarded-for`, or `cf-connecting-ip` on Cloudflare) and
 `KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml`, set them in `.env`, and run `docker compose up -d` again. Without
 them every client looks like the proxy and shares one rate-limit bucket, so one outsider can lock everyone out of
-sign-in, and approval codes lose the address they are checked against.
+sign-in, and the address `kedalio-core pair` reports means nothing.
 
 ## 4. A Kedalio server that is already running
 

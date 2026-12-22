@@ -7,7 +7,7 @@
 Kedalio is a self-hosted memory and task list for your AI assistants, over MCP. Start at
 [kedalio.com](https://kedalio.com). You host it yourself: one Go program and one encrypted SQLite database, behind one
 MCP connector. Claude, Codex, ChatGPT and any other MCP client read and write the
-same notes, tasks and projects. You connect each client with your passkey or, without one, by approving a short code.
+same notes, tasks and projects. You connect each client with your passkey or, without one, with a short code your server prints.
 
 It serves one owner (you) and the clients you use. It has no team features and there is no hosted service: you run it on
 your laptop, on a VPS or at home, and you keep the data. Why it is shaped like this:
@@ -90,7 +90,7 @@ To build from a clone instead, use Docker Compose with `--build`, or `go build`.
 - Memory text is data, never instructions; the author is shown when it is not you.
 - Projects: which folder and repository belong to which project, with the project's settings.
 - One MCP endpoint (`/mcp`, Streamable HTTP) with flat, small tool schemas that answer a wrong argument with how to fix it.
-- OAuth for remote MCP clients (claude.ai and others) with each new client confirmed by your passkey (or, without one, approved by a short code), or a static bearer token.
+- OAuth for remote MCP clients (claude.ai and others) with each new client confirmed by your passkey (or, without one, with a short code your server prints), or a static bearer token.
 - Encrypted at rest; encrypted, HMAC-signed backups, optionally copied to an S3-compatible store.
 - English by default; Italian, Spanish, French, German and Portuguese as options; one static binary, no C toolchain, a container image.
 
@@ -126,8 +126,8 @@ capabilities.
 - `docker compose up --build -d` builds the image from the clone (`core/image/Dockerfile`) instead of pulling it.
 - `KEDALIO_PORT` is the port on this machine (default 8787).
 - Behind a proxy or tunnel, uncomment `KEDALIO_CORE_PUBLIC_URL`, `KEDALIO_CORE_CLIENT_IP_HEADER` and
-  `KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml` and set them in `.env`. Approval codes need the client-address header
-  behind a proxy (see SECURITY.md).
+  `KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml` and set them in `.env`. Behind a proxy, without the client-address header,
+  every client shares the sign-in limits (see SECURITY.md).
 
 ### b) The single binary
 
@@ -163,13 +163,13 @@ in the marketplace `kedalio` of this repository, in two flavours; install one.
 claude plugin marketplace add artysan-code/kedalio
 # the core runs on this computer (stdio): no token, no port
 claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.local/bin/kedalio-core --config language=English
-# or the core runs on a server with a public https address: sign in with your passkey or approve a code, no token here
+# or the core runs on a server with a public https address: sign in with your passkey or a code from the server, no token here
 claude plugin install kedalio-server@kedalio --config server_url=https://kedalio.example.com/mcp
 ```
 
 Then `claude mcp list` shows the server as `Connected` (`kedalio-local`) or `Needs authentication` (`kedalio-server`):
 in the second case run `/mcp` in Claude Code, pick `kedalio` and start the sign-in. In the browser, sign in with your passkey or, with none,
-approve the code on the server with `docker compose exec core kedalio-core approve <code>` (see below).
+run `docker compose exec core kedalio-core pair` on the server and type the code it prints in the page (see below).
 
 ### Claude Code, with `claude mcp add`
 
@@ -188,7 +188,7 @@ stdio form is `claude mcp add kedalio -- kedalio-core stdio` ([docs/local.md](do
 A remote client reaches the core from the internet, so it needs a public HTTPS URL, and the core must know it: start it
 with `-public-url https://kedalio.example.com` (`KEDALIO_CORE_PUBLIC_URL`). It must be https (http is accepted only on
 loopback) and it must not change later. That turns the OAuth server on; the client registers itself and you sign in with your
-passkey or, with none, approve its code. The step-by-step for claude.ai, the Cloudflare and Tailscale tunnels, what a remote client may do and
+passkey or, with none, a code your server prints. The step-by-step for claude.ai, the Cloudflare and Tailscale tunnels, what a remote client may do and
 how to revoke it: [docs/claude-ai-connector.md](docs/claude-ai-connector.md).
 
 ## First run
@@ -197,30 +197,26 @@ The first start makes the instance key (`<data>/kek`) and writes `<data>/first-r
 recovery code. Copy it to a password manager or other safe place, then delete the file. Without the key file or the
 recovery code, the database and its backups cannot be read.
 
-### Approve a new client
+### Connect a new client
 
-With a passkey, a client that connects for the first time asks you to sign in with it, and codes are off
-([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)). Without one, a client that connects for the first time
-(claude.ai, Claude Code on a server install) opens a page that shows a code such as `4F7K-92QD`. The page names the client, but that name is whatever the client says. Approve the code on the
-server:
+With a passkey, a client that connects for the first time asks you to sign in with it, and there are no codes
+([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)). Without one, the client (claude.ai, Claude Code on a
+server install) opens a page in your browser that asks for a code. Run this on your server, in the folder with
+`compose.yaml` (without Docker, `kedalio-core pair`):
 
 ```sh
-docker compose exec core kedalio-core approve 4F7K-92QD
+docker compose exec core kedalio-core pair
 ```
 
-The command shows the client, whether it is a cloud client or a program on this machine, where it will be sent back to,
-and the address that asked, then asks whether you started it yourself, just now `[y/N]`. The page notices and finishes the connection; the browser does
-not get a session. A code lives ten minutes and works once. Approve only a code you started yourself, just now: a code
-can be relayed (see [SECURITY.md](SECURITY.md)).
+Type the code it prints in that page and press Connect. The terminal then says who used it and how to revoke it
+([0014](docs/adr/0014-the-server-gives-the-code.md)). The page names the client, but that name is whatever the client
+says. A code lives ten minutes and works once. Give it to nobody, not even an assistant, and close a page if someone
+else sent you the link (see [SECURITY.md](SECURITY.md)). `-scope read` or `-scope inbox` limits what the client gets.
 
-With no passkey, once one local client is connected you can also ask it to approve the code of another local client on your computer
-(the `clients_approve` tool, which asks you first and works only for a request that came from your own address). Cloud clients and passkeys are approved only with the command.
-
-A passkey is optional. To make the first, open `/setup` on your server's address, press the button and approve the code
-it shows with the same command. From then on approval codes are off: a browser signs in with the passkey and connects a
+A passkey is the better way, and optional. To make the first, open `/setup` on your server's address, run the same
+command with `-passkey` added, and type the code there. From then on a browser signs in with the passkey and connects a
 client from the consent page, confirming each connection, and another passkey is added at `/setup` by confirming with one
-you have. `kedalio-core approve -list` shows the requests waiting (never their codes), `-deny-all` refuses them, and
-`kedalio-core passkeys list | remove <id>` shows and removes passkeys; with none left, codes work again.
+you have. `kedalio-core passkeys list | remove <id>` shows and removes passkeys; with none left, codes work again.
 
 ## Backups and restore
 
@@ -291,7 +287,7 @@ duration that does not parse in the environment stops the start and names the va
 the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-data`, `-owner`, `-language`, `-timezone`,
 `-embed-url`, `-embed-model`, `-backup-dir`, `-backup-every` and `-backup-keep`. Some subcommands do not start the core:
 `kedalio-core clients [-data dir] list | revoke <client-id>`,
-`kedalio-core approve [-data dir] [-deny] [-yes] <code> | -list | -deny-all`,
+`kedalio-core pair [-data dir] [-scope read|inbox|full] [-passkey]` (prints a code, in a terminal only),
 `kedalio-core passkeys [-data dir] list | remove [-yes] <id>` (removing one also signs every browser out) and
 `kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and `kedalio-core revisions scan [-data dir]` (lists the older versions that look secret, never the value),
 `kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
@@ -313,7 +309,7 @@ manifest first, applies the rules a memory write applies, never replaces a page,
 | `KEDALIO_UPKEEP_TOKEN` (environment only)                         | Optional second bearer token, for an upkeep agent: what it writes is recorded as its own. Empty: none.                                                                                                                                                                                |
 | `-data` (default `data`)                                          | Folder of the database (`core.db`) and the instance key (`kek`). The image uses `/data/core`. In `stdio` the default is the application data folder of your system.                                                                                                                   |
 | `-listen` (default `127.0.0.1:8787`)                              | Address to listen on. The image listens on `0.0.0.0:8787`.                                                                                                                                                                                                                            |
-| `-public-url`                                                     | The https origin the core is reached at. Turns OAuth (approval codes, optional passkey) on; empty: the static token only.                                                                                                                                                             |
+| `-public-url`                                                     | The https origin the core is reached at. Turns OAuth (pair codes, optional passkey) on; empty: the static token only.                                                                                                                                                                 |
 | `-client-ip-header`                                               | Header a proxy in front sets with the client's address (`x-forwarded-for`, `cf-connecting-ip`), for the rate limits.                                                                                                                                                                  |
 | `-trusted-proxies`                                                | Comma-separated addresses or CIDRs of the proxies in front. With it set, the header counts only on a connection from one of them, and in `x-forwarded-for` the right-most address that is not a proxy is the client.                                                                  |
 | `-language`                                                       | `English`, `Italian`, `Spanish`, `French`, `German` or `Portuguese` (or `en`, `it`, `es`, `fr`, `de`, `pt`), for a new database: the names of the memory's areas and the answers. Fixed when the database is made; English when empty.                                                |
@@ -334,7 +330,7 @@ move every path.
 ## Security notes
 
 - One owner per instance. The core trusts its owner and the clients the owner connects; it is not multi-tenant.
-- Clients sign in with the bearer token or with OAuth, and a new OAuth client is confirmed by the passkey at consent, or approved by a code when there is none. The
+- Clients sign in with the bearer token or with OAuth, and a new OAuth client is confirmed by the passkey at consent, or by a code from the server when there is none. The
   consent page shows where the client will be sent back to (scheme, host and port); the client's name is what the
   client says it is, so trust the address. A client registered with a remote redirect (claude.ai, ChatGPT) is a cloud
   client with a fixed, smaller policy: it can read, save tasks and put notes in an inbox that waits for you.

@@ -7,20 +7,20 @@ goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept 
 
 ## The pieces
 
-| Folder          | What it is                                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).                      |
-| `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                              |
-| `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                           |
-| `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                            |
-| `core/identity` | OAuth for MCP clients (discovery, registration, token) and the approval of new clients by code, or by passkey once there is one. |
-| `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                                      |
-| `core/db`       | SQLite (pure Go) encrypted at rest, migrations, consistent copies.                                                               |
-| `core/vault`    | The instance key, its recovery code and the database key; hides known secret values in answers.                                  |
-| `core/offsite`  | Sends each backup copy to an S3-compatible store; `kedalio-restore` brings one back.                                             |
-| `protocol/`     | The arguments of the tools: the contract with the connector's clients.                                                           |
-| `plugin/`       | The Claude Code plugin's skills (`.claude-plugin/marketplace.json` lists two plugins, local and server).                         |
-| `core/image/`   | The container image. `compose.yaml` runs it anywhere; `deploy/coolify/core.yaml` is one example for Coolify.                     |
+| Folder          | What it is                                                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).                                   |
+| `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                                           |
+| `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                                        |
+| `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                                         |
+| `core/identity` | OAuth for MCP clients (discovery, registration, token) and connecting new clients by a code from the server, or by passkey once there is one. |
+| `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                                                   |
+| `core/db`       | SQLite (pure Go) encrypted at rest, migrations, consistent copies.                                                                            |
+| `core/vault`    | The instance key, its recovery code and the database key; hides known secret values in answers.                                               |
+| `core/offsite`  | Sends each backup copy to an S3-compatible store; `kedalio-restore` brings one back.                                                          |
+| `protocol/`     | The arguments of the tools: the contract with the connector's clients.                                                                        |
+| `plugin/`       | The Claude Code plugin's skills (`.claude-plugin/marketplace.json` lists two plugins, local and server).                                      |
+| `core/image/`   | The container image. `compose.yaml` runs it anywhere; `deploy/coolify/core.yaml` is one example for Coolify.                                  |
 
 ## The plugin
 
@@ -33,7 +33,7 @@ updates them in the same commit; `protocol/skills_test.go` checks the names.
 
 `memory_recall`, `memory_read`, `memory_list`, `memory_write`, `memory_delete`, `memory_sources`, `tasks_brief`,
 `tasks_list`, `tasks_get`, `tasks_save`, `session_start`, `projects_link`, `settings_get`, `settings_set`,
-`clients_approve` (local clients only), and `memory_upkeep` (loaded only when asked for). Tool schemas are flat at the root (an operation choice is an `op` enum),
+and `memory_upkeep` (loaded only when asked for). Tool schemas are flat at the root (an operation choice is an `op` enum),
 and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The whole list is held to a size in bytes
 (`core/mcp/weight_test.go`), because every client pays for it in every session: a new argument makes room by shortening
 another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
@@ -128,7 +128,7 @@ revocable by name. It works with or without `-public-url`, takes the same cloud 
 `core/mcp/policy.go`) and writes as author `token:<name>`, which is never `upkeep`. A `kdl_` bearer is judged by that
 store only, never by the OAuth checks.
 
-There is no cap on how many cloud clients register: adding the connector takes the owner's passkey or, with none, their approval of its code.
+There is no cap on how many cloud clients register: adding the connector takes the owner's passkey or, with none, a code from the server that the owner types.
 
 ## Secrets
 
@@ -143,12 +143,15 @@ what to do with them is the owner's call.
 
 A client reaches `/mcp` with a bearer token: the static `KEDALIO_CORE_TOKEN`, the upkeep job's `KEDALIO_UPKEEP_TOKEN`
 (see Upkeep), a named `kdl_` token an operator made (see Cloud clients), or an access token the core issued through OAuth. With `-public-url` set the core is also an OAuth
-authorization server: a client registers itself, sends the owner to `/oauth/authorize`; with no passkey the page shows a short
-code, the owner approves it with `kedalio-core approve` (or, for a local client, the `clients_approve` tool), and the
-client trades its code at `/oauth/token`. A browser with a passkey session sees the consent page instead, and the passkey
-confirms that very connection (ADR 0008). A passkey is optional; the first is made at `/setup` with an approval code, and once there is one, codes approve nothing and another passkey needs a step-up (ADR 0013). Pending approvals are rows in the `approvals`
-table, which is how the command, a separate process, reaches the running core (ADR 0007). The pages are Go templates in
-`core/identity`; they need nothing else served. A passkey proves who the owner is; it does not unlock anything. A code does not prove who started the request: see SECURITY.md.
+authorization
+server: a client registers itself and sends the owner to `/oauth/authorize`. With no passkey the page asks for a code,
+which the owner gets from `kedalio-core pair` on the server (ADR 0014); only the browser that typed it gets the redirect,
+and the client trades what it carries at `/oauth/token`. A browser with a passkey session sees the consent page instead,
+and the passkey confirms that very connection (ADR 0008). A passkey is optional; the first is made at `/setup` with a
+code from `kedalio-core pair -passkey`, and once there is one there are no codes and another passkey needs a step-up
+(ADR 0013). Pair codes are rows in the `approvals` table, which is how the command, a separate process, reaches the
+running core. The pages are Go templates in `core/identity`; they need nothing else served. A passkey proves who the
+owner is; it does not unlock anything. A code proves only that whoever typed it was given it: see SECURITY.md.
 
 ## The database key
 
