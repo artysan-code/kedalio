@@ -244,6 +244,24 @@ func TestAnUnexpectedApprovalsFailureIsTheCoresAndNotTheClients(t *testing.T) {
 	}
 }
 
+type passkeyApprovals struct{ failingApprovals }
+
+func (passkeyApprovals) Show(context.Context, string) (ApprovalView, error) {
+	return ApprovalView{}, ErrPasskeyOnly
+}
+
+func TestClientsApproveSaysWhyOnceThereIsAPasskey(t *testing.T) {
+	r, _, _, _ := approvalRig(t, &fakeApprovals{view: localView()})
+	r.srv.cfg.Approvals = passkeyApprovals{}
+	for _, confirm := range []bool{false, true} {
+		out, failed := call(t, r.session(t), "clients_approve", map[string]any{"code": "AAAA-AAAA", "confirm": confirm, "host": "localhost"})
+		got := toJSON(out)
+		if !failed || !strings.Contains(got, "passkey") || !strings.Contains(got, "trying to get in") || strings.Contains(got, "AAAA-AAAA") {
+			t.Errorf("confirm %v: %v", confirm, out)
+		}
+	}
+}
+
 type failingApprovals struct{}
 
 func (failingApprovals) Show(context.Context, string) (ApprovalView, error) {

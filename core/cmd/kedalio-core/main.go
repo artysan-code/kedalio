@@ -122,7 +122,9 @@ func main() {
 	}
 	// `kedalio-core passkeys list|remove` manages the owner's passkeys and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "passkeys" {
-		if err := runPasskeys(context.Background(), os.Args[2:], os.Stdout); err != nil {
+		st, _ := os.Stdin.Stat()
+		tty := st != nil && st.Mode()&os.ModeCharDevice != 0
+		if err := runPasskeys(context.Background(), os.Args[2:], os.Stdin, os.Stdout, tty); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}

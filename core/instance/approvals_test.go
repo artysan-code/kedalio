@@ -3,6 +3,7 @@ package instance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -104,5 +105,17 @@ func TestTheOwnersTokenApprovesALocalClientsCodeThroughTheToolAndACloudCodeIsRef
 	}
 	if v, _ := auth.ShowApproval(ctx, cloud); v.State != "pending" {
 		t.Errorf("cloud code state %s", v.State)
+	}
+	// once there is a passkey a code from this very address is refused too, and the tool says why
+	auth.DenyAllPending(ctx, "x")
+	late := start("http://127.0.0.1:5003/cb")
+	if _, err := inst.DB.Exec(`insert into passkeys (id, name, public_key, created) values ('id', 'phone', 'pk', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if out, failed := say(late, true, "127.0.0.1"); !failed || !strings.Contains(fmt.Sprint(out), "passkey") {
+		t.Errorf("with a passkey: %v", out)
+	}
+	if v, _ := auth.ShowApproval(ctx, late); v.State != "pending" {
+		t.Errorf("state with a passkey: %s", v.State)
 	}
 }

@@ -156,7 +156,9 @@ func TestApproveShowsTheRequestAsksAndApprovesOnYes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"cloud: claude.ai", "claude.ai", "203.0.113.7", "Firefox/1", "self-declared", "Approve? [y/N]"} {
+	for _, want := range []string{"cloud: claude.ai", "203.0.113.7", "Firefox/1", "self-declared",
+		"Claims to be: claude.ai (not proof, anyone can claim it)",
+		"Whoever has that page open gets in, wherever they are. Did you start this yourself, just now? [y/N]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the request is shown without %q:\n%s", want, got)
 		}
@@ -278,7 +280,7 @@ func TestPasskeysListShowsThemAndRemoveTakesOneAwayAndSignsEveryoneOut(t *testin
 	d.Close()
 	var out bytes.Buffer
 	ctx := context.Background()
-	if err := runPasskeys(ctx, []string{"-data", dir, "list"}, &out); err != nil {
+	if err := runPasskeys(ctx, []string{"-data", dir, "list"}, strings.NewReader(""), &out, false); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
@@ -291,20 +293,94 @@ func TestPasskeysListShowsThemAndRemoveTakesOneAwayAndSignsEveryoneOut(t *testin
 		t.Errorf("a control character or key material reached the terminal:\n%q", got)
 	}
 	out.Reset()
-	if err := runPasskeys(ctx, []string{"-data", dir, "remove", "credential-id-one"}, &out); err != nil || !strings.Contains(out.String(), "browser out") {
+	if err := runPasskeys(ctx, []string{"-data", dir, "remove", "credential-id-one"}, strings.NewReader(""), &out, false); err != nil || !strings.Contains(out.String(), "browser out") {
 		t.Fatalf("remove: %q %v", out.String(), err)
 	}
 	out.Reset()
-	runPasskeys(ctx, []string{"-data", dir, "list"}, &out)
+	runPasskeys(ctx, []string{"-data", dir, "list"}, strings.NewReader(""), &out, false)
 	if strings.Contains(out.String(), "laptop") || !strings.Contains(out.String(), "phone") {
 		t.Errorf("after the removal:\n%s", out.String())
 	}
-	if err := runPasskeys(ctx, []string{"-data", dir, "remove", "credential-id-one"}, &out); err == nil {
+	if err := runPasskeys(ctx, []string{"-data", dir, "remove", "credential-id-one"}, strings.NewReader(""), &out, false); err == nil {
 		t.Error("removing a removed passkey succeeded")
 	}
 	for _, args := range [][]string{{}, {"list", "x"}, {"remove"}, {"nope"}} {
-		if err := runPasskeys(ctx, append([]string{"-data", dir}, args...), &out); err == nil || !strings.Contains(err.Error(), "usage") {
+		if err := runPasskeys(ctx, append([]string{"-data", dir}, args...), strings.NewReader(""), &out, false); err == nil || !strings.Contains(err.Error(), "usage") {
 			t.Errorf("%v: %v", args, err)
+		}
+	}
+}
+
+// A passkey in the folder's database, as /setup leaves it.
+func addPasskeyRow(t *testing.T, dir, id string) {
+	t.Helper()
+	d, err := openData(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`insert into passkeys (id, name, public_key, created) values (?, 'phone', 'pk', '2026-12-01T10:00:00Z')`, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestApproveRefusesOnceThereIsAPasskeyAndStillDenies(t *testing.T) {
+	dir := t.TempDir()
+	started(t, testOptions(dir))
+	code, a := pendingApproval(t, dir, "Claude", "https://claude.ai/api/mcp/auth_callback")
+	addPasskeyRow(t, dir, "credential-id-one-aaaaaaaa")
+	for _, args := range [][]string{{code}, {"-yes", code}} {
+		got, err := approveWith(dir, "y\n", true, args...)
+		if err == nil || !strings.Contains(err.Error(), "This Kedalio has a passkey") ||
+			!strings.Contains(err.Error(), "they are trying to get in") || !strings.Contains(err.Error(), "docs/troubleshooting.md") {
+			t.Errorf("%v: %q %v", args[:len(args)-1], got, err)
+		}
+		if strings.Contains(got, "[y/N]") {
+			t.Errorf("asked before refusing: %q", got)
+		}
+	}
+	if v, _ := a.ShowApproval(context.Background(), code); v.State != "pending" {
+		t.Fatalf("state: %v", v.State)
+	}
+	for _, args := range [][]string{{"-list"}, {"-deny", code}, {"-deny-all"}} {
+		if got, err := approveWith(dir, "", false, args...); err != nil {
+			t.Errorf("%v: %q %v", args[0], got, err)
+		}
+	}
+}
+
+func TestRemovingTheLastPasskeyAsksFirst(t *testing.T) {
+	dir := t.TempDir()
+	started(t, testOptions(dir))
+	addPasskeyRow(t, dir, "credential-id-one-aaaaaaaa")
+	addPasskeyRow(t, dir, "credential-id-two-bbbbbbbb")
+	remove := func(in string, tty bool, args ...string) (string, error) {
+		var out bytes.Buffer
+		err := runPasskeys(context.Background(), append([]string{"-data", dir}, args...), strings.NewReader(in), &out, tty)
+		return out.String(), err
+	}
+	count := func() int {
+		got, _ := remove("", false, "list")
+		return strings.Count(got, "credential-id-")
+	}
+	// not the last: no question
+	if got, err := remove("", false, "remove", "credential-id-two"); err != nil || strings.Contains(got, "[y/N]") {
+		t.Fatalf("remove: %q %v", got, err)
+	}
+	got, err := remove("n\n", true, "remove", "credential-id-one")
+	if err != nil || !strings.Contains(got, "This is the last passkey") || !strings.Contains(got, "Remove it? [y/N]") || count() != 1 {
+		t.Fatalf("a no: %q %v, %d left", got, err, count())
+	}
+	if _, err := remove("", false, "remove", "credential-id-one"); err == nil || !strings.Contains(err.Error(), "-yes") || count() != 1 {
+		t.Fatalf("no terminal: %v, %d left", err, count())
+	}
+	if got, err := remove("y\n", true, "remove", "credential-id-one"); err != nil || count() != 0 {
+		t.Fatalf("a yes: %q %v", got, err)
+	}
+	for _, args := range [][]string{{"remove", "-yes", "credential-id-one"}, {"-yes", "remove", "credential-id-one"}} {
+		addPasskeyRow(t, dir, "credential-id-one-aaaaaaaa")
+		if got, err := remove("", false, args...); err != nil || count() != 0 {
+			t.Errorf("%v: %q %v", args, got, err)
 		}
 	}
 }
