@@ -300,12 +300,13 @@ func TestSaidBeforeAPageMadeOverADeletedOne(t *testing.T) {
 // The activity log keeps paths and outcomes, never the text of a line the memory said.
 func TestSaidBeforeLeavesNoLineInTheActivityLog(t *testing.T) {
 	r, _, _ := saidRig(t, true)
-	_, d := logRig(t, r, nil)
+	l, d := logRig(t, r, nil)
 	s := r.session(t)
 	out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "people/alice.md", "text": "Alice's rent is 850 euro a month"})
 	if len(saidOf(out)) != 1 {
 		t.Fatalf("no notice: %v", out)
 	}
+	l.Flush()
 	var all string
 	if err := d.QueryRow(`select coalesce(group_concat(by || '|' || tool || '|' || op || '|' || paths || '|' || outcome || '|' || coalesce(question, ''), char(10)), '') from activity`).Scan(&all); err != nil {
 		t.Fatal(err)
