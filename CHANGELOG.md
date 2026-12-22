@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- What was just said and is on no page yet now comes back from `memory_recall` as `waiting`, so a second assistant finds it.
+
 ### Fixed
 
 - On a new memory, the first fact about you makes your own page («About me») instead of waiting in the inbox.

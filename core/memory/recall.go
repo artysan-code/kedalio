@@ -501,6 +501,21 @@ func contentTerms(q string) []string {
 	return out
 }
 
+// QuestionTerms are a question's content words with accents folded, to match text that is no page (what waits in the
+// inbox).
+func QuestionTerms(q string) []string {
+	var out []string
+	for _, t := range contentTerms(q) {
+		if f := Fold(t); !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Holds is how many of QuestionTerms' terms the text holds, matched as recall matches them.
+func Holds(text string, terms []string) int { return coverage(Fold(text), terms) }
+
 // coveredTerms are the terms the text holds; a long term also matches the words that start with it less its last
 // letter (gioca, giocare).
 func coveredTerms(text string, terms []string) map[string]bool {

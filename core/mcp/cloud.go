@@ -42,6 +42,20 @@ func (s *Server) cloudWhy(ctx context.Context) string {
 	return cloudWhyPrefix + "from " + from + ", waits for the owner"
 }
 
+// whyFrom is who a cloud client's or an ingest token's why line says left the entry.
+func whyFrom(text string) string {
+	t := strings.TrimSpace(text)
+	rest, token := strings.CutPrefix(t, tokenWhyPrefix)
+	if !token {
+		rest = strings.TrimPrefix(t, cloudWhyPrefix)
+	}
+	from, _, _ := strings.Cut(strings.TrimPrefix(rest, "from "), ", waits for")
+	if token {
+		return "token " + from
+	}
+	return from
+}
+
 // isCloudWhy is whether the text of a why line (after «why:») is a cloud client's mark.
 func isCloudWhy(text string) bool {
 	t := strings.TrimSpace(text)

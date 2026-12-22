@@ -257,9 +257,15 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 			out.Notes = append(out.Notes, "nearest by search, weak: read them before trusting")
 		}
 	}
+	// what was said and is on no page yet; a past day has no inbox of today's
+	if v.asOf == "" {
+		if err := s.addWaiting(ctx, a.Query, &out); err != nil {
+			return nil, err
+		}
+	}
 	// no answer: the floor said so, or nothing came up at all
 	if slices.Contains(out.Notes, "nothing relevant") || (a.Query != "" && len(out.Pages)+len(out.Documents)+len(out.Related) == 0) {
-		if v.asOf == "" {
+		if v.asOf == "" && len(out.Waiting) == 0 {
 			noteOf(ctx).unanswered(a.Query)
 		}
 	}
@@ -283,6 +289,8 @@ type recallOut struct {
 	Meaning   bool               `json:"meaning"`
 	Notes     []string           `json:"notes,omitempty"`
 	Nearest   []foundOut         `json:"nearest,omitempty"`
+	// Waiting are the inbox entries that match the question (recall_waiting.go)
+	Waiting []waitingOut `json:"waiting,omitempty"`
 	// AsOf is the day and zone of a past day's answer (the feature asof); absent for the live memory
 	AsOf string `json:"as_of,omitempty"`
 	// Reminders are the open tasks about the pages above, only while the feature reminders is on (reminders.go).
@@ -324,6 +332,9 @@ func (s *Server) fitRecall(out *recallOut, budget int) {
 		case len(out.Documents) > 0:
 			out.Documents = out.Documents[:len(out.Documents)-1]
 			documents++
+		// the best of what waits stays: it may be the only answer
+		case len(out.Waiting) > 1:
+			out.Waiting = out.Waiting[:len(out.Waiting)-1]
 		case len(out.Pages) > 0:
 			last := &out.Pages[len(out.Pages)-1]
 			enc, _ := json.Marshal(last.Body)

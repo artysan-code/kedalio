@@ -595,6 +595,7 @@ type inboxEntry struct {
 	day       string   // the day on its head, «2026-12-03»
 	check     string   // what must be kept: its sentences, without the date head and the why
 	cloud     bool     // a cloud client left it (its why line is cloudWhy's): it waits for the owner, not the upkeep
+	from      string   // who left it, for a cloud client's or an ingest token's entry
 }
 
 // originMark is what the upkeep writes after a fact it places from the inbox: «(from inbox, 2026-12-03)». The upkeep
@@ -638,7 +639,9 @@ func (s *Server) inboxEntries(ctx context.Context) ([]inboxEntry, *memory.Doc, e
 			}
 			l = strings.TrimSpace(l)
 			if m := whyLine.FindStringSubmatch(l); j > 0 && m != nil {
-				e.cloud = e.cloud || isCloudWhy(m[1])
+				if isCloudWhy(m[1]) {
+					e.cloud, e.from = true, whyFrom(m[1])
+				}
 			}
 			if !strings.HasPrefix(l, "why:") {
 				text = append(text, l)
