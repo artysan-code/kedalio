@@ -25,12 +25,17 @@ func runPasskeys(ctx context.Context, args []string, in io.Reader, out io.Writer
 		return err
 	}
 	rest := fs.Args()
-	// -yes may follow `remove`
+	// after `remove` only a literal -yes is a flag: an id is base64url and may start with a dash
 	if len(rest) > 1 && rest[0] == "remove" {
-		if err := fs.Parse(rest[1:]); err != nil {
-			return err
+		ids := []string{"remove"}
+		for _, a := range rest[1:] {
+			if a == "-yes" || a == "--yes" {
+				*yes = true
+			} else {
+				ids = append(ids, a)
+			}
 		}
-		rest = append([]string{"remove"}, fs.Args()...)
+		rest = ids
 	}
 	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "remove") || (rest[0] == "remove") != (len(rest) == 2) || len(rest) > 2 {
 		return errors.New("usage: kedalio-core passkeys [-data dir] list | remove [-yes] <id>")

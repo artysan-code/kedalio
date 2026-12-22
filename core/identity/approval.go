@@ -429,16 +429,35 @@ func (a *Auth) PollApproval(ctx context.Context, waiter string) (state, redirect
 		// the passkey flow takes the approval itself (setup); nothing is spent here
 		return "approved", "", nil
 	}
+	// the passkey check, the spend and the code are one transaction, which holds the write lock from its start (db.Open):
+	// no passkey can appear between them
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback()
+	spent := "done"
+	if purpose == PurposeOAuth && state == "approved" {
+		// approved before the first passkey, collected after: worth nothing (void is not listed as an approved client)
+		if has, err := hasPasskey(ctx, tx); err != nil {
+			return "", "", err
+		} else if has {
+			spent = "void"
+		}
+	}
 	// spent before anything is issued, so two polls at once cannot both get a code
-	res, err := a.db.ExecContext(ctx, "update approvals set state = 'done' where waiter = ? and state = ?", hash(waiter), state)
+	res, err := tx.ExecContext(ctx, "update approvals set state = ? where waiter = ? and state = ?", spent, hash(waiter), state)
 	if err != nil {
 		return "", "", err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return "expired", "", nil
 	}
+	if spent == "void" {
+		return "denied", "", tx.Commit()
+	}
 	if purpose == PurposePasskey {
-		return state, "", nil
+		return state, "", tx.Commit()
 	}
 	var stored map[string]string
 	if err := fromJSON(params, &stored); err != nil {
@@ -451,13 +470,21 @@ func (a *Auth) PollApproval(ctx context.Context, waiter string) (state, redirect
 	if state == "denied" {
 		redirect, err = a.Denied(p)
 	} else {
-		redirect, err = a.IssueCode(ctx, p)
-		// the core's own record of who let a client in (the code is not in it); the CLI is another process
-		if c, cerr := a.client(ctx, client); err == nil && cerr == nil && c != nil {
+		redirect, err = a.issueCode(ctx, tx, p)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", "", err
+	}
+	// the core's own record of who let a client in (the code is not in it); the CLI is another process
+	if state == "approved" {
+		if c, cerr := a.client(ctx, client); cerr == nil && c != nil {
 			slog.Info("identity: client approved", "client", c.ID, "name", c.Name, "by", by)
 		}
 	}
-	return state, redirect, err
+	return state, redirect, nil
 }
 
 // CancelApproval is the requesting browser saying no (its Cancel button): the request is denied, and its next poll

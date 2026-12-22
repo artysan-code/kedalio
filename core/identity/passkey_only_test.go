@@ -119,11 +119,32 @@ func TestOnlyTheFirstOfTwoApprovedSetupRequestsMakesAPasskey(t *testing.T) {
 	if err := i.passkeyAccept(ctx, w1, newAuthenticator().register(o1["challenge"].(string), regOver{}), "first"); err != nil {
 		t.Fatal(err)
 	}
-	if err := i.passkeyAccept(ctx, w2, newAuthenticator().register(o2["challenge"].(string), regOver{}), "second"); !errors.Is(err, ErrPasskeyOnly) {
-		t.Errorf("the second: %v, want ErrPasskeyOnly", err)
+	if err := i.passkeyAccept(ctx, w2, newAuthenticator().register(o2["challenge"].(string), regOver{}), "second"); err == nil {
+		t.Error("the second made a passkey")
 	}
 	if n, _ := i.Passkeys.Count(ctx); n != 1 {
 		t.Errorf("%d passkeys", n)
+	}
+	// nor once the first is removed and codes work again
+	list, _ := i.Passkeys.List(ctx)
+	if _, err := i.Passkeys.Remove(ctx, list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	opts, _ := i.Passkeys.CreationOptions(ctx, "Alice")
+	if err := i.passkeyAccept(ctx, w2, newAuthenticator().register(opts["challenge"].(string), regOver{}), "second"); err == nil {
+		t.Error("a request approved before the first passkey made one after it was removed")
+	}
+}
+
+// The acceptance checks for itself, also when the passkey did not come from it.
+func TestAnApprovedSetupRequestMakesNothingWhereThereIsAPasskey(t *testing.T) {
+	i := testIdentity(t)
+	w, o := approvedPasskey(t, i)
+	if _, err := i.Auth.db.Exec("insert into passkeys (id, name, public_key, created) values ('id', 'phone', 'k', 'x')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.passkeyAccept(ctx, w, newAuthenticator().register(o["challenge"].(string), regOver{}), "x"); !errors.Is(err, ErrPasskeyOnly) {
+		t.Errorf("accept: %v, want ErrPasskeyOnly", err)
 	}
 }
 
@@ -299,4 +320,35 @@ func TestAConnectedClientStillRefreshesAfterAPasskeyIsMade(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2.Close()
+}
+
+// An approval given before the first passkey is worth nothing when it is collected after, however the passkey got there.
+func TestAnApprovalPolledAfterTheFirstPasskeyIssuesNoCode(t *testing.T) {
+	for name, enrol := range map[string]func(*approvalRig, *testing.T){
+		"at setup": func(a *approvalRig, t *testing.T) { a.addPasskey(t, a.phone) },
+		// a row that is just there: the poll's own check, without what making a passkey does
+		"in the database": func(a *approvalRig, t *testing.T) {
+			if _, err := a.idn.Auth.db.Exec("insert into passkeys (id, name, public_key, created) values ('id', 'phone', 'k', 'x')"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newApprovalRig(t)
+			code, waiter := strangerStarts(t, a.rig, map[string]any{"params": a.cloudParams(t)})
+			if _, err := a.cli.Decide(ctx, code, true, "cli"); err != nil {
+				t.Fatal(err)
+			}
+			enrol(a, t)
+			if got := a.poll(t, waiter); got["state"] == "approved" || got["redirect"] != nil {
+				t.Errorf("poll: %v", got)
+			}
+			if n := a.codes(t); n != 0 {
+				t.Errorf("%d oauth codes", n)
+			}
+			if list, err := a.idn.Auth.ApprovedClients(ctx); err != nil || len(list) != 0 {
+				t.Errorf("listed as approved: %v %v", list, err)
+			}
+		})
+	}
 }

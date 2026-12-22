@@ -384,3 +384,31 @@ func TestRemovingTheLastPasskeyAsksFirst(t *testing.T) {
 		}
 	}
 }
+
+// An id is base64url: it may start with a dash, and is not a flag then.
+func TestRemovingAPasskeyWhoseIdStartsWithADash(t *testing.T) {
+	dir := t.TempDir()
+	started(t, testOptions(dir))
+	const id = "-Abcdefgh-id-aaaaaaaa"
+	remove := func(args ...string) error {
+		var out bytes.Buffer
+		return runPasskeys(context.Background(), append([]string{"-data", dir, "remove"}, args...), strings.NewReader(""), &out, false)
+	}
+	addPasskeyRow(t, dir, "other-passkey-bbbbbbbb")
+	for _, args := range [][]string{{id[:9]}, {"-yes", id[:9]}, {id[:9], "-yes"}, {"--yes", id}, {id, "--yes"}} {
+		addPasskeyRow(t, dir, id)
+		if err := remove(args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+			remove("-yes", "--", id)
+			d, _ := openData(dir)
+			d.Exec("delete from passkeys where id = ?", id)
+			d.Close()
+		}
+	}
+	addPasskeyRow(t, dir, id)
+	for _, args := range [][]string{{id, "other-passkey"}, {"-yes"}, {}} {
+		if err := remove(args...); err == nil || !strings.Contains(err.Error(), "usage") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+}

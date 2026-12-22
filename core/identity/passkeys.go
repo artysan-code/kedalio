@@ -150,6 +150,13 @@ func (p *Passkeys) add(ctx context.Context, q execer, cred Credential, name stri
 	}
 	_, err := q.ExecContext(ctx, "insert into passkeys (id, name, public_key, created) values (?, ?, ?, ?)",
 		cred.ID, name, cred.PublicKey, p.now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	// what was approved by code and not collected yet ends here, so it does not come back if the passkeys are removed;
+	// what a passkey confirmed stays
+	_, err = q.ExecContext(ctx, "update approvals set state = 'void' where state = 'approved' and coalesce(decided_by, '') not like ?",
+		stepUpBy+"%")
 	return err
 }
 
