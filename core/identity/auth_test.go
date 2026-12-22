@@ -319,7 +319,7 @@ func TestApprovalPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameter
 	if strings.Contains(p, "<script>alert") || strings.Contains(p, `"><b>`) {
 		t.Error("a client name or a parameter reached the page unescaped")
 	}
-	for _, want := range []string{`data-view="approval"`, "app.example.com", "not verified", `name="redirect_uri"`, "started this connection yourself"} {
+	for _, want := range []string{`data-view="pair"`, "app.example.com", "not verified", `name="redirect_uri"`, "started this connection yourself"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the page lacks %q", want)
 		}

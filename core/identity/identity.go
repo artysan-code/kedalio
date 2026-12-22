@@ -24,6 +24,8 @@ type Options struct {
 	Name string
 	// Language is the instance's language setting (a name: English, Italian): the language of the pages; empty: the browser's.
 	Language string
+	// Container is whether the core runs in a container, which decides the command the pages tell the owner to run.
+	Container bool
 }
 
 // Identity is the owner's sign-in: passkeys, sessions, and OAuth for MCP clients.
@@ -36,7 +38,7 @@ type Identity struct {
 	site  Site
 	https bool
 
-	forms, access, poll, token, register, registerAll *Buckets
+	forms, access, token, register, registerAll *Buckets
 }
 
 // New migrates the tables and makes the identity.
@@ -62,7 +64,7 @@ func New(ctx context.Context, d *sql.DB, o Options) (*Identity, error) {
 	return &Identity{
 		Passkeys: NewPasskeys(d, site), Auth: NewAuth(d, u.String()), opt: o, url: u.String(), site: site,
 		https: u.Scheme == "https",
-		forms: NewBuckets(10, 6*time.Second), access: NewBuckets(10, 6*time.Second), poll: NewBuckets(60, time.Second), token: NewBuckets(30, 2*time.Second),
+		forms: NewBuckets(10, 6*time.Second), access: NewBuckets(10, 6*time.Second), token: NewBuckets(30, 2*time.Second),
 		register: NewBuckets(5, time.Minute), registerAll: NewBuckets(30, 30*time.Second),
 	}, nil
 }

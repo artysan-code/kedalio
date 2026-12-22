@@ -153,10 +153,19 @@ func (p *Passkeys) add(ctx context.Context, q execer, cred Credential, name stri
 	if err != nil {
 		return err
 	}
-	// what was approved by code and not collected yet ends here, so it does not come back if the passkeys are removed;
-	// what a passkey confirmed stays
-	_, err = q.ExecContext(ctx, "update approvals set state = 'void' where state = 'approved' and coalesce(decided_by, '') not like ?",
-		stepUpBy+"%")
+	// what a code could still do ends here, so it does not come back if the passkeys are removed; what a passkey
+	// confirmed stays
+	if _, err := q.ExecContext(ctx, "update approvals set state = 'void' where state = 'approved' and coalesce(decided_by, '') not like ?",
+		stepUpBy+"%"); err != nil {
+		return err
+	}
+	return voidPairCodes(ctx, q)
+}
+
+// voidPairCodes ends every pair code still usable.
+func voidPairCodes(ctx context.Context, q execer) error {
+	_, err := q.ExecContext(ctx, "update approvals set state = ? where purpose in (?, ?) and state in (?, ?)",
+		pairVoid, PurposePair, PurposePairPasskey, pairLive, pairWaiting)
 	return err
 }
 
@@ -239,6 +248,10 @@ func (p *Passkeys) Remove(ctx context.Context, prefix string) (string, error) {
 	rows.Close()
 	if len(ids) != 1 {
 		return "", ErrNoPasskey
+	}
+	// an older version makes a passkey without voiding the codes: removing one must not bring them back
+	if err := voidPairCodes(ctx, tx); err != nil {
+		return "", err
 	}
 	if _, err := tx.ExecContext(ctx, "delete from passkeys where id = ?", ids[0]); err != nil {
 		return "", err

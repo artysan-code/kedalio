@@ -118,26 +118,19 @@ func (r *rig) setupPasskey(t *testing.T) {
 	r.signIn(t)
 }
 
-// addPasskey makes a passkey for the authenticator through an approval, as the setup page's script does, with the
-// approval given the way `kedalio-core approve` gives it. The browser gets no session from it.
+// addPasskey makes the first passkey for the authenticator with a pair code, as the setup page's script does with the
+// code `kedalio-core pair -passkey` prints. The browser gets no session from it.
 func (r *rig) addPasskey(t *testing.T, phone *Authenticator) {
 	t.Helper()
-	res, started := r.postJSON(t, r.owner, "/api/auth/approval/start", map[string]any{"purpose": "passkey"})
-	code, _ := started["code"].(string)
-	waiter, _ := started["waiter"].(string)
-	if res.StatusCode != 200 || code == "" || started["local"] != false {
-		t.Fatalf("passkey start: %d %v", res.StatusCode, started)
-	}
-	if _, got := r.postJSON(t, r.owner, "/api/auth/approval/poll", map[string]any{"waiter": waiter}); got["state"] != "pending" || got["options"] != nil {
-		t.Fatalf("passkey poll before approval: %v", got)
-	}
-	if _, err := r.idn.Auth.Decide(ctx, code, true, "cli"); err != nil {
+	c, err := r.idn.Auth.NewPairCode(ctx, PurposePairPasskey, ScopeFull)
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, got := r.postJSON(t, r.owner, "/api/auth/approval/poll", map[string]any{"waiter": waiter})
+	res, got := r.postJSON(t, r.owner, "/api/auth/pair", map[string]any{"purpose": "passkey", "code": c.Code})
+	waiter, _ := got["waiter"].(string)
 	opts, _ := got["options"].(map[string]any)
-	if got["state"] != "approved" || opts == nil || got["redirect"] != nil {
-		t.Fatalf("passkey poll after approval: %v", got)
+	if res.StatusCode != 200 || waiter == "" || opts == nil || got["redirect"] != nil {
+		t.Fatalf("passkey code: %d %v", res.StatusCode, got)
 	}
 	res, body := r.postJSON(t, r.owner, "/api/auth/approval/passkey", map[string]any{"waiter": waiter, "label": "test phone",
 		"registration": phone.register(opts["challenge"].(string), regOver{})})
@@ -222,7 +215,7 @@ func TestAnMCPClientConnectsThroughOAuthWithAPasskey(t *testing.T) {
 		"code_challenge": {pkce(t, verifier)}, "code_challenge_method": {"S256"}, "resource": {r.srv.URL + "/mcp"}}
 	res = r.do(t, r.owner, "GET", "/oauth/authorize?"+q.Encode(), nil)
 	page, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !strings.Contains(string(page), `data-view="approval"`) {
+	if res.StatusCode != 200 || !strings.Contains(string(page), `data-view="pair"`) {
 		t.Fatalf("authorize signed out: %d", res.StatusCode)
 	}
 

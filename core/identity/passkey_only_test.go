@@ -3,7 +3,6 @@ package identity
 import (
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -12,29 +11,8 @@ import (
 // Once the owner has a passkey, codes approve nothing (ADR 0013).
 
 // stranger is someone else's program: no cookie, the headers it likes.
+// stranger is a browser with no session.
 func stranger(r *rig) *http.Client { return &http.Client{CheckRedirect: r.owner.CheckRedirect} }
-
-// strangerStarts begins an approval as a stranger does and returns its code and waiter.
-func strangerStarts(t *testing.T, r *rig, body map[string]any) (code, waiter string) {
-	t.Helper()
-	res, got := r.postJSON(t, stranger(r), "/api/auth/approval/start", body)
-	code, _ = got["code"].(string)
-	waiter, _ = got["waiter"].(string)
-	if res.StatusCode != 200 || code == "" || waiter == "" {
-		t.Fatalf("start: %d %v", res.StatusCode, got)
-	}
-	return code, waiter
-}
-
-// cloudParams registers a client with claude.ai's callback, as anyone may, and returns its authorization request.
-func (a *approvalRig) cloudParams(t *testing.T) map[string]string {
-	t.Helper()
-	_, c := a.postJSON(t, stranger(a.rig), "/oauth/register", map[string]any{"redirect_uris": []string{claudeRedirect}, "client_name": "Claude"})
-	p := a.params()
-	p["client_id"], _ = c["client_id"].(string)
-	p["redirect_uri"] = claudeRedirect
-	return p
-}
 
 func (r *rig) passkeys(t *testing.T) int {
 	t.Helper()
@@ -45,70 +23,20 @@ func (r *rig) passkeys(t *testing.T) int {
 	return n
 }
 
-func TestARelayedCodeConnectsNothingOnceThereIsAPasskey(t *testing.T) {
-	for name, params := range map[string]func(*approvalRig, *testing.T) map[string]string{
-		"cloud":    (*approvalRig).cloudParams,
-		"loopback": func(a *approvalRig, _ *testing.T) map[string]string { return a.params() },
-	} {
-		t.Run(name, func(t *testing.T) {
-			a := newApprovalRig(t)
-			code, waiter := strangerStarts(t, a.rig, map[string]any{"params": params(a, t)})
-			a.addPasskey(t, a.phone)
-			if _, err := a.cli.Decide(ctx, code, true, "cli"); !errors.Is(err, ErrPasskeyOnly) {
-				t.Errorf("approve: %v, want ErrPasskeyOnly", err)
-			}
-			if got := a.poll(t, waiter); got["state"] != "pending" || got["redirect"] != nil {
-				t.Errorf("poll: %v", got)
-			}
-			if n := a.codes(t); n != 0 {
-				t.Errorf("%d oauth codes", n)
-			}
-		})
-	}
-}
-
-func TestARelayedSetupCodeAddsNoPasskeyOnceThereIsOne(t *testing.T) {
+// The check that counts is where the code is spent: a code made while there was no passkey is refused after one, also
+// when the passkey was written through another connection of the database a moment earlier.
+func TestACodeIsRefusedWhenAPasskeyAppearsBeforeItIsTyped(t *testing.T) {
 	a := newApprovalRig(t)
-	code, waiter := strangerStarts(t, a.rig, map[string]any{"purpose": "passkey"})
-	a.addPasskey(t, a.phone)
-	if _, err := a.cli.Decide(ctx, code, true, "cli"); !errors.Is(err, ErrPasskeyOnly) {
-		t.Errorf("approve: %v, want ErrPasskeyOnly", err)
-	}
-	_, got := a.postJSON(t, stranger(a.rig), "/api/auth/approval/poll", map[string]any{"waiter": waiter})
-	if opts, _ := got["options"].(map[string]any); opts != nil {
-		other := newAuthenticator()
-		other.site = a.phone.site
-		a.postJSON(t, stranger(a.rig), "/api/auth/approval/passkey", map[string]any{"waiter": waiter,
-			"registration": other.register(opts["challenge"].(string), regOver{})})
-	}
-	if n := a.passkeys(t); n != 1 {
-		t.Errorf("%d passkeys", n)
-	}
-}
-
-// The check that counts is in the decision: a request made while there was no passkey is refused when approved after,
-// also when the passkey was written through another connection of the database a moment earlier.
-func TestARequestStartedBeforeThePasskeyIsRefusedWhenApprovedAfter(t *testing.T) {
-	a := newApprovalRig(t)
-	var codes []string
-	for _, body := range []map[string]any{{"params": a.params()}, {"purpose": "passkey"}} {
-		code, _ := strangerStarts(t, a.rig, body)
-		codes = append(codes, code)
-	}
-	if err := a.idn.Passkeys.Add(ctx, Credential{ID: "first", PublicKey: "k"}, "phone"); err != nil {
+	connect, setup := a.newCode(t, PurposePair, ScopeFull), a.newCode(t, PurposePairPasskey, ScopeFull)
+	if _, err := a.cli.db.Exec("insert into passkeys (id, name, public_key, created) values ('first', 'phone', 'k', 'x')"); err != nil {
 		t.Fatal(err)
 	}
-	for _, code := range codes {
-		if _, err := a.cli.Decide(ctx, code, true, "cli"); !errors.Is(err, ErrPasskeyOnly) {
-			t.Errorf("approve: %v, want ErrPasskeyOnly", err)
-		}
-		if v, err := a.cli.ShowApproval(ctx, code); err != nil || v.State != "pending" {
-			t.Errorf("a refused approval changed the request: %+v %v", v, err)
-		}
-		// refusing it still works
-		if _, err := a.cli.Decide(ctx, code, false, "cli"); err != nil {
-			t.Errorf("deny: %v", err)
-		}
+	status, got := a.typeCode(t, connect.Code, "")
+	refused(t, status, got, "has a passkey")
+	status, got = a.typeAtSetup(t, setup.Code)
+	refused(t, status, got, "has a passkey")
+	if n := a.codes(t); n != 0 || a.passkeys(t) != 1 {
+		t.Errorf("%d oauth codes, %d passkeys", n, a.passkeys(t))
 	}
 }
 
@@ -151,10 +79,10 @@ func TestAnApprovedSetupRequestMakesNothingWhereThereIsAPasskey(t *testing.T) {
 func TestWithAPasskeyNoCodeIsMadeAndThePagesOfferOnlyThePasskey(t *testing.T) {
 	a := newApprovalRig(t)
 	a.addPasskey(t, a.phone)
-	for _, body := range []map[string]any{{"params": a.params()}, {"purpose": "passkey"}} {
-		res, got := a.postJSON(t, stranger(a.rig), "/api/auth/approval/start", body)
-		if res.StatusCode != 403 || got["code"] != nil || got["waiter"] != nil {
-			t.Errorf("start %v: %d %v", body["purpose"], res.StatusCode, got)
+	for _, body := range []map[string]any{{"params": a.params(), "code": "ZZZZ-ZZZZ"}, {"purpose": "passkey", "code": "ZZZZ-ZZZZ"}} {
+		res, got := a.postJSON(t, stranger(a.rig), "/api/auth/pair", body)
+		if res.StatusCode != 403 || got["redirect"] != nil || got["waiter"] != nil {
+			t.Errorf("pair %v: %d %v", body["purpose"], res.StatusCode, got)
 		}
 	}
 	for _, path := range []string{"/oauth/authorize?" + a.q.Encode(), "/setup"} {
@@ -272,85 +200,19 @@ func TestCodesWorkAgainOnceTheLastPasskeyIsRemoved(t *testing.T) {
 	a := newApprovalRig(t)
 	connect := func() {
 		t.Helper()
-		status, s := a.start(t)
-		if status != 200 {
-			t.Fatalf("start: %d %v", status, s)
-		}
-		if _, err := a.cli.Decide(ctx, s["code"].(string), true, "cli"); err != nil {
-			t.Fatal(err)
-		}
-		if got := a.poll(t, s["waiter"].(string)); got["redirect"] == nil {
-			t.Fatalf("poll: %v", got)
+		if status, got := a.typeCode(t, a.newCode(t, PurposePair, ScopeFull).Code, ""); status != 200 || got["redirect"] == nil {
+			t.Fatalf("pair: %d %v", status, got)
 		}
 	}
 	connect()
 	a.addPasskey(t, a.phone)
-	if status, _ := a.start(t); status != 403 {
-		t.Errorf("start with a passkey: %d", status)
+	if _, err := a.cli.NewPairCode(ctx, PurposePair, ScopeFull); !errors.Is(err, ErrPasskeyOnly) {
+		t.Errorf("a code with a passkey: %v", err)
 	}
 	if _, err := a.idn.Passkeys.Remove(ctx, a.phone.id()); err != nil {
 		t.Fatal(err)
 	}
 	connect()
-}
-
-func TestAConnectedClientStillRefreshesAfterAPasskeyIsMade(t *testing.T) {
-	a := newApprovalRig(t)
-	_, s := a.start(t)
-	if _, err := a.cli.Decide(ctx, s["code"].(string), true, "cli"); err != nil {
-		t.Fatal(err)
-	}
-	to, _ := url.Parse(a.poll(t, s["waiter"].(string))["redirect"].(string))
-	token := func(f url.Values) map[string]any {
-		t.Helper()
-		res := a.postForm(t, stranger(a.rig), "/oauth/token", f, "Sec-Fetch-Site", "cross-site")
-		got := readJSONBody(t, res)
-		if res.StatusCode != 200 {
-			t.Fatalf("token: %d %v", res.StatusCode, got)
-		}
-		return got
-	}
-	first := token(url.Values{"grant_type": {"authorization_code"}, "code": {to.Query().Get("code")},
-		"client_id": {a.clientID}, "redirect_uri": {a.redirect}, "code_verifier": {a.verifier}})
-	a.addPasskey(t, a.phone)
-	refresh, _ := first["refresh_token"].(string)
-	second := token(url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {a.clientID}})
-	s2, err := a.mcpClient(t, second["access_token"].(string))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s2.Close()
-}
-
-// An approval given before the first passkey is worth nothing when it is collected after, however the passkey got there.
-func TestAnApprovalPolledAfterTheFirstPasskeyIssuesNoCode(t *testing.T) {
-	for name, enrol := range map[string]func(*approvalRig, *testing.T){
-		"at setup": func(a *approvalRig, t *testing.T) { a.addPasskey(t, a.phone) },
-		// a row that is just there: the poll's own check, without what making a passkey does
-		"in the database": func(a *approvalRig, t *testing.T) {
-			if _, err := a.idn.Auth.db.Exec("insert into passkeys (id, name, public_key, created) values ('id', 'phone', 'k', 'x')"); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			a := newApprovalRig(t)
-			code, waiter := strangerStarts(t, a.rig, map[string]any{"params": a.cloudParams(t)})
-			if _, err := a.cli.Decide(ctx, code, true, "cli"); err != nil {
-				t.Fatal(err)
-			}
-			enrol(a, t)
-			if got := a.poll(t, waiter); got["state"] == "approved" || got["redirect"] != nil {
-				t.Errorf("poll: %v", got)
-			}
-			if n := a.codes(t); n != 0 {
-				t.Errorf("%d oauth codes", n)
-			}
-			if list, err := a.idn.Auth.ApprovedClients(ctx); err != nil || len(list) != 0 {
-				t.Errorf("listed as approved: %v %v", list, err)
-			}
-		})
-	}
 }
 
 func TestThePasskeyPagesSayHowToGetBackIn(t *testing.T) {

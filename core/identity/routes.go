@@ -143,98 +143,117 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 		}
 		// no session: the owner signs in with the passkey just made
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	case m == http.MethodPost && p == "/api/auth/pair":
+		i.pair(w, r, lang)
+	// a page an older version served, still open: it asks for a code it will not get
 	case m == http.MethodPost && p == "/api/auth/approval/start":
-		i.approvalStart(w, r, lang)
+		writeJSON(w, http.StatusConflict, map[string]any{"error": rawText(lang, "oldPage", nil)})
 	case m == http.MethodPost && p == "/api/auth/approval/poll":
-		var body struct {
-			Waiter string `json:"waiter"`
-		}
-		if !readJSON(w, r, &body) {
-			return true
-		}
-		state, to, err := i.Auth.PollApproval(r.Context(), body.Waiter)
-		if err != nil {
-			i.fail(w, err)
-			return true
-		}
-		reply := map[string]any{"state": state}
-		if to != "" {
-			reply["redirect"] = to
-		} else if state == "approved" {
-			// an approved request with nowhere to redirect is a passkey's: the page makes it with these options
-			o, err := i.Passkeys.CreationOptions(r.Context(), i.opt.Name)
-			if err != nil {
-				i.fail(w, err)
-				return true
-			}
-			reply["options"] = o
-		}
-		writeJSON(w, http.StatusOK, reply)
+		writeJSON(w, http.StatusOK, map[string]any{"state": "expired"})
 	case m == http.MethodPost && p == "/api/auth/approval/cancel":
-		var body struct {
-			Waiter string `json:"waiter"`
-		}
-		if !readJSON(w, r, &body) {
-			return true
-		}
-		i.send(w, map[string]any{"ok": true}, i.Auth.CancelApproval(r.Context(), body.Waiter))
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	default:
 		return false
 	}
 	return true
 }
 
-// approvalStart makes the code the approval page shows. The code is returned to the browser that asked and nowhere else.
-func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request, lang string) {
+// pair takes the code `kedalio-core pair` printed, typed in the page it belongs to: the consent page of the app being
+// connected, or (purpose passkey) the setup page. The code comes only in the body, and only to this browser does the
+// answer go.
+func (i *Identity) pair(w http.ResponseWriter, r *http.Request, lang string) {
 	var body struct {
+		Code    string            `json:"code"`
 		Purpose string            `json:"purpose"`
+		Scope   string            `json:"scope"`
 		Params  map[string]string `json:"params"`
 	}
 	if !readJSON(w, r, &body) {
 		return
 	}
-	purpose := body.Purpose
-	switch purpose {
+	w.Header().Set("Cache-Control", "no-store")
+	ip := IPSource{i.opt.ClientIPHeader, i.opt.TrustedProxies}.ClientIP(r)
+	switch body.Purpose {
 	case "":
-		purpose = PurposeOAuth
-	case PurposeOAuth, PurposePasskey:
-	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown purpose"})
-		return
-	}
-	params := url.Values{}
-	for k, v := range body.Params {
-		params.Set(k, v)
-	}
-	code, waiter, _, err := i.Auth.StartApproval(r.Context(), purpose, params, IPSource{i.opt.ClientIPHeader, i.opt.TrustedProxies}.ClientIP(r),
-		r.Header.Get("User-Agent"))
-	var invalid *InvalidRequestError
-	switch {
-	case errors.Is(err, ErrPasskeyOnly):
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": t(lang, "passkeyOnly", nil)})
-	case errors.As(err, &invalid):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.Message})
-	case errors.Is(err, ErrTooManyFromAddress):
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "too many waiting approvals from your address, try in a few minutes"})
-	case errors.Is(err, ErrTooManyApprovals), errors.Is(err, ErrTooManyPasskeyApprovals):
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "too many waiting approvals, try in a few minutes"})
-	case err != nil:
-		i.fail(w, err)
-	default:
-		// the page says how the code can be approved: a cloud client's only by the server command
-		v, err := i.Auth.ShowApproval(r.Context(), code)
+		params := url.Values{}
+		for k, v := range body.Params {
+			params.Set(k, v)
+		}
+		// whatever a link put in the page's address, the pair code is no part of the request and goes nowhere with it
+		params.Del("code")
+		got, err := i.Auth.ConnectPair(r.Context(), body.Code, params, body.Scope, ip, r.Header.Get("User-Agent"))
+		if err != nil {
+			i.pairFailed(w, lang, err)
+			return
+		}
+		reply := map[string]any{"redirect": got.Redirect}
+		if got.Narrowed {
+			reply["notice"] = rawText(lang, "given_"+got.Scope, nil)
+		}
+		writeJSON(w, http.StatusOK, reply)
+	case "passkey":
+		waiter, err := i.Auth.PairPasskey(r.Context(), body.Code, ip, r.Header.Get("User-Agent"))
+		if err != nil {
+			i.pairFailed(w, lang, err)
+			return
+		}
+		o, err := i.Passkeys.CreationOptions(r.Context(), i.opt.Name)
 		if err != nil {
 			i.fail(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"code": code, "waiter": waiter, "expires_in": int(ApprovalTTL / time.Second),
-			"local": v.Local})
+		writeJSON(w, http.StatusOK, map[string]any{"waiter": waiter, "options": o})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown purpose"})
 	}
+}
+
+// pairErrors is what the page says for each reason a code was not taken.
+var pairErrors = []struct {
+	err error
+	key string
+}{
+	{ErrPairUnknown, "pairUnknown"}, {ErrPairExpired, "pairExpired"}, {ErrPairUsed, "pairUsed"},
+	{ErrPairReplaced, "pairReplaced"}, {ErrPairVoided, "pairVoided"}, {ErrPairForPasskey, "pairForPasskey"},
+	{ErrPairForClient, "pairForClient"}, {ErrPasskeyOnly, "passkeyOnly"},
+}
+
+func (i *Identity) pairFailed(w http.ResponseWriter, lang string, err error) {
+	var invalid *InvalidRequestError
+	if errors.As(err, &invalid) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.Message})
+		return
+	}
+	for _, e := range pairErrors {
+		if errors.Is(err, e.err) {
+			status := http.StatusBadRequest
+			if e.err == ErrPasskeyOnly {
+				status = http.StatusForbidden
+			}
+			command := i.pairCommand()
+			if e.err == ErrPairForClient {
+				command += " -passkey"
+			}
+			writeJSON(w, status, map[string]any{"error": rawText(lang, e.key, map[string]string{"command": command})})
+			return
+		}
+	}
+	i.fail(w, err)
+}
+
+// pairCommand is the line that prints a code, as this installation is run.
+func (i *Identity) pairCommand() string {
+	if i.opt.Container {
+		return "docker compose exec core kedalio-core pair"
+	}
+	return "kedalio-core pair"
 }
 
 // wait is how many seconds a POST must wait before it may go (0: now), by the path's bucket.
 func (i *Identity) wait(path, ip string) int {
 	now := time.Now()
+	// /api/auth/pair has none: the code's entropy is what stands against guessing, and behind a proxy that names no
+	// address everyone shares a bucket, so a right code would be refused
 	switch path {
 	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options",
 		"/api/auth/passkey/add":
@@ -242,10 +261,6 @@ func (i *Identity) wait(path, ip string) int {
 	case "/api/access/revoke", "/api/access/lower":
 		// its own bucket: POSTs here must not delay the owner's passkey sign-in
 		return i.access.Take(ip, now)
-	case "/api/auth/approval/start", "/api/auth/approval/cancel":
-		return i.forms.Take(ip, now)
-	case "/api/auth/approval/poll":
-		return i.poll.Take(ip, now)
 	case "/oauth/token":
 		return i.token.Take(ip, now)
 	case "/oauth/register":
@@ -284,7 +299,8 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 		return
 	}
 	if !i.Auth.Session(r.Context(), r) {
-		// no code is made here: a link scanner or a prefetch opens this page, the page's script asks for the code
+		params.Del("code") // a pair code has no business in an address: it is not carried on
+		// opening the page makes nothing: the code comes from the server's terminal
 		n, err := i.Passkeys.Count(r.Context())
 		if err != nil {
 			i.fail(w, err)

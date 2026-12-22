@@ -319,7 +319,7 @@ func TestInstallWindowsZip(t *testing.T) {
 }
 
 func TestLocate(t *testing.T) {
-	if inContainer() {
+	if Contained() {
 		t.Skip("this test runs in a container")
 	}
 	dir := t.TempDir()

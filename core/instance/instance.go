@@ -303,7 +303,8 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	}
 	var idn *identity.Identity
 	if o.PublicURL != "" && !o.Stdio {
-		if idn, err = identity.New(ctx, sqldb, identity.Options{PublicURL: o.PublicURL, ClientIPHeader: o.ClientIPHeader, TrustedProxies: o.TrustedProxies, Name: o.Owner, Language: language}); err != nil {
+		if idn, err = identity.New(ctx, sqldb, identity.Options{PublicURL: o.PublicURL, ClientIPHeader: o.ClientIPHeader, TrustedProxies: o.TrustedProxies, Name: o.Owner, Language: language,
+			Container: update.Contained()}); err != nil {
 			return nil, err
 		}
 		cfg.Verify = idn.Verify

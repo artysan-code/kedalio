@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"testing"
 
 	"kedalio/core/db"
@@ -30,9 +29,4 @@ func testIdentity(t *testing.T) *Identity {
 		t.Fatal(err)
 	}
 	return i
-}
-
-func jsonBody(v any) (string, error) {
-	b, err := json.Marshal(v)
-	return string(b), err
 }

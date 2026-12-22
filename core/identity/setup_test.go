@@ -9,23 +9,17 @@ import (
 	"testing"
 )
 
-// approvedPasskey starts a passkey approval, has it approved as the CLI would, and returns the waiter and the creation
-// options the poll gave.
+// approvedPasskey has a passkey code made and typed, and returns the waiter and the creation options.
 func approvedPasskey(t *testing.T, i *Identity) (waiter string, options map[string]any) {
 	t.Helper()
-	code, waiter, _, err := i.Auth.StartApproval(ctx, PurposePasskey, nil, "", "")
+	c, err := i.Auth.NewPairCode(ctx, PurposePairPasskey, ScopeFull)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := i.Auth.Decide(ctx, code, true, "cli"); err != nil {
+	if waiter, err = i.Auth.PairPasskey(ctx, c.Code, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	state, to, err := i.Auth.PollApproval(ctx, waiter)
-	if err != nil || state != "approved" || to != "" {
-		t.Fatalf("poll: %q %q %v", state, to, err)
-	}
-	options, err = i.Passkeys.CreationOptions(ctx, i.opt.Name)
-	if err != nil {
+	if options, err = i.Passkeys.CreationOptions(ctx, i.opt.Name); err != nil {
 		t.Fatal(err)
 	}
 	return waiter, options
@@ -34,22 +28,14 @@ func approvedPasskey(t *testing.T, i *Identity) (waiter string, options map[stri
 func TestAPasskeyIsMadeOnlyAfterAnApprovalAndTheApprovalIsSpent(t *testing.T) {
 	i := testIdentity(t)
 	phone := newAuthenticator()
-	code, waiter, _, _ := i.Auth.StartApproval(ctx, PurposePasskey, nil, "", "")
 	opts, _ := i.Passkeys.CreationOptions(ctx, "Alice")
-	reg := phone.register(opts["challenge"].(string), regOver{})
-	// not approved yet, or not the waiter of any approval
-	if err := i.passkeyAccept(ctx, waiter, reg, "x"); err == nil {
-		t.Fatal("a passkey was made with the approval still pending")
-	}
-	if err := i.passkeyAccept(ctx, "nothing", reg, "x"); err == nil {
-		t.Fatal("a passkey was made with no approval")
+	if err := i.passkeyAccept(ctx, "nothing", phone.register(opts["challenge"].(string), regOver{}), "x"); err == nil {
+		t.Fatal("a passkey was made with no code typed")
 	}
 	if n, _ := i.Passkeys.Count(ctx); n != 0 {
 		t.Fatal("a passkey exists")
 	}
-	if _, err := i.Auth.Decide(ctx, code, true, "cli"); err != nil {
-		t.Fatal(err)
-	}
+	waiter, _ := approvedPasskey(t, i)
 	// a registration the server did not ask for does not spend the approval
 	if err := i.passkeyAccept(ctx, waiter, phone.register("not-asked", regOver{}), "x"); err == nil {
 		t.Error("a registration over an unknown challenge was accepted")
@@ -64,15 +50,6 @@ func TestAPasskeyIsMadeOnlyAfterAnApprovalAndTheApprovalIsSpent(t *testing.T) {
 	opts, _ = i.Passkeys.CreationOptions(ctx, "Alice")
 	if err := i.passkeyAccept(ctx, waiter, newAuthenticator().register(opts["challenge"].(string), regOver{}), "again"); err == nil {
 		t.Error("the spent approval made a second passkey")
-	}
-	// an approval for a client is no approval for a passkey
-	i2 := testIdentity(t)
-	p := approvalParams(t, i2.Auth, "Claude", claudeRedirect)
-	c2, w2, _, _ := i2.Auth.StartApproval(ctx, PurposeOAuth, p, "", "")
-	i2.Auth.Decide(ctx, c2, true, "cli")
-	opts, _ = i2.Passkeys.CreationOptions(ctx, "Alice")
-	if err := i2.passkeyAccept(ctx, w2, newAuthenticator().register(opts["challenge"].(string), regOver{}), "x"); err == nil {
-		t.Error("a client's approval made a passkey")
 	}
 }
 

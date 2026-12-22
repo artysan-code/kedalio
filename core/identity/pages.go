@@ -49,6 +49,16 @@ var texts = map[string]map[string]string{
 		"passkeyOnly":    "This Kedalio has a passkey, so a new client connects only with it, in this browser.",
 		"passkeyLost":    "Lost your passkey? On the server, kedalio-core passkeys list and passkeys remove bring the codes back.",
 		"approveDenied":  "The request was refused.",
+		"oldPage":        "This page is from before an update. Reload it.",
+		"pairUnknown":    "That code is not right. Codes never contain 0, O, 1, I or L.",
+		"pairExpired":    "That code expired. Run the command again for a new one.",
+		"pairUsed":       "That code was already used. Run the command again for a new one.",
+		"pairReplaced":   "That code was replaced by a newer one. Type the newest.",
+		"pairVoided":     "That code no longer works: a passkey was made after it. Run the command again for a new one.",
+		"pairForPasskey": "That code is for making a passkey, at /setup. To connect an app, run: {command}",
+		"pairForClient":  "That code is for connecting an app. To make a passkey, run: {command}",
+		"given_read":     "Access given: only read.",
+		"given_inbox":    "Access given: read and leave notes.",
 		"setupLead":      "To make the passkey, approve this code on the server. It is good for 10 minutes.",
 		"allow":          "Connect",
 		"stepUpNeeded":   "Connecting a client needs your passkey, and it was not given. Go back and try again.",
@@ -101,6 +111,16 @@ var texts = map[string]map[string]string{
 		"passkeyOnly":    "Questo Kedalio ha una passkey, quindi un nuovo client si collega solo con quella, in questo browser.",
 		"passkeyLost":    "Hai perso la passkey? Sul server, kedalio-core passkeys list e passkeys remove riattivano i codici.",
 		"approveDenied":  "La richiesta è stata rifiutata.",
+		"oldPage":        "Questa pagina è di prima di un aggiornamento. Ricaricala.",
+		"pairUnknown":    "Il codice non è giusto. I codici non contengono mai 0, O, 1, I o L.",
+		"pairExpired":    "Il codice è scaduto. Esegui di nuovo il comando per averne uno nuovo.",
+		"pairUsed":       "Il codice è già stato usato. Esegui di nuovo il comando per averne uno nuovo.",
+		"pairReplaced":   "Il codice è stato sostituito da uno più recente. Scrivi l'ultimo.",
+		"pairVoided":     "Il codice non vale più: dopo è stata creata una passkey. Esegui di nuovo il comando per averne uno nuovo.",
+		"pairForPasskey": "Questo codice serve a creare una passkey, su /setup. Per collegare un'app esegui: {command}",
+		"pairForClient":  "Questo codice serve a collegare un'app. Per creare una passkey esegui: {command}",
+		"given_read":     "Accesso concesso: solo lettura.",
+		"given_inbox":    "Accesso concesso: leggere e lasciare note.",
 		"setupLead":      "Per creare la passkey, approva questo codice sul server. Vale 10 minuti.",
 		"allow":          "Collega",
 		"stepUpNeeded":   "Per collegare un client serve la tua passkey, e non è stata data. Torna indietro e riprova.",
@@ -148,7 +168,12 @@ func (i *Identity) pageLang(r *http.Request) string {
 var varRe = regexp.MustCompile(`\{(\w+)\}`)
 
 func t(lang, key string, vars map[string]string) string {
-	return html.EscapeString(varRe.ReplaceAllStringFunc(texts[lang][key], func(m string) string { return vars[m[1:len(m)-1]] }))
+	return html.EscapeString(rawText(lang, key, vars))
+}
+
+// rawText is a text of the catalogue as it is, for a JSON answer the script shows as text.
+func rawText(lang, key string, vars map[string]string) string {
+	return varRe.ReplaceAllStringFunc(texts[lang][key], func(m string) string { return vars[m[1:len(m)-1]] })
 }
 
 // pageHeaders are the headers every page carries: no inline script, no framing.
@@ -285,7 +310,7 @@ func approvalPage(lang, client string, params map[string][]string) string {
 	body := `<p class="lead">` + t(lang, "connectIntro", vars) + `</p><p class="hint">` + t(lang, "connectTo", to) + `</p>` +
 		`<form id="params">` + hidden.String() + `</form><p class="note">` + t(lang, "approveCheck", nil) + `</p>` +
 		waitBlock(lang, "approveLead", false)
-	return page(lang, "approval", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`, `<section id="main">`+body+`</section>`, nil)
+	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`, `<section id="main">`+body+`</section>`, nil)
 }
 
 // passkeyLink signs in with a passkey and comes back to next.

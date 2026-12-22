@@ -391,7 +391,7 @@ const (
 
 // Locate decides, from the resolved path of the running program, whether this install may replace itself.
 func Locate(exe, goos string) Where {
-	if inContainer() {
+	if Contained() {
 		return InContainer
 	}
 	p := filepath.ToSlash(exe)
@@ -416,7 +416,8 @@ func Locate(exe, goos string) Where {
 	return Replaceable
 }
 
-func inContainer() bool {
+// Contained is whether this process runs in a container.
+func Contained() bool {
 	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
 		if _, err := os.Stat(f); err == nil {
 			return true

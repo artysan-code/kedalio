@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// The first passkey is made at /setup with an approval code (ADR 0007): the page starts an approval of purpose passkey,
-// the owner approves it with `kedalio-core approve` (never from a client), the poll then returns the creation options, and
-// the registration is accepted here. Another one is made only by confirming with an existing passkey (ADR 0013): addStart
-// writes the same approval, already approved. A passkey is optional, and there may be more than one.
+// The first passkey is made at /setup with a pair code (ADR 0014): `kedalio-core pair -passkey` prints it on the server
+// (never a client can), typing it spends it into a waiter only that browser holds, and the registration is accepted
+// here. Another one is made only by confirming with an existing passkey (ADR 0013): addStart writes a row already
+// approved. A passkey is optional, and there may be more than one.
 
 // errNoPasskeyApproval is every way the approval for a passkey can be of no use.
 var errNoPasskeyApproval = errors.New("the approval is not valid: start again on the setup page")
@@ -39,7 +39,7 @@ func (i *Identity) addStart(ctx context.Context, sid, nonce string, assertion As
 
 // passkeyAccept keeps a passkey the owner approved. The registration is checked before the approval is spent, so a bad
 // one does not cost the owner the approval. Spending it, deciding whether it still counts and keeping the key are one
-// transaction, so two registrations cannot both win: an approval by code makes only the first passkey, and one confirmed
+// transaction, so two registrations cannot both win: a pair code makes only the first passkey, and an approval confirmed
 // by a passkey holds only while that passkey is there.
 func (i *Identity) passkeyAccept(ctx context.Context, waiter string, reg Registration, label string) error {
 	cred, err := i.Passkeys.Check(ctx, reg)
@@ -53,9 +53,10 @@ func (i *Identity) passkeyAccept(ctx context.Context, waiter string, reg Registr
 	defer tx.Rollback()
 	var by string
 	err = tx.QueryRowContext(ctx,
-		`update approvals set state = 'done' where waiter = ? and purpose = ? and state = 'approved' and expires > ?
+		`update approvals set state = 'done' where waiter = ? and expires > ?
+		   and (purpose = ? and state = ? or purpose = ? and state = 'approved' and decided_by like ?)
 		 returning coalesce(decided_by, '')`,
-		hash(waiter), PurposePasskey, i.Auth.now().UnixMilli()).Scan(&by)
+		hash(waiter), i.Auth.now().UnixMilli(), PurposePairPasskey, pairWaiting, PurposePasskey, stepUpBy+"%").Scan(&by)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errNoPasskeyApproval
 	}
