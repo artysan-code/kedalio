@@ -4,6 +4,7 @@ func init() {
 	register(&Language{
 		Code: "fr", Name: "French",
 		Areas: Areas{"moi", "projets", "clients", "personnes", "notes", "journal", "inbox", "competences"}, Weeks: "semaines",
+		AboutMe:   "À propos de moi",
 		NotesHead: "Notes", FromInbox: "depuis l'inbox",
 		Days:      [7]string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"},
 		Months:    [12]string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"},

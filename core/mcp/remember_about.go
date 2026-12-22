@@ -88,8 +88,15 @@ func opensWithName(body, name string) bool {
 // me» is the owner's, and made a page «me» before (the example on the site's home did).
 var selfWords = []string{"me", "myself", "the owner", "io", "me stesso", "il proprietario"}
 
-// whoIAm are the titles, folded to words, of a main page that names nobody, in either language.
-var whoIAm = []string{"who i am", "about me", "chi sono"}
+// whoIAm are the titles, folded to words, of a main page that names nobody: in every language, the one remember
+// gives the page it makes included.
+var whoIAm = func() []string {
+	titles := []string{"who i am"}
+	for _, l := range memory.Languages() {
+		titles = append(titles, words(l.AboutMe))
+	}
+	return titles
+}()
 
 // ownerPage is the owner's main page: of the pages in the owner's own area, the one that names the owner (its title,
 // its aka or its file name, a leading «about-» left out), the full name before the first name; else the one that says

@@ -173,6 +173,19 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		switch {
 		case forOwner:
 			p = pageOf
+			if p == "" {
+				// none yet: theirs is made in their area, titled in the language of the installation
+				title = s.lang().AboutMe
+				if path, err = s.pagePath(ctx, s.areas.Self+"/"+title); err != nil {
+					return nil, nil, err
+				}
+				// a page of that name that no longer says it is theirs still takes the fact
+				if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
+					return nil, nil, err
+				} else if d != nil {
+					p = path
+				}
+			}
 		case forProject:
 			p = ""
 			path = s.areas.Projects + "/" + project + ".md"
@@ -190,8 +203,6 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		switch {
 		case p != "":
 			tgt = &target{path: p, how: "about"}
-		case forOwner:
-			why = "no page of the owner's own under " + s.areas.Self + "/ yet, so no page by " + about + " is made"
 		default:
 			// a name with no page yet: the page is made, with the text as its first sentence
 			r, n := utf8.DecodeRuneInString(title)

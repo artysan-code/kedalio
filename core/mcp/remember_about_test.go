@@ -86,17 +86,56 @@ func TestRememberAboutTheOwnerFindsThePageThatSaysWhoTheyAre(t *testing.T) {
 	}
 }
 
-// With no page of the owner's own, the fact waits in the inbox: no page by the owner's name is made.
-func TestRememberAboutTheOwnerWithNoOwnerPageWaitsInTheInbox(t *testing.T) {
-	r := aliceBianchiRig(t, "English")
-	out := rememberAbout(t, r, "Likes tea", "Alice")
-	if out["how"] != "inbox" || out["reason"] == "" {
-		t.Fatalf("remember = %v", out)
+// With no page of the owner's own, the first fact makes it, titled in the language of the installation, and the next
+// one lands on it; a page by the owner's name made later wins over it. No page by the owner's name is made.
+func TestRememberAboutTheOwnerWithNoOwnerPageMakesIt(t *testing.T) {
+	for _, c := range []struct{ lang, page, title, named string }{
+		{"English", "me/about-me.md", "About me", "me/about-alice.md"},
+		{"Italian", "io/chi-sono.md", "Chi sono", "io/about-alice.md"},
+		{"Spanish", "yo/sobre-mi.md", "Sobre mí", "yo/about-alice.md"},
+		{"French", "moi/a-propos-de-moi.md", "À propos de moi", "moi/about-alice.md"},
+		{"German", "ich/uber-mich.md", "Über mich", "ich/about-alice.md"},
+		{"Portuguese", "eu/sobre-mim.md", "Sobre mim", "eu/about-alice.md"},
+	} {
+		t.Run(c.lang, func(t *testing.T) {
+			r := aliceBianchiRig(t, c.lang)
+			self := c.page[:strings.Index(c.page, "/")]
+			if self != r.srv.areas.Self {
+				t.Fatalf("self area = %s", r.srv.areas.Self)
+			}
+			out := rememberAbout(t, r, "Likes tea", "me")
+			if out["how"] != "new" || out["remembered"] != c.page {
+				t.Fatalf("first = %v", out)
+			}
+			if b := pageText(t, r, c.page); !strings.Contains(b, "# "+c.title+"\n\nLikes tea\n") {
+				t.Errorf("page: %q", b)
+			}
+			out = rememberAbout(t, r, "Likes coffee", "Alice")
+			if out["how"] != "about" || out["remembered"] != c.page {
+				t.Errorf("second = %v", out)
+			}
+			for _, p := range []string{"alice.md", "alice-bianchi.md"} {
+				if pageText(t, r, p) != "" {
+					t.Errorf("%s was made", p)
+				}
+			}
+			seedPage(t, r, c.named, "# Alice Bianchi\n\nAll of it.\n")
+			if out = rememberAbout(t, r, "Likes bread", "me"); out["remembered"] != c.named {
+				t.Errorf("with a page by the owner's name = %v", out)
+			}
+		})
 	}
-	for _, p := range []string{"alice.md", "alice-bianchi.md"} {
-		if pageText(t, r, p) != "" {
-			t.Errorf("%s was made", p)
-		}
+}
+
+// The upkeep never makes the owner's page, not even on a memory that has none.
+func TestRememberAboutTheOwnerByTheUpkeepMakesNoPage(t *testing.T) {
+	r, _, _, up := cloudRig(t)
+	out, failed := call(t, up, "memory_write", map[string]any{"op": "remember", "text": "Likes tea", "about": "me"})
+	if msg := wordsOf(out); !failed || !strings.Contains(msg, "the owner's page") {
+		t.Errorf("refusal = %s", msg)
+	}
+	if pageText(t, r, "me/about-me.md") != "" {
+		t.Error("the upkeep made the owner's page")
 	}
 }
 

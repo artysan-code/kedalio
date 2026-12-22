@@ -18,6 +18,8 @@ type Language struct {
 	Areas Areas  // lowercase ASCII folder names
 	Weeks string // the folder of week summaries, under the diary's
 
+	AboutMe string // the title of the owner's own page, made by the first fact about them
+
 	NotesHead string // the heading the upkeep files a fact under, without the «## »
 	FromInbox string // «from inbox» in «(from inbox, 2026-12-03)»
 

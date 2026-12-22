@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Fixed
+
+- On a new memory, the first fact about you makes your own page («About me») instead of waiting in the inbox.
+
 ## 1.12.0 (2026-12-21)
 
 In short: you can ask which assistant used your memory on a given day.
