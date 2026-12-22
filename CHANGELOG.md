@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: on a new memory, the first thing you tell one assistant is now found by the others.
+
 ### New
 
 - What was just said and is on no page yet now comes back from `memory_recall` as `waiting`, so a second assistant finds it.
@@ -19,6 +21,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Fixed
 
 - On a new memory, the first fact about you makes your own page («About me») instead of waiting in the inbox.
+
+### Upgrading
+
+- The Claude Code plugin changed too: `kedalio-core update` takes care of it, else run `claude plugin update kedalio-local@kedalio` (or `kedalio-server@kedalio`).
 
 ## 1.12.0 (2026-12-21)
 
