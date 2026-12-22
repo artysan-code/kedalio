@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
@@ -51,9 +52,10 @@ func whyFrom(text string) string {
 	}
 	from, _, _ := strings.Cut(strings.TrimPrefix(rest, "from "), ", waits for")
 	if token {
-		return "token " + from
+		return strings.TrimSpace("token " + from)
 	}
-	return from
+	// a client picks its own name: one that leaves nothing here must not pass for the owner's own entry
+	return cmp.Or(strings.TrimSpace(from), "a cloud client")
 }
 
 // isCloudWhy is whether the text of a why line (after «why:») is a cloud client's mark.

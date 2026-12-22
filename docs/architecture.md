@@ -50,8 +50,9 @@ The inbox is never a page of a `memory_recall` pack. The entries that match the 
 `waiting`: at most three `{day, text, from}`, the text cut at about 300 characters, `from` only for what a cloud client
 or an ingest token left, which the owner has not confirmed (`core/mcp/recall_waiting.go`). Beside pages an entry must
 hold half of the question's content words, alone one is enough; best match first, then newest. An answer with nothing
-else and no match says how many entries wait. A question that `waiting` answers is not counted as unanswered. `search`
-and `as_of` have no `waiting`.
+else and no match says how many entries wait. A question is not counted as unanswered when an entry holds half of its
+content words. The upkeep never gets what a cloud client or a token left: it runs with nobody watching and could write it
+on a page. `search` and `as_of` have no `waiting`.
 
 ## Skills
 

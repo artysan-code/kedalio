@@ -258,14 +258,15 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 		}
 	}
 	// what was said and is on no page yet; a past day has no inbox of today's
+	answered := false
 	if v.asOf == "" {
-		if err := s.addWaiting(ctx, a.Query, &out); err != nil {
+		if answered, err = s.addWaiting(ctx, a.Query, &out); err != nil {
 			return nil, err
 		}
 	}
 	// no answer: the floor said so, or nothing came up at all
 	if slices.Contains(out.Notes, "nothing relevant") || (a.Query != "" && len(out.Pages)+len(out.Documents)+len(out.Related) == 0) {
-		if v.asOf == "" && len(out.Waiting) == 0 {
+		if v.asOf == "" && !answered {
 			noteOf(ctx).unanswered(a.Query)
 		}
 	}

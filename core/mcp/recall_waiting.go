@@ -26,11 +26,19 @@ type waitingOut struct {
 }
 
 // addWaiting puts on a recall's answer the inbox entries that match the question, or, on an answer with nothing at
-// all, how many wait. It costs one page read.
-func (s *Server) addWaiting(ctx context.Context, query string, out *recallOut) error {
+// all, how many wait, and reports whether an entry is about the question (half its terms), not only near it. It costs
+// one page read.
+func (s *Server) addWaiting(ctx context.Context, query string, out *recallOut) (answered bool, err error) {
 	entries, _, err := s.inboxEntries(ctx)
-	if err != nil || len(entries) == 0 {
-		return err
+	if err != nil {
+		return false, err
+	}
+	if s.by(ctx) == upkeepAuthor {
+		// kept from the upkeep as in its inbox job: a model with nobody watching would launder them into pages
+		entries = slices.DeleteFunc(entries, func(e inboxEntry) bool { return e.cloud })
+	}
+	if len(entries) == 0 {
+		return false, nil
 	}
 	type match struct {
 		held, at int
@@ -39,13 +47,14 @@ func (s *Server) addWaiting(ctx context.Context, query string, out *recallOut) e
 	var found []match
 	if terms := memory.QuestionTerms(query); len(terms) > 0 {
 		// beside pages an entry must be about the question (half its terms); alone, one term is worth showing
-		need := 1
+		need, half := 1, (len(terms)+1)/2
 		if len(out.Pages) > 0 {
-			need = (len(terms) + 1) / 2
+			need = half
 		}
 		for i, e := range entries {
 			if n := memory.Holds(e.text, terms); n >= need {
 				found = append(found, match{n, i, e})
+				answered = answered || n >= half
 			}
 		}
 	}
@@ -57,12 +66,14 @@ func (s *Server) addWaiting(ctx context.Context, query string, out *recallOut) e
 	}
 	switch {
 	case len(out.Waiting) > 0:
-		// the pages' floor found nothing, the answer is not nothing
-		out.Notes = slices.DeleteFunc(out.Notes, func(n string) bool { return n == "nothing relevant" })
+		if answered {
+			// the pages' floor found nothing, the answer is not nothing
+			out.Notes = slices.DeleteFunc(out.Notes, func(n string) bool { return n == "nothing relevant" })
+		}
 		out.Notes = append(out.Notes, "waiting: said, but not sorted into a page yet; one with from is not confirmed by the owner")
 	case len(out.Pages)+len(out.Documents)+len(out.Related)+len(out.Nearest) == 0:
 		out.Notes = append(out.Notes, "entries waiting in the inbox, not sorted into a page yet: "+strconv.Itoa(len(entries))+
 			"; memory_read "+s.areas.Inbox+"/inbox.md has them")
 	}
-	return nil
+	return answered, nil
 }
