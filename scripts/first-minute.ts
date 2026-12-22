@@ -63,7 +63,7 @@ async function tell(o: Options, dir: string, plugin: string, model: string, say:
     // deno-fmt-ignore
     args: ["-p", say, "--model", model, "--strict-mcp-config", "--mcp-config", `${dir}/mcp.json`,
       "--setting-sources", "", "--settings", `${dir}/settings.json`, "--plugin-dir", plugin,
-      "--no-session-persistence", "--allowedTools", "mcp__kedalio", "Skill", "Read", "Write", "Edit",
+      "--no-session-persistence", "--allowedTools", "mcp__kedalio", "Skill", `Read(/${dir}/**)`, `Write(/${dir}/**)`, `Edit(/${dir}/**)`,
       "--output-format", "stream-json", "--verbose"],
     cwd: `${dir}/work`,
     stdin: "null",
