@@ -521,6 +521,7 @@ func TestThePairPageSaysTheCommandOfTheInstallationAndWhereTheAccessGoes(t *test
 	}{
 		{pairPage("en", "Claude", remote, "https://claude.ai/api/mcp/auth_callback?error=access_denied", true), []string{"An app calling itself Claude wants to use your Kedalio. Access goes to claude.ai.",
 			"in the folder with compose.yaml", "docker compose exec core kedalio-core pair", "ssh -t you@server", "Coolify",
+			"no configuration file provided", ">docker compose ls</p>", `id="copy" class="ghost hidden"`, "shows that this server is yours",
 			`href="https://claude.ai/api/mcp/auth_callback?error=access_denied`, `id="code"`, `value="read"`}, "program on this computer"},
 		{pairPage("en", "Claude Code", local, "", false), []string{"Access goes to a program on this computer.", ">kedalio-core pair</p>"}, "docker"},
 		{pairPage("it", "Claude", remote, "https://claude.ai/api/mcp/auth_callback?error=access_denied", true), []string{"Collega Claude", "L&#39;accesso va a claude.ai.", "chiudi la pagina"}, "Continue only"},

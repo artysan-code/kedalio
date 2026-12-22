@@ -151,9 +151,19 @@
         await fn();
       } catch (err) {
         fail(err.message);
+        // the wrong code goes as soon as the next one is typed
+        $("code").select();
       }
       $("create").disabled = false;
     };
+    if (navigator.clipboard) {
+      const copy = $("copy");
+      copy.classList.remove("hidden");
+      copy.onclick = async () => {
+        await navigator.clipboard.writeText($("cmd").textContent);
+        copy.textContent = copy.dataset.done;
+      };
+    }
   };
   if (D.view === "pair") {
     const params = Object.fromEntries(new FormData($("params")));

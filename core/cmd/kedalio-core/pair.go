@@ -63,11 +63,7 @@ func runPair(ctx context.Context, args []string, out io.Writer, tty bool) error 
 		return errors.New("do not run this as root (docker compose exec -u root): the core's own user owns the database files")
 	}
 	if !tty {
-		command := strings.Join(slices.Concat([]string{"kedalio-core", "pair"}, args), " ")
-		if update.Contained() {
-			command = "docker compose exec core " + command
-		}
-		return noTerminalError{command}
+		return noTerminalError{here(slices.Concat([]string{"pair"}, args)...)}
 	}
 	d, err := openData(*data)
 	if err != nil {
@@ -115,11 +111,12 @@ func waitPair(ctx context.Context, auth *identity.Auth, code identity.PairCode, 
 		case err != nil:
 			return err
 		case u.Used && u.ClientID == "":
-			fmt.Fprintf(out, "Used from %s: that browser is making the passkey.\nNot you? Run this command again now, which stops it; then kedalio-core passkeys list, and passkeys remove <id> for one you do not know.\n", orDash(u.IP))
+			fmt.Fprintf(out, "The code was used from %s: that browser is making the passkey.\nIf that was not you, run this command again now, which stops it, then look for a passkey you do not know:\n  %s\n",
+				orDash(u.IP), here("passkeys", "list"))
 			return nil
 		case u.Used:
-			fmt.Fprintf(out, "Used by an app calling itself %q (%s), from %s, access: %s.\nNot you? kedalio-core clients revoke %s\n",
-				u.ClientName, u.Kind, orDash(u.IP), u.Scope, u.ClientID)
+			fmt.Fprintf(out, "Connected: an app calling itself %q (%s), from %s, access: %s.\nIf that was not you, take the access back:\n  %s\n",
+				u.ClientName, u.Kind, orDash(u.IP), u.Scope, here("clients", "revoke", u.ClientID))
 			return nil
 		case errors.Is(u.Ended, identity.ErrPairExpired):
 			fmt.Fprintln(out, "The code expired unused.")
@@ -133,6 +130,16 @@ func waitPair(ctx context.Context, auth *identity.Auth, code identity.PairCode, 
 		case <-tick.C:
 		}
 	}
+}
+
+// here is a command as the owner types it on this installation: the one they just ran came through docker compose in a
+// container, where the bare name does not exist outside.
+func here(args ...string) string {
+	command := strings.Join(append([]string{"kedalio-core"}, args...), " ")
+	if update.Contained() {
+		return "docker compose exec core " + command
+	}
+	return command
 }
 
 func orDash(s string) string {

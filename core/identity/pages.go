@@ -41,8 +41,11 @@ var texts = map[string]map[string]string{
 		"pairWarn":       "Continue only if you started this just now. If someone sent you the link, close this page.",
 		"pairRunCompose": "On your server, in the folder with compose.yaml, run:",
 		"pairRun":        "On your server, run:",
-		"pairType":       "Type the code it prints:",
+		"pairType":       "Type the code it prints. It shows that this server is yours.",
+		"copy":           "Copy the command",
+		"copied":         "Copied",
 		"pairHelp":       "Command not working?",
+		"pairHelpFolder": "If it says «no configuration file provided», you are in another folder. This tells you where compose.yaml is:",
 		"pairHelpRemote": "From another computer:",
 		"pairHelpPanel":  "A panel such as Coolify opens a terminal already inside the container. There, run:",
 		"pairHelpSvc":    "If a service runs Kedalio, run the command as the service's user, with its -data folder.",
@@ -50,7 +53,7 @@ var texts = map[string]map[string]string{
 		"pairLimitFull":  "Everything this kind of client may do",
 		"pairLimitInbox": "Read and leave notes",
 		"pairLimitRead":  "Only read",
-		"pairLater":      "Tired of codes? Make a passkey afterwards.",
+		"pairLater":      "Tired of codes? Afterwards, make a passkey at /setup on this address: your fingerprint, face or PIN instead of a code.",
 		"pairGo":         "Continue",
 		"setupWarn":      "Whoever uses this code gets a lasting key to your Kedalio.",
 		"setupCreate":    "Make the passkey",
@@ -109,8 +112,11 @@ var texts = map[string]map[string]string{
 		"pairWarn":       "Continua solo se hai iniziato tu, adesso. Se qualcuno ti ha mandato il link, chiudi la pagina.",
 		"pairRunCompose": "Sul server, nella cartella di compose.yaml, esegui:",
 		"pairRun":        "Sul server, esegui:",
-		"pairType":       "Scrivi il codice che appare:",
+		"pairType":       "Scrivi il codice che appare. Dimostra che questo server è tuo.",
+		"copy":           "Copia il comando",
+		"copied":         "Copiato",
 		"pairHelp":       "Il comando non funziona?",
+		"pairHelpFolder": "Se risponde «no configuration file provided», sei in un'altra cartella. Questo ti dice dov'è compose.yaml:",
 		"pairHelpRemote": "Da un altro computer:",
 		"pairHelpPanel":  "Un pannello come Coolify apre un terminale già dentro il container. Lì esegui:",
 		"pairHelpSvc":    "Se Kedalio gira come servizio, esegui il comando con l'utente del servizio e la sua cartella -data.",
@@ -118,7 +124,7 @@ var texts = map[string]map[string]string{
 		"pairLimitFull":  "Tutto quello che può fare un client di questo tipo",
 		"pairLimitInbox": "Leggere e lasciare note",
 		"pairLimitRead":  "Solo leggere",
-		"pairLater":      "Stanco dei codici? Dopo, crea una passkey.",
+		"pairLater":      "Stanco dei codici? Dopo, crea una passkey su /setup a questo indirizzo: impronta, volto o PIN al posto del codice.",
 		"pairGo":         "Continua",
 		"setupWarn":      "Chi usa questo codice ottiene una chiave permanente del tuo Kedalio.",
 		"setupCreate":    "Crea la passkey",
@@ -235,7 +241,7 @@ label{display:block;margin-bottom:6px}
 #code{width:100%;height:52px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);
 text-align:center;font:700 22px/1.2 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
 #code:focus-visible,summary:focus-visible,a.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-details{margin:12px 0 0}summary{cursor:pointer;color:var(--dim)}details p{margin:8px 0 6px;font-size:13px}
+details{margin:12px 0 0}summary{cursor:pointer;color:var(--dim);padding:11px 0}details p{margin:8px 0 6px;font-size:13px}
 .choice{display:flex;gap:8px;align-items:baseline;margin:8px 0 0}
 a.ghost{display:flex;align-items:center;justify-content:center;height:44px;margin-top:8px;color:var(--accent);font-weight:600;text-decoration:none}
 body[data-view=access] .card{max-width:44rem}
@@ -283,7 +289,9 @@ func codeForm(lang, command, extra, button string, container bool) string {
 	if container {
 		run = "pairRunCompose"
 	}
-	return `<form id="pair" method="post"><ol><li>` + t(lang, run, nil) + `<p class="cmd">` + html.EscapeString(command) + `</p></li>` +
+	return `<form id="pair" method="post"><ol><li>` + t(lang, run, nil) + `<p class="cmd" id="cmd">` + html.EscapeString(command) + `</p>` +
+		// shown by the script only where the browser lets a page copy
+		`<button type="button" id="copy" class="ghost hidden" data-done="` + t(lang, "copied", nil) + `">` + t(lang, "copy", nil) + `</button></li>` +
 		`<li><label for="code">` + t(lang, "pairType", nil) + `</label><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
 		`autocorrect="off" spellcheck="false" maxlength="32" placeholder="____-____" required></li></ol>` + extra +
 		`<div class="stack"><button id="create" class="pri">` + button + `</button></div></form>`
@@ -295,8 +303,11 @@ func commandHelp(lang, command string, container bool) string {
 	if container {
 		remote = `ssh -t you@server "cd <folder> && ` + command + `"`
 	}
-	b := `<details><summary>` + t(lang, "pairHelp", nil) + `</summary><p>` + t(lang, "pairHelpRemote", nil) + `</p><p class="cmd">` +
-		html.EscapeString(remote) + `</p>`
+	b := `<details><summary>` + t(lang, "pairHelp", nil) + `</summary>`
+	if container {
+		b += `<p>` + t(lang, "pairHelpFolder", nil) + `</p><p class="cmd">docker compose ls</p>`
+	}
+	b += `<p>` + t(lang, "pairHelpRemote", nil) + `</p><p class="cmd">` + html.EscapeString(remote) + `</p>`
 	if container {
 		inside := command[strings.Index(command, "kedalio-core"):]
 		b += `<p>` + t(lang, "pairHelpPanel", nil) + `</p><p class="cmd">` + html.EscapeString(inside) + `</p>`
