@@ -40,27 +40,30 @@ func TestACodeIsRefusedWhenAPasskeyAppearsBeforeItIsTyped(t *testing.T) {
 	}
 }
 
-func TestOnlyTheFirstOfTwoApprovedSetupRequestsMakesAPasskey(t *testing.T) {
+// Of two passkey codes typed one after the other only the newer one makes the passkey: the older may be somebody else's.
+func TestOnlyTheNewerOfTwoTypedPasskeyCodesMakesAPasskey(t *testing.T) {
 	i := testIdentity(t)
-	w1, o1 := approvedPasskey(t, i)
-	w2, o2 := approvedPasskey(t, i)
-	if err := i.passkeyAccept(ctx, w1, newAuthenticator().register(o1["challenge"].(string), regOver{}), "first"); err != nil {
-		t.Fatal(err)
+	older, o1 := approvedPasskey(t, i)
+	newer, o2 := approvedPasskey(t, i)
+	if err := i.passkeyAccept(ctx, older, newAuthenticator().register(o1["challenge"].(string), regOver{}), "older"); err == nil {
+		t.Error("the older made a passkey")
 	}
-	if err := i.passkeyAccept(ctx, w2, newAuthenticator().register(o2["challenge"].(string), regOver{}), "second"); err == nil {
-		t.Error("the second made a passkey")
+	if err := i.passkeyAccept(ctx, newer, newAuthenticator().register(o2["challenge"].(string), regOver{}), "newer"); err != nil {
+		t.Fatal(err)
 	}
 	if n, _ := i.Passkeys.Count(ctx); n != 1 {
 		t.Errorf("%d passkeys", n)
 	}
-	// nor once the first is removed and codes work again
+	// nor once that one is removed and codes work again
 	list, _ := i.Passkeys.List(ctx)
 	if _, err := i.Passkeys.Remove(ctx, list[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	opts, _ := i.Passkeys.CreationOptions(ctx, "Alice")
-	if err := i.passkeyAccept(ctx, w2, newAuthenticator().register(opts["challenge"].(string), regOver{}), "second"); err == nil {
-		t.Error("a request approved before the first passkey made one after it was removed")
+	for name, waiter := range map[string]string{"older": older, "newer": newer} {
+		opts, _ := i.Passkeys.CreationOptions(ctx, "Alice")
+		if err := i.passkeyAccept(ctx, waiter, newAuthenticator().register(opts["challenge"].(string), regOver{}), name); err == nil {
+			t.Errorf("the %s made a passkey after the first was removed", name)
+		}
 	}
 }
 

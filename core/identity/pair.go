@@ -78,8 +78,9 @@ func (a *Auth) NewPairCode(ctx context.Context, purpose, scope string) (PairCode
 		return PairCode{}, ErrPasskeyOnly
 	}
 	now := a.now()
-	if _, err := tx.ExecContext(ctx, "update approvals set state = ? where purpose = ? and state = ? and expires > ?",
-		pairReplaced, purpose, pairLive, now.UnixMilli()); err != nil {
+	// waiting too: a passkey code already typed, maybe by somebody else, must not make the passkey after a new one is asked
+	if _, err := tx.ExecContext(ctx, "update approvals set state = ? where purpose = ? and state in (?, ?) and expires > ?",
+		pairReplaced, purpose, pairLive, pairWaiting, now.UnixMilli()); err != nil {
 		return PairCode{}, err
 	}
 	code := newApprovalCode()

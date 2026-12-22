@@ -313,6 +313,48 @@ func TestACodeMadeBeforeTheFirstPasskeyIsWorthNothingAfterItEvenOnceItIsGone(t *
 }
 
 // A version without pair codes that makes the passkey voids none: removing the passkey must not bring them back.
+// What a page names is what gets connected: with a parameter given twice the page could read one value and send the other.
+func TestAParameterGivenTwiceIsRefusedOnThePageAndWhenTheCodeIsTyped(t *testing.T) {
+	a := newApprovalRig(t)
+	p := url.Values{}
+	for k, v := range a.params() {
+		p.Set(k, v)
+	}
+	theirs := a.register(t, "Stranger", claudeRedirect)
+	for k, v := range map[string]string{"client_id": theirs, "redirect_uri": claudeRedirect, "state": "theirs", "code_challenge": p.Get("code_challenge")} {
+		twice := url.Values{}
+		for name, values := range p {
+			twice[name] = append([]string(nil), values...)
+		}
+		twice.Add(k, v)
+		if c, message, err := a.idn.Auth.CheckAuthorize(ctx, twice); err != nil || c != nil || !strings.Contains(message, "twice") {
+			t.Errorf("%s twice: client %v, message %q, %v", k, c, message, err)
+		}
+		if _, err := a.idn.Auth.ConnectPair(ctx, a.newCode(t, PurposePair, ScopeFull).Code, twice, "", "192.0.2.1", "x"); err == nil {
+			t.Errorf("%s twice: the code connected it", k)
+		}
+	}
+	if c, message, err := a.idn.Auth.CheckAuthorize(ctx, p); err != nil || c == nil {
+		t.Errorf("each given once: %q, %v", message, err)
+	}
+	if a.count(t, "oauth_codes") != 0 {
+		t.Error("something was issued")
+	}
+}
+
+// The owner who sees a passkey code used by somebody else runs the command again: what the first code gave must end too.
+func TestANewPasskeyCodeEndsTheOneAlreadyTyped(t *testing.T) {
+	a := newApprovalRig(t)
+	if status, got := a.typeAtSetup(t, a.newCode(t, PurposePairPasskey, ScopeFull).Code); status != 200 || got["waiter"] == nil {
+		t.Fatal(status, got)
+	}
+	a.newCode(t, PurposePairPasskey, ScopeFull)
+	var waiting int
+	if err := a.cli.db.QueryRow("select count(*) from approvals where state = ?", pairWaiting).Scan(&waiting); err != nil || waiting != 0 {
+		t.Errorf("%d browsers may still make the passkey, %v", waiting, err)
+	}
+}
+
 func TestRemovingAPasskeyVoidsTheLiveCodes(t *testing.T) {
 	a := newApprovalRig(t)
 	old := a.newCode(t, PurposePair, ScopeFull)

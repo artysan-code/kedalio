@@ -167,6 +167,8 @@
       $("pair").classList.add("hidden");
       document.querySelector("a.ghost")?.classList.add("hidden");
       $("granted").classList.remove("hidden");
+      // the way back is good for a minute only: it goes by itself for who reads and does not press
+      setTimeout(() => location.assign(r.redirect), 8000);
     });
   }
   if (D.view === "setup") {

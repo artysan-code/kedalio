@@ -400,6 +400,13 @@ var challengeRe = regexp.MustCompile(`^[\w-]{43,128}$`)
 
 // CheckAuthorize checks an authorization request. When it is not valid, message is what the page shows.
 func (a *Auth) CheckAuthorize(ctx context.Context, p url.Values) (c *Client, message string, err error) {
+	for name, values := range p {
+		// OAuth forbids repeats (RFC 6749, 3.1), and a page that reads the first while its form sends the last names one
+		// client and connects another; only resource may come more than once (RFC 8707), and each value is checked
+		if len(values) > 1 && name != "resource" {
+			return nil, "a parameter was given twice", nil
+		}
+	}
 	c, err = a.client(ctx, p.Get("client_id"))
 	if err != nil {
 		return nil, "", err
@@ -422,8 +429,10 @@ func (a *Auth) CheckAuthorize(ctx context.Context, p url.Values) (c *Client, mes
 	if p.Get("code_challenge_method") != "S256" || !challengeRe.MatchString(p.Get("code_challenge")) {
 		return nil, "PKCE S256 required", nil
 	}
-	if res := p.Get("resource"); res != "" && res != a.url+"/mcp" && res != a.url {
-		return nil, "unknown resource", nil
+	for _, res := range p["resource"] {
+		if res != "" && res != a.url+"/mcp" && res != a.url {
+			return nil, "unknown resource", nil
+		}
 	}
 	// a client may ask for nothing in particular, or for the one scope there is; MCP clients also send their own
 	// names (claudeai), which mean the same here

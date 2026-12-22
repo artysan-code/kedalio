@@ -115,7 +115,7 @@ func waitPair(ctx context.Context, auth *identity.Auth, code identity.PairCode, 
 		case err != nil:
 			return err
 		case u.Used && u.ClientID == "":
-			fmt.Fprintf(out, "Used from %s: that browser is making the passkey.\nNot you? kedalio-core passkeys list, then passkeys remove <id>\n", orDash(u.IP))
+			fmt.Fprintf(out, "Used from %s: that browser is making the passkey.\nNot you? Run this command again now, which stops it; then kedalio-core passkeys list, and passkeys remove <id> for one you do not know.\n", orDash(u.IP))
 			return nil
 		case u.Used:
 			fmt.Fprintf(out, "Used by an app calling itself %q (%s), from %s, access: %s.\nNot you? kedalio-core clients revoke %s\n",

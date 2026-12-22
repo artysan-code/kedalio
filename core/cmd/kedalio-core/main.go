@@ -28,8 +28,8 @@
 // (sha256 per file) into a new or empty folder; it may run while the core does.
 //
 // With -public-url the core is also an OAuth authorization server for MCP clients such as claude.ai: the owner signs in
-// with a passkey, and the first start with no passkey prints the one-time link that makes it. The static token keeps
-// working beside it.
+// with a passkey or, with none, types in the page the code `kedalio-core pair` prints. The static token keeps working
+// beside it.
 //
 // The database is encrypted at rest with a key derived from the instance key, a file in the data folder (<data>/kek). The
 // first start makes it and prints the recovery code, once, on stderr. A data folder without it (a restored volume)
