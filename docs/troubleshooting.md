@@ -122,8 +122,8 @@ address, and make sure the core is reachable only through the proxy.
 - claude.ai cannot sign in: the core was started without `-public-url`, or the address differs from the one the client
   uses. Check `curl -fsS https://<address>/.well-known/oauth-authorization-server`: its `issuer` must equal the public
   URL. The address cannot change once a client or a passkey exists.
-- `claude mcp list` shows `Needs authentication`: run `/mcp` in Claude Code, pick `kedalio`, and approve the code the browser shows with
-  `docker compose exec core kedalio-core approve <code>` on the server.
+- `claude mcp list` shows `Needs authentication`: run `/mcp` in Claude Code, pick `kedalio`, and sign in with your passkey or,
+  with none, approve the code the browser shows with `docker compose exec core kedalio-core approve <code>` on the server.
 - A client gets `401`: its token is wrong or revoked.
 - A tool call answers `the call failed inside the core`: the detail is only in the core's log, on purpose.
 - The sign-in page says the code expired, or `kedalio-core approve` answers `no such approval`: a code lives ten minutes and
@@ -137,6 +137,11 @@ address, and make sure the core is reachable only through the proxy.
   set, or every request looks like it comes from the proxy and the address checks and per-address limits mean nothing.
 - `too many waiting approvals from your address`: three requests from one address are waiting. Wait for them to expire,
   or run `kedalio-core approve -list` and `-deny-all` on the server.
+- `This Kedalio has a passkey`: codes no longer connect clients or add passkeys. Start from the client and sign in with
+  your passkey. A code somebody sent you is them trying to get in: do nothing with it.
+- Lost passkey, or the public address changed (a passkey works only on the address it was made on): on the server, run
+  `kedalio-core passkeys list`, then `kedalio-core passkeys remove <id>` for each one. With none left, codes work again;
+  removing the last one asks first (`-yes` without a terminal). Connect again and make a new passkey at `/setup`.
 - A passkey you do not know: `kedalio-core passkeys list`, then `kedalio-core passkeys remove <id>` (it signs every
   browser out; sign in again with a passkey you know).
 - `first-run.txt` holds only the recovery code; it stays until you delete the file.

@@ -1,6 +1,6 @@
 # 0007 — New clients are approved with a code; the passkey is optional
 
-- Status: accepted
+- Status: accepted; [0013](0013-codes-approve-nothing-with-a-passkey.md) turns codes off once a passkey exists
 - Date: 2026-11-24
 - The line numbers cited below are those of the code of that day (1.0.0); the names still find the place.
 

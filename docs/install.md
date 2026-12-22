@@ -276,18 +276,20 @@ optional and not needed to connect clients (see "Approve your first client").
 
 ### 3.6 Approve your first client
 
-A new client shows a code in the browser; the owner approves it on the server. Tell the person this, and have them run
+With no passkey, a new client shows a code in the browser; the owner approves it on the server. Tell the person this, and have them run
 it in their own terminal with the code the page shows (an example code here):
 
 ```sh
 ssh -t <host> 'cd ~/kedalio && docker compose exec core kedalio-core approve 4F7K-92QD'
 ```
 
-The command shows the client and asks `Approve? [y/N]`. Never run it yourself for a code you started: approving is the
+The command shows the client and asks whether they started it themselves, just now `[y/N]`. Never run it yourself for a code you started: approving is the
 person's decision. Never approve a code someone else sent them. Do not use `-u root`. A code lives ten minutes and works
 once. `kedalio-core approve -list` shows the requests waiting (never their codes) and `-deny-all` refuses them all, if
 requests appear that nobody started. To make a passkey too (optional), the person opens `/setup` on the server's address, presses the button and
-approves the code it shows the same way.
+approves the code it shows the same way. Once there is a passkey, codes are off: a new client connects only by signing in
+with it in the browser, and `approve` answers with an error. A machine with no browser uses the static token or
+`kedalio-core tokens create -policy cloud`.
 
 ### 3.7 Connect Claude Code on this computer
 
@@ -301,7 +303,7 @@ claude plugin install kedalio-server@kedalio --config server_url=https://kedalio
 Without it: `claude mcp add -s user --transport http kedalio https://kedalio.example.com/mcp`.
 
 `claude mcp list` then shows the server as `Needs authentication`. The person runs `/mcp` in Claude Code, picks
-`kedalio` and chooses Authenticate. The browser shows a code; the person approves it as in 3.6. It then shows `Connected`. No token is copied to this
+`kedalio` and chooses Authenticate. The browser shows a code, which the person approves as in 3.6, or, with a passkey, asks them to sign in with it. It then shows `Connected`. No token is copied to this
 computer: the plugin signs in with OAuth only.
 
 ### 3.8 claude.ai and the phone (optional)

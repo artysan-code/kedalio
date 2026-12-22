@@ -5,7 +5,7 @@ Kedalio speaks MCP two ways, and every client below uses one or both:
 - **Local (stdio).** The client starts `kedalio-core stdio` itself. No server, no port, no token; see
   [local.md](local.md) for the install.
 - **Remote (HTTPS).** The client reaches a running instance at `https://core.example.com/mcp`. It signs in with OAuth
-  (the instance must have `-public-url` set, and you approve the new client with a short code on the server; see
+  (the instance must have `-public-url` set, and you confirm the new client with your passkey or, with none, approve a short code on the server; see
   [claude-ai-connector.md](claude-ai-connector.md)) or sends the static bearer token (`KEDALIO_CORE_TOKEN`) as
   `Authorization: Bearer <token>`.
 

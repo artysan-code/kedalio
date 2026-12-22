@@ -7,20 +7,20 @@ goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept 
 
 ## The pieces
 
-| Folder          | What it is                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).             |
-| `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                     |
-| `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                  |
-| `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                   |
-| `core/identity` | OAuth for MCP clients (discovery, registration, token) and the approval of new clients by code (a passkey is optional). |
-| `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                             |
-| `core/db`       | SQLite (pure Go) encrypted at rest, migrations, consistent copies.                                                      |
-| `core/vault`    | The instance key, its recovery code and the database key; hides known secret values in answers.                         |
-| `core/offsite`  | Sends each backup copy to an S3-compatible store; `kedalio-restore` brings one back.                                    |
-| `protocol/`     | The arguments of the tools: the contract with the connector's clients.                                                  |
-| `plugin/`       | The Claude Code plugin's skills (`.claude-plugin/marketplace.json` lists two plugins, local and server).                |
-| `core/image/`   | The container image. `compose.yaml` runs it anywhere; `deploy/coolify/core.yaml` is one example for Coolify.            |
+| Folder          | What it is                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).                      |
+| `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                              |
+| `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                           |
+| `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                            |
+| `core/identity` | OAuth for MCP clients (discovery, registration, token) and the approval of new clients by code, or by passkey once there is one. |
+| `core/instance` | Opens the database, runs the migrations, wires the above, runs the backups.                                                      |
+| `core/db`       | SQLite (pure Go) encrypted at rest, migrations, consistent copies.                                                               |
+| `core/vault`    | The instance key, its recovery code and the database key; hides known secret values in answers.                                  |
+| `core/offsite`  | Sends each backup copy to an S3-compatible store; `kedalio-restore` brings one back.                                             |
+| `protocol/`     | The arguments of the tools: the contract with the connector's clients.                                                           |
+| `plugin/`       | The Claude Code plugin's skills (`.claude-plugin/marketplace.json` lists two plugins, local and server).                         |
+| `core/image/`   | The container image. `compose.yaml` runs it anywhere; `deploy/coolify/core.yaml` is one example for Coolify.                     |
 
 ## The plugin
 
@@ -146,7 +146,7 @@ A client reaches `/mcp` with a bearer token: the static `KEDALIO_CORE_TOKEN`, th
 authorization server: a client registers itself, sends the owner to `/oauth/authorize`, the page shows a short
 code, the owner approves it with `kedalio-core approve` (or, for a local client, the `clients_approve` tool), and the
 client trades its code at `/oauth/token`. A browser with a passkey session sees the consent page instead, and the passkey
-confirms that very connection (ADR 0008). A passkey is optional and made at `/setup` with an approval code. Pending approvals are rows in the `approvals`
+confirms that very connection (ADR 0008). A passkey is optional; the first is made at `/setup` with an approval code, and once there is one, codes approve nothing and another passkey needs a step-up (ADR 0013). Pending approvals are rows in the `approvals`
 table, which is how the command, a separate process, reaches the running core (ADR 0007). The pages are Go templates in
 `core/identity`; they need nothing else served. A passkey proves who the owner is; it does not unlock anything. A code does not prove who started the request: see SECURITY.md.
 

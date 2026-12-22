@@ -1,6 +1,6 @@
 # 0008 — Consent needs the passkey; clients get scopes; the calendar is a feed
 
-- Status: accepted
+- Status: accepted; [0013](0013-codes-approve-nothing-with-a-passkey.md) adds a second step-up, for adding a passkey
 - Date: 2026-12-04
 - Amends [0007](0007-approval-codes.md): "passkey sessions keep today's one-click consent" no longer holds. Builds on
   [0005](0005-memory-and-tasks.md); neither is rewritten.

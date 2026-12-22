@@ -60,7 +60,7 @@ Then run `/mcp`, pick `kedalio` and sign in. The claude.ai connector is for chat
    - **With a passkey** (the usual way): sign in with it, then agree on the consent page, which names the client and
      the access (`read`, `inbox` or `full`, [0008](adr/0008-access-scopes-and-step-up.md)); the passkey signs that very
      consent, and claude.ai is connected.
-   - **With no passkey**: the page shows a code. Approve it on the server with
+   - **With no passkey**: the page shows a code (with a passkey it never does). Approve it on the server with
      `docker compose exec core kedalio-core approve <code>`, after checking that the command shows kind `cloud: claude.ai`
      and the address you expect; the page then finishes on its own. A cloud client's code is approved only with that
      command, never from a chat. The code lives ten minutes: if claude.ai's window gives up before, add the connector
@@ -144,5 +144,5 @@ The exact requests are in [integrations.md](integrations.md).
 
 - Revoking is a command on the server, not a button in a page.
 - Cloud clients cannot read or write anything the policy does not list; there is no per-client setting.
-- Anyone may register a client (RFC 7591), but nothing is issued until the owner approves its code. A code can be relayed by someone who starts their own flow: approve only a code you started (see [SECURITY.md](../SECURITY.md)).
+- Anyone may register a client (RFC 7591), but nothing is issued until the owner confirms it with the passkey or, with none, approves its code. A code can be relayed by someone who starts their own flow: approve only a code you started (see [SECURITY.md](../SECURITY.md)).
 - ChatGPT uses the same path with its own callback; it is not covered by this page.

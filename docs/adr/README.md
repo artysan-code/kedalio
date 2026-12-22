@@ -6,5 +6,6 @@ The current ones are 0005 (what Kedalio is), [0006](0006-public-release.md) (pub
 [0007](0007-approval-codes.md) and [0008](0008-access-scopes-and-step-up.md) (signing in and scopes) and
 [0009](0009-a-memory-that-learns.md) (where it grows, and that it never acts) and
 [0010](0010-the-local-page.md) (the local page; withdrawn: the page was removed after 1.9.0) and
-[0011](0011-who-is-speaking.md) (two people on one account, not mixed up: the feature `people`) and
-[0012](0012-answers-from-a-model.md) (answers written by a model with the user's own key; withdrawn with the page, not built).
+[0011](0011-who-is-speaking.md) (two people on one account, not mixed up: the feature `people`),
+[0012](0012-answers-from-a-model.md) (answers written by a model with the user's own key; withdrawn with the page, not built) and
+[0013](0013-codes-approve-nothing-with-a-passkey.md) (with a passkey, approval codes are off).

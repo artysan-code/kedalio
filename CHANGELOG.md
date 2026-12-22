@@ -7,6 +7,15 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Fixed
+
+- Security: once you have a passkey, approval codes no longer connect clients or add passkeys; a new client connects only with the passkey.
+
+### Upgrading
+
+- If you have a passkey, `kedalio-core approve` and `clients_approve` no longer connect clients, and scripts using them get an error.
+- Connected clients keep working. Check `kedalio-core clients list` and `kedalio-core passkeys list` for anything you do not know.
+
 ## 1.13.0 (2026-12-22)
 
 In short: on a new memory, the first thing you tell one assistant is now found by the others.

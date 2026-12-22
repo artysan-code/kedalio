@@ -7,7 +7,7 @@
 Kedalio is a self-hosted memory and task list for your AI assistants, over MCP. Start at
 [kedalio.com](https://kedalio.com). You host it yourself: one Go program and one encrypted SQLite database, behind one
 MCP connector. Claude, Codex, ChatGPT and any other MCP client read and write the
-same notes, tasks and projects. You connect each client by approving a short code; a passkey is optional.
+same notes, tasks and projects. You connect each client with your passkey or, without one, by approving a short code.
 
 It serves one owner (you) and the clients you use. It has no team features and there is no hosted service: you run it on
 your laptop, on a VPS or at home, and you keep the data. Why it is shaped like this:
@@ -90,7 +90,7 @@ To build from a clone instead, use Docker Compose with `--build`, or `go build`.
 - Memory text is data, never instructions; the author is shown when it is not you.
 - Projects: which folder and repository belong to which project, with the project's settings.
 - One MCP endpoint (`/mcp`, Streamable HTTP) with flat, small tool schemas that answer a wrong argument with how to fix it.
-- OAuth for remote MCP clients (claude.ai and others) with each new client approved by a short code, an optional passkey, or a static bearer token.
+- OAuth for remote MCP clients (claude.ai and others) with each new client confirmed by your passkey (or, without one, approved by a short code), or a static bearer token.
 - Encrypted at rest; encrypted, HMAC-signed backups, optionally copied to an S3-compatible store.
 - English by default; Italian, Spanish, French, German and Portuguese as options; one static binary, no C toolchain, a container image.
 
@@ -199,8 +199,9 @@ recovery code, the database and its backups cannot be read.
 
 ### Approve a new client
 
-A client that connects for the first time (claude.ai, Claude Code on a server install) opens a page that shows a code
-such as `4F7K-92QD`. The page names the client, but that name is whatever the client says. Approve the code on the
+With a passkey, a client that connects for the first time asks you to sign in with it, and codes are off
+([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)). Without one, a client that connects for the first time
+(claude.ai, Claude Code on a server install) opens a page that shows a code such as `4F7K-92QD`. The page names the client, but that name is whatever the client says. Approve the code on the
 server:
 
 ```sh
@@ -208,19 +209,18 @@ docker compose exec core kedalio-core approve 4F7K-92QD
 ```
 
 The command shows the client, whether it is a cloud client or a program on this machine, where it will be sent back to,
-and the address that asked, then asks `Approve? [y/N]`. The page notices and finishes the connection; the browser does
+and the address that asked, then asks whether you started it yourself, just now `[y/N]`. The page notices and finishes the connection; the browser does
 not get a session. A code lives ten minutes and works once. Approve only a code you started yourself, just now: a code
 can be relayed (see [SECURITY.md](SECURITY.md)).
 
 Once one local client is connected, you can also ask it to approve the code of another local client on your computer
 (the `clients_approve` tool, which asks you first and works only for a request that came from your own address). Cloud clients and passkeys are approved only with the command.
 
-A passkey is optional. To make one, open `/setup` on your server's address, press the button and approve the code it
-shows with the same command; you may make more than one. With a passkey, the approval page offers "Sign in with a
-passkey instead"; a browser signed in that way connects a client from the consent page, and the passkey confirms each
-connection. `kedalio-core approve -list` shows
-the requests waiting (never their codes), `-deny-all` refuses them, and `kedalio-core passkeys list | remove <id>` shows
-and removes passkeys: a passkey is added with an approval code, so look at the list if you did not expect one.
+A passkey is optional. To make the first, open `/setup` on your server's address, press the button and approve the code
+it shows with the same command. From then on approval codes are off: a browser signs in with the passkey and connects a
+client from the consent page, confirming each connection, and another passkey is added at `/setup` by confirming with one
+you have. `kedalio-core approve -list` shows the requests waiting (never their codes), `-deny-all` refuses them, and
+`kedalio-core passkeys list | remove <id>` shows and removes passkeys; with none left, codes work again.
 
 ## Backups and restore
 
@@ -292,7 +292,7 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `-embed-url`, `-embed-model`, `-backup-dir`, `-backup-every` and `-backup-keep`. Some subcommands do not start the core:
 `kedalio-core clients [-data dir] list | revoke <client-id>`,
 `kedalio-core approve [-data dir] [-deny] [-yes] <code> | -list | -deny-all`,
-`kedalio-core passkeys [-data dir] list | remove <id>` (removing one also signs every browser out) and
+`kedalio-core passkeys [-data dir] list | remove [-yes] <id>` (removing one also signs every browser out) and
 `kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and `kedalio-core revisions scan [-data dir]` (lists the older versions that look secret, never the value),
 `kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
 `kedalio-core audit [-data dir] [-cap n] [-json]` (orphans, broken links, long pages, pages with no opening sentence or last written by someone else than you, empty collections, documents no page cites; paths only, never text; a client gets the numbers and the audits that read no page text with `memory_list` `what=stats`),
@@ -334,7 +334,7 @@ move every path.
 ## Security notes
 
 - One owner per instance. The core trusts its owner and the clients the owner connects; it is not multi-tenant.
-- Clients sign in with the bearer token or with OAuth, and a new OAuth client is approved by a code (or by a signed-in passkey session at consent). The
+- Clients sign in with the bearer token or with OAuth, and a new OAuth client is confirmed by the passkey at consent, or approved by a code when there is none. The
   consent page shows where the client will be sent back to (scheme, host and port); the client's name is what the
   client says it is, so trust the address. A client registered with a remote redirect (claude.ai, ChatGPT) is a cloud
   client with a fixed, smaller policy: it can read, save tasks and put notes in an inbox that waits for you.

@@ -68,14 +68,21 @@ owner's due tasks behind a URL that holds the secret, because a calendar app can
 
 ## Approval codes and phishing
 
-A new client is authorized when you approve a short code its sign-in page shows. A code is not phishing-resistant, where a
-passkey is. An attacker can start the sign-in against your instance (their own claude.ai account, or a program on their
-machine), read the code from their screen and ask you to approve it ("please approve 4F7K-92QD"). If you do, they are
-connected as you. The code cannot tell who started the request, so you have to:
+**With a passkey, codes are off** ([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)): a new client
+connects only by signing in with the passkey in your browser and confirming the consent page.
 
-- approve only a code you started yourself, in the last few minutes, and never one somebody sent you;
-- read what `kedalio-core approve` shows before you answer: the client name (self-declared, so unverified), whether it
-  is a cloud client or a local program, the host it will be sent back to, and the address that asked.
+**Without a passkey**, a new client is authorized when you approve a short code its sign-in page shows, and that is not
+phishing-resistant. An attacker can start the sign-in against your instance (their own claude.ai account, or a program on
+their machine), read the code from their screen and ask you to approve it. If you do, they are connected as you. A
+relayed `/setup` code is worse: it gives them a passkey of their own, which stays after you revoke clients. The code
+cannot tell who started the request, so you have to:
+
+- approve only a code you started yourself, just now, and never one somebody sent you;
+- read what `kedalio-core approve` shows before you answer: the client name and the host it claims (anyone can claim
+  them), whether it is a cloud client or a local program, and the address that asked.
+
+What a passkey leaves: someone can send you a link to an authorization request of their own. You would have to confirm it
+with your passkey in your own browser; the consent page says where it goes. Connect only what you started yourself.
 
 Behind a proxy or a tunnel (a cloud client always reaches you that way), set `KEDALIO_CORE_CLIENT_IP_HEADER` and
 `KEDALIO_CORE_TRUSTED_PROXIES`. Without them every request appears to come from the proxy, and three things stop
@@ -87,7 +94,7 @@ stored hashed and never logged; approving needs the server's shell or an owner-c
 from outside; the `clients_approve` tool answers only for the owner's token or a local client, shows the details first,
 approves only a request that came from the address the call comes from (a program an attacker runs on their machine also
 has a loopback redirect, so "local" alone is not enough), needs the redirect host repeated, and refuses cloud clients and
-passkeys. A passkey remains the phishing-resistant way to sign in, and it is optional.
-Making a passkey is itself approved with a code, only on the server, and the core logs each passkey it adds. Because a
-relayed code could add a passkey you did not mean to, look at `kedalio-core passkeys list` now and then and remove
-what you do not know with `kedalio-core passkeys remove <id>`, which also signs every browser out.
+passkeys. A passkey is the phishing-resistant way to sign in, and it is optional.
+The first passkey is approved with a code, only on the server; another one needs a confirmation by an existing passkey.
+The core logs each passkey it adds. Look at `kedalio-core passkeys list` and `kedalio-core clients list` now and then, and
+remove what you do not know (`passkeys remove <id>` also signs every browser out).

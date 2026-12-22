@@ -76,7 +76,9 @@ and projects the skills cite and writes nothing until run again with `-yes`; sho
 
 ## Approve a new client
 
-A new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read
+With a passkey there is nothing to approve from here: a new client connects only by signing in with it in its browser,
+and `clients_approve` and the server command refuse every code. Say so, and that a code somebody else sent the user is that
+person trying to get in. With no passkey, a new local client (a second Claude Code on this computer) signs in by showing a code in the browser. The user may read
 it to you and ask you to approve it: call `clients_approve` with only the `code`. It answers who is asking (client, kind,
 host) and approves nothing. Show the user those details and ask. Only after the user says yes in this conversation, call
 it again with the same `code`, `confirm` true and the same `host`, so that the host shows in the user's permission prompt.
