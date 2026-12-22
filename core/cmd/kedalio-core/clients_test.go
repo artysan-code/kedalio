@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,154 +110,8 @@ func TestClientsRefusesAFolderWithAKeyButNoDatabase(t *testing.T) {
 	}
 }
 
-// pendingApproval registers a client and starts an approval for it on the database of a data folder, as the sign-in
-// page does, and returns the code.
-func pendingApproval(t *testing.T, dir, name, redirect string) (code string, a *identity.Auth) {
-	t.Helper()
-	d, err := openData(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { d.Close() })
-	ctx := context.Background()
-	if err := identity.Migrate(ctx, d); err != nil {
-		t.Fatal(err)
-	}
-	a = identity.NewAuth(d, "https://core.example.com")
-	r, err := a.Register(ctx, map[string]any{"client_name": name, "redirect_uris": []any{redirect}})
-	if err != nil || r.Status != 201 {
-		t.Fatalf("register: %v %v", r, err)
-	}
-	code, _, _, err = a.StartApproval(ctx, "oauth", url.Values{"client_id": {r.JSON["client_id"].(string)}, "redirect_uri": {redirect},
-		"response_type": {"code"}, "code_challenge": {strings.Repeat("a", 43)}, "code_challenge_method": {"S256"}}, "203.0.113.7", "Firefox/1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return code, a
-}
-
-// CI runs the tests as root, which approve refuses: the tests run as an ordinary user unless one says otherwise.
+// CI runs the tests as root, which pair refuses: the tests run as an ordinary user unless one says otherwise.
 func init() { geteuid = func() int { return 1000 } }
-
-func approveWith(dir string, in string, tty bool, args ...string) (string, error) {
-	var out bytes.Buffer
-	err := runApprove(context.Background(), append([]string{"-data", dir}, args...), strings.NewReader(in), &out, tty)
-	return out.String(), err
-}
-
-func TestApproveShowsTheRequestAsksAndApprovesOnYes(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, a := pendingApproval(t, dir, "Evil"+string(rune(27))+"[2J Claude", "https://claude.ai/api/mcp/auth_callback")
-
-	// anything but yes leaves it pending
-	got, err := approveWith(dir, "n\n", true, strings.ToLower(code))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"cloud: claude.ai", "203.0.113.7", "Firefox/1", "self-declared",
-		"Claims to be: claude.ai (not proof, anyone can claim it)",
-		"Whoever has that page open gets in, wherever they are. Did you start this yourself, just now? [y/N]"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("the request is shown without %q:\n%s", want, got)
-		}
-	}
-	if strings.ContainsAny(got, "\x1b\r") || strings.Contains(got, code) {
-		t.Errorf("a control character or the code reached the output:\n%q", got)
-	}
-	if v, _ := a.ShowApproval(context.Background(), code); v.State != "pending" {
-		t.Fatalf("a no approved it: %v", v.State)
-	}
-
-	got, err = approveWith(dir, "y\n", true, code)
-	if err != nil || !strings.Contains(got, "approved") || strings.Contains(got, code) {
-		t.Fatalf("yes: %q %v", got, err)
-	}
-	if v, _ := a.ShowApproval(context.Background(), code); v.State != "approved" {
-		t.Errorf("state after yes: %v", v.State)
-	}
-	// once: the code is of no use again
-	if _, err := approveWith(dir, "y\n", true, code); err == nil || !strings.Contains(err.Error(), "no such approval") {
-		t.Errorf("second approval: %v", err)
-	}
-}
-
-func TestApproveWithoutATerminalNeedsYesAndDenyNeedsNoConfirmation(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, a := pendingApproval(t, dir, "Claude Code", "http://127.0.0.1:5000/cb")
-	if _, err := approveWith(dir, "y\n", false, code); err == nil || !strings.Contains(err.Error(), "terminal") {
-		t.Errorf("no terminal and no -yes: %v", err)
-	}
-	if v, _ := a.ShowApproval(context.Background(), code); v.State != "pending" {
-		t.Fatal("approved with no terminal and no -yes")
-	}
-	if _, err := approveWith(dir, "", false, "-yes", code); err != nil {
-		t.Fatal(err)
-	}
-	if v, _ := a.ShowApproval(context.Background(), code); v.State != "approved" {
-		t.Error("-yes did not approve")
-	}
-	code2, a2 := pendingApproval(t, dir, "Other", "http://127.0.0.1:5000/cb")
-	if out, err := approveWith(dir, "", false, "-deny", code2); err != nil || !strings.Contains(out, "denied") {
-		t.Fatalf("deny: %q %v", out, err)
-	}
-	if _, err := a2.Decide(context.Background(), code2, true, "x"); err == nil {
-		t.Error("a denied code was approved afterwards")
-	}
-}
-
-func TestApproveRefusesUnknownCodesBadUsageAndRoot(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	seedClients(t, dir)
-	for _, c := range []struct{ arg, want string }{{"AAAA-AAAA", "no such approval"}, {"0000-0000", "not an approval code"}} {
-		if _, err := approveWith(dir, "y\n", true, c.arg); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s: %v", c.arg, err)
-		}
-	}
-	for _, args := range [][]string{{}, {"A", "B"}} {
-		if _, err := approveWith(dir, "", true, args...); err == nil || !strings.Contains(err.Error(), "usage") {
-			t.Errorf("%v: %v", args, err)
-		}
-	}
-	was := geteuid
-	geteuid = func() int { return 0 }
-	defer func() { geteuid = was }()
-	if _, err := approveWith(dir, "y\n", true, "AAAA-AAAA"); err == nil || !strings.Contains(err.Error(), "root") {
-		t.Errorf("as root: %v", err)
-	}
-}
-
-func TestApproveListShowsWaitingRequestsWithoutTheirCodesAndDenyAllRefusesThem(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, a := pendingApproval(t, dir, "Claude Code", "http://127.0.0.1:5000/cb")
-	out, err := approveWith(dir, "", false, "-list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"ID", "Claude Code", "local program", "127.0.0.1", "203.0.113.7"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("the list lacks %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, code) || strings.Contains(out, strings.ReplaceAll(code, "-", "")) {
-		t.Errorf("the list shows the code:\n%s", out)
-	}
-	if out, err := approveWith(dir, "", false, "-deny-all"); err != nil || !strings.Contains(out, "denied 1") {
-		t.Fatalf("deny-all: %q %v", out, err)
-	}
-	if _, err := a.Decide(context.Background(), code, true, "x"); err == nil {
-		t.Error("a code approved after deny-all")
-	}
-	if out, _ := approveWith(dir, "", false, "-list"); !strings.Contains(out, "no waiting") {
-		t.Errorf("empty list: %q", out)
-	}
-	if _, err := approveWith(dir, "", false, "-list", "AAAA-AAAA"); err == nil {
-		t.Error("-list took a code")
-	}
-}
 
 func TestPasskeysListShowsThemAndRemoveTakesOneAwayAndSignsEveryoneOut(t *testing.T) {
 	dir := t.TempDir()
@@ -321,31 +174,6 @@ func addPasskeyRow(t *testing.T, dir, id string) {
 	defer d.Close()
 	if _, err := d.Exec(`insert into passkeys (id, name, public_key, created) values (?, 'phone', 'pk', '2026-12-01T10:00:00Z')`, id); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestApproveRefusesOnceThereIsAPasskeyAndStillDenies(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, a := pendingApproval(t, dir, "Claude", "https://claude.ai/api/mcp/auth_callback")
-	addPasskeyRow(t, dir, "credential-id-one-aaaaaaaa")
-	for _, args := range [][]string{{code}, {"-yes", code}} {
-		got, err := approveWith(dir, "y\n", true, args...)
-		if err == nil || !strings.Contains(err.Error(), "This Kedalio has a passkey") ||
-			!strings.Contains(err.Error(), "they are trying to get in") || !strings.Contains(err.Error(), "docs/troubleshooting.md") {
-			t.Errorf("%v: %q %v", args[:len(args)-1], got, err)
-		}
-		if strings.Contains(got, "[y/N]") {
-			t.Errorf("asked before refusing: %q", got)
-		}
-	}
-	if v, _ := a.ShowApproval(context.Background(), code); v.State != "pending" {
-		t.Fatalf("state: %v", v.State)
-	}
-	for _, args := range [][]string{{"-list"}, {"-deny", code}, {"-deny-all"}} {
-		if got, err := approveWith(dir, "", false, args...); err != nil {
-			t.Errorf("%v: %q %v", args[0], got, err)
-		}
 	}
 }
 

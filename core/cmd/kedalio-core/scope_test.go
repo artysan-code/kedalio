@@ -7,44 +7,6 @@ import (
 	"testing"
 )
 
-func TestApproveWithAScopeNarrowsTheClientAndTheListShowsIt(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, a := pendingApproval(t, dir, "Claude Code", "http://127.0.0.1:43210/callback")
-	ctx := context.Background()
-
-	if _, err := approveWith(dir, "", false, "-yes", "-scope", "root", code); err == nil || !strings.Contains(err.Error(), "read, inbox or full") {
-		t.Fatalf("an unknown scope: %v", err)
-	}
-	if v, _ := a.ShowApproval(ctx, code); v.State != "pending" {
-		t.Fatalf("a refused scope decided the request: %v", v.State)
-	}
-	out, err := approveWith(dir, "", false, "-yes", "-scope", "inbox", code)
-	if err != nil || !strings.Contains(out, "scope inbox") {
-		t.Fatalf("approve: %q %v", out, err)
-	}
-	var list bytes.Buffer
-	if err := runClients(ctx, []string{"-data", dir, "list"}, &list); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(list.String(), "SCOPE") || !strings.Contains(list.String(), "inbox") {
-		t.Errorf("the list does not show the scope:\n%s", list.String())
-	}
-}
-
-func TestApproveWithoutAScopeIsFullAsBefore(t *testing.T) {
-	dir := t.TempDir()
-	started(t, testOptions(dir))
-	code, _ := pendingApproval(t, dir, "Claude Code", "http://127.0.0.1:43210/callback")
-	if out, err := approveWith(dir, "", false, "-yes", code); err != nil || !strings.Contains(out, "scope full") {
-		t.Fatalf("approve: %q %v", out, err)
-	}
-	var list bytes.Buffer
-	if err := runClients(context.Background(), []string{"-data", dir, "list"}, &list); err != nil || !strings.Contains(list.String(), "full") {
-		t.Errorf("the list: %v\n%s", err, list.String())
-	}
-}
-
 func TestClientsScopeChangesAClientAndRefusesWhatIsNotAScope(t *testing.T) {
 	dir := t.TempDir()
 	started(t, testOptions(dir))

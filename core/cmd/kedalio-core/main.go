@@ -10,8 +10,8 @@
 //
 // `kedalio-core clients [-data dir] list | revoke <client-id> | scope <client-id> read|inbox|full` lists the OAuth clients
 // that were given access, takes one away (all its tokens, and the client itself) or changes how much of the connector it
-// may use; it reads the same data folder and environment. `kedalio-core approve -scope read|inbox|full <code>` approves
-// a new client with that scope (default full).
+// may use; it reads the same data folder and environment. `kedalio-core pair [-scope read|inbox|full] [-passkey]` prints
+// the code the owner types in the page their app opened (or at /setup), in a terminal only.
 //
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.
@@ -130,15 +130,23 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core approve <code>` approves a new client's sign-in code and does not start the core
-	if len(os.Args) > 1 && os.Args[1] == "approve" {
-		st, _ := os.Stdin.Stat()
+	// `kedalio-core pair` prints the code that connects an app or makes the first passkey, and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "pair" {
+		st, _ := os.Stdout.Stat()
 		tty := st != nil && st.Mode()&os.ModeCharDevice != 0
-		if err := runApprove(context.Background(), os.Args[2:], os.Stdin, os.Stdout, tty); err != nil {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runPair(ctx, os.Args[2:], os.Stdout, tty)
+		stop()
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
 		return
+	}
+	// `kedalio-core approve` is gone: it says so, whatever follows it, and approves nothing
+	if len(os.Args) > 1 && os.Args[1] == "approve" {
+		fmt.Fprintln(os.Stderr, "kedalio-core:", runApprove(os.Args[2:]))
+		os.Exit(1)
 	}
 	// `kedalio-core revisions redact …` takes secrets out of stored revisions in place and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "revisions" {

@@ -14,8 +14,8 @@ import (
 )
 
 // runPasskeys is `kedalio-core passkeys [-data dir] list | remove [-yes] <id>`: the owner's way to see the passkeys of an
-// instance and take one away (the first passkey is made at /setup with an approval code, so one the owner did not mean to
-// approve must be findable). Removing one also signs every browser out; removing the last one brings approval codes back
+// instance and take one away (the first passkey is made at /setup with a pair code, so one the owner did not mean to
+// make must be findable). Removing one also signs every browser out; removing the last one brings pair codes back
 // (ADR 0013), so it asks first, or takes -yes. No key material is printed.
 func runPasskeys(ctx context.Context, args []string, in io.Reader, out io.Writer, tty bool) error {
 	fs := flag.NewFlagSet("passkeys", flag.ContinueOnError)
@@ -60,7 +60,7 @@ func runPasskeys(ctx context.Context, args []string, in io.Reader, out io.Writer
 				if !tty {
 					return errors.New("this is the last passkey: run it in a terminal to be asked, or add -yes")
 				}
-				fmt.Fprint(out, "This is the last passkey. Without it, new clients are approved with a code again, which is easier to abuse. Remove it? [y/N] ")
+				fmt.Fprint(out, "This is the last passkey. Without it, new clients connect with a code again, which is easier to abuse. Remove it? [y/N] ")
 				line, _ := bufio.NewReader(in).ReadString('\n')
 				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 					fmt.Fprintln(out, "\nnot removed")
