@@ -58,12 +58,12 @@ func (w *terminal) String() string {
 
 var printedCode = regexp.MustCompile(`Code: ([2-9A-Z]{4}-[2-9A-Z]{4}) `)
 
+// once for the whole package, before any test: two `pair` that wait at the same time read it
+func init() { pairPoll = 5 * time.Millisecond }
+
 // startPair runs `pair` until it has printed its code, and returns the code and how it ends.
 func startPair(t *testing.T, ctx context.Context, dir string, args ...string) (string, *terminal, chan error) {
 	t.Helper()
-	was := pairPoll
-	pairPoll = 5 * time.Millisecond
-	t.Cleanup(func() { pairPoll = was })
 	out, done := &terminal{}, make(chan error, 1)
 	go func() { done <- runPair(ctx, append([]string{"-data", dir}, args...), out, true) }()
 	for range 500 {
