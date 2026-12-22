@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.13.0 (2026-12-22)
+
 In short: on a new memory, the first thing you tell one assistant is now found by the others.
 
 ### New
