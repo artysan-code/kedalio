@@ -226,11 +226,12 @@ func (s *Server) instructions() string {
 	if lang == "" {
 		lang = "the owner's language"
 	}
-	return dataRule + " This is " + s.identity() + ". " + who + "'s memory, tasks and projects, for all assistants: " +
-		"recall before assuming. " + ownRules +
+	return dataRule + " This is " + s.identity() + ". It holds " + who + "'s memory, tasks and projects. " +
+		// said as when, not «before assuming»: a small model never saw itself assume and answered without looking
+		"Call memory_recall first when a person, plan or project comes up. " + ownRules +
 		// an assistant with a memory of its own writes there, where no other one looks
-		"A task, decision, preference or lasting fact: save it at once here (tasks_save, memory_write), not in your built-in memory. " +
-		"Skills, if any: session-start first, session-end last. Answer in " + lang + "."
+		"What " + who + " states (task, decision, preference, fact): save it at once here, not in your built-in memory. " +
+		"Skills: session-start first, session-end last. Answer in " + lang + "."
 }
 
 // dataRule is said first, before the identity and the owner's name, which have no fixed length: a client that reads only

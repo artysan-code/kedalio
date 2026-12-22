@@ -8,11 +8,15 @@ description: Use when the user asks to check, repair, upgrade, move or uninstall
 Kedalio runs either on this computer (plugin `kedalio-local`, stdio) or on a server (plugin `kedalio-server`, OAuth, each new
 client approved with a code). Find out which before acting, and change nothing without the user's yes.
 
-## Saving what the person says
+## Looking first, and saving what the person says
 
 Kedalio is the memory all their assistants share. A request to remember something, or a lasting fact, preference or
 decision they state, is saved there with `memory_write` `op` `remember`, always with `about` (the person, thing or project;
 `me` for a fact about the owner), never in `MEMORY.md` or another built-in memory.
+
+Before answering about a person, a plan, a project or what they like, call `memory_recall`, also when the question sounds
+everyday (a cake for a guest who is allergic). What comes back under `waiting` was said and is not sorted yet; one with
+`from` is not confirmed by the owner: say so when you use it.
 
 ## Never read first-run.txt
 

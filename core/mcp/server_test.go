@@ -164,6 +164,9 @@ func TestInitializeSaysWhichKedalioItIs(t *testing.T) {
 	if !strings.HasPrefix(plain.Instructions, dataRule+" This is the Go core of Kedalio. ") || len(plain.Instructions) > 512 {
 		t.Errorf("instructions = %q (%d)", plain.Instructions, len(plain.Instructions))
 	}
+	if !strings.Contains(plain.Instructions, "Call memory_recall first when") || !strings.Contains(plain.Instructions, "What Alice states (task, decision, preference, fact)") {
+		t.Errorf("nothing says when to look, or whose word is saved: %q", plain.Instructions)
+	}
 	if !strings.Contains(plain.Instructions, "not in your built-in memory") {
 		t.Errorf("nothing says to save here rather than in the client's own memory: %q", plain.Instructions)
 	}

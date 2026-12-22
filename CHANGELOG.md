@@ -14,6 +14,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Improved
 
 - Assistants are told to save lasting facts in Kedalio, shared by all of them, rather than in their own built-in memory.
+- Assistants are told when to look: before answering about a person, a plan or a project.
 
 ### Fixed
 
