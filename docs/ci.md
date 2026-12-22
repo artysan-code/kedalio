@@ -83,6 +83,8 @@ line under `## Unreleased` in the right subsection; `scripts/release.ts` dates t
 - Environments: `development` (used by `deploy.yml`; deployment branches `development` only; the Coolify secrets above) and
   `release` (used by the job of `release.yml` that publishes the GitHub Release; deployment refs: tags `v*` only).
   `image.yml` uses none.
+- Before a release, by hand, never in CI: `scripts/first-minute.ts --core <kedalio-core>` checks with a real `claude` that
+  what one assistant is told on a new memory a second one finds (it spends model calls; its header has the permissions).
 - Release: one command, run locally by the owner (or on the owner's go) from a clean checkout of `development`:
   `deno run -A scripts/cut.ts X.Y.Z`, `--dry-run` first. It refuses unless the branch is `development`, the tree is clean, HEAD
   is `origin/development`, HEAD's `ci` run is green (`scripts/ci-green.sh`), the tag is free, X.Y.Z is greater than the last release

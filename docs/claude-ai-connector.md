@@ -82,6 +82,9 @@ refuses every other tool even when a client calls it by name.
 Every inbox entry carries `why: cloud: from <client>, waits for the owner`. The nightly upkeep never files these:
 `session_start` reports them apart as `inbox.from_cloud`, and the owner places them from a local session.
 
+Until then the other assistants still find them: a `memory_recall` whose question matches an entry returns it under
+`waiting`, with `from` naming the client, so that it is read as said but not confirmed by the owner.
+
 ## Cost
 
 The cloud `tools/list` is about 9.6 KB for 10 tools (budget 9990 bytes, pinned by `TestCloudToolsListStaysLight` in

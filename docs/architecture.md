@@ -39,6 +39,20 @@ and a wrong argument is answered as `{errors: [{field, problem, fix}]}`. The who
 another. `memory_recall` takes a `budget` of up to 12000 so that no client gets an error, and answers with at most 4000
 tokens. `memory_read` with `authors` works out who wrote each line of a page, and when, from the revisions already kept (the last 200).
 
+## The first fact, and what waits
+
+`remember` with `about` naming the owner writes to the owner's page. With none yet it makes one in their area, titled
+in the language of the installation («About me», `me/about-me.md`; «Chi sono», `io/chi-sono.md`), and a page named after
+the owner that is made later wins over it. The upkeep never makes or writes it, and a cloud client's fact still waits
+in the inbox.
+
+The inbox is never a page of a `memory_recall` pack. The entries that match the question are answered apart, in
+`waiting`: at most three `{day, text, from}`, the text cut at about 300 characters, `from` only for what a cloud client
+or an ingest token left, which the owner has not confirmed (`core/mcp/recall_waiting.go`). Beside pages an entry must
+hold half of the question's content words, alone one is enough; best match first, then newest. An answer with nothing
+else and no match says how many entries wait. A question that `waiting` answers is not counted as unanswered. `search`
+and `as_of` have no `waiting`.
+
 ## Skills
 
 What an assistant learns while working and holds anywhere lives in the `skills` area (`competenze` in an Italian memory),
