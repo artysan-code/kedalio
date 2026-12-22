@@ -2,46 +2,83 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
+	"strings"
 )
 
-// A passkey is made at /setup with an approval code (ADR 0007): the page starts an approval of purpose passkey, the owner
-// approves it with `kedalio-core approve` (never from a client), the poll then returns the creation options, and the
-// registration is accepted here. It is optional, and there may be more than one.
+// The first passkey is made at /setup with an approval code (ADR 0007): the page starts an approval of purpose passkey,
+// the owner approves it with `kedalio-core approve` (never from a client), the poll then returns the creation options, and
+// the registration is accepted here. Another one is made only by confirming with an existing passkey (ADR 0013): addStart
+// writes the same approval, already approved. A passkey is optional, and there may be more than one.
 
 // errNoPasskeyApproval is every way the approval for a passkey can be of no use.
 var errNoPasskeyApproval = errors.New("the approval is not valid: get a new code on the setup page and approve it on the server")
 
-// spendApproval makes an approved approval of the purpose done, once: false when it is not approved, is of another
-// purpose, expired, or already spent.
-func (a *Auth) spendApproval(ctx context.Context, waiter, purpose string) (bool, error) {
-	res, err := a.db.ExecContext(ctx,
-		"update approvals set state = 'done' where waiter = ? and purpose = ? and state = 'approved' and expires > ?",
-		hash(waiter), purpose, a.now().UnixMilli())
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+// stepUpBy starts decided_by of an approval a passkey confirmed, followed by that passkey's id.
+const stepUpBy = "step-up:"
+
+// addStart is the step-up to add a passkey: only if the assertion of an existing passkey holds, an approved approval of
+// purpose passkey is written, in the same transaction, and its waiter returned.
+func (i *Identity) addStart(ctx context.Context, sid, nonce string, assertion Assertion) (waiter string, err error) {
+	waiter = randomToken(32)
+	act := StepUp{Action: ActionAddPasskey, Session: sid, Nonce: nonce}
+	err = i.Passkeys.ApplyStepUp(ctx, act, assertion, func(tx *sql.Tx) error {
+		now := i.Auth.now()
+		// no code leads to this row: its hash is of a value nobody is given
+		_, err := tx.ExecContext(ctx,
+			`insert into approvals (hash, waiter, purpose, created, expires, state, decided_by, decided)
+			 values (?, ?, ?, ?, ?, 'approved', ?, ?)`,
+			hash(randomToken(32)), hash(waiter), PurposePasskey, now.UnixMilli(), now.Add(challengeTTL).UnixMilli(),
+			stepUpBy+assertion.Credential, now.UnixMilli())
+		return err
+	})
+	return waiter, err
 }
 
 // passkeyAccept keeps a passkey the owner approved. The registration is checked before the approval is spent, so a bad
-// one does not cost the owner the approval, and the approval is spent in one conditional update, so two registrations
-// cannot both win.
+// one does not cost the owner the approval. Spending it, deciding whether it still counts and keeping the key are one
+// transaction, so two registrations cannot both win: an approval by code makes only the first passkey, and one confirmed
+// by a passkey holds only while that passkey is there.
 func (i *Identity) passkeyAccept(ctx context.Context, waiter string, reg Registration, label string) error {
 	cred, err := i.Passkeys.Check(ctx, reg)
 	if err != nil {
 		return err
 	}
-	ok, err := i.Auth.spendApproval(ctx, waiter, PurposePasskey)
+	tx, err := i.Auth.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if !ok {
+	defer tx.Rollback()
+	var by string
+	err = tx.QueryRowContext(ctx,
+		`update approvals set state = 'done' where waiter = ? and purpose = ? and state = 'approved' and expires > ?
+		 returning coalesce(decided_by, '')`,
+		hash(waiter), PurposePasskey, i.Auth.now().UnixMilli()).Scan(&by)
+	if errors.Is(err, sql.ErrNoRows) {
 		return errNoPasskeyApproval
 	}
-	if err := i.Passkeys.Add(ctx, cred, label); err != nil {
+	if err != nil {
+		return err
+	}
+	if id, ok := strings.CutPrefix(by, stepUpBy); ok {
+		var there bool
+		if err := tx.QueryRowContext(ctx, "select exists(select 1 from passkeys where id = ?)", id).Scan(&there); err != nil {
+			return err
+		}
+		if !there {
+			return errNoPasskeyApproval
+		}
+	} else if has, err := hasPasskey(ctx, tx); err != nil {
+		return err
+	} else if has {
+		return ErrPasskeyOnly
+	}
+	if err := i.Passkeys.add(ctx, tx, cred, label); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	// the owner's record that one was made, since a relayed code could have made one they did not mean to (no secret in it)

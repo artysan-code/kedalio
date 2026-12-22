@@ -137,6 +137,10 @@ func (p *Passkeys) Check(ctx context.Context, reg Registration) (Credential, err
 
 // Add keeps a checked credential.
 func (p *Passkeys) Add(ctx context.Context, cred Credential, name string) error {
+	return p.add(ctx, p.db, cred, name)
+}
+
+func (p *Passkeys) add(ctx context.Context, q execer, cred Credential, name string) error {
 	name = strings.TrimSpace(name)
 	if r := []rune(name); len(r) > 60 {
 		name = string(r[:60])
@@ -144,7 +148,7 @@ func (p *Passkeys) Add(ctx context.Context, cred Credential, name string) error 
 	if name == "" {
 		name = "passkey"
 	}
-	_, err := p.db.ExecContext(ctx, "insert into passkeys (id, name, public_key, created) values (?, ?, ?, ?)",
+	_, err := q.ExecContext(ctx, "insert into passkeys (id, name, public_key, created) values (?, ?, ?, ?)",
 		cred.ID, name, cred.PublicKey, p.now().UTC().Format(time.RFC3339))
 	return err
 }

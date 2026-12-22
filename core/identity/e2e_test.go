@@ -229,7 +229,7 @@ func TestAnMCPClientConnectsThroughOAuthWithAPasskey(t *testing.T) {
 	// 5. the first passkey, then sign out and in again with it
 	r.setupPasskey(t)
 	r.postJSON(t, r.owner, "/api/auth/sign-out", nil)
-	if res := r.do(t, r.owner, "GET", "/oauth/authorize?"+q.Encode(), nil); !strings.Contains(string(readBodyOf(res)), `data-view="approval"`) {
+	if res := r.do(t, r.owner, "GET", "/oauth/authorize?"+q.Encode(), nil); !strings.Contains(string(readBodyOf(res)), `data-view="passkey-only"`) {
 		t.Fatalf("signed out again, authorize = %d", res.StatusCode)
 	}
 	r.signIn(t)

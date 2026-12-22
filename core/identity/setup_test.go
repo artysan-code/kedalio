@@ -76,19 +76,6 @@ func TestAPasskeyIsMadeOnlyAfterAnApprovalAndTheApprovalIsSpent(t *testing.T) {
 	}
 }
 
-func TestASecondPasskeyNeedsItsOwnApproval(t *testing.T) {
-	i := testIdentity(t)
-	for n := 0; n < 2; n++ {
-		w, opts := approvedPasskey(t, i)
-		if err := i.passkeyAccept(ctx, w, newAuthenticator().register(opts["challenge"].(string), regOver{}), "p"); err != nil {
-			t.Fatalf("passkey %d: %v", n+1, err)
-		}
-	}
-	if n, _ := i.Passkeys.Count(ctx); n != 2 {
-		t.Errorf("%d passkeys", n)
-	}
-}
-
 func TestTwoRegistrationsWithTheSameApprovalCannotBothWin(t *testing.T) {
 	i := testIdentity(t)
 	waiter, _ := approvedPasskey(t, i)
@@ -145,10 +132,9 @@ func TestTheSetupPageStartsNothingByItself(t *testing.T) {
 func TestPasskeysAreListedAndRemovedByIdPrefixAndRemovingOneEndsTheSessions(t *testing.T) {
 	i := testIdentity(t)
 	var ids []string
-	for n := 0; n < 2; n++ {
-		w, opts := approvedPasskey(t, i)
+	for _, name := range []string{"laptopa", "laptopb"} {
 		a := newAuthenticator()
-		if err := i.passkeyAccept(ctx, w, a.register(opts["challenge"].(string), regOver{}), "laptop"+string(rune('a'+n))); err != nil {
+		if err := i.Passkeys.Add(ctx, Credential{ID: a.id(), PublicKey: a.publicKey()}, name); err != nil {
 			t.Fatal(err)
 		}
 	}

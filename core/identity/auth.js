@@ -68,9 +68,7 @@
         resource: v("resource"),
         state: v("state"),
       });
-      const cred = await navigator.credentials.get({
-        publicKey: { ...options, challenge: unb64u(options.challenge), allowCredentials: [] },
-      });
+      const assertion = await confirmWith(options);
       const add = (name, value) => {
         const el = document.createElement("input");
         el.type = "hidden";
@@ -82,12 +80,7 @@
       add("step_up_nonce", nonce);
       add(
         "step_up_assertion",
-        JSON.stringify({
-          credential: b64u(cred.rawId),
-          authenticatorData: b64u(cred.response.authenticatorData),
-          clientDataJSON: b64u(cred.response.clientDataJSON),
-          signature: b64u(cred.response.signature),
-        }),
+        JSON.stringify(assertion),
       );
       form.submit();
     });
@@ -104,6 +97,48 @@
         await post("/api/access/lower", { client_id: el.dataset.id, scope: el.dataset.scope });
       } else return;
       location.reload();
+    });
+  }
+  // makePasskey makes one with the server's options, for an approval the server holds under waiter.
+  const makePasskey = async (waiter, o) => {
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        ...o,
+        challenge: unb64u(o.challenge),
+        user: { ...o.user, id: unb64u(o.user.id) },
+        excludeCredentials: o.excludeCredentials.map((c) => ({ ...c, id: unb64u(c.id) })),
+      },
+    });
+    await post("/api/auth/approval/passkey", {
+      waiter,
+      label: navigator.platform || "passkey",
+      registration: {
+        id: b64u(cred.rawId),
+        response: {
+          attestationObject: b64u(cred.response.attestationObject),
+          clientDataJSON: b64u(cred.response.clientDataJSON),
+        },
+      },
+    });
+    done("");
+  };
+  // confirm has a passkey sign the challenge of a step-up, and is what the server checks.
+  const confirmWith = async (options) => {
+    const cred = await navigator.credentials.get({
+      publicKey: { ...options, challenge: unb64u(options.challenge), allowCredentials: [] },
+    });
+    return {
+      credential: b64u(cred.rawId),
+      authenticatorData: b64u(cred.response.authenticatorData),
+      clientDataJSON: b64u(cred.response.clientDataJSON),
+      signature: b64u(cred.response.signature),
+    };
+  };
+  if (D.view === "setup-add") {
+    $("add").onclick = guard(async () => {
+      const { options, nonce } = await post("/api/auth/step-up/options", { action: "add-passkey" });
+      const made = await post("/api/auth/passkey/add", { nonce, assertion: await confirmWith(options) });
+      await makePasskey(made.waiter, made.options);
     });
   }
   const show = (id, on) => $(id).classList.toggle("hidden", !on);
@@ -197,27 +232,7 @@
   if (D.view === "setup") {
     const begin = approval(() => ({ purpose: "passkey" }), async (r, waiter) => {
       if (r.state !== "approved" || !r.options) return false;
-      const o = r.options;
-      const cred = await navigator.credentials.create({
-        publicKey: {
-          ...o,
-          challenge: unb64u(o.challenge),
-          user: { ...o.user, id: unb64u(o.user.id) },
-          excludeCredentials: o.excludeCredentials.map((c) => ({ ...c, id: unb64u(c.id) })),
-        },
-      });
-      await post("/api/auth/approval/passkey", {
-        waiter,
-        label: navigator.platform || "passkey",
-        registration: {
-          id: b64u(cred.rawId),
-          response: {
-            attestationObject: b64u(cred.response.attestationObject),
-            clientDataJSON: b64u(cred.response.clientDataJSON),
-          },
-        },
-      });
-      done("");
+      await makePasskey(waiter, r.options);
       return true;
     });
     $("create").onclick = () => {

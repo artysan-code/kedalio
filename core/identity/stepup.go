@@ -17,7 +17,10 @@ import (
 const stepUpTTL = 60 * time.Second
 
 // Step-up actions: what the assertion is for. A new one is a new constant, never a client-chosen string.
-const ActionConsent = "oauth-consent"
+const (
+	ActionConsent    = "oauth-consent"
+	ActionAddPasskey = "add-passkey"
+)
 
 // purposeStepUp starts the purpose of a step-up challenge; a sign-in or registration challenge never matches it, as the
 // purpose is compared exactly.

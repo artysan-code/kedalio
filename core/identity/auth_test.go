@@ -315,7 +315,7 @@ func TestRedirectMismatchLogIsTruncatedAndRateLimited(t *testing.T) {
 }
 
 func TestApprovalPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameters(t *testing.T) {
-	p := approvalPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}}, "")
+	p := approvalPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}})
 	if strings.Contains(p, "<script>alert") || strings.Contains(p, `"><b>`) {
 		t.Error("a client name or a parameter reached the page unescaped")
 	}
@@ -327,7 +327,7 @@ func TestApprovalPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameter
 	if strings.Contains(p, "/sign-in") {
 		t.Error("a passkey link with no passkey")
 	}
-	if it := approvalPage("it", "Claude", nil, "/oauth/authorize?a=1"); !strings.Contains(it, "Collega Claude") ||
+	if it := passkeyOnlyPage("it", "Claude", "/oauth/authorize?a=1"); !strings.Contains(it, "Collega Claude") ||
 		!strings.Contains(it, `href="/sign-in?next=%2Foauth%2Fauthorize%3Fa%3D1"`) {
 		t.Error("Italian page or the passkey link is wrong")
 	}

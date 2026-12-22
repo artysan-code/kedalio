@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// Once there is a passkey, codes approve nothing (ADR 0013): whoever asked for a code gets what it approves, so a code
+// relayed to the owner would let a stranger in. A passkey cannot be relayed that way.
+
 // Approval codes (ADR 0007): a new client is authorized when the owner approves the short code its sign-in page shows,
 // with `kedalio-core approve` on the server or, for a local client, with the clients_approve tool. A code is a
 // single-use handle that lives minutes, so it is stored hashed like every other secret here, and it is never logged
@@ -42,6 +45,8 @@ var (
 	// ErrNoApproval is every way a code can be of no use (unknown, expired, already decided or spent): which one is
 	// not told.
 	ErrNoApproval = errors.New("no such approval: it is unknown, expired or already used")
+	// ErrPasskeyOnly is what a code gets once there is a passkey: codes approve nothing then (ADR 0013).
+	ErrPasskeyOnly = errors.New("this Kedalio has a passkey: codes no longer connect clients or add passkeys")
 	// ErrNotACode is input that cannot be a code.
 	ErrNotACode = errors.New("that is not an approval code")
 	// ErrTooManyApprovals is the cap of MaxPendingApprovals.
@@ -149,6 +154,12 @@ func (a *Auth) StartApproval(ctx context.Context, purpose string, params url.Val
 	case PurposePasskey:
 	default:
 		return "", "", time.Time{}, errors.New("unknown approval purpose")
+	}
+	// a kindness to the page, so it does not show a code that leads nowhere: DecideScope is the check that counts
+	if has, err := hasPasskey(ctx, a.db); err != nil {
+		return "", "", time.Time{}, err
+	} else if has {
+		return "", "", time.Time{}, ErrPasskeyOnly
 	}
 	now := a.now()
 	ip = cleanLine(ip, 64)
@@ -343,6 +354,15 @@ func (a *Auth) DecideScope(ctx context.Context, code string, allow bool, by, sco
 		return ApprovalView{}, err
 	}
 	defer tx.Rollback()
+	// read inside the transaction, which holds the write lock from its start (db.Open): a passkey that the running core
+	// wrote a moment ago is seen, and none can appear before the commit
+	if allow {
+		if has, err := hasPasskey(ctx, tx); err != nil {
+			return ApprovalView{}, err
+		} else if has {
+			return ApprovalView{}, ErrPasskeyOnly
+		}
+	}
 	res, err := tx.ExecContext(ctx,
 		"update approvals set state = ?, decided_by = ?, decided = ?, scope = ? where hash = ? and state = 'pending' and expires > ?",
 		state, cleanLine(by, 100), now.UnixMilli(), scope, hash(norm), now.UnixMilli())
@@ -374,6 +394,14 @@ func (a *Auth) DecideScope(ctx context.Context, code string, allow bool, by, sco
 	v.State = state
 	v.Scope = effective
 	return v, nil
+}
+
+// HasPasskey is whether the owner has a passkey, which is when codes approve nothing.
+func (a *Auth) HasPasskey(ctx context.Context) (bool, error) { return hasPasskey(ctx, a.db) }
+
+func hasPasskey(ctx context.Context, q rowQuerier) (has bool, err error) {
+	err = q.QueryRowContext(ctx, "select exists(select 1 from passkeys)").Scan(&has)
+	return has, err
 }
 
 // PollApproval is what the requesting browser asks with its waiter secret: pending; approved, with where to send the

@@ -29,12 +29,15 @@ var texts = map[string]map[string]string{
 		"noPasskey":      "There is no passkey yet. You can make one at /setup (it asks for an approval code on the server).",
 		"signedIn":       "You are signed in. You can close this page.",
 		"setupTitle":     "Make a passkey",
-		"setupIntro":     "A passkey lets you sign in without a code. It is optional: clients can also be connected with an approval code.",
+		"setupIntro":     "A passkey lets you sign in without a code. It is optional. Once you have one, a new client connects only with it: approval codes stop working.",
 		"setupCreate":    "Get a code",
 		"setupDone":      "Passkey saved. Next time a client connects, choose \"Sign in with a passkey\".",
+		"setupAddIntro":  "This Kedalio has a passkey. To add another, confirm with one you have.",
+		"setupAdd":       "Add a passkey",
 		"connectTitle":   "Connect {client}",
 		"connectIntro":   "{client} asks to use your Kedalio: memory, tasks and your agents.",
 		"connectTo":      "After you allow, the sign-in goes to {to}. The name {client} is what the app calls itself: it is not verified.",
+		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
 		"approveLead":    "To connect, approve this code. It is good for 10 minutes.",
 		"approveWait":    "Getting a code...",
 		"approveCli":     "On the server, run: docker compose exec core kedalio-core approve {code}",
@@ -43,7 +46,7 @@ var texts = map[string]map[string]string{
 		"approveLeft":    "Expires in {time}",
 		"approveExpired": "The code expired.",
 		"approveAgain":   "Get a new code",
-		"approvePasskey": "Sign in with a passkey instead",
+		"passkeyOnly":    "This Kedalio has a passkey, so a new client connects only with it, in this browser.",
 		"approveDenied":  "The request was refused.",
 		"setupLead":      "To make the passkey, approve this code on the server. It is good for 10 minutes.",
 		"allow":          "Connect",
@@ -77,12 +80,15 @@ var texts = map[string]map[string]string{
 		"noPasskey":      "Non c'è ancora nessuna passkey. Puoi crearla su /setup (chiede un codice di approvazione sul server).",
 		"signedIn":       "Hai effettuato l'accesso. Puoi chiudere questa pagina.",
 		"setupTitle":     "Crea una passkey",
-		"setupIntro":     "Una passkey ti permette di accedere senza codice. È facoltativa: i client si collegano anche con un codice di approvazione.",
+		"setupIntro":     "Una passkey ti permette di accedere senza codice. È facoltativa. Quando ne hai una, un nuovo client si collega solo con quella: i codici di approvazione non valgono più.",
 		"setupCreate":    "Ottieni un codice",
-		"setupDone":      "Passkey salvata. La prossima volta che un client si collega, scegli \"Accedi invece con una passkey\".",
+		"setupDone":      "Passkey salvata. La prossima volta che un client si collega, scegli \"Accedi con una passkey\".",
+		"setupAddIntro":  "Questo Kedalio ha una passkey. Per aggiungerne un’altra, conferma con una che hai.",
+		"setupAdd":       "Aggiungi una passkey",
 		"connectTitle":   "Collega {client}",
 		"connectIntro":   "{client} chiede di usare il tuo Kedalio: memoria, task e i tuoi agenti.",
 		"connectTo":      "Dopo il consenso l'accesso va a {to}. Il nome {client} è quello che l'app dichiara di sé: non verificato.",
+		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
 		"approveLead":    "Per collegarti, approva questo codice. Vale 10 minuti.",
 		"approveWait":    "Preparo il codice...",
 		"approveCli":     "Sul server esegui: docker compose exec core kedalio-core approve {code}",
@@ -91,7 +97,7 @@ var texts = map[string]map[string]string{
 		"approveLeft":    "Scade tra {time}",
 		"approveExpired": "Il codice è scaduto.",
 		"approveAgain":   "Nuovo codice",
-		"approvePasskey": "Accedi invece con una passkey",
+		"passkeyOnly":    "Questo Kedalio ha una passkey, quindi un nuovo client si collega solo con quella, in questo browser.",
 		"approveDenied":  "La richiesta è stata rifiutata.",
 		"setupLead":      "Per creare la passkey, approva questo codice sul server. Vale 10 minuti.",
 		"allow":          "Collega",
@@ -174,6 +180,8 @@ border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inhe
 button:hover{background:var(--raised)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.pri{background:var(--accent);color:var(--on-accent);border-color:transparent}button.pri:hover{background:var(--accent-hi)}
+a.pri{display:flex;align-items:center;justify-content:center;height:44px;border-radius:6px;background:var(--accent);color:var(--on-accent);
+font-weight:600;text-decoration:none}a.pri:hover{background:var(--accent-hi)}a.pri:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 button.ghost{background:none;border-color:transparent;color:var(--accent)}button.ghost:hover{background:var(--accent-wash)}
 #error{margin:0 0 16px;padding:10px 12px;border-radius:6px;background:var(--crit-wash);color:var(--crit);font-weight:600;font-size:14px}
 #error:empty{display:none}
@@ -255,16 +263,15 @@ func consentPage(lang, client string, params map[string][]string) string {
 	// the name is whatever the client registered with, so the page also shows where the sign-in will be sent
 	to := map[string]string{"client": client, "to": redirectTarget(params["redirect_uri"])}
 	return page(lang, "consent", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`,
-		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="hint">`+t(lang, "connectTo", to)+`</p><form id="consent" method="post" action="/oauth/authorize">`+hidden.String()+
+		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="hint">`+t(lang, "consentCheck", to)+`</p><form id="consent" method="post" action="/oauth/authorize">`+hidden.String()+
 			`<div class="stack"><button id="allow" name="decision" value="allow" class="pri">`+t(lang, "allow", nil)+
 			`</button><p class="hint">`+t(lang, "stepUpHint", nil)+`</p><button name="decision" value="deny" class="ghost">`+t(lang, "deny", nil)+`</button></div></form>`, nil)
 }
 
 // approvalPage is how a client with no session is connected: the page asks for a code and waits for the owner to
 // approve it (kedalio-core approve, or a connected client), then goes on to the client. The OAuth parameters ride along
-// as hidden fields and the script posts them. passkeyNext is where signing in with a passkey instead goes back to,
-// empty when there is no passkey.
-func approvalPage(lang, client string, params map[string][]string, passkeyNext string) string {
+// as hidden fields and the script posts them. It is for an owner with no passkey (passkeyOnlyPage is the other).
+func approvalPage(lang, client string, params map[string][]string) string {
 	var hidden strings.Builder
 	for k, vs := range params {
 		for _, v := range vs {
@@ -276,10 +283,37 @@ func approvalPage(lang, client string, params map[string][]string, passkeyNext s
 	body := `<p class="lead">` + t(lang, "connectIntro", vars) + `</p><p class="hint">` + t(lang, "connectTo", to) + `</p>` +
 		`<form id="params">` + hidden.String() + `</form><p class="note">` + t(lang, "approveCheck", nil) + `</p>` +
 		waitBlock(lang, "approveLead", false)
-	if passkeyNext != "" {
-		body += `<p class="hint"><a href="/sign-in?next=` + html.EscapeString(url.QueryEscape(passkeyNext)) + `">` + t(lang, "approvePasskey", nil) + `</a></p>`
-	}
 	return page(lang, "approval", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`, `<section id="main">`+body+`</section>`, nil)
+}
+
+// passkeyLink signs in with a passkey and comes back to next.
+func passkeyLink(lang, next string) string {
+	return `<p><a class="pri" href="/sign-in?next=` + html.EscapeString(url.QueryEscape(next)) + `">` + t(lang, "passkey", nil) + `</a></p>`
+}
+
+// passkeyOnlyPage is a new client's page when the owner has a passkey and this browser no session: no code, only the
+// sign-in.
+func passkeyOnlyPage(lang, client, next string) string {
+	vars := map[string]string{"client": client}
+	return page(lang, "passkey-only", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`,
+		`<section id="main"><p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="note">`+t(lang, "passkeyOnly", nil)+`</p>`+
+			passkeyLink(lang, next)+`</section>`, nil)
+}
+
+// setupAddPage is /setup once there is a passkey: another one is made by confirming with it.
+func setupAddPage(lang string, signedIn bool) string {
+	body := `<section id="main"><p class="lead">` + t(lang, "setupAddIntro", nil) + `</p>`
+	if signedIn {
+		body += `<button id="add" class="pri">` + t(lang, "setupAdd", nil) + `</button><p class="hint">` + t(lang, "passkeyWhat", nil) + `</p>`
+	} else {
+		body += passkeyLink(lang, "/setup")
+	}
+	view := "setup-signed-out"
+	if signedIn {
+		view = "setup-add"
+	}
+	return page(lang, view, `<h1>`+t(lang, "setupTitle", nil)+`</h1>`,
+		body+`</section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
 func errorPage(lang, message string) string {

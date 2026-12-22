@@ -87,7 +87,16 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 		}
 		writeHTML(w, http.StatusOK, signInPage(lang, safeNext(r.URL.Query().Get("next")), n > 0))
 	case get && p == "/setup":
-		writeHTML(w, http.StatusOK, setupPage(lang))
+		n, err := i.Passkeys.Count(r.Context())
+		if err != nil {
+			i.fail(w, err)
+			return true
+		}
+		if n == 0 {
+			writeHTML(w, http.StatusOK, setupPage(lang))
+		} else {
+			writeHTML(w, http.StatusOK, setupAddPage(lang, i.Auth.Session(r.Context(), r)))
+		}
 	case get && p == "/access":
 		i.accessPage(w, r, lang)
 	case m == http.MethodPost && (p == "/api/access/revoke" || p == "/api/access/lower"):
@@ -113,6 +122,8 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 		i.signedIn(w, r)
 	case m == http.MethodPost && p == "/api/auth/step-up/options":
 		i.stepUpOptions(w, r)
+	case m == http.MethodPost && p == "/api/auth/passkey/add":
+		i.passkeyAdd(w, r)
 	case m == http.MethodPost && p == "/api/auth/sign-out":
 		i.Auth.EndSession(r.Context(), r)
 		http.SetCookie(w, Cookie("", i.https))
@@ -133,7 +144,7 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 		// no session: the owner signs in with the passkey just made
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case m == http.MethodPost && p == "/api/auth/approval/start":
-		i.approvalStart(w, r)
+		i.approvalStart(w, r, lang)
 	case m == http.MethodPost && p == "/api/auth/approval/poll":
 		var body struct {
 			Waiter string `json:"waiter"`
@@ -174,7 +185,7 @@ func (i *Identity) serve(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // approvalStart makes the code the approval page shows. The code is returned to the browser that asked and nowhere else.
-func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
+func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request, lang string) {
 	var body struct {
 		Purpose string            `json:"purpose"`
 		Params  map[string]string `json:"params"`
@@ -199,6 +210,8 @@ func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
 		r.Header.Get("User-Agent"))
 	var invalid *InvalidRequestError
 	switch {
+	case errors.Is(err, ErrPasskeyOnly):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": t(lang, "passkeyOnly", nil)})
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": invalid.Message})
 	case errors.Is(err, ErrTooManyFromAddress):
@@ -223,7 +236,8 @@ func (i *Identity) approvalStart(w http.ResponseWriter, r *http.Request) {
 func (i *Identity) wait(path, ip string) int {
 	now := time.Now()
 	switch path {
-	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options":
+	case "/api/auth/passkey", "/api/auth/passkey/options", "/api/auth/approval/passkey", "/api/auth/step-up/options",
+		"/api/auth/passkey/add":
 		return i.forms.Take(ip, now)
 	case "/api/access/revoke", "/api/access/lower":
 		// its own bucket: POSTs here must not delay the owner's passkey sign-in
@@ -276,11 +290,11 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 			i.fail(w, err)
 			return
 		}
-		next := ""
 		if n > 0 {
-			next = "/oauth/authorize?" + params.Encode()
+			writeHTML(w, http.StatusOK, passkeyOnlyPage(lang, client.Name, "/oauth/authorize?"+params.Encode()))
+			return
 		}
-		writeHTML(w, http.StatusOK, approvalPage(lang, client.Name, params, next))
+		writeHTML(w, http.StatusOK, approvalPage(lang, client.Name, params))
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -341,6 +355,15 @@ func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first"})
 		return
 	}
+	if body.Action == ActionAddPasskey {
+		o, nonce, err := i.Passkeys.StepUpOptions(r.Context(), StepUp{Action: ActionAddPasskey, Session: sid})
+		if err != nil {
+			i.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"options": o, "nonce": nonce})
+		return
+	}
 	if body.Action != ActionConsent || body.ClientID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unknown action"})
 		return
@@ -363,6 +386,38 @@ func (i *Identity) stepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"options": o, "nonce": nonce})
+}
+
+// passkeyAdd starts another passkey for a signed-in owner who confirms with one they have: the answer is what the
+// setup page makes it with, as the poll of an approved code gives for the first.
+func (i *Identity) passkeyAdd(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Nonce     string    `json:"nonce"`
+		Assertion Assertion `json:"assertion"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	sid := i.Auth.SessionID(r.Context(), r)
+	if sid == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "sign in first"})
+		return
+	}
+	waiter, err := i.addStart(r.Context(), sid, body.Nonce, body.Assertion)
+	if errors.Is(err, ErrStepUp) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		i.fail(w, err)
+		return
+	}
+	o, err := i.Passkeys.CreationOptions(r.Context(), i.opt.Name)
+	if err != nil {
+		i.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"waiter": waiter, "options": o})
 }
 
 // accessPage lists the approved clients for a signed-in owner; anyone else goes to sign in and comes back.

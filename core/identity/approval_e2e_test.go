@@ -253,11 +253,14 @@ func TestAPasskeySessionKeepsTheOneClickConsent(t *testing.T) {
 	if !strings.Contains(page, `data-view="consent"`) {
 		t.Fatalf("a signed-in owner did not get the consent page: %s", page)
 	}
-	// signed out, with a passkey, the approval page offers the passkey too
+	if !strings.Contains(page, "Kedalio cannot check this") {
+		t.Errorf("the consent page does not warn about the name: %s", page)
+	}
+	// signed out, with a passkey, the page offers the passkey and no code
 	a.postJSON(t, a.owner, "/api/auth/sign-out", nil)
 	page = string(readBodyOf(a.do(t, a.owner, "GET", "/oauth/authorize?"+a.q.Encode(), nil)))
-	if !strings.Contains(page, `data-view="approval"`) || !strings.Contains(page, `href="/sign-in?next=`) {
-		t.Errorf("the approval page does not offer the passkey: %s", page)
+	if !strings.Contains(page, `data-view="passkey-only"`) || !strings.Contains(page, `href="/sign-in?next=`) || strings.Contains(page, `id="code"`) {
+		t.Errorf("the page does not offer only the passkey: %s", page)
 	}
 }
 
@@ -268,26 +271,13 @@ func TestTheApprovalPageOffersNoPasskeyLinkWhenThereIsNone(t *testing.T) {
 	}
 }
 
-func TestASecondPasskeyIsMadeWithAnotherApprovalAndGivesNoSession(t *testing.T) {
+func TestMakingAPasskeyGivesNoSession(t *testing.T) {
 	r := newRig(t)
 	r.addPasskey(t, r.phone)
 	// a passkey is no session: the browser still has to sign in with it
-	anon := &http.Client{CheckRedirect: r.owner.CheckRedirect}
 	var sessions int
 	if err := r.idn.Auth.db.QueryRow("select count(*) from sessions").Scan(&sessions); err != nil || sessions != 0 {
 		t.Errorf("making a passkey made %d sessions (%v)", sessions, err)
-	}
-	second := newAuthenticator()
-	second.site = r.phone.site
-	r.addPasskey(t, second)
-	if n, _ := r.idn.Passkeys.Count(ctx); n != 2 {
-		t.Errorf("%d passkeys", n)
-	}
-	// the second one signs in
-	_, opts := r.postJSON(t, anon, "/api/auth/passkey/options", nil)
-	ch, _ := unb64u(opts["challenge"].(string))
-	if res, got := r.postJSON(t, anon, "/api/auth/passkey", map[string]any{"assertion": second.assert(ch, assertOver{})}); res.StatusCode != 200 {
-		t.Fatalf("sign in with the second passkey: %d %v", res.StatusCode, got)
 	}
 }
 
