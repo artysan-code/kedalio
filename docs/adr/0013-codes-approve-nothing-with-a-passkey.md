@@ -1,6 +1,6 @@
 # 0013 — With a passkey, codes approve nothing
 
-- Status: accepted
+- Status: accepted; its "Next" is built and owners with no passkey changed by [0014](0014-the-server-gives-the-code.md)
 - Date: 2026-12-22
 - Reverses one choice of [0007](0007-approval-codes.md) ("approval codes stay on when a passkey exists") and amends its
   rule for `/setup`. [0007](0007-approval-codes.md) and [0008](0008-access-scopes-and-step-up.md) are not rewritten.

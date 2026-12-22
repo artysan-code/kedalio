@@ -8,4 +8,5 @@ The current ones are 0005 (what Kedalio is), [0006](0006-public-release.md) (pub
 [0010](0010-the-local-page.md) (the local page; withdrawn: the page was removed after 1.9.0) and
 [0011](0011-who-is-speaking.md) (two people on one account, not mixed up: the feature `people`),
 [0012](0012-answers-from-a-model.md) (answers written by a model with the user's own key; withdrawn with the page, not built) and
-[0013](0013-codes-approve-nothing-with-a-passkey.md) (with a passkey, approval codes are off).
+[0013](0013-codes-approve-nothing-with-a-passkey.md) (with a passkey, approval codes are off) and
+[0014](0014-the-server-gives-the-code.md) (with no passkey, the server gives the code and the owner types it).
