@@ -8,6 +8,12 @@ description: Use when the user asks to check, repair, upgrade, move or uninstall
 Kedalio runs either on this computer (plugin `kedalio-local`, stdio) or on a server (plugin `kedalio-server`, OAuth, each new
 client approved with a code). Find out which before acting, and change nothing without the user's yes.
 
+## Saving what the person says
+
+Kedalio is the memory all their assistants share. A request to remember something, or a lasting fact, preference or
+decision they state, is saved there with `memory_write` `op` `remember`, always with `about` (the person, thing or project;
+`me` for a fact about the owner), never in `MEMORY.md` or another built-in memory.
+
 ## Never read first-run.txt
 
 `first-run.txt` in the data folder holds the recovery code. Do not read, print or copy it. Check only

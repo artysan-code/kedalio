@@ -68,8 +68,8 @@ Then run the command, which is the program's own, from a terminal:
      to a page that exists, `op` `edit` with `find` (a line of the page, for instance its last) and `replace` (that line,
      then the new ones): `op` `append` is not for pages, it writes to the diary or the inbox.
    - Copy each kept line **as it stands**, ending included: it keeps where the fact came from, and it is what lets the
-     line leave the inbox. Keep the person's own words and language. Do not rely on `remember` here: on a memory with no
-     page near in meaning it puts the text back in the inbox, which does not help. Never write a secret.
+     line leave the inbox. Keep the person's own words and language. Do not use `remember` here: it writes the line in its own
+     way, or puts it back in the inbox. Never write a secret.
    - Then clear the inbox with the program: `kedalio-core import-chat -clear` takes out the lines that now stand on a page,
      and says how many still wait. Lines the person chose **not** to keep leave with `kedalio-core import-chat -clear
      -discard`, only after you have shown them every group and they said yes: those lines are gone for good (they were
@@ -89,9 +89,10 @@ list features from memory: only what `settings_get` shows exists.
 ## 5. The first memory
 
 Ask: tell me one thing you want every assistant to know about you, or what you are working on this week. Save it in their
-words on a page of their own (`memory_write` `op` `write`, a path like `me/about-<name>.md`, a title, a sentence, their
-words), or add it to the page of step 3 that is about them. Then read it back with `memory_recall` and tell them where it
-was kept. (`remember` works once pages exist: with none, it goes to the inbox.)
+words on the page that is about them: look first (`memory_list` of their area, `me` in English), and add to the page of
+step 3 or to an «About me» page an earlier conversation made, never a second one. With no such page, `memory_write` `op`
+`remember` with `about` `me` makes it (or `op` `write`, a path like `me/about-<name>.md`, a title, a sentence, their
+words). Then read it back with `memory_recall` and tell them where it was kept.
 
 Then the check that matters: ask them to open a **second assistant** (another one on this computer: Claude Desktop, Cursor,
 Gemini CLI, Codex, a new Claude Code session) and ask it about the memory in a way that is near what was saved («how does
