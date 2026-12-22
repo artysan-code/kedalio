@@ -11,13 +11,13 @@ import (
 	"time"
 )
 
-// Once there is a passkey, codes approve nothing (ADR 0013): whoever asked for a code gets what it approves, so a code
-// relayed to the owner would let a stranger in. A passkey cannot be relayed that way.
-
 // Approval codes (ADR 0007): a new client is authorized when the owner approves the short code its sign-in page shows,
 // with `kedalio-core approve` on the server or, for a local client, with the clients_approve tool. A code is a
 // single-use handle that lives minutes, so it is stored hashed like every other secret here, and it is never logged
 // or returned by a tool.
+//
+// Once there is a passkey, codes approve nothing (ADR 0013): whoever asked for a code gets what it approves, so a code
+// relayed to the owner would let a stranger in. A passkey cannot be relayed that way.
 
 const (
 	// ApprovalTTL is how long a code lives: the owner has to find a terminal or a connected client.

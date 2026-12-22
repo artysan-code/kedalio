@@ -14,7 +14,7 @@ import (
 // writes the same approval, already approved. A passkey is optional, and there may be more than one.
 
 // errNoPasskeyApproval is every way the approval for a passkey can be of no use.
-var errNoPasskeyApproval = errors.New("the approval is not valid: get a new code on the setup page and approve it on the server")
+var errNoPasskeyApproval = errors.New("the approval is not valid: start again on the setup page")
 
 // stepUpBy starts decided_by of an approval a passkey confirmed, followed by that passkey's id.
 const stepUpBy = "step-up:"
