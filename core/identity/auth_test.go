@@ -315,7 +315,8 @@ func TestRedirectMismatchLogIsTruncatedAndRateLimited(t *testing.T) {
 }
 
 func TestThePairPageEscapesTheNameShowsWhereTheSignInGoesAndCarriesTheParameters(t *testing.T) {
-	p := pairPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}}, true)
+	p := pairPage("en", `<script>alert(1)</script>`, url.Values{"state": {`"><b>`}, "redirect_uri": {"https://app.example.com/cb"}},
+		`https://app.example.com/cb?state="><b>`, true)
 	if strings.Contains(p, "<script>alert") || strings.Contains(p, `"><b>`) {
 		t.Error("a client name or a parameter reached the page unescaped")
 	}

@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -495,6 +497,20 @@ func TestTheTokensOfAConnectedClientKeepRefreshingWhateverComesAfter(t *testing.
 	}
 }
 
+// Cancel is an answer of this server like any other: an app that checks who answers (RFC 9207) must recognise it.
+func TestCancelGoesBackToTheAppAndSaysWhichServerAnswers(t *testing.T) {
+	a := newApprovalRig(t)
+	page := html.UnescapeString(string(readBodyOf(a.do(t, stranger(a.rig), "GET", "/oauth/authorize?"+a.q.Encode(), nil))))
+	m := regexp.MustCompile(`class="ghost" href="([^"]+)"`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatalf("no cancel link in %s", page)
+	}
+	u, err := url.Parse(m[1])
+	if err != nil || u.Query().Get("error") != "access_denied" || u.Query().Get("iss") != a.srv.URL || u.Query().Get("state") != "xyz" {
+		t.Errorf("cancel goes to %s, %v", m[1], err)
+	}
+}
+
 func TestThePairPageSaysTheCommandOfTheInstallationAndWhereTheAccessGoes(t *testing.T) {
 	remote := url.Values{"redirect_uri": {claudeRedirect}, "state": {"s"}}
 	local := url.Values{"redirect_uri": {"http://127.0.0.1:4000/cb"}}
@@ -503,11 +519,11 @@ func TestThePairPageSaysTheCommandOfTheInstallationAndWhereTheAccessGoes(t *test
 		want []string
 		not  string
 	}{
-		{pairPage("en", "Claude", remote, true), []string{"An app calling itself Claude wants to use your Kedalio. Access goes to claude.ai.",
+		{pairPage("en", "Claude", remote, "https://claude.ai/api/mcp/auth_callback?error=access_denied", true), []string{"An app calling itself Claude wants to use your Kedalio. Access goes to claude.ai.",
 			"in the folder with compose.yaml", "docker compose exec core kedalio-core pair", "ssh -t you@server", "Coolify",
 			`href="https://claude.ai/api/mcp/auth_callback?error=access_denied`, `id="code"`, `value="read"`}, "program on this computer"},
-		{pairPage("en", "Claude Code", local, false), []string{"Access goes to a program on this computer.", ">kedalio-core pair</p>"}, "docker"},
-		{pairPage("it", "Claude", remote, true), []string{"Collega Claude", "L&#39;accesso va a claude.ai.", "chiudi la pagina"}, "Continue only"},
+		{pairPage("en", "Claude Code", local, "", false), []string{"Access goes to a program on this computer.", ">kedalio-core pair</p>"}, "docker"},
+		{pairPage("it", "Claude", remote, "https://claude.ai/api/mcp/auth_callback?error=access_denied", true), []string{"Collega Claude", "L&#39;accesso va a claude.ai.", "chiudi la pagina"}, "Continue only"},
 	} {
 		body, _, _ := strings.Cut(c.page, `<script type="application/json"`)
 		for _, w := range c.want {
@@ -520,7 +536,7 @@ func TestThePairPageSaysTheCommandOfTheInstallationAndWhereTheAccessGoes(t *test
 		}
 	}
 	// the code field has no name: no browser can put it in an address
-	if p := pairPage("en", "Claude", remote, true); strings.Contains(p, `name="code"`) {
+	if p := pairPage("en", "Claude", remote, "https://claude.ai/api/mcp/auth_callback?error=access_denied", true); strings.Contains(p, `name="code"`) {
 		t.Error("the code field has a name")
 	}
 }

@@ -341,7 +341,7 @@ func consentPage(lang, client string, params map[string][]string) string {
 // pairPage is how a client with no session is connected: the owner runs `kedalio-core pair` on the server and types the
 // code here, and only this browser goes on to the client. The OAuth parameters ride along as hidden fields and the
 // script posts them with the code. It is for an owner with no passkey (passkeyOnlyPage is the other).
-func pairPage(lang, client string, params map[string][]string, container bool) string {
+func pairPage(lang, client string, params map[string][]string, denied string, container bool) string {
 	var hidden strings.Builder
 	for k, vs := range params {
 		for _, v := range vs {
@@ -363,11 +363,8 @@ func pairPage(lang, client string, params map[string][]string, container bool) s
 		limit.WriteString(`<label class="choice"><input type="radio" name="scope" value="` + o[0] + `"` + checked + `> ` + t(lang, o[1], nil) + `</label>`)
 	}
 	limit.WriteString(`</details>`)
-	// Cancel goes back to the app with access_denied; the address is one the client registered (CheckAuthorize)
-	cancel := ""
-	if to, err := (&Auth{}).Denied(url.Values(params)); err == nil {
-		cancel = `<a class="ghost" href="` + html.EscapeString(to) + `">` + t(lang, "deny", nil) + `</a>`
-	}
+	// Cancel goes back to the app with access_denied (Auth.Denied), to an address the client registered (CheckAuthorize)
+	cancel := `<a class="ghost" href="` + html.EscapeString(denied) + `">` + t(lang, "deny", nil) + `</a>`
 	command := pairCommand(container)
 	body := `<p class="lead">` + t(lang, asks, vars) + `</p><p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
 		`<form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +

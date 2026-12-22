@@ -302,7 +302,12 @@ func (i *Identity) authorize(w http.ResponseWriter, r *http.Request, lang string
 			writeHTML(w, http.StatusOK, passkeyOnlyPage(lang, client.Name, "/oauth/authorize?"+params.Encode()))
 			return
 		}
-		writeHTML(w, http.StatusOK, pairPage(lang, client.Name, params, i.opt.Container))
+		denied, err := i.Auth.Denied(params)
+		if err != nil {
+			i.fail(w, err)
+			return
+		}
+		writeHTML(w, http.StatusOK, pairPage(lang, client.Name, params, denied, i.opt.Container))
 		return
 	}
 	if r.Method == http.MethodGet {
