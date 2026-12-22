@@ -11,7 +11,7 @@ import (
 
 // firstRunFile is the file in the data folder that holds what the owner is shown once, at the first start: the recovery
 // code. (An older core also wrote the link that made the first passkey; a passkey is now made at /setup with an
-// approval code, ADR 0007, and the link is dropped from a file that still has it.)
+// pair code, ADR 0014, and the link is dropped from a file that still has it.)
 const firstRunFile = "first-run.txt"
 
 const (

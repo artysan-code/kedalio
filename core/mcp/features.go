@@ -55,6 +55,7 @@ func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
 	}
 	impl := &sdk.Implementation{Name: "kedalio-core", Title: s.identity(), Version: s.cfg.Version}
 	srv := sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsWith(told, set)})
+	srv.AddReceivingMiddleware(retired)
 	for _, t := range s.order {
 		if p != nil && !p.may[t.name] || t.feature != "" && !set.Has(t.feature) {
 			continue

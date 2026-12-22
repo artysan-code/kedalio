@@ -27,6 +27,7 @@ const (
 	ToolSettingsSet  = "settings_set"
 
 	// The owner's approval of a new client's sign-in code (ADR 0007).
+	// ToolClientsApprove was taken out in 1.14: the core keeps the name to refuse it for that minor version.
 	ToolClientsApprove = "clients_approve"
 )
 
@@ -263,16 +264,4 @@ type SettingsGet struct {
 type SettingsSet struct {
 	Key   string          `json:"key"`
 	Value json.RawMessage `json:"value"`
-}
-
-// ClientsApprove approves the code a new local client's sign-in page shows. Without Confirm it only shows who asks;
-// with Confirm and the same Host it approves, and only a request that came from the caller's own address. A cloud client's
-// code, and a passkey's, are approved on the server, never here.
-type ClientsApprove struct {
-	Code    string `json:"code"`
-	Confirm bool   `json:"confirm,omitempty"`
-	// Host is the redirect host the first call named, repeated with Confirm so that it shows in the owner's permission prompt.
-	Host string `json:"host,omitempty"`
-	// Scope is what the new client may use: read, inbox or full (the default). Only the owner picks a narrower one.
-	Scope string `json:"scope,omitempty"`
 }

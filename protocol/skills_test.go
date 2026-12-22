@@ -16,7 +16,7 @@ var toolNames = map[string]bool{
 	ToolMemoryRecall: true, ToolMemoryRead: true, ToolMemoryList: true, ToolMemoryWrite: true,
 	ToolMemoryDelete: true, ToolMemorySources: true, ToolMemoryUpkeep: true,
 	ToolTasksBrief: true, ToolTasksList: true, ToolTasksGet: true, ToolTasksSave: true,
-	ToolSessionStart: true, ToolProjectsLink: true, ToolSettingsGet: true, ToolSettingsSet: true, ToolClientsApprove: true,
+	ToolSessionStart: true, ToolProjectsLink: true, ToolSettingsGet: true, ToolSettingsSet: true,
 }
 
 // unknownTools lists the tool-like names in text that are not tools.

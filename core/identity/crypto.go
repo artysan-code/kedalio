@@ -1,7 +1,7 @@
 // Package identity is who may talk to the core (ADR 0004: passkeys and OAuth for MCP clients carry over, accounts,
 // invitations and passwords do not): one owner per instance, signing in with a passkey. It holds WebAuthn written by
 // hand on the standard library, the owner's browser sessions, OAuth 2.1 for MCP clients such as claude.ai (dynamic client
-// registration, PKCE S256, rotating refresh tokens), passkeys made with an approval code, and the few pages the flow needs.
+// registration, PKCE S256, rotating refresh tokens), passkeys made with a pair code, and the few pages the flow needs.
 //
 // Nothing secret is kept as itself: a session, a code and a token are stored as their SHA-256.
 package identity

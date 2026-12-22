@@ -48,54 +48,6 @@ func scopeOfClient(t *testing.T, a *Auth, id string) string {
 	return ""
 }
 
-func TestAnApprovalWithAScopeNarrowsTheClientAndNeverRaisesIt(t *testing.T) {
-	a, _ := testAuth(t)
-	p := approvalParams(t, a, "Claude Code", "http://127.0.0.1:43210/callback")
-	id := p.Get("client_id")
-	if got := scopeOfClient(t, a, id); got != "full" {
-		t.Fatalf("a new client starts at %q", got)
-	}
-	code, _, _, err := a.StartApproval(ctx, "oauth", p, "203.0.113.7", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.DecideScope(ctx, code, true, "cli", "root"); err == nil {
-		t.Error("an unknown scope was accepted")
-	}
-	if v, err := a.ShowApproval(ctx, code); err != nil || v.State != "pending" {
-		t.Fatalf("a refused scope decided the approval: %+v %v", v, err)
-	}
-	if _, err := a.DecideScope(ctx, code, true, "cli", "read"); err != nil {
-		t.Fatal(err)
-	}
-	if got := scopeOfClient(t, a, id); got != "read" {
-		t.Errorf("approved at read, the client has %q", got)
-	}
-	var recorded string
-	if err := a.db.QueryRowContext(ctx, "select scope from approvals where client = ?", id).Scan(&recorded); err != nil || recorded != "read" {
-		t.Errorf("the approval recorded %q, %v", recorded, err)
-	}
-	// a later approval at full (the old Decide) does not widen it
-	code2, _, _, err := a.StartApproval(ctx, "oauth", p, "203.0.113.7", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v, err := a.Decide(ctx, code2, true, "cli"); err != nil || v.Scope != "read" {
-		t.Fatalf("approving at full a client at read: scope %q, %v", v.Scope, err)
-	}
-	if got := scopeOfClient(t, a, id); got != "read" {
-		t.Errorf("a second approval widened the client to %q", got)
-	}
-	// a denial changes nothing either
-	code3, _, _, _ := a.StartApproval(ctx, "oauth", p, "203.0.113.7", "")
-	if _, err := a.DecideScope(ctx, code3, false, "cli", "inbox"); err != nil {
-		t.Fatal(err)
-	}
-	if got := scopeOfClient(t, a, id); got != "read" {
-		t.Errorf("a denial changed the scope to %q", got)
-	}
-}
-
 func TestSetClientScopeChangesTheTokensAlreadyIssued(t *testing.T) {
 	a, _ := testAuth(t)
 	p := approvalParams(t, a, "Claude Code", "http://127.0.0.1:43210/callback")

@@ -81,9 +81,6 @@ type Config struct {
 	AuthFailures FailureLimit
 	ClientIP     func(*http.Request) string
 
-	// Approvals is what clients_approve approves codes with (approvals.go); nil: the tool is not offered.
-	Approvals Approvals
-
 	// Activity is the log of calls (activity.go); nil: none is kept. Only the running core sets it, never an offline command
 	// or the recall evaluation.
 	Activity *activity.Log
@@ -180,7 +177,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.Tasks.Projects = cfg.Ops.Projects.Known
 	}
 	s.collections = &memory.Collections{Store: cfg.Memory, Index: cfg.Search, Fetch: cfg.Fetcher, Slug: slugPath, LegacySlug: legacySlugPath, Screen: s.textSecret}
-	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(), s.opsTools(), s.approvalTools(), {s.upkeepTool()}} {
+	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(), s.opsTools(), {s.upkeepTool()}} {
 		for _, t := range group {
 			s.tools[t.name] = t
 			s.order = append(s.order, t)
@@ -378,8 +375,7 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 			}
 			r = r.WithContext(ctx)
 		}
-		// the caller's address travels with the call: clients_approve approves only a request that came from it
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerIPKey{}, ip)))
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -417,14 +413,6 @@ func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy
 		}
 	}
 	return c, composed[scopeKey{l, remote}]
-}
-
-type callerIPKey struct{}
-
-// callerIP is the address the call came from, keyed as Config.ClientIP does; empty when the server cannot tell.
-func callerIP(ctx context.Context) string {
-	ip, _ := ctx.Value(callerIPKey{}).(string)
-	return ip
 }
 
 // minUpkeepToken is the fewest characters the upkeep token may have.

@@ -129,7 +129,7 @@ func declaredTools() map[string]*tool {
 	out := map[string]*tool{}
 	for _, group := range [][]*tool{s.memoryTools(), s.sourceTools(), s.taskTools(),
 		{s.sessionStartTool(), s.projectsLinkTool(), s.settingsGetTool(), s.settingsSetTool()},
-		{s.clientsApproveTool()}, {s.upkeepTool()}} {
+		{s.upkeepTool()}} {
 		for _, t := range group {
 			out[t.name] = t
 		}

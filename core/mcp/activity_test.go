@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -270,4 +271,9 @@ func TestAPanickingCallLeavesAnErrorRow(t *testing.T) {
 	if rows(t, d, "tool = 'memory_read' and outcome = 'error'") != 1 {
 		t.Fatal("no error row")
 	}
+}
+
+func toJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
