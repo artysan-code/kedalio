@@ -141,7 +141,8 @@ address, and make sure the core is reachable only through the proxy.
   your passkey. A code somebody sent you is them trying to get in: do nothing with it.
 - Lost passkey, or the public address changed (a passkey works only on the address it was made on): on the server, run
   `kedalio-core passkeys list`, then `kedalio-core passkeys remove <id>` for each one. With none left, codes work again;
-  removing the last one asks first (`-yes` without a terminal). Connect again and make a new passkey at `/setup`.
+  removing the last one asks first (`-yes` without a terminal). Connect again and make a new passkey at `/setup`. With
+  Docker: `docker compose exec core kedalio-core passkeys list`, then `docker compose exec core kedalio-core passkeys remove <id>`.
 - A passkey you do not know: `kedalio-core passkeys list`, then `kedalio-core passkeys remove <id>` (it signs every
   browser out; sign in again with a passkey you know).
 - `first-run.txt` holds only the recovery code; it stays until you delete the file.

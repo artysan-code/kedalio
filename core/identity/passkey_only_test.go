@@ -352,3 +352,13 @@ func TestAnApprovalPolledAfterTheFirstPasskeyIssuesNoCode(t *testing.T) {
 		})
 	}
 }
+
+func TestThePasskeyPagesSayHowToGetBackIn(t *testing.T) {
+	for lang := range texts {
+		for _, p := range []string{passkeyOnlyPage(lang, "Claude", "/x"), setupAddPage(lang, false), setupAddPage(lang, true)} {
+			if !strings.Contains(p, "kedalio-core passkeys list") || !strings.Contains(p, "passkeys remove") {
+				t.Errorf("%s: %s", lang, p)
+			}
+		}
+	}
+}

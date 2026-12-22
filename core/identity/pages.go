@@ -47,6 +47,7 @@ var texts = map[string]map[string]string{
 		"approveExpired": "The code expired.",
 		"approveAgain":   "Get a new code",
 		"passkeyOnly":    "This Kedalio has a passkey, so a new client connects only with it, in this browser.",
+		"passkeyLost":    "Lost your passkey? On the server, kedalio-core passkeys list and passkeys remove bring the codes back.",
 		"approveDenied":  "The request was refused.",
 		"setupLead":      "To make the passkey, approve this code on the server. It is good for 10 minutes.",
 		"allow":          "Connect",
@@ -98,6 +99,7 @@ var texts = map[string]map[string]string{
 		"approveExpired": "Il codice è scaduto.",
 		"approveAgain":   "Nuovo codice",
 		"passkeyOnly":    "Questo Kedalio ha una passkey, quindi un nuovo client si collega solo con quella, in questo browser.",
+		"passkeyLost":    "Hai perso la passkey? Sul server, kedalio-core passkeys list e passkeys remove riattivano i codici.",
 		"approveDenied":  "La richiesta è stata rifiutata.",
 		"setupLead":      "Per creare la passkey, approva questo codice sul server. Vale 10 minuti.",
 		"allow":          "Collega",
@@ -291,13 +293,18 @@ func passkeyLink(lang, next string) string {
 	return `<p><a class="pri" href="/sign-in?next=` + html.EscapeString(url.QueryEscape(next)) + `">` + t(lang, "passkey", nil) + `</a></p>`
 }
 
+// passkeyLost is the way out for an owner who cannot use the passkey.
+func passkeyLost(lang string) string {
+	return `<p class="hint">` + t(lang, "passkeyLost", nil) + `</p>`
+}
+
 // passkeyOnlyPage is a new client's page when the owner has a passkey and this browser no session: no code, only the
 // sign-in.
 func passkeyOnlyPage(lang, client, next string) string {
 	vars := map[string]string{"client": client}
 	return page(lang, "passkey-only", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`,
 		`<section id="main"><p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="note">`+t(lang, "passkeyOnly", nil)+`</p>`+
-			passkeyLink(lang, next)+`</section>`, nil)
+			passkeyLink(lang, next)+passkeyLost(lang)+`</section>`, nil)
 }
 
 // setupAddPage is /setup once there is a passkey: another one is made by confirming with it.
@@ -313,7 +320,7 @@ func setupAddPage(lang string, signedIn bool) string {
 		view = "setup-add"
 	}
 	return page(lang, view, `<h1>`+t(lang, "setupTitle", nil)+`</h1>`,
-		body+`</section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
+		body+passkeyLost(lang)+`</section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
 func errorPage(lang, message string) string {

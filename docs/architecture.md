@@ -128,7 +128,7 @@ revocable by name. It works with or without `-public-url`, takes the same cloud 
 `core/mcp/policy.go`) and writes as author `token:<name>`, which is never `upkeep`. A `kdl_` bearer is judged by that
 store only, never by the OAuth checks.
 
-There is no cap on how many cloud clients register: adding the connector takes the owner's approval of its code.
+There is no cap on how many cloud clients register: adding the connector takes the owner's passkey or, with none, their approval of its code.
 
 ## Secrets
 
@@ -143,7 +143,7 @@ what to do with them is the owner's call.
 
 A client reaches `/mcp` with a bearer token: the static `KEDALIO_CORE_TOKEN`, the upkeep job's `KEDALIO_UPKEEP_TOKEN`
 (see Upkeep), a named `kdl_` token an operator made (see Cloud clients), or an access token the core issued through OAuth. With `-public-url` set the core is also an OAuth
-authorization server: a client registers itself, sends the owner to `/oauth/authorize`, the page shows a short
+authorization server: a client registers itself, sends the owner to `/oauth/authorize`; with no passkey the page shows a short
 code, the owner approves it with `kedalio-core approve` (or, for a local client, the `clients_approve` tool), and the
 client trades its code at `/oauth/token`. A browser with a passkey session sees the consent page instead, and the passkey
 confirms that very connection (ADR 0008). A passkey is optional; the first is made at `/setup` with an approval code, and once there is one, codes approve nothing and another passkey needs a step-up (ADR 0013). Pending approvals are rows in the `approvals`

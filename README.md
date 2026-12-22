@@ -163,13 +163,13 @@ in the marketplace `kedalio` of this repository, in two flavours; install one.
 claude plugin marketplace add artysan-code/kedalio
 # the core runs on this computer (stdio): no token, no port
 claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.local/bin/kedalio-core --config language=English
-# or the core runs on a server with a public https address: approve a code, no token on this computer
+# or the core runs on a server with a public https address: sign in with your passkey or approve a code, no token here
 claude plugin install kedalio-server@kedalio --config server_url=https://kedalio.example.com/mcp
 ```
 
 Then `claude mcp list` shows the server as `Connected` (`kedalio-local`) or `Needs authentication` (`kedalio-server`):
-in the second case run `/mcp` in Claude Code, pick `kedalio` and start the sign-in. The browser shows a code: approve it on the server
-with `docker compose exec core kedalio-core approve <code>` (see below).
+in the second case run `/mcp` in Claude Code, pick `kedalio` and start the sign-in. In the browser, sign in with your passkey or, with none,
+approve the code on the server with `docker compose exec core kedalio-core approve <code>` (see below).
 
 ### Claude Code, with `claude mcp add`
 
@@ -187,8 +187,8 @@ stdio form is `claude mcp add kedalio -- kedalio-core stdio` ([docs/local.md](do
 
 A remote client reaches the core from the internet, so it needs a public HTTPS URL, and the core must know it: start it
 with `-public-url https://kedalio.example.com` (`KEDALIO_CORE_PUBLIC_URL`). It must be https (http is accepted only on
-loopback) and it must not change later. That turns the OAuth server on; the client registers itself and you approve
-its code. The step-by-step for claude.ai, the Cloudflare and Tailscale tunnels, what a remote client may do and
+loopback) and it must not change later. That turns the OAuth server on; the client registers itself and you sign in with your
+passkey or, with none, approve its code. The step-by-step for claude.ai, the Cloudflare and Tailscale tunnels, what a remote client may do and
 how to revoke it: [docs/claude-ai-connector.md](docs/claude-ai-connector.md).
 
 ## First run
@@ -213,7 +213,7 @@ and the address that asked, then asks whether you started it yourself, just now 
 not get a session. A code lives ten minutes and works once. Approve only a code you started yourself, just now: a code
 can be relayed (see [SECURITY.md](SECURITY.md)).
 
-Once one local client is connected, you can also ask it to approve the code of another local client on your computer
+With no passkey, once one local client is connected you can also ask it to approve the code of another local client on your computer
 (the `clients_approve` tool, which asks you first and works only for a request that came from your own address). Cloud clients and passkeys are approved only with the command.
 
 A passkey is optional. To make the first, open `/setup` on your server's address, press the button and approve the code

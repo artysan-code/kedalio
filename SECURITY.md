@@ -95,6 +95,7 @@ from outside; the `clients_approve` tool answers only for the owner's token or a
 approves only a request that came from the address the call comes from (a program an attacker runs on their machine also
 has a loopback redirect, so "local" alone is not enough), needs the redirect host repeated, and refuses cloud clients and
 passkeys. A passkey is the phishing-resistant way to sign in, and it is optional.
+A backup older than the first passkey turns the codes back on when restored.
 The first passkey is approved with a code, only on the server; another one needs a confirmation by an existing passkey.
 The core logs each passkey it adds. Look at `kedalio-core passkeys list` and `kedalio-core clients list` now and then, and
 remove what you do not know (`passkeys remove <id>` also signs every browser out).

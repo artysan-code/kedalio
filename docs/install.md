@@ -261,7 +261,7 @@ curl -fsS https://kedalio.example.com/.well-known/oauth-authorization-server
 ```
 
 The first must answer `{"status":"ok"}`. The second must have an `issuer` equal to the public address: that means
-sign-in for new clients (OAuth, approved with a code) is on.
+sign-in for new clients (OAuth: the passkey or, with none, an approval code) is on.
 
 ### 3.5 Recovery code
 

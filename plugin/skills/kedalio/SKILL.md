@@ -6,7 +6,7 @@ description: Use when the user asks to check, repair, upgrade, move or uninstall
 # Kedalio
 
 Kedalio runs either on this computer (plugin `kedalio-local`, stdio) or on a server (plugin `kedalio-server`, OAuth, each new
-client approved with a code). Find out which before acting, and change nothing without the user's yes.
+client confirmed with the user's passkey or, with none, approved with a code). Find out which before acting, and change nothing without the user's yes.
 
 ## Looking first, and saving what the person says
 
@@ -27,8 +27,8 @@ from this computer, and delete the file.
 ## Check
 
 1. `claude mcp list`: the Kedalio server shows `Connected`. `Needs authentication` on a server install: the user runs
-   `/mcp`, picks kedalio and starts the sign-in; the browser shows a code and the user approves it (see "Approve a new
-   client"). Two Kedalio servers (both plugins installed): say so and ask
+   `/mcp`, picks kedalio and starts the sign-in; in the browser the user signs in with their passkey or, with none, approves
+   the code (see "Approve a new client"). Two Kedalio servers (both plugins installed): say so and ask
    which to keep.
 2. Server: `curl -fsS <origin>/health` answers `{"status":"ok"}`. Not ok or no answer: the core is down or the URL is
    wrong; report it, do not guess.

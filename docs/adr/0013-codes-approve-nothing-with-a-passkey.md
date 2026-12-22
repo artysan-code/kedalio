@@ -19,6 +19,8 @@ Once the `passkeys` table has a row, codes approve nothing.
 - No code is made for a client or for `/setup`, and `kedalio-core approve` and `clients_approve` refuse to approve. The
   check inside the deciding transaction is the authority, so a request made before the first passkey is refused too.
   Deny, `-list` and `-deny-all` still work.
+- What was approved by code and not yet collected when the first passkey is made is void: the poll issues no code, and
+  an approved `/setup` request makes nothing, also after the passkeys are removed again.
 - A new client without a session gets only the passkey sign-in, then the consent page and its step-up (0008).
 - Another passkey is added at `/setup` after signing in, confirming with a passkey that exists. A request approved by
   code makes only the first passkey.

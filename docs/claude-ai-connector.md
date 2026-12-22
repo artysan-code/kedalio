@@ -41,7 +41,7 @@ and the core says so in its log at start ([troubleshooting.md](troubleshooting.m
 ## Claude Code and the connector
 
 Claude Code does not need the claude.ai connector. With the `kedalio-server` plugin it signs in to the same address, with its
-own approval code, and gets the owner's full tools, not the cloud policy below:
+own sign-in (passkey or, with none, approval code), and gets the owner's full tools, not the cloud policy below:
 
 ```sh
 claude plugin marketplace add artysan-code/kedalio
