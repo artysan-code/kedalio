@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.13.1 (2026-12-22)
+
 In short: if your server has a passkey, nobody gets in any more by having you approve a code.
 
 ### Fixed
