@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: if your server has a passkey, nobody gets in any more by having you approve a code.
+
 ### Fixed
 
 - Security: once you have a passkey, approval codes no longer connect clients or add passkeys; a new client connects only with the passkey.
@@ -15,6 +17,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - If you have a passkey, `kedalio-core approve` and `clients_approve` no longer connect clients, and scripts using them get an error.
 - Connected clients keep working. Check `kedalio-core clients list` and `kedalio-core passkeys list` for anything you do not know.
+- No passkey on your server? Make one at `/setup`: without it, a code approved by mistake still lets a stranger in.
 
 ## 1.13.0 (2026-12-22)
 
