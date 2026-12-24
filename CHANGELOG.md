@@ -10,6 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Fixed
 
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
+- A page with an empty heading that ends in a space no longer stops the whole core.
 
 ## 1.14.0 (2026-12-22)
 

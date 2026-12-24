@@ -2,9 +2,11 @@ package search
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func texts(ps []piece) []string {
@@ -140,5 +142,55 @@ func TestChunkFenceHashAfterTextIsNotAHeading(t *testing.T) {
 	got := chunk("# H\n\ntext\n```\n# comment\n```", defaultSize, "")
 	if len(got) != 1 {
 		t.Fatalf("got %q", texts(got))
+	}
+}
+
+// A heading that ends with a space and has no text under it stopped the whole core (2026-12-24): the piece was trimmed,
+// the heading it began with was not.
+func TestChunkAHeadingWithATrailingSpaceAndNothingUnderIt(t *testing.T) {
+	for _, body := range []string{
+		"# Test\n\nText.\n\n## Empty \n## After\n\nMore.\n",
+		"# Test\n\nText.\n\n## Empty \n\n## After\n\nMore.\n",
+		"# A\t\n# B\u00a0\n",
+	} {
+		pieces := chunk(body, defaultSize, "Test")
+		if len(pieces) < 2 {
+			t.Errorf("%q: %d pieces", body, len(pieces))
+		}
+		for _, p := range pieces {
+			if p.heading != strings.TrimSpace(p.heading) {
+				t.Errorf("%q: the heading keeps its trailing space: %q", body, p.heading)
+			}
+		}
+	}
+}
+
+// Any text is cut without a panic and without losing a word, however its headings, fences, blank lines and spaces fall.
+func TestChunkTakesAnyText(t *testing.T) {
+	parts := []string{"#", "##", " ", "  ", "\t", "\n", "\n\n", "\r\n", "```", "- ", "word", "perché", "\u00a0", "\u2028", ". ", "|", "\xff", "日本語", strings.Repeat("x", 40), strings.Repeat("y ", 30)}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for i := range 20000 {
+		var b strings.Builder
+		for range 1 + rng.IntN(24) {
+			b.WriteString(parts[rng.IntN(len(parts))])
+		}
+		body := b.String()
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("text %d, %q: %v", i, body, r)
+				}
+			}()
+			var all strings.Builder
+			for _, p := range chunk(body, 60, "Title") {
+				all.WriteString(p.text + "\n")
+			}
+			for _, w := range strings.Fields(body) {
+				// a run longer than half a piece may be cut in two; a word never
+				if utf8.ValidString(w) && utf8.RuneCountInString(w) <= 20 && !strings.Contains(all.String(), w) {
+					t.Fatalf("text %d, %q: %q is in no piece", i, body, w)
+				}
+			}
+		}()
 	}
 }
