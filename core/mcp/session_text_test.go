@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -64,25 +63,5 @@ func TestAMovedPageKeepsTheWebsLinesOut(t *testing.T) {
 	}
 	if strings.Contains(text, "zanzibar") {
 		t.Errorf("the web speaks in it:\n%s", text)
-	}
-}
-
-// `remember` adds at the end of a page: a long one is cut in the middle, so the fact that replaced another is there.
-func TestALongProjectPageKeepsItsNewestLines(t *testing.T) {
-	r := newOpsRig(t)
-	s := r.session(t)
-	body := "# Tern-shop\n\nThe web shop of Bob.\n\n- The deploy goes through FTP.\n"
-	for i := range 60 {
-		body += fmt.Sprintf("- Note %d on the shop and what was tried that day.\n", i)
-	}
-	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "tern-shop.md", "body": body + "- The deploy goes through rsync now.\n"})
-	text, err := r.srv.SessionText(ctx, "/home/alice/work/tern-shop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"The web shop of Bob.", "rsync now", "read the page before you answer"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("no %q in:\n%s", want, text)
-		}
 	}
 }

@@ -159,7 +159,7 @@ func (s *Server) knownForSession(ctx context.Context, project string, out map[st
 			about = p
 		}
 	}
-	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", newestLines)
+	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", cutWords)
 }
 
 // asks are words of a line that tells an assistant how to work («never more than three options», «sempre in italiano»), in
@@ -192,29 +192,7 @@ func asksFirst(text string, n int) string {
 			left -= w
 		}
 	}
-	return cutWords(strings.TrimSpace(strings.Join(head, "\n")), n) + "\n\n" + strings.Join(kept, "\n") +
-		"\n[…] these are only the lines that ask for something: what they are like, their health and tastes included, is on the page (memory_read)"
-}
-
-// newestLines is a page in full when it has at most n words; a longer one is its opening and its last lines, in their order,
-// and says that it is cut. `remember` adds at the end: cut from the start, a page kept the fact that had been replaced and
-// dropped the one that replaced it, and the assistant, told it was all looked up, answered with the old one.
-func newestLines(text string, n int) string {
-	if len(nonSpace.FindAllStringIndex(text, -1)) <= n {
-		return text
-	}
-	lines := strings.Split(text, "\n")
-	first := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "## ") })
-	if first < 0 {
-		return cutWords(text, n) + "\n[…] cut here: read the page before you answer on something it may say further on"
-	}
-	head := cutWords(strings.TrimSpace(strings.Join(lines[:first], "\n")), n/3)
-	left, from := n-len(strings.Fields(head)), len(lines)
-	for from > first && len(strings.Fields(lines[from-1])) <= left {
-		from--
-		left -= len(strings.Fields(lines[from]))
-	}
-	return head + "\n\n[…] older lines are not here: read the page before you answer on something these do not say\n" + strings.Join(lines[from:], "\n")
+	return cutWords(strings.TrimSpace(strings.Join(head, "\n")), n) + "\n\n" + strings.Join(kept, "\n") + "\n[…] the rest is on the page"
 }
 
 // SessionText is what a session start holds for a folder as plain text, for a client that can put it before the first word
