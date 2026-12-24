@@ -1334,6 +1334,13 @@ type RecallOptions struct {
 	Trace *RecallTrace
 }
 
+// nameWords is the longest page name looked for inside a question, in words, and nameScan how far into it the names are
+// looked for: the runs of words grow with the square of the question, and a whole text can come as one.
+const (
+	nameWords = 12
+	nameScan  = 400
+)
+
 // nameCandidates are the page names a query may be: the whole of it when it reads like a name, then the runs of two or
 // more of its words, longest first (one word of a longer question names a page too often by chance).
 func nameCandidates(q string) []string {
@@ -1342,7 +1349,8 @@ func nameCandidates(q string) []string {
 		out = append(out, strings.ToLower(spaces.ReplaceAllString(q, "-")))
 	}
 	words := wordsOf(q)
-	for n := len(words) - 1; n >= 2; n-- {
+	words = words[:min(len(words), nameScan)]
+	for n := min(len(words)-1, nameWords); n >= 2; n-- {
 		for i := 0; i+n <= len(words); i++ {
 			out = append(out, strings.Join(words[i:i+n], "-"))
 		}
@@ -1435,7 +1443,7 @@ func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptio
 		run.w = *opts.Weights
 	}
 	run.budget = max(300, min(cmp.Or(opts.Budget, 2000), 12000))
-	run.q = strings.TrimSpace(query)
+	run.q = search.Question(query)
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()

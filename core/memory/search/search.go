@@ -460,8 +460,26 @@ type group struct {
 	cosine         *float64
 }
 
+// questionBytes is how much of a question is read: over a page of text. More than that is a document sent as one, and
+// each of its words is looked for in each text.
+const questionBytes = 8 << 10
+
+// Question is the part of a question that is looked for: all of it, but for a text that runs past questionBytes.
+func Question(q string) string {
+	q = strings.TrimSpace(q)
+	if len(q) <= questionBytes {
+		return q
+	}
+	end := questionBytes
+	for !utf8.RuneStart(q[end]) {
+		end--
+	}
+	return strings.TrimSpace(q[:end])
+}
+
 // Search ranks the pages for query: words always, meaning when opts.Embedder is set and answers.
 func (ix *Index) Search(ctx context.Context, query string, opts Options) (Answer, error) {
+	query = Question(query)
 	limit, citations, timeout := opts.Limit, opts.Citations, opts.Timeout
 	if limit == 0 {
 		limit = 10
