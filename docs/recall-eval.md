@@ -52,6 +52,11 @@ rate or MRR: it passes when no page comes back as an answer (the pages in full a
 results for search; the nearest fallback is not an answer), and the totals count `passed` and `answered`. The questions
 that return pages are listed under `returned` in the JSON. A file with no kinds gives the same output as before.
 
+`answer` is optional: words copied from the pages, any one of which answers the question. The run then says, per question
+(`shown`) and in the totals, whether the text the client was handed holds them. A page that came back cut before its answer,
+or as a title, is a hit and is not shown: this is the number closest to what an assistant can say after one call. `chars` is
+the length of an answer as sent, so a change that shows more is weighed against what it costs.
+
 ## Running it
 
 ```sh
@@ -104,8 +109,8 @@ text kept, so a longer-lived memory will cost more: the cache builds a day once 
 
 `-trace` asks recall (not search) to say what it did with each page, and adds it to the JSON as `trace` on each recall
 question. An event is a stage (`search`, `name`, `prune:partial`, `prune:stranded`, `prune:floor`, `focus`, `lift`,
-`window`, `rank`, `full`, `related`), a page, what happened (`seed`, `dropped`, `added`, `changed`, `ranked`, `full`,
-`related`, `skipped`, `stopped`) and a detail: the seed weight a stage took away, the position and activation the ranking
+`window`, `rank`, `full`, `near`, `related`), a page, what happened (`seed`, `dropped`, `added`, `changed`, `ranked`, `full`,
+`near`, `related`, `skipped`, `stopped`) and a detail: the seed weight a stage took away, the position and activation the ranking
 gave, the budget a page did not fit, the line limit that closed the list. At most 400 events a question; the ranking
 lists its best 30. The summary adds, for each recall question whose best expected page is not first, what happened to that
 page and which pages came in full. The answers are the same with or without `-trace`; the connector never traces
@@ -138,6 +143,38 @@ name in the question holds the project first.
 
 With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
 set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.
+
+## Whether the answer is in the text (2026-12-24)
+
+Until now the questions said which page should come back. Asked whether the words that answer were in the text, the same
+recall did much worse: on a copy of a real memory the right page was in the answer 8 to 9 times in 10, its words 5 to 7. The
+pages past the first ones came as a title, and the budget was spent on text that was counted and never sent (each related
+page's opening and how it was reached): 3,800 characters of the 8,000 allowed.
+
+The questions: 84 with an answer and 30 without, written by agents that read the pages and never saw recall, each in a
+person's words and as the query an assistant would send. Half of them were put aside and asked once, at the end. The second
+judge is LongMemEval (S, cleaned, MIT; 500 questions, each with its own 48 chats, a chat a page, user turns only), which no
+weight below was chosen on except the floor's.
+
+| change                                                                                                   | working half, words shown (person / assistant)             | LongMemEval                                                    |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
+| before                                                                                                   | 54.8% / 66.7%, 3,800 characters                            | evidence shown 86.9%, recall_any@5 94.7, recall_all@5 85.9     |
+| one page in full, then four with the passage the search found (`PassageMax`)                             | 69.0% / 73.8%, 4,030 characters: 13 up, 4 down             | shown 89.3%, 5% shorter                                        |
+| the floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`)                | 71.4% / 73.8%, no answer hidden                            | false «nothing relevant» 46 to 4 of 470; words only, 219 to 17 |
+| those four pages chosen half by the search's own order (`NearSearch`)                                    | 71.4% / 76.2%, no answer lost                              | shown 92.6%, any@5 96.4, all@5 89.0                            |
+| the named project's live page over its archive and the know-how (`ArchiveShare` 0.4, `ProjectBoost` 0.5) | on a copy given 137 archived old versions: 4 up, none down | no archive there                                               |
+
+The floor before said «nothing relevant» only when no page held 60% of the words, or one of them in its title: common words
+let everything through, and a long question said in other words than the page's was refused. It is a trade: asked of
+another question's chats, where nothing answers, recall now says so 182 times in 500 instead of 332 (words only 169 instead of
+420). The unanswerable questions about something the memory does hold (15) still get its pages: no signal of a search tells
+them apart, the reader has to.
+
+Tried and taken out: a lower share for a project's history (two right answers of 84 down, none up: «why did we decide» is
+answered there); a longer list of function words (one answer down, words-only LongMemEval down); the passage chosen by
+nearness alone (six answers lost); a page's folders counted among its words (nothing moved); two or three passages inside the
+page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers a place down, five up). A bigger pack shows more:
+two pages in full and four passages, 74% at 5,150 characters.
 
 ## The fictional memory, and the weights
 
