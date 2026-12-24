@@ -13,7 +13,8 @@ It checks what is there, tells you what is missing and goes on by itself when yo
    personal, non-commercial use ([prices](https://tailscale.com/pricing)).
 2. **Say yes in Tailscale's page**, which the command names, to publish an address.
 3. **Make a passkey** in your browser (fingerprint, face or PIN), with the code the command prints.
-4. **Paste one address in Claude**, at <https://claude.ai/customize/connectors>: «+ Add», «Add custom connector». Your phone has it from then on, with the
+4. **Paste one address in Claude**, at <https://claude.ai/customize/connectors>: «+ Add», «Add custom connector»,
+   «Continue», «Add». In a chat, the «+» beside the message, «Connectors», turns it on. Your phone has it from then on, with the
    same account and nothing to install.
 
 At the end it says what it opened and how to close it.

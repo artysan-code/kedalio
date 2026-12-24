@@ -620,13 +620,13 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 		}
 	}
 	if n := who.cloud(); n > 0 {
-		e.say("\nClaude is already connected. Nothing else to do.")
+		e.say("\nClaude is already connected. If a chat does not use it: the «+» beside the message, «Connectors», turn Kedalio on.")
 		return nil
 	}
 	// the page and the words of Claude's own help (support.claude.com, article 11175166)
 	e.say("\nLast step, in Claude: open https://claude.ai/customize/connectors\n"+
 		"  Press «+ Add», «Add custom connector», and paste\n\n    %s/mcp\n\n"+
-		"  Then Continue, Add, Connect, leaving the rest as Claude fills it in, and use your passkey, this once. Claude on your phone has it from then on: same account, nothing to install.", set.Address)
+		"  Then «Continue», leave the sign-in method on OAuth, «Add», and use your passkey when it asks, this once. Claude on your phone has it from then on: same account, nothing to install.", set.Address)
 	if !e.tty {
 		return nil
 	}
@@ -636,7 +636,7 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 		return who.cloud() > 0, err
 	})
 	if err == nil {
-		e.say("Connected. Ask Claude on the web: «where were we?»")
+		e.say("Connected. In a chat press the «+» beside the message, «Connectors», turn Kedalio on, and ask: «where were we?»")
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil
