@@ -52,7 +52,6 @@ var texts = map[string]map[string]string{
 		"pairWarn":       "Continue only if you started this just now, by pressing Connect in your app. If you got here from a link in a message, close this page.",
 		"pairRunCompose": "On your server, in the folder with compose.yaml, run:",
 		"pairRun":        "On your server, run:",
-		"pairType":       "Type the code it prints. It shows that this server is yours.",
 		"copy":           "Copy the command",
 		"copied":         "Copied",
 		"pairHelp":       "Command not working?",
@@ -134,7 +133,6 @@ var texts = map[string]map[string]string{
 		"pairWarn":       "Continua solo se hai iniziato tu, adesso, premendo Collega nella tua app. Se ci arrivi da un link in un messaggio, chiudi la pagina.",
 		"pairRunCompose": "Sul server, nella cartella di compose.yaml, esegui:",
 		"pairRun":        "Sul server, esegui:",
-		"pairType":       "Scrivi il codice che appare. Dimostra che questo server è tuo.",
 		"copy":           "Copia il comando",
 		"copied":         "Copiato",
 		"pairHelp":       "Il comando non funziona?",
@@ -331,12 +329,18 @@ func runText(container bool) string {
 	return "pairRun"
 }
 
-// codeForm is the two steps of using a code: the command to run on the server, as this installation is run, and the field
-// for what it prints. The field has no name, so no browser can put the code in an address.
-func codeForm(lang, command, extra, button string, container bool) string {
-	return `<form id="pair" method="post"><ol><li>` + t(lang, runText(container), nil) + commandBlock(lang, command) + `</li>` +
-		`<li><label for="code">` + t(lang, "pairType", nil) + `</label>` + codeField + `</li></ol>` + extra +
+// codeForm is where a code is typed. It comes before how to get one: who opens the page often has the code in hand, read
+// in a terminal or told by whoever runs the server.
+func codeForm(lang, extra, button string) string {
+	return `<form id="pair" method="post"><label for="code">` + t(lang, "pairCode", nil) + `</label>` + codeField + extra +
 		`<div class="stack"><button id="create" class="pri">` + button + `</button></div></form>`
+}
+
+// noCode is how to get a code: from whoever runs this Kedalio or, on one's own server, with the command.
+func noCode(lang, command string, container bool) string {
+	return `<h2>` + t(lang, "pairNoCode", nil) + `</h2><p>` + t(lang, "pairNotYours", nil) + `</p><p>` + t(lang, "pairYours", nil) + ` ` +
+		t(lang, runText(container), nil) + `</p>` + commandBlock(lang, command) + `<p class="hint">` + t(lang, "pairProof", nil) + `</p>` +
+		commandHelp(lang, command, container)
 }
 
 // commandHelp is the other ways to run the command, for the owner it did not work for.
@@ -370,8 +374,8 @@ func setupPage(lang string, container bool) string {
 	command := pairCommand(container) + " -passkey"
 	return page(lang, "setup", `<h1>`+t(lang, "setupTitle", nil)+`</h1>`,
 		`<section id="main"><p class="lead">`+t(lang, "setupIntro", nil)+`</p><p class="note">`+t(lang, "setupWarn", nil)+`</p>`+
-			codeForm(lang, command, "", t(lang, "setupCreate", nil), container)+commandHelp(lang, command, container)+
-			`<p class="hint">`+t(lang, "passkeyWhat", nil)+`</p></section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
+			codeForm(lang, "", t(lang, "setupCreate", nil))+`<p class="hint">`+t(lang, "passkeyWhat", nil)+`</p>`+noCode(lang, command, container)+
+			`</section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
 // mayDo is what a client will be able to do, in plain words, before the owner says yes: a remote one (claude.ai) writes
@@ -430,12 +434,9 @@ func pairPage(lang, client string, params map[string][]string, denied string, co
 	cancel := `<a class="ghost" href="` + html.EscapeString(denied) + `">` + t(lang, "deny", nil) + `</a>`
 	command := pairCommand(container)
 	body := `<p class="lead">` + t(lang, asks, vars) + `</p>` + mayDo(lang, params["redirect_uri"]) + `<p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
-		`<form id="params">` + hidden.String() + `</form><form id="pair" method="post"><label for="code">` + t(lang, "pairCode", nil) + `</label>` + codeField + limit.String() +
-		`<div class="stack"><button id="create" class="pri">` + t(lang, "allow", nil) + `</button></div></form>` + cancel +
+		`<form id="params">` + hidden.String() + `</form>` + codeForm(lang, limit.String(), t(lang, "allow", nil)) + cancel +
 		`<div id="granted" class="hidden"><p id="notice" class="note" role="status"></p><a id="go" class="pri">` + t(lang, "pairGo", nil) + `</a></div>` +
-		`<h2>` + t(lang, "pairNoCode", nil) + `</h2><p>` + t(lang, "pairNotYours", nil) + `</p><p>` + t(lang, "pairYours", nil) + ` ` + t(lang, runText(container), nil) + `</p>` + commandBlock(lang, command) +
-		`<p class="hint">` + t(lang, "pairProof", nil) + `</p>` +
-		commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
+		noCode(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
 	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", map[string]string{"client": client})+`</h1>`, `<section id="main">`+body+`</section>`, nil)
 }
 

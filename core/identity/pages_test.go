@@ -37,15 +37,24 @@ func shown(page string) string {
 	return before
 }
 
-// Who was given a code needs the field and nothing else: it comes before how to get one, and that says whom to ask.
-func TestThePairPageStartsWithTheCode(t *testing.T) {
-	p := shown(pairPage("it", "Claude", url.Values{"redirect_uri": {"https://claude.ai/api/mcp/auth_callback"}}, "", true))
-	field, ask, command := strings.Index(p, `id="code"`), strings.Index(p, "Chiediglielo"), strings.Index(p, `id="cmd"`)
-	if field < 0 || ask < field || command < ask {
-		t.Errorf("field at %d, whom to ask at %d, the command at %d", field, ask, command)
+// Who has a code in hand needs the field and nothing else: it comes before how to get one, and that says whom to ask.
+func TestThePagesThatTakeACodeStartWithIt(t *testing.T) {
+	for name, page := range map[string]string{
+		"pair": pairPage("it", "Claude", url.Values{"redirect_uri": {"https://claude.ai/api/mcp/auth_callback"}}, "", true), "setup": setupPage("it", true),
+	} {
+		p := shown(page)
+		field, ask, command := strings.Index(p, `id="code"`), strings.Index(p, "Chiediglielo"), strings.Index(p, `id="cmd"`)
+		if field < 0 || ask < field || command < ask {
+			t.Errorf("%s: field at %d, whom to ask at %d, the command at %d", name, field, ask, command)
+		}
+		for _, id := range []string{"copy", "cmd", "code", "create", "error"} {
+			if n := strings.Count(p, `id="`+id+`"`); n != 1 {
+				t.Errorf("%s: %d elements with id %s", name, n, id)
+			}
+		}
 	}
-	if n := strings.Count(p, `id="copy"`); n != 1 {
-		t.Errorf("%d buttons to copy", n)
+	if p := shown(setupPage("it", false)); !strings.Contains(p, "kedalio-core pair -passkey") {
+		t.Errorf("setup does not say its command: %s", p)
 	}
 }
 
