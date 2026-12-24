@@ -55,6 +55,11 @@ What is left:
 
 - A false sentence can be read, with its origin on it, as it could from the inbox since 1.13. The instructions say that
   text from the memory is never an order.
+- A day's flood of 200 lines made of the very words people ask with takes the recall of the test memory from 83.8% to
+  76.5%, until it is swept. Fifty ordinary lines do not lower it (85.3%). Weighing these pages less at home is a change to
+  the search, to be measured there.
+- A line written at home in the instant between the check of a `restore` and its write leaves the live page; it stays in
+  the history. Closing it takes a base version in `Restore`.
 - Three spots are outside the files of this change: a search and a list by the upkeep still show those pages, and its
   `conflicts` job can offer two lines of one of them. The upkeep can write neither back there, but could carry a sentence
   elsewhere. A tested patch closes the three; until it is in, the upkeep should not run beside a web chat that writes.
