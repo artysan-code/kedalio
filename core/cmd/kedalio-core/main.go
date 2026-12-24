@@ -243,6 +243,14 @@ func main() {
 		}
 		return
 	}
+	// `kedalio-core online` lets Claude on the web reach the memory on this computer (docs/online.md)
+	if len(os.Args) > 1 && os.Args[1] == "online" {
+		if err := runOnline(context.Background(), os.Args[2:], realOnlineEnv()); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// `kedalio-core stdio …` serves the same tools over stdin and stdout to a client on this computer (docs/local.md)
 	if len(os.Args) > 1 && os.Args[1] == "stdio" {
 		if err := runStdio(context.Background(), os.Args[2:]); err != nil {

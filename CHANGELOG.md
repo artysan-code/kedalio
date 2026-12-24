@@ -22,6 +22,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `session_start` brings your own page, the project's page and what is open, the work in progress first; only lines you wrote come by themselves.
 - `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
 - When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
+- `kedalio-core online` lets Claude on the web and on your phone use the memory on your computer: one command, no server.
+- `kedalio-core online pack` and `unpack` carry the whole memory to another machine, passkeys and connected apps included.
 
 ### Improved
 
