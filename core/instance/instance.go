@@ -334,7 +334,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	if o.BackupDir != "" {
 		if o.Offsite.Endpoint != "" {
 			off = o.newUploader()
-		} else {
+		} else if !o.Stdio { // a client's own process has no offsite flags to set
 			slog.Warn("no -backup-s3-endpoint: the copies stay on this server's disk, which a lost disk takes with them")
 		}
 		inst.wg.Add(1)
