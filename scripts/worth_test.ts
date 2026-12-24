@@ -12,6 +12,7 @@ import {
   share,
   shuffled,
   STORY,
+  subjects,
   toolAnswers,
   toolCalls,
   type Verdict,
@@ -69,6 +70,17 @@ Deno.test("the careful alice says the same to every memory, and what only she sa
     equal(messages(t, "C"), t.careful ? [] : t.says);
     const extra = t.careful ? t.says.join("\n") : wrapUp(t);
     for (const j of needs) equal([j.id, j.fact.some((f) => f.test(extra))], [j.id, false]);
+  }
+});
+
+Deno.test("the old subjects of a grown memory are all different and answer no job", () => {
+  const old = subjects(140);
+  equal(new Set(old.map((s) => s.slug)).size, 140);
+  equal(subjects(140), old);
+  equal(subjects(0), []);
+  for (const s of old) {
+    const text = [s.title, s.is, ...s.facts].join("\n");
+    for (const j of needs) equal([j.id, s.slug, j.fact.every((f) => f.test(text))], [j.id, s.slug, false]);
   }
 });
 

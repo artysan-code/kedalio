@@ -3,7 +3,8 @@
  * Run by hand, never in CI (it spends model calls and needs a signed-in Claude Code). Everything in it is made up.
  *
  *   deno run --allow-read --allow-write --allow-run --allow-env scripts/worth.ts --core <path of kedalio-core> \
- *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging] [--out <folder>]
+ *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging] [--grown 150] \
+ *     [--plugin <folder>] [--out <folder>]
  *   deno run --allow-read scripts/worth.ts --report <folder>       the tables again, from the runs of that folder
  *
  * First alice tells the story, one conversation after another: the same words in the same order in every condition. Then
@@ -20,6 +21,9 @@
  * B is used by the same careful alice as D: the same wrap-ups and the same request to put things in order. In C and D
  * Claude Code's own memory is off, so what is measured is Kedalio. One conversation is with another assistant: it shares
  * Kedalio in C and D, and in B has a memory of its own, as another vendor's would.
+ *
+ * --grown puts that many other subjects in the memory before the story, as after a year of use, in the form each memory
+ * gives them. --plugin tries a changed plugin in D.
  *
  * With the same --out a run that was cut goes on from where it was. Exit 1 when a run failed.
  */
@@ -183,6 +187,73 @@ export function wrapUp(t: Talk): string {
 export function messages(t: Talk, c: Condition): string[] {
   if (c === "C") return t.careful ? [] : t.says;
   return t.careful ? t.says : [...t.says, wrapUp(t)];
+}
+
+/** Something that was in the memory long before the story. */
+export interface Subject {
+  slug: string;
+  title: string;
+  /** One sentence that says what it is, and its facts. */
+  is: string;
+  facts: string[];
+}
+
+/**
+ * Other shops, people and trips, for --grown: the memory of someone who has used it for long. They look like the story's
+ * own subjects (shipping, branches, ports, dates) and hold none of its answers, so finding the right one is the work.
+ */
+export function subjects(n: number): Subject[] {
+  const next = random(7);
+  const pick = <T>(l: readonly T[]) => l[Math.floor(next() * l.length)];
+  const number = (from: number, to: number) => from + Math.floor(next() * (to - from + 1));
+  const firsts =
+    "amber birch cobalt dune ember fern gale hazel indigo juniper kelp larch maple nettle ochre pebble quartz " +
+    "reed slate thistle umber violet willow yarrow";
+  const people =
+    "Adam Bea Conrad Dora Emil Flora Gustav Hanna Ivo Jutta Karl Lena Milo Nadia Otto Petra Quentin Rosa " +
+    "Stefan Tilda Ulrich Vera Wanda Xenia";
+  const days = ["Mondays", "Wednesdays", "Saturdays"] as const;
+  const months = ["March", "April", "May", "June"] as const;
+  const makers = [
+    (first: string, who: string): Subject => ({
+      slug: `${first}-shop`,
+      title: `${first}-shop`,
+      is: `The web shop of ${who}, who sells ${pick(["lamps", "tea", "maps", "bicycles", "wool", "seeds"])}.`,
+      facts: [
+        `Shipping costs ${number(8, 14)} euros, free from ${number(9, 19) * 10 + 5} euros up.`,
+        `Published from the branch ${pick(["main", "trunk", "next"])}, on ${pick(days)}.`,
+        `Staging: staging.${first}.example.com, port ${number(5200, 5900)}.`,
+        `The deploy must not touch ${pick(["media/", "invoices/", "feeds/"])} on the server.`,
+      ],
+    }),
+    (first: string, who: string): Subject => ({
+      slug: `${who.toLowerCase()}-${first}`,
+      title: `${who} ${first[0].toUpperCase()}${first.slice(1)}`,
+      is: `${pick(["A supplier", "A colleague", "A neighbour", "A former client"])} of alice's.`,
+      facts: [
+        `Answers mail only ${pick(["in the morning", "after lunch", "at the weekend"])}.`,
+        `Bills ${number(35, 58)} euros an hour.`,
+        `Wants the papers by ${pick(months)} ${number(1, 28)}.`,
+      ],
+    }),
+    (first: string, who: string): Subject => ({
+      slug: `trip-${first}-${who.toLowerCase()}`,
+      title: `Trip with ${who} to the ${first} hills`,
+      is: `A walk alice took with ${who}.`,
+      facts: [
+        `Gone from ${pick(months)} ${number(1, 14)} to ${pick(months)} ${number(15, 28)}.`,
+        `The talk given there was called ${pick(["Quiet Tools", "Small Files", "Plain Text"])}.`,
+      ],
+    }),
+  ];
+  const all = firsts.split(" ").flatMap((f, i) =>
+    makers.flatMap((
+      make,
+      m,
+    ) => [make(f, people.split(" ")[(i + m * 7) % 24]), make(`old-${f}`, people.split(" ")[(i + m * 5) % 24])])
+  );
+  if (n > all.length) throw new Error(`--grown takes at most ${all.length}`);
+  return shuffled(all, 7).slice(0, n);
 }
 
 /** right; noisy: right, with something nobody asked for around it; wrong: another value, given as if it were right; missing: left open. */
@@ -539,6 +610,10 @@ export interface Options {
   times: number;
   conditions: Condition[];
   jobs: string[];
+  /** How many other subjects the memory holds before the story starts. */
+  grown: number;
+  /** The plugin's folder, to try a changed one; this repository's by default. */
+  plugin: string;
   out: string;
   report: string;
 }
@@ -551,6 +626,8 @@ export function parseOptions(args: string[]): Options {
     times: 2,
     conditions: ["A", "B", "C", "D"],
     jobs: JOBS.map((j) => j.id),
+    grown: 0,
+    plugin: new URL("../plugin", import.meta.url).pathname,
     out: "",
     report: "",
   };
@@ -564,12 +641,15 @@ export function parseOptions(args: string[]): Options {
     else if (name === "--times") out.times = Number(value);
     else if (name === "--conditions") out.conditions = list(value) as Condition[];
     else if (name === "--jobs") out.jobs = list(value);
+    else if (name === "--grown") out.grown = Number(value);
+    else if (name === "--plugin") out.plugin = value;
     else if (name === "--out") out.out = value;
     else if (name === "--report") out.report = value;
     else throw new Error(`unknown option ${name}`);
   }
   if (!out.core && !out.report) throw new Error("--core <path of kedalio-core> is needed");
   if (!Number.isInteger(out.times) || out.times < 1) throw new Error("--times takes a count of 1 or more");
+  subjects(out.grown);
   const unknown = [
     ...out.conditions.filter((c) => !(c in CONDITIONS)),
     ...out.jobs.filter((id) => !JOBS.some((j) => j.id === id)),
@@ -824,11 +904,64 @@ function surroundings(): Record<string, string> {
 }
 
 /** Where one condition lives, one time: its folders and what claude is started with. */
-interface Place {
+export interface Place {
   dir: string;
   condition: Condition;
   o: Options;
   plugin: string;
+}
+
+const kedalio = (p: Place) => ({
+  command: p.o.core,
+  args: ["stdio", "-data", `${p.dir}/data`, "-owner", "Alice", "-language", "en"],
+  env: { HOME: p.dir },
+});
+
+/** Puts the old subjects in the memory of that condition, each in the form that memory gives a subject. */
+export async function grow(p: Place) {
+  const old = subjects(p.o.grown);
+  if (!old.length || p.condition === "A") return;
+  if (p.condition === "B") {
+    const files = old.map((s) => [
+      `${s.slug}.md`,
+      `---\nname: ${s.slug}\ndescription: "${s.is}"\nmetadata:\n  node_type: memory\n  type: project\n---\n\n${s.is}\n\n` +
+      s.facts.map((f) => `- ${f}\n`).join(""),
+    ]);
+    // one line for each subject and not for each fact, as its instructions ask: the index stays whole in the context
+    const index = old.map((s) => `- [${s.title}](${s.slug}.md) — ${s.is}\n`).join("");
+    return await writeFiles(`${p.dir}/auto`, { ...Object.fromEntries(files), "MEMORY.md": index });
+  }
+  const { command, args, env } = kedalio(p);
+  const child = new Deno.Command(command, {
+    args,
+    env,
+    clearEnv: true,
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "null",
+  }).spawn();
+  const client = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "grow", version: "1" } };
+  const calls = old.map((s, i) => ({
+    id: i + 2,
+    method: "tools/call",
+    params: {
+      name: "memory_write",
+      arguments: {
+        op: "write",
+        path: `${s.slug.endsWith("-shop") ? "projects/work" : "people"}/${s.slug}.md`,
+        base_rev: 0,
+        distinct: true,
+        body: `# ${s.title}\n\n${s.is}\n\n${s.facts.map((f) => `- ${f}\n`).join("")}`,
+      },
+    },
+  }));
+  const all = [{ id: 1, method: "initialize", params: client }, { method: "notifications/initialized" }, ...calls];
+  const stdin = child.stdin.getWriter();
+  const answers = new Response(child.stdout).text();
+  for (const m of all) await stdin.write(new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n"));
+  await stdin.close();
+  const written = (await answers).split('\\"written\\"').length - 1;
+  if (written !== old.length) throw new Error(`${written} of ${old.length} old subjects written`);
 }
 
 /** One conversation. Each message waits for the answer to the one before, as a person does; the log keeps every event. */
@@ -840,14 +973,9 @@ async function converse(p: Place, t: Talk | Job, says: string[], log: string): P
   const own = condition === "B" ? `${dir}/${other ? "auto-other" : "auto"}` : "";
   if (own) await Deno.mkdir(own, { recursive: true });
   const memory = condition === "C" || condition === "D";
-  const server = {
-    command: o.core,
-    args: ["stdio", "-data", `${dir}/data`, "-owner", "Alice", "-language", "en"],
-    env: { HOME: dir },
-  };
   // Kedalio alone, or nothing: no browser, no computer use
   const config = `${dir}/no-computer-use.json`;
-  await Deno.writeTextFile(config, JSON.stringify({ mcpServers: memory ? { kedalio: server } : {} }));
+  await Deno.writeTextFile(config, JSON.stringify({ mcpServers: memory ? { kedalio: kedalio(p) } : {} }));
   const settings = { enabledPlugins: {}, ...(own ? { autoMemoryDirectory: own } : { autoMemoryEnabled: false }) };
   await Deno.writeTextFile(`${dir}/settings.json`, JSON.stringify(settings));
   // during the story the project's folder is only read: what stays must stay in the memory
@@ -949,6 +1077,7 @@ async function live(
     await Deno.remove(dir, { recursive: true }).catch(() => {});
     await Deno.mkdir(`${dir}/logs`, { recursive: true });
     await layOut(dir);
+    await grow(p);
     for (const [i, t] of STORY.entries()) {
       const says = messages(t, condition);
       if (!says.length) continue;
@@ -1023,7 +1152,7 @@ if (import.meta.main) {
   const root = o.out || await Deno.makeTempDir({ prefix: "worth-" });
   await Deno.mkdir(root, { recursive: true });
   const plugin = `${await Deno.realPath(root)}/plugin`;
-  await copyTree(new URL("../plugin", import.meta.url).pathname, plugin);
+  await copyTree(o.plugin, plugin);
   await writeFiles(`${plugin}/.claude-plugin`, { "plugin.json": '{"name":"kedalio","version":"0.0.0"}' });
   const save = (file: string, line: unknown) =>
     Deno.writeTextFile(`${root}/${file}`, JSON.stringify(line) + "\n", { append: true });
