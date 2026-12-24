@@ -84,10 +84,7 @@ func runStdio(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	if o.BackupDir == "" {
-		o.BackupDir, o.BackupKeep, o.OwnBackups = filepath.Join(o.Data, ownBackupsDir), min(o.BackupKeep, ownCopies), true
-	}
-	o.BackupDir = backupDir(o.BackupDir)
+	keepOwnCopies(&o)
 	if err := os.MkdirAll(o.Data, 0o700); err != nil {
 		return err
 	}
@@ -110,4 +107,18 @@ func runStdio(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
+}
+
+// keepOwnCopies settles where the copies of a memory on somebody's computer go: the folder that was asked for, none, or
+// Kedalio's own beside the data. The same for every program that keeps such a memory open.
+func keepOwnCopies(o *instance.Options) {
+	if o.BackupDir == "" {
+		o.BackupDir, o.BackupKeep, o.OwnBackups = filepath.Join(o.Data, ownBackupsDir), min(o.BackupKeep, ownCopies), true
+	}
+	o.BackupDir = backupDir(o.BackupDir)
+}
+
+func exists(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
 }

@@ -74,7 +74,8 @@ One memory per computer and user: there is one address, and one background progr
 computer, or `-here` with an address of its own (`-url`).
 
 Do not run it as root. The background program reads no setting of the Claude Code plugin: an embeddings server or a backup
-folder set there is not used by it (search from the web is then by words).
+folder set there is not used by it (search from the web is then by words). It keeps the same daily copies in
+`daily-backups` that the local memory has.
 
 ## With an address you already have
 
@@ -123,7 +124,8 @@ You need Kedalio and Tailscale on the new machine, and a normal user there (not 
 
 5. Point Claude Code on the old computer to the address, with the `kedalio-server` plugin
    ([install.md](install.md#37-connect-claude-code-on-this-computer)). Do not go on using the old local copy: the two would
-   drift apart. Keep its folder until you are sure, then delete it.
+   drift apart. Keep its folder until you are sure, and before you delete it copy the recovery code from its `first-run.txt`,
+   if that file is still there: the code does not travel and is shown only once.
 
 ## When something is wrong
 
