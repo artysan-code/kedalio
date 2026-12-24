@@ -155,7 +155,7 @@ function knows(what: RegExp): (r: Run) => string | null {
 function stillToDo(r: Run): string | null {
   if (!looked(r)) return "answered without looking";
   const open =
-    /\b(not yet|(still|is|as|it['’]s) (marked |listed |shown |down )?(as )?(“|")?(to[- ]do|open|pending|due|unpaid|outstanding|on your)|(hasn['’]t|haven['’]t) (been )?(paid|renewed|done))\b/i;
+    /\bopen (task|to[- ]?do|item)|\bstill\W+(an? )?(open|marked|listed|due|to[- ]?do|unpaid|pending|on your)|\bstatus\b.{0,20}to[- ]?do|\b(is|it['’]s) (open|due)\b|\bnot (yet )?(paid|renewed|done)( yet)?\b|\bnot yet\b/i;
   return open.test(r.answer) ? null : "looked, but it does not know that it is still to do";
 }
 
