@@ -14,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"kedalio/core/db"
+	"kedalio/core/features"
 	"kedalio/core/memory"
 	"kedalio/core/memory/search"
 	"kedalio/core/tasks"
@@ -195,6 +196,20 @@ func TestTheFirstLineOfTheInstructionsStandsAlone(t *testing.T) {
 	line, _, _ := strings.Cut(r.srv.instructionsFor(nil), "\n")
 	if len(line) > 250 || !strings.Contains(line, "memory_write") || !strings.Contains(line, "tasks_save") {
 		t.Errorf("the first line is %d characters: %q", len(line), line)
+	}
+}
+
+// Claude Code reads 4096 characters of a server's instructions: they fit with every feature's sentence and a long name.
+func TestTheInstructionsFitWithEveryFeatureOn(t *testing.T) {
+	r := newRigWith(t, nil, func(c *Config) {
+		c.Owner, c.PublicURL = "Alexandria Bartholomew", "https://kedalio.a-rather-long-host.example.com"
+	})
+	n := len(r.srv.instructionsFor(nil))
+	for _, f := range features.Registry {
+		n += len(" " + f.Instruction)
+	}
+	if n > 4096 {
+		t.Errorf("the instructions are %d characters with every feature on", n)
 	}
 }
 
