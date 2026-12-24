@@ -29,6 +29,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
 - The help for a task that is not there named a call that cannot be made.
+- A search showed the start of the page it found and not the line that matched.
 - `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
 
 ## 1.14.0 (2026-12-22)

@@ -512,11 +512,34 @@ func (s *Server) searchPages(ctx context.Context, v view, query string, limit in
 			o.By = s.shownAuthor(authors[r.Path])
 		}
 		for _, c := range r.Citations[:min(len(r.Citations), searchCitations)] {
-			o.Citations = append(o.Citations, citationOut{Text: clip.Words(c.Text, citationChars), At: locatorOut(c.At), Section: c.Context})
+			o.Citations = append(o.Citations, citationOut{Text: around(c.Text, query), At: locatorOut(c.At), Section: c.Context})
 		}
 		results = append(results, o)
 	}
 	return results, ans, nil
+}
+
+// around is a passage cut to citationChars where the question's words are, at the start of a line: a section of notes is
+// many facts, and cut from its beginning it showed the first ones and hid the one that matched, so the reader took the page
+// for a miss. The window that holds most of the words wins, the first of equals.
+func around(text, query string) string {
+	if utf8.RuneCountInString(text) <= citationChars {
+		return strings.Join(strings.Fields(text), " ")
+	}
+	terms := memory.QuestionTerms(query)
+	lines := strings.Split(text, "\n")
+	best, most := 0, 0
+	for i := range lines {
+		window := clip.Words(strings.Join(lines[i:], " "), citationChars)
+		if n := memory.Holds(window, terms); n > most {
+			best, most = i, n
+		}
+	}
+	cut := clip.Words(strings.Join(lines[best:], "\n"), citationChars)
+	if best > 0 {
+		cut = "… " + cut
+	}
+	return cut
 }
 
 // searchTasks: the tasks whose title or text hold every word of the query, most recently changed first. A task is not in
