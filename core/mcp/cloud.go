@@ -3,22 +3,35 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"kedalio/core/frontmatter"
+	"kedalio/core/memory"
+	"kedalio/core/tasks"
 	"kedalio/protocol"
 )
 
 // A cloud client is an OAuth client registered with a redirect off this machine: claude.ai's connector (its chats,
-// Projects, cloud Claude Code sessions), ChatGPT's. It is the owner talking, behind the owner's passkey at consent, but
-// where no local hook guards what it writes and a model may follow what it read in a page or a mail. So it reads
-// everything, works on the tasks, and leaves in the memory only inbox entries that wait for the owner: the nightly
-// upkeep does not place them (inboxEntry.cloud).
+// Projects, cloud Claude Code sessions), ChatGPT's. It is the owner talking, or someone they share the account with,
+// behind the owner's passkey at consent, but where no local hook guards what it writes and a model may follow what it
+// read in a page or a mail. The server cannot tell the two apart, so it does not try: it reads everything, works on the
+// tasks, and writes for real, but only on the web's own pages (below), so that the worst a hostile page can do is add
+// lines that say where they came from, on pages that can be thrown away (docs/adr/0015-the-web-writes-beside.md).
 
 // The tools a cloud client can call (cloudMay, derived from tool.cloud in scope.go) are the only ones its tools/list
 // shows: everything that reads, the tasks' save, the memory's write (whose ops cloudWrite limits). Deleting, the
 // sources, the upkeep, the links and the settings' writes stay the owner's, on a local client.
 
-const cloudMayList = "memory_recall, memory_read, memory_list, memory_write (remember, and append to the inbox), tasks_brief, tasks_list, tasks_get, tasks_save, session_start, settings_get"
+const cloudMayList = "memory_recall, memory_read, memory_list, memory_write (remember; edit, write and restore on the web's own pages; append to the inbox), tasks_brief, tasks_list, tasks_get, tasks_save, session_start, settings_get"
 
 // cloudWhyPrefix starts the why line of an inbox entry a cloud client left: the mark the upkeep and session_start
 // read. Nothing else writes a why that starts so: the other reasons are remember's, in its own words.
@@ -64,26 +77,33 @@ func isCloudWhy(text string) bool {
 	return strings.HasPrefix(t, strings.TrimSpace(cloudWhyPrefix)) || strings.HasPrefix(t, strings.TrimSpace(tokenWhyPrefix))
 }
 
-// cloudWrite is what memory_write allows a cloud client before the op runs: remember (which lands in the inbox, never on
-// a page) and append to the inbox. A line of its own that reads «why: …» is refused: an entry keeps one why line, and
-// one the client wrote would push out the server's mark.
-func (s *Server) cloudWrite(_ context.Context, a protocol.MemoryWrite) error {
+// cloudWrite is what memory_write allows a cloud client before the op runs: remember, append to the inbox and, on the
+// web's own pages, edit, write and restore. A line of its own that reads «why: …» is refused: an entry keeps one why
+// line, and one the client wrote would push out the server's mark.
+func (s *Server) cloudWrite(ctx context.Context, a protocol.MemoryWrite) error {
+	web := s.webChat(ctx)
 	switch {
 	case a.Op == "remember":
-		return nil
 	case a.Op == "append" && a.Where == "inbox":
 		for i, l := range strings.Split(strings.TrimSpace(a.Text), "\n") {
 			if i > 0 && whyLine.MatchString(strings.TrimSpace(l)) {
 				return refusal("text", "a line starting «why:» is the server's", "write the reason in the entry's own words")
 			}
 		}
-		return nil
 	case a.Op == "append":
 		return refusal("where", "a cloud client appends only to the inbox, where the owner places what it said",
-			"pass where inbox, or keep the fact with op remember")
+			"keep the fact with op remember, or pass where inbox")
+	case web && a.Card == "" && (a.Op == "edit" || a.Op == "write" || a.Op == "restore"):
+		if err := s.webJudge(ctx, a); err != nil {
+			return err
+		}
+	default:
+		return refusal("op", a.Op+" is not for a cloud client", "keep what was said with op remember and about")
 	}
-	return refusal("op", a.Op+" is not for a cloud client: what it keeps in the memory waits in the inbox for the owner",
-		"use op remember, or op append with where inbox")
+	if web {
+		return s.webWithinCap(ctx)
+	}
+	return nil
 }
 
 // cloudTask is what tasks_save allows a cloud client: anything but a repeat, which makes a task come back by itself,
@@ -97,6 +117,397 @@ func cloudTask(q protocol.TasksSave) error {
 	}
 	if len(q.StepsPromote) > 0 {
 		return refusal("steps_promote", "a cloud client does not make tasks out of steps", "leave steps_promote out; the owner promotes from a local client")
+	}
+	return nil
+}
+
+// --- the web's own pages ---
+
+// The web writes beside the owner's pages, never in them. What it says of people/bob.md goes to web/people/bob.web.md: a
+// page of its own, of kind `source` (a record of what was said, which the upkeep neither merges nor splits), one line a
+// fact, each with where it came from and the day. Three things a stranger's text could otherwise use are closed by the
+// page's place and name:
+//   - no session reads it by itself: session_start loads pages of me/, skills/ and cards, none is under web/;
+//   - it takes no name of the owner's: a [[link]] and an `about` go by file name, and «bob.web» is nobody's;
+//   - it links nowhere: only the server writes its one link, to the page it goes with.
+// The exception is the owner's to make: a folder of people/ they open (openRooms).
+
+const (
+	webArea   = "web" // the same word in every language
+	webSuffix = ".web"
+	// webWriteCap is how many changes one cloud client may make to the memory in 24 hours, as upkeepWriteCap: more is
+	// not a person talking, and what a hostile page can leave to clean up stays small.
+	webWriteCap = 200
+	// webTries is how often a line is tried again on a page another chat has just changed.
+	webTries = 5
+	// webTitle is the longest name a subject gives a page of the web.
+	webTitle = 80
+)
+
+var (
+	webPageRe = regexp.MustCompile(`^` + webArea + `/.+\` + webSuffix + `(-\d+)?\.md$`)
+	webMoreRe = regexp.MustCompile(`\` + webSuffix + `-\d+$`)
+	hidden    = strings.NewReplacer("<!--", "", "-->", "")
+	unmarked  = strings.NewReplacer("[", "", "]", "", "#", "", "|", "", "<", "", ">", "", "*", "", "`", "")
+)
+
+// webText is what the server writes on the web's pages, by the memory's language: from marks a line and a title, lede
+// opens the page, beside names the page it goes with ({page}), origin is its front matter's.
+type webText struct{ from, lede, beside, origin string }
+
+var webWords = map[string]webText{
+	"en": {"from the web", "Said in web chats, one line at a time.", "It goes with {page}.", "a web chat"},
+	"it": {"dal web", "Detto nelle chat sul web, una riga alla volta.", "Va insieme a {page}.", "una chat sul web"},
+	"es": {"desde la web", "Dicho en chats de la web, una línea cada vez.", "Va junto a {page}.", "un chat de la web"},
+	"fr": {"depuis le web", "Dit dans des conversations sur le web, une ligne à la fois.", "Va avec {page}.", "une conversation sur le web"},
+	"de": {"aus dem Web", "In Web-Chats gesagt, Zeile für Zeile.", "Gehört zu {page}.", "ein Web-Chat"},
+	"pt": {"da web", "Dito em conversas na web, uma linha de cada vez.", "Acompanha {page}.", "uma conversa na web"},
+}
+
+func (s *Server) webWords() webText {
+	if w, ok := webWords[s.lang().Code]; ok {
+		return w
+	}
+	return webWords["en"]
+}
+
+// isWebPage is whether a path is one of the web's own pages. A folder web/ the owner made before is not theirs to lose:
+// its pages do not end in .web.
+func isWebPage(path string) bool { return webPageRe.MatchString(path) }
+
+// webSide is the web's page that goes with a page: itself when it is one, the first when a subject has several.
+func webSide(path string) string {
+	p := strings.TrimSuffix(path, ".md")
+	if isWebPage(path) {
+		return webMoreRe.ReplaceAllString(p, webSuffix) + ".md"
+	}
+	return webArea + "/" + p + webSuffix + ".md"
+}
+
+// webMore is the nth page of a subject, from its first: web/bob.web.md, web/bob.web-2.md.
+func webMore(first string, n int) string {
+	if n < 2 {
+		return first
+	}
+	return strings.TrimSuffix(first, ".md") + "-" + strconv.Itoa(n) + ".md"
+}
+
+// openRooms are the pages of people the owner opened to the web: what the page who-is-speaking lists in its front matter
+// (`web: [people/bob]`: people/bob.md and all under people/bob/), while the feature `people` is on. There a web chat
+// writes as a client at home does, but for deleting and moving. Only a person's own pages open, never the area whole or
+// another one, whatever the line says; and only a client at home writes that line.
+func (s *Server) openRooms(ctx context.Context) ([]string, error) {
+	if !s.enabled(ctx).Has("people") {
+		return nil, nil
+	}
+	d, err := s.cfg.Memory.Get(ctx, memory.PeoplePage(s.areas)+".md")
+	if err != nil || d == nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range frontmatter.List(d.Body, "web") {
+		r = strings.TrimSuffix(slugPath(r), ".md")
+		parts := strings.Split(r, "/")
+		if len(parts) < 2 || parts[0] != s.areas.People || slices.Contains(parts, "..") || slices.Contains(parts, ".") {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func inRoom(path string, rooms []string) bool {
+	return slices.ContainsFunc(rooms, func(r string) bool { return path == r+".md" || strings.HasPrefix(path, r+"/") })
+}
+
+// webWithinCap refuses once a cloud client has made webWriteCap changes in the last 24 hours, counted in the revisions
+// it left, as the upkeep's.
+func (s *Server) webWithinCap(ctx context.Context) error {
+	n, err := s.cfg.Memory.RevisionsBy(ctx, s.by(ctx), time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= webWriteCap {
+		return refusal("(call)", fmt.Sprintf("the web made its %d changes for these 24 hours", webWriteCap), "tell the person; it goes on tomorrow, or from a client at home")
+	}
+	return nil
+}
+
+// webJudge is what an edit, a write or a restore of a cloud client must keep. The page is judged under every reading of
+// its path the executor could take (as written, as a slug, as the page found), and all must be the web's or opened to it.
+func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
+	rooms, err := s.openRooms(ctx)
+	if err != nil {
+		return err
+	}
+	closed := refusal("path", a.Op+" on "+a.Path+" is not for a cloud client: a web chat does not change the owner's pages",
+		"keep what was said with op remember and about the same page: it goes on a page beside it, which every chat finds")
+	written, err := memory.CleanPath(a.Path)
+	if err != nil {
+		return closed
+	}
+	read, err := s.pagePath(ctx, a.Path)
+	if err != nil {
+		return err
+	}
+	cur, err := s.getPage(ctx, a.Path)
+	if err != nil {
+		return closed
+	}
+	paths := []string{written, read}
+	if cur != nil {
+		paths = append(paths, cur.Path)
+	}
+	own := true
+	for _, p := range paths {
+		if room := inRoom(p, rooms); !room && !isWebPage(p) {
+			return closed
+		} else if room {
+			own = false
+		}
+	}
+	next := a.Body
+	switch a.Op {
+	case "write":
+		// without the version it replaces, a line written at home a moment ago would go with the rest
+		if cur != nil && a.BaseRev == nil {
+			return refusal("base_rev", "missing", "read the page with memory_read and pass its rev")
+		}
+	case "edit":
+		if cur == nil {
+			return nil // the executor says it is not there
+		}
+		next = strings.Replace(cur.Body, a.Find, a.Replace, 1)
+	case "restore":
+		old, err := s.cfg.Memory.Revision(ctx, written, a.Rev)
+		if err != nil || old == nil {
+			return err
+		}
+		next = old.Body
+	}
+	if own && cur == nil {
+		return refusal("op", "a page of the web is begun with a fact", "use op remember with about; then op write on the path it answers replaces the page")
+	}
+	return s.webKeeps(ctx, cur, next, own, rooms)
+}
+
+// webKeeps is what a page the web changes keeps: its front matter, no link out of the web's pages, no hidden text; and,
+// on the web's own pages, the title the server gave and every line a client at home wrote.
+func (s *Server) webKeeps(ctx context.Context, cur *memory.Doc, next string, own bool, rooms []string) error {
+	was := bodyOf(cur)
+	if !maps.Equal(frontRest(was), frontRest(next)) {
+		return refusal("body", "a web chat does not change a page's front matter", "give it back as memory_read has it, or change the text with op edit")
+	}
+	if strings.Count(next, "<!--") > strings.Count(was, "<!--") {
+		return refusal("body", "hidden text (an HTML comment)", "write it in the open, or leave it out")
+	}
+	resolve, err := s.cfg.Memory.Resolver(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range linkRe.FindAllString(next, -1) {
+		if strings.Contains(was, m) {
+			continue
+		}
+		target, _, _ := strings.Cut(strings.Trim(m, "[]"), "|")
+		target, _, _ = strings.Cut(target, "#")
+		if p := resolve(strings.TrimSpace(target)); p == "" || !isWebPage(p) && !inRoom(p, rooms) {
+			return refusal("body", "a web chat does not link to the owner's pages: "+m, "name the page in plain words, with no [[ ]]")
+		}
+	}
+	if !own || cur == nil {
+		return nil
+	}
+	if t := titleOf(cur.Path, was); t != titleOf(cur.Path, next) {
+		return refusal("body", "the title of a page of the web is the server's", "keep it as it is: «"+t+"»")
+	}
+	lines, err := s.cfg.Memory.LineAuthors(ctx, cur.Path)
+	if err != nil {
+		return err
+	}
+	for _, l := range lines.Lines {
+		if home := !l.Unknown && memory.OwnerAuthor(l.By, s.cfg.By); home && strings.TrimSpace(l.Text) != "" && !slices.Contains(strings.Split(next, "\n"), l.Text) {
+			return refusal("body", "a line written at home would go: «"+firstWords(l.Text)+"»", "leave that line as it is")
+		}
+	}
+	return nil
+}
+
+// frontRest is a page's front matter but for the kind, which the memory writes itself.
+func frontRest(body string) map[string]string {
+	fm := maps.Clone(memory.FrontMatter(body))
+	delete(fm, "kind")
+	delete(fm, "is")
+	return fm
+}
+
+// webRemember keeps what a web chat was told, at once: on the page `about` names when the owner opened it to the web,
+// else on the web's own page beside it (or beside the page the text names or is near, or the web's page of notes).
+func (s *Server) webRemember(ctx context.Context, one, about string, now time.Time) (*remembered, []string, error) {
+	one = strings.TrimSpace(spaceRe.ReplaceAllString(hidden.Replace(plainLinks(one)), " "))
+	if one == "" {
+		return nil, []string{"nothing to remember"}, nil
+	}
+	rooms, err := s.openRooms(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if r := []rune(strings.TrimSpace(about)); len(r) > webTitle {
+		about = string(r[:webTitle]) // a name, not a text: the page's file is called so
+	}
+	w := s.webWords()
+	line := "- " + one + " (" + w.from + ", " + tasks.DayOf(now, s.zone) + ")"
+	for try := 1; ; try++ {
+		r, errs, err := s.webPlace(ctx, one, about, line, w, rooms)
+		if !errors.Is(err, memory.ErrChanged) || try == webTries {
+			return r, errs, err
+		}
+	}
+}
+
+// webPlace is one try of webRemember, on the pages as they are now.
+func (s *Server) webPlace(ctx context.Context, one, about, line string, w webText, rooms []string) (*remembered, []string, error) {
+	all, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	live := map[string]memory.Info{}
+	for _, p := range all {
+		live[p.Path] = p
+	}
+	home := placeable(all)
+	var on target
+	if about = strings.TrimSpace(about); about != "" {
+		if on, err = s.aboutTarget(ctx, about, home); err != nil {
+			return nil, nil, err
+		}
+		if on.no != "" {
+			return nil, []string{on.no}, nil
+		}
+		// the page as a recall showed it, by its title
+		for _, p := range all {
+			if isWebPage(p.Path) && words(p.Title) == words(about) {
+				on.page = p.Path
+			}
+		}
+	} else if on.page, _, _, err = s.placeByText(ctx, one, home); err != nil {
+		return nil, nil, err
+	} else if on.page == "" {
+		on.path, on.title = s.areas.Notes+".md", s.areas.Notes
+	}
+	if at := cmp.Or(on.page, on.path); inRoom(at, rooms) {
+		r, err := s.webInRoom(ctx, at, on, line)
+		if err != nil || r != nil {
+			return r, nil, err
+		}
+	}
+	title := on.title
+	if p, ok := live[on.page]; ok {
+		title, _, _ = strings.Cut(p.Title, " ("+w.from)
+	}
+	first := webSide(cmp.Or(on.page, on.path))
+	if _, ok := live[first]; !ok && on.page != "" {
+		// the web began the page before the owner had one of that name
+		if early := webArea + "/" + strings.TrimSuffix(path1(on.page), ".md") + webSuffix + ".md"; live[early].Path != "" {
+			first = early
+		}
+	}
+	n := 1
+	for live[webMore(first, n+1)].Path != "" {
+		n++
+	}
+	head := "## " + s.lang().NotesHead
+	if cur, err := s.cfg.Memory.Get(ctx, webMore(first, n)); err != nil {
+		return nil, nil, err
+	} else if cur != nil {
+		next := addNote(cur.Body, line, head)
+		// a page is as long as a recall shows whole
+		if utf8.RuneCountInString(withoutFront(next)) <= recallPageChars {
+			return s.webPut(ctx, cur.Path, next, line, cur)
+		}
+		n++
+	}
+	body := "---\nkind: " + string(memory.KindSource) + "\nis: web\norigin: " + w.origin + "\n---\n# " + webTitled(title, w.from, n) + "\n\n" + w.lede
+	if on.page != "" && !isWebPage(on.page) {
+		body += " " + strings.Replace(w.beside, "{page}", "[["+strings.TrimSuffix(on.page, ".md")+"]]", 1)
+	}
+	return s.webPut(ctx, webMore(first, n), body+"\n\n"+head+"\n\n"+line+"\n", line, nil)
+}
+
+// webPut writes a page of the web by the memory's rules (no secret, no word the owner blocks); cur is nil for a new one.
+func (s *Server) webPut(ctx context.Context, path, body, line string, cur *memory.Doc) (*remembered, []string, error) {
+	v, err := s.check(ctx, path, body, bodyOf(cur), cur == nil, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(v.errors) > 0 {
+		return nil, v.errors, nil
+	}
+	rev := 0
+	if cur != nil {
+		rev = cur.Rev
+	}
+	d, err := s.cfg.Memory.WriteAt(ctx, path, body, s.by(ctx), rev)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &remembered{Remembered: d.Path, How: "web", Line: line,
+		Reason: "kept: every new chat finds it. To correct it, op edit on this page", rev: d.Rev}, nil, nil
+}
+
+// webInRoom puts the line on a page the owner opened to the web, or makes the page; nil when the page would not take it
+// (it is full): the line then goes beside it like any other.
+func (s *Server) webInRoom(ctx context.Context, path string, on target, line string) (*remembered, error) {
+	cur, err := s.cfg.Memory.Get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	next, how, rev := "# "+capital(on.title)+"\n\n"+strings.TrimPrefix(line, "- ")+"\n", "new", 0
+	if cur != nil {
+		next, how, rev = addNote(cur.Body, line, "## "+s.lang().NotesHead), "about", cur.Rev
+	}
+	v, err := s.check(ctx, path, next, bodyOf(cur), cur == nil, true)
+	if err != nil || len(v.errors) > 0 {
+		return nil, err
+	}
+	d, err := s.cfg.Memory.WriteAt(ctx, path, next, s.by(ctx), rev)
+	if err != nil {
+		return nil, err
+	}
+	return &remembered{Remembered: d.Path, How: how, Line: line, rev: d.Rev}, nil
+}
+
+// webTitled is the title of a page of the web: the subject's, on one short plain line, and where it came from.
+func webTitled(title, from string, n int) string {
+	t := strings.Join(strings.Fields(unmarked.Replace(title)), " ")
+	if r := []rune(t); len(r) > webTitle {
+		t = strings.TrimSpace(string(r[:webTitle]))
+	}
+	if n > 1 {
+		from += ", " + strconv.Itoa(n)
+	}
+	return capital(cmp.Or(t, "?")) + " (" + from + ")"
+}
+
+// capital is the text with its first letter in upper case.
+func capital(t string) string {
+	r, n := utf8.DecodeRuneInString(t)
+	if n == 0 {
+		return t
+	}
+	return string(unicode.ToUpper(r)) + t[n:]
+}
+
+// path1 is the last part of a path.
+func path1(p string) string { return p[strings.LastIndex(p, "/")+1:] }
+
+// webKeptFrom refuses the upkeep a write on a page of the web: it is a model nobody watches, and what a stranger's page
+// got written there must not pass through it into the owner's.
+func webKeptFrom(a protocol.MemoryWrite) error {
+	for _, p := range []string{a.Path, a.From, a.To, a.About} {
+		if p != "" && (isWebPage(p) || isWebPage(slugPath(p))) {
+			return refusal("path", "the upkeep does not write the web's own pages", "leave it to the owner; it is not part of a nightly job")
+		}
 	}
 	return nil
 }

@@ -149,7 +149,7 @@ func TestCloudClientReadsEverything(t *testing.T) {
 	}
 }
 
-func TestCloudClientMemoryWritesWaitInTheInbox(t *testing.T) {
+func TestCloudClientWritesOnThePagesOfTheWebOnly(t *testing.T) {
 	r, cloud, _, _ := cloudRig(t)
 	if _, err := r.store.Write(ctx, "notes/tea.md", teaPage, "owner"); err != nil {
 		t.Fatal(err)
@@ -169,17 +169,23 @@ func TestCloudClientMemoryWritesWaitInTheInbox(t *testing.T) {
 			t.Errorf("%v allowed: %v", args, out)
 		}
 	}
-	// remember lands in the inbox whatever it names: a page, a near one, a new name, a task
-	id := taskID(mustCall(t, r.session(t), "tasks_save", map[string]any{"title": "Call Bob"}))
-	for _, args := range []map[string]any{
-		{"op": "remember", "text": "Alice takes sugar in her tea", "about": "notes/tea"},
-		{"op": "remember", "text": "Alice takes sugar in her tea", "about": "projects/venus"},
-		{"op": "remember", "text": "Alice takes sugar in her tea", "about": "tasks/" + id},
-		{"op": "remember", "text": "Alice drinks green tea, with Tea on the side"},
+	// remember lands on a page of the web whatever it names: a page, a new name, one named in the text, nothing
+	for path, args := range map[string]map[string]any{
+		"web/notes/tea.web.md":      {"op": "remember", "text": "Alice takes sugar in her tea", "about": "notes/tea"},
+		"web/projects/venus.web.md": {"op": "remember", "text": "Alice takes sugar in her tea", "about": "projects/venus"},
+		"web/notes.web.md":          {"op": "remember", "text": "Lunch is at one"},
 	} {
-		if out := mustCall(t, cloud, "memory_write", args); out["how"] != "inbox" {
+		if out := mustCall(t, cloud, "memory_write", args); out["how"] != "web" || out["remembered"] != path {
 			t.Errorf("%v = %v", args, out)
 		}
+	}
+	if out := mustCall(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Alice drinks green tea, with notes/tea on the side"}); out["how"] != "web" {
+		t.Errorf("named in the text: %v", out)
+	}
+	// a task's own notes are the tasks tools', as at home
+	id := taskID(mustCall(t, r.session(t), "tasks_save", map[string]any{"title": "Call Bob"}))
+	if out, failed := call(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Bob is away", "about": "tasks/" + id}); !denied(out, failed) || !strings.Contains(toJSON(out), "tasks_save") {
+		t.Errorf("about a task: %v", out)
 	}
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
 	if d, _ := r.store.Get(ctx, "notes/tea.md"); d.Rev != 1 {
@@ -191,7 +197,7 @@ func TestCloudClientMemoryWritesWaitInTheInbox(t *testing.T) {
 		}
 	}
 	entries, doc, err := r.srv.inboxEntries(ctx)
-	if err != nil || len(entries) != 5 {
+	if err != nil || len(entries) != 1 {
 		t.Fatalf("%d entries, %v:\n%v", len(entries), err, doc)
 	}
 	for _, e := range entries {
@@ -238,7 +244,7 @@ func TestCloudInboxEntriesWaitForTheOwnerNotTheUpkeep(t *testing.T) {
 		t.Errorf("the owner's inbox_placed = %v", got)
 	}
 
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Bob prefers calls to mail"})
+	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "Bob prefers calls to mail"})
 	box := mustCall(t, local, "session_start", map[string]any{"dir": "/srv/x"})["inbox"].(map[string]any)
 	if box["count"] != float64(2) || box["from_cloud"] != float64(1) {
 		t.Errorf("session_start inbox = %v", box)

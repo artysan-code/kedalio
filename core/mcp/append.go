@@ -21,16 +21,20 @@ var (
 	trailingWS = regexp.MustCompile(`\s+$`)
 )
 
-// cleanWhy is a reason in plain words and one short line: a [[link]] in it would be a link to a page that is not there.
-func cleanWhy(why string) string {
-	w := whyLink.ReplaceAllStringFunc(why, func(m string) string {
+// plainLinks is a text with each [[link]] as the words it shows.
+func plainLinks(text string) string {
+	return whyLink.ReplaceAllStringFunc(text, func(m string) string {
 		g := whyLink.FindStringSubmatch(m)
 		if g[2] != "" {
 			return g[2]
 		}
 		return g[1]
 	})
-	w = strings.TrimSpace(spaceRe.ReplaceAllString(w, " "))
+}
+
+// cleanWhy is a reason in plain words and one short line: a [[link]] in it would be a link to a page that is not there.
+func cleanWhy(why string) string {
+	w := strings.TrimSpace(spaceRe.ReplaceAllString(plainLinks(why), " "))
 	if r := []rune(w); len(r) > maxWhy {
 		w = string(r[:maxWhy])
 	}

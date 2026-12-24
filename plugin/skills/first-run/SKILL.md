@@ -30,7 +30,10 @@ Ask: only on this computer, or also from the phone, another computer, or with so
   memories apart but hides nothing, so two who need secrets from each other need two Kedalios. If they want it, turn it on
   in step 4 and write its page with them, one question at a time: who they are, what each usually talks about, where each
   one's pages are (for example «Alice: chemistry, the university; her pages are under people/alice/»), in plain words, at
-  `me/who-is-speaking` (`io/chi-parla`); show the draft and write it after their yes.
+  `me/who-is-speaking` (`io/chi-parla`); show the draft and write it after their yes. Then ask one more thing: does the
+  other person use it from the web or the phone (claude.ai, ChatGPT), and may they write on their own pages from there?
+  On a yes, the page opens with the front matter `web: [people/alice]` (`web: [persone/alice]`); without it what they say
+  there goes on pages beside theirs. Only a person's folder can be opened, never the owner's pages.
 
 ## 2. Language
 

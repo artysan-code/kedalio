@@ -38,6 +38,13 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
 		"pairAsks":       "An app calling itself {client} wants to use your Kedalio. Access goes to {to}.",
 		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
+		"mayCloud":       "It will read everything, keep what you tell it on pages of its own beside yours, and work on your tasks. It cannot change or delete the pages written at home.",
+		"mayLocal":       "It will read and change everything, as you do.",
+		"pairNotYours":   "Did somebody else install this Kedalio? Close this page and ask them to connect the app once, from this same account: then it works for everyone who uses it.",
+		"canCloudFull":   "reads everything, writes on its own pages",
+		"canLocalFull":   "reads and changes everything",
+		"canInbox":       "reads, leaves notes",
+		"canRead":        "only reads",
 		"pairWarn":       "Continue only if you started this just now. If someone sent you the link, close this page.",
 		"pairRunCompose": "On your server, in the folder with compose.yaml, run:",
 		"pairRun":        "On your server, run:",
@@ -109,6 +116,13 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
 		"pairAsks":       "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a {to}.",
 		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
+		"mayCloud":       "Potrà leggere tutto, tenere quello che gli dici su pagine sue accanto alle tue e lavorare sui tuoi task. Non può cambiare né cancellare le pagine scritte da casa.",
+		"mayLocal":       "Potrà leggere e cambiare tutto, come te.",
+		"pairNotYours":   "Questo Kedalio l'ha installato un altro? Chiudi la pagina e chiedigli di collegare l'app una volta, da questo stesso account: poi funziona per chiunque lo usi.",
+		"canCloudFull":   "legge tutto, scrive su pagine sue",
+		"canLocalFull":   "legge e cambia tutto",
+		"canInbox":       "legge, lascia note",
+		"canRead":        "legge soltanto",
 		"pairWarn":       "Continua solo se hai iniziato tu, adesso. Se qualcuno ti ha mandato il link, chiudi la pagina.",
 		"pairRunCompose": "Sul server, nella cartella di compose.yaml, esegui:",
 		"pairRun":        "Sul server, esegui:",
@@ -242,7 +256,7 @@ label{display:block;margin-bottom:6px}
 text-align:center;font:700 22px/1.2 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
 #code:focus-visible,summary:focus-visible,a.ghost:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 details{margin:12px 0 0}summary{cursor:pointer;color:var(--dim);padding:11px 0}details p{margin:8px 0 6px;font-size:13px}
-.choice{display:flex;gap:8px;align-items:baseline;margin:8px 0 0}
+.choice{display:flex;gap:8px;align-items:center;min-height:44px;margin:0}
 a.ghost{display:flex;align-items:center;justify-content:center;height:44px;margin-top:8px;color:var(--accent);font-weight:600;text-decoration:none}
 body[data-view=access] .card{max-width:44rem}
 .client{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:6px}
@@ -260,11 +274,16 @@ func page(lang, view, heading, body string, data map[string]string) string {
 		attrs += ` data-` + k + `="` + html.EscapeString(v) + `"`
 	}
 	script := "/assets/auth.js"
+	// a page with a field says what went wrong beside it (codeForm), the others at the top
+	alert := `<p id="error" role="alert"></p>`
+	if strings.Contains(body, alert) {
+		alert = ""
+	}
 	strs, _ := json.Marshal(texts[lang]) // escapes < > & as \u00xx: safe inside a script element
 	return `<!doctype html><html lang="` + lang + `"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>` + t(lang, "title", nil) + `</title><style>` + css + `</style></head>
 <body` + attrs + `><main class="card"><header class="brand">` + t(lang, "title", nil) + `</header>` + heading +
-		`<p id="error" role="alert"></p>` + body + `<p class="tag">` + t(lang, "tagline", nil) + `</p></main>
+		alert + body + `<p class="tag">` + t(lang, "tagline", nil) + `</p></main>
 <script type="application/json" id="strings">` + string(strs) + `</script>
 <script src="` + script + `"></script></body></html>`
 }
@@ -292,7 +311,7 @@ func codeForm(lang, command, extra, button string, container bool) string {
 	return `<form id="pair" method="post"><ol><li>` + t(lang, run, nil) + `<p class="cmd" id="cmd">` + html.EscapeString(command) + `</p>` +
 		// shown by the script only where the browser lets a page copy
 		`<button type="button" id="copy" class="ghost hidden" data-done="` + t(lang, "copied", nil) + `">` + t(lang, "copy", nil) + `</button></li>` +
-		`<li><label for="code">` + t(lang, "pairType", nil) + `</label><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
+		`<li><label for="code">` + t(lang, "pairType", nil) + `</label><p id="error" role="alert"></p><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
 		`autocorrect="off" spellcheck="false" maxlength="32" placeholder="____-____" required></li></ol>` + extra +
 		`<div class="stack"><button id="create" class="pri">` + button + `</button></div></form>`
 }
@@ -332,6 +351,16 @@ func setupPage(lang string, container bool) string {
 			`<p class="hint">`+t(lang, "passkeyWhat", nil)+`</p></section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
+// mayDo is what a client will be able to do, in plain words, before the owner says yes: a remote one (claude.ai) writes
+// only on the web's own pages, one on this computer is the owner.
+func mayDo(lang string, redirects []string) string {
+	key := "mayCloud"
+	if len(redirects) > 0 && isLoopback(redirects[0]) {
+		key = "mayLocal"
+	}
+	return `<p>` + t(lang, key, nil) + `</p>`
+}
+
 // consentPage is agreeing to connect an MCP client. The OAuth parameters ride along as hidden fields.
 func consentPage(lang, client string, params map[string][]string) string {
 	var hidden strings.Builder
@@ -344,7 +373,7 @@ func consentPage(lang, client string, params map[string][]string) string {
 	// the name is whatever the client registered with, so the page also shows where the sign-in will be sent
 	to := map[string]string{"client": client, "to": redirectTarget(params["redirect_uri"])}
 	return page(lang, "consent", `<h1>`+t(lang, "connectTitle", vars)+`</h1>`,
-		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p><p class="hint">`+t(lang, "consentCheck", to)+`</p><form id="consent" method="post" action="/oauth/authorize">`+hidden.String()+
+		`<p class="lead">`+t(lang, "connectIntro", vars)+`</p>`+mayDo(lang, params["redirect_uri"])+`<p class="hint">`+t(lang, "consentCheck", to)+`</p><form id="consent" method="post" action="/oauth/authorize">`+hidden.String()+
 			`<div class="stack"><button id="allow" name="decision" value="allow" class="pri">`+t(lang, "allow", nil)+
 			`</button><p class="hint">`+t(lang, "stepUpHint", nil)+`</p><button name="decision" value="deny" class="ghost">`+t(lang, "deny", nil)+`</button></div></form>`, nil)
 }
@@ -377,10 +406,10 @@ func pairPage(lang, client string, params map[string][]string, denied string, co
 	// Cancel goes back to the app with access_denied (Auth.Denied), to an address the client registered (CheckAuthorize)
 	cancel := `<a class="ghost" href="` + html.EscapeString(denied) + `">` + t(lang, "deny", nil) + `</a>`
 	command := pairCommand(container)
-	body := `<p class="lead">` + t(lang, asks, vars) + `</p><p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
+	body := `<p class="lead">` + t(lang, asks, vars) + `</p>` + mayDo(lang, params["redirect_uri"]) + `<p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
 		`<form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +
 		`<div id="granted" class="hidden"><p id="notice" class="note" role="status"></p><a id="go" class="pri">` + t(lang, "pairGo", nil) + `</a></div>` +
-		commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
+		`<p class="hint">` + t(lang, "pairNotYours", nil) + `</p>` + commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
 	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", map[string]string{"client": client})+`</h1>`, `<section id="main">`+body+`</section>`, nil)
 }
 
@@ -465,7 +494,7 @@ func accessPage(lang string, clients []ClientInfo) string {
 		}
 		id := html.EscapeString(c.ID)
 		b.WriteString(`<article class="client"><h2>` + html.EscapeString(c.Name) + `</h2><dl><dt>` + t(lang, kind, nil) + `</dt><dd>` + html.EscapeString(c.Host) +
-			`</dd><dt>` + t(lang, "accessScope", nil) + `</dt><dd>` + html.EscapeString(shownScope(c.Scope)) +
+			`</dd><dt>` + t(lang, "accessScope", nil) + `</dt><dd>` + html.EscapeString(shownScope(c.Scope)) + `: ` + t(lang, canDo(c), nil) +
 			`</dd><dt>` + t(lang, "accessApproved", nil) + `</dt><dd>` + html.EscapeString(shortTime(c.Created)) +
 			`</dd><dt>` + t(lang, "accessUsed", nil) + `</dt><dd>` + used + `</dd></dl><div class="row">`)
 		for _, s := range []string{ScopeInbox, ScopeRead} {
@@ -477,6 +506,19 @@ func accessPage(lang string, clients []ClientInfo) string {
 	}
 	b.WriteString(`</div><p class="hint">` + t(lang, "accessRaise", nil) + `</p></section>`)
 	return page(lang, "access", `<h1>`+t(lang, "accessTitle", nil)+`</h1>`, b.String(), nil)
+}
+
+// canDo is the text that says what a client's scope means for the kind of client it is.
+func canDo(c ClientInfo) string {
+	switch s := shownScope(c.Scope); {
+	case s == ScopeInbox:
+		return "canInbox"
+	case s == ScopeRead:
+		return "canRead"
+	case c.Remote:
+		return "canCloudFull"
+	}
+	return "canLocalFull"
 }
 
 // shownScope is the scope as the connector reads it: anything stored that is not one of the three is read.

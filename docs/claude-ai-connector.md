@@ -72,17 +72,46 @@ Then run `/mcp`, pick `kedalio` and sign in. The claude.ai connector is for chat
 ## What it can do
 
 It sees 10 tools: the reading ones (`memory_list`, `memory_read`, `memory_recall`, `session_start`, `settings_get`,
-`tasks_brief`, `tasks_get`, `tasks_list`), `tasks_save` (not `repeat` or `worked_by`) and `memory_write`, which can only
-`append` or `remember` into the inbox. It cannot edit, move or delete pages. The server enforces this policy and
-refuses every other tool even when a client calls it by name.
+`tasks_brief`, `tasks_get`, `tasks_list`), `tasks_save` (not `repeat` or `worked_by`) and `memory_write`. It keeps what
+the person says at once, on the web's own pages, and corrects it there. It cannot change, move or delete a page written
+at home, nor the settings. The server enforces this and refuses every other tool even when a client calls it by name.
+
+Why not everywhere: a model may follow what it read in a page or a mail, and the server cannot tell those words from
+yours ([0015](adr/0015-the-web-writes-beside.md)).
 
 ## Where what it writes shows up
 
-Every inbox entry carries `why: cloud: from <client>, waits for the owner`. The nightly upkeep never files these:
-`session_start` reports them apart as `inbox.from_cloud`, and the owner places them from a local session.
+What is said of `people/bob` goes to `web/people/bob.web`, beside your page. A subject with no page gets one, for example
+`web/a-shop.web`. Every new chat finds them, on the web and at home. Each line ends with «from the web» and the day, and
+a `memory_recall` says who wrote the page and where it comes from.
 
-Until then the other assistants still find them: a `memory_recall` whose question matches an entry returns it under
-`waiting`, with `from` naming the client, so that it is read as said but not confirmed by the owner.
+- To keep something for good, tell an assistant at home to move it to your page.
+- To take something back, say so in the chat: `edit` corrects a line, `restore` brings an earlier version back.
+- To throw it all away, ask an assistant at home to remove the pages under `web/`. They can be brought back.
+
+A client makes at most 200 changes a day.
+
+If you want the web to leave notes only, as before, lower the client to `inbox` at `/access` on your instance: its facts
+then wait in the inbox for you, and `session_start` counts them as `inbox.from_cloud`. The inbox holds 1000 words.
+
+## When you share the account
+
+Two people on one Claude account share one memory. With the `people` feature on, the page `me/who-is-speaking` says who
+they are. One line in its front matter lets a person write on their own pages from the web, not only beside them:
+
+```md
+---
+web: [people/bob]
+---
+
+# Who is speaking
+
+- Alice: the owner.
+- Bob: chemistry; his pages are people/bob and people/bob/.
+```
+
+Tell an assistant at home: "Bob may write on his own pages from the web". Only pages of the people area can be opened,
+never yours, and only from home. Bob then changes his study plan in a chat and finds it changed in the next one.
 
 ## Cost
 
@@ -113,7 +142,7 @@ forgotten.
 ## Tokens for headless agents
 
 An agent that calls `/mcp` with `Authorization: Bearer <token>` and cannot sign in gets a named token with the cloud
-policy (the reading tools, `tasks_save`, and `memory_write` into the inbox only). It works with or without
+policy (the reading tools, `tasks_save`, and `memory_write` into the inbox only: nobody is talking there). It works with or without
 `-public-url`:
 
 ```sh
@@ -142,6 +171,6 @@ The exact requests are in [integrations.md](integrations.md).
 ## Limits
 
 - Revoking is a command on the server, not a button in a page.
-- Cloud clients cannot read or write anything the policy does not list; there is no per-client setting.
+- Cloud clients cannot read or write anything the policy does not list; the one setting per client is its scope.
 - Anyone may register a client (RFC 7591), but nothing is issued until the owner confirms it with the passkey or, with none, types a code from the server in its page. Never give that code to anyone (see [SECURITY.md](../SECURITY.md)).
 - ChatGPT uses the same path with its own callback; it is not covered by this page.

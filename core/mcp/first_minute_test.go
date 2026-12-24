@@ -48,8 +48,8 @@ func TestFirstMinute(t *testing.T) {
 		t.Errorf("a fact with no about: page %v, %v", page, w)
 	}
 	remember(cloud, "The boiler is serviced in October.", "me")
-	if page, w := heard(t, local, "boiler serviced", "serviced in October"); page || w["from"] != "Claude" {
-		t.Errorf("a cloud client's fact: page %v, %v", page, w)
+	if page, w := heard(t, local, "boiler serviced", "serviced in October"); !page {
+		t.Errorf("a web chat's fact is on no page: %v", w)
 	}
 }
 
