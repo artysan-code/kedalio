@@ -161,7 +161,24 @@ database but no key file, a restored one for example, starts locked: the core an
 and `POST /unlock` with `{"code": "<recovery code>"}` only, and opens when the code arrives. Without the file or the
 code the database and its backups cannot be read.
 
+## What «saved» means
+
+A write is one transaction (the page, its revision, its links, the indexes), and the call answers after the commit is on the
+disk: WAL with `synchronous=full`, one sync a commit. A killed process loses nothing it confirmed, nor does a power cut
+(`core/db/powercut_test.go` runs the database on a disk that forgets whatever was not synced). A full disk refuses the write.
+
+## The tasks between two calls
+
+`tasks.Book.List` keeps the parsed tasks and reads again only the pages written since: the last row of `revisions`, where every
+write, move, removal and restore adds one whichever process makes it, and `asof_epoch`, moved by what changes a page and adds no row
+(a redaction, a stamp). Do not use `pragma data_version` for this: every commit moves it. The list a caller gets is its own; what the tasks hold is shared.
+
 ## Backups
+
+`kedalio-core stdio` keeps copies in `backups/` in the data folder by itself, the newest 5, one a day (`-backup-dir none` for none): whoever
+starts it from a client sees no log, so a warning would reach no one. They cover a damaged file or a wrong deletion, not a lost disk. A server
+makes copies only with `-backup-dir`, which `compose.yaml` sets. A copy dated in the future (a clock that was wrong) does not stop the next
+ones, two processes do not make the same copy, and a rotation never removes the copy just made.
 
 `-backup-dir` keeps still-encrypted copies of the database (`-backup-every`, `-backup-keep`). With
 `-backup-s3-endpoint` each copy also goes to an S3-compatible store, using the environment variables
@@ -208,8 +225,9 @@ author, the tool, the operation, up to three page paths, the outcome (ok, refuse
 nothing relevant) and the milliseconds. **Never** the arguments or the text of a page. The one text kept is the question of a
 `memory_recall` (either mode) the memory had no answer for: masked first, none at all if the mask would change it, cut to 200
 characters, cleared after `days` days. Rows go after 90 days or beyond 50,000. The log is in the encrypted database, so also in
-its backups. Recording is a bounded queue written in batches by one goroutine and dropped when full: it never slows or fails a
-call. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
+its backups. Recording is a bounded queue dropped when full, so it never slows or fails a call; one goroutine writes it once a
+minute, when half a batch waits, when the log is read and at the end, not after each call: a commit makes every other connection
+forget the pages it holds, and with one after each call the recall graph was never found still good. A crash loses at most a minute of the log. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
 upkeep, named tokens and narrower scopes are refused). `what` `graph`, the pages and resolved links as compact arrays, read in one pass
 by a client that draws the whole memory, is open to the owner and to every local client at any scope, read included (it shows nothing a read
 client cannot read page by page); cloud clients, the upkeep and named tokens are refused. The log is set with `settings_set` key `activity`

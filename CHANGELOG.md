@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- Kedalio on your computer keeps five daily encrypted copies by itself, in `backups` in its data folder; `-backup-dir none` turns them off.
+
 ### Improved
 
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
@@ -15,6 +19,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Fixed
 
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
+- Backups no longer stop without a word when the folder holds a copy dated in the future.
 
 ## 1.14.0 (2026-12-22)
 

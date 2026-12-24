@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestArmCopyFallbackRotatesAndCleansPartials(t *testing.T) {
@@ -24,6 +25,10 @@ func TestArmCopyFallbackRotatesAndCleansPartials(t *testing.T) {
 		}
 	}
 	if err := os.WriteFile(filepath.Join(cdir, ".partial-x"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-partialAge - time.Second)
+	if err := os.Chtimes(filepath.Join(cdir, ".partial-x"), old, old); err != nil {
 		t.Fatal(err)
 	}
 	d, err := OpenEncrypted(path, preKey())
