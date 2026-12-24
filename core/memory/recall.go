@@ -107,11 +107,12 @@ type RecallWeights struct {
 	// SkillBoost: the question is about that project, not about the know-how.
 	ProjectBoost float64
 	// PassageMax: this many pages past the ones in full come with their words, while the budget lasts: a short page whole
-	// (WholeChars), a longer one by the passage the search found in it, at most PassageChars characters. The others are a
-	// line with their title (0: all of them, as until 2026-12-24, with FullMax 4). On the real memory's natural questions the
-	// right page came back and its words did not one time in four; one page in full and three of these take the room of the
-	// two to three pages in full there were. Of 60 real queries a judge that did not know which was which liked this one
-	// better 31 times, the old one 13; with a passage for the short pages too, 29 and 16.
+	// (WholeChars, NearChars), a longer one by the passage the search found in it, at most PassageChars characters. The
+	// others are a line with their title (0: all of them, as until 2026-12-24, with FullMax 4). On the real memory's natural
+	// questions the right page came back and its words did not one time in four; one page in full and three of these take
+	// no more room than the two to three pages in full there were. With PageChars 1500 and NearChars 1800 more short pages
+	// come whole, and a judge that did not know which was which liked that better on real queries (29 to 14 against the old
+	// pack, this one 29 to 22): it is the pack to have when an answer may be a quarter longer (size_test.go in core/mcp).
 	PassageMax, PassageChars int
 	// NearSearch is how much the search's own order counts, beside recall's, in choosing those pages: recall's follows the
 	// links and drops a page only the meaning found when no link joins it to a stronger one, which is where a question said
@@ -120,8 +121,9 @@ type RecallWeights struct {
 	// PageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, its opening and
 	// the passage the search found past it.
 	PageChars int
-	// WholeChars: a page past the ones in full that is no longer than this comes whole, not as a passage.
-	WholeChars                 int
+	// WholeChars: a page past the ones in full that is no longer than this comes whole, not as a passage, while those pages
+	// together stay within NearChars, a passage for each one still to come counted.
+	WholeChars, NearChars      int
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -156,10 +158,11 @@ var DefaultRecallWeights = RecallWeights{
 	ArchiveShare:   0.4,
 	SameSubject:    0.85,
 	ProjectBoost:   0.5,
-	PageChars:      1500,
+	PageChars:      1300,
 	PassageMax:     3,
 	PassageChars:   420,
 	WholeChars:     1000,
+	NearChars:      1260,
 	NearSearch:     0.5,
 	Seeds:          15,
 	FullMax:        1,
@@ -197,6 +200,8 @@ const (
 	// linesRoom what the passages leave to the related lines, a path and a title each.
 	pageOverhead = 40
 	linesRoom    = 150
+	// headingChars is the most of a heading shown over a passage.
+	headingChars = 120
 	// gap stands for the text an excerpt leaves out.
 	gap = "[…]"
 	// childrenMax is the children of a hub looked at for the question's words, childShare the share of the hub's
@@ -997,10 +1002,11 @@ func (run *recallRun) rareShare() (share float64, named bool, err error) {
 	if err != nil {
 		return 0, false, err
 	}
+	// summed in the question's order: a map's would change the last digit from one call to the next
 	total, rarest := 0.0, 0.0
-	for _, r := range rarity {
-		total += r
-		rarest = math.Max(rarest, r)
+	for _, t := range terms {
+		total += rarity[t]
+		rarest = math.Max(rarest, rarity[t])
 	}
 	if total == 0 {
 		return 1, false, nil
@@ -1013,9 +1019,11 @@ func (run *recallRun) rareShare() (share float64, named bool, err error) {
 		if d == nil {
 			continue
 		}
-		held := 0.0
-		for t := range coveredTerms(Fold(d.Title+"\n"+d.Body), terms) {
-			held += rarity[t]
+		held, says := 0.0, coveredTerms(Fold(d.Title+"\n"+d.Body), terms)
+		for _, t := range terms {
+			if says[t] {
+				held += rarity[t]
+			}
 		}
 		share = math.Max(share, held/total)
 		for t := range coveredTerms(Fold(namesOf(path, d.Title)), terms) {
@@ -2270,23 +2278,33 @@ func (run *recallRun) outOfDate() (map[int]bool, error) {
 	if run.looksBack() {
 		return out, nil
 	}
+	var live []int
+	for _, l := range run.foundOrder {
+		if !isArchived(run.g.nodes[l]) {
+			live = append(live, l)
+		}
+	}
+	if len(live) == 0 {
+		return out, nil
+	}
 	for i, path := range run.g.nodes {
 		if !isArchived(path) {
 			continue
 		}
-		held, err := run.coverOf(i)
-		if err != nil {
-			return nil, err
-		}
-		for _, l := range run.foundOrder {
-			if isArchived(run.g.nodes[l]) {
+		for _, l := range live {
+			// the pages are read only for a pair on one subject: an archive may hold thousands
+			if !run.sameSubject(i, l) {
 				continue
+			}
+			held, err := run.coverOf(i)
+			if err != nil {
+				return nil, err
 			}
 			c, err := run.coverOf(l)
 			if err != nil {
 				return nil, err
 			}
-			if 2*c >= held && run.sameSubject(i, l) {
+			if 2*c >= held {
 				out[i] = true
 				break
 			}
@@ -2295,15 +2313,19 @@ func (run *recallRun) outOfDate() (map[int]bool, error) {
 	return out, nil
 }
 
-// sameSubject is whether two pages are about one thing: they have one file name, or their texts are near.
-func (run *recallRun) sameSubject(i, j int) bool {
-	name := func(k int) string { p := run.g.nodes[k]; return p[strings.LastIndex(p, "/")+1:] }
-	if name(i) == name(j) {
-		return true
-	}
-	return slices.ContainsFunc(run.g.adj[i], func(e edge) bool {
-		return e.to == j && e.meaning && e.w >= run.w.WMeaning*run.w.SameSubject
+// sameSubject is whether a live page is about what an archived one is about: it has its file name in the project the
+// archive belongs to, or their texts are near.
+func (run *recallRun) sameSubject(old, live int) bool {
+	return replacesByName(run.g.nodes[old], run.g.nodes[live]) || slices.ContainsFunc(run.g.adj[old], func(e edge) bool {
+		return e.to == live && e.meaning && e.w >= run.w.WMeaning*run.w.SameSubject
 	})
+}
+
+// replacesByName: `x/archivio/2025/note.md` was `x/note.md`, or a page of that name further down in x; not `y/note.md`.
+func replacesByName(old, live string) bool {
+	segs := strings.Split(old, "/")
+	at := slices.IndexFunc(segs, func(s string) bool { return slices.Contains(archiveNames, s) })
+	return at > 0 && strings.HasPrefix(live, strings.Join(segs[:at], "/")+"/") && strings.HasSuffix(live, "/"+segs[len(segs)-1])
 }
 
 // looksBack is whether the question asks how things were, or for the archive itself.
@@ -2529,7 +2551,7 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 		key[i]++
 	}
 	slices.SortStableFunc(queue, func(a, b int) int { return cmp.Compare(key[b], key[a]) })
-	near := 0
+	near, words := 0, 0
 	for _, i := range queue {
 		if near >= run.w.PassageMax {
 			break
@@ -2546,11 +2568,12 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 			continue
 		}
 		body, cut := frontmatter.Text(d.Body), false
-		if sentLen(body) > run.w.WholeChars {
+		if n := sentLen(body); n > run.w.WholeChars || words+n+(run.w.PassageMax-near-1)*run.w.PassageChars > run.w.NearChars {
 			cut, body = true, LedeOf(d.Body)
 			if c, ok := run.cited[path]; ok {
 				body = underHeading(c, window(c.Text, run.terms, run.w.PassageChars))
 			}
+			body = opening(body, run.pageRoom())
 		}
 		// where a passage comes from and since when it holds are part of what it says (a chat's day, a page past its date)
 		facts := FactsOf(d.Body)
@@ -2569,6 +2592,7 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 		run.opts.Trace.add("near", path, "near", "its passage, page %d of %d", near+1, run.w.PassageMax)
 		shown[i] = true
 		used += cost
+		words += sentLen(body)
 		near++
 	}
 	return pages, shown, used, nil
@@ -2672,13 +2696,18 @@ func excerpt(body string, best search.Citation, terms []string, max int) (string
 		return head, true
 	}
 	tail := "\n\n" + gap + "\n\n" + underHeading(best, text)
+	// text that is long as sent (marks, a line of code) would leave the page no opening: then the opening alone
+	if sentLen(tail) > max/2 {
+		return head, true
+	}
 	return opening(body, max-sentLen(tail)) + tail, true
 }
 
-// opening is the start of a page, whole lines, within max characters as sent; a first line longer than that is cut.
+// opening is the start of a page within max characters as sent: whole lines and, when the next one is long enough to
+// leave over a quarter of the room empty, the start of that one.
 func opening(body string, max int) string {
-	end := 0
-	for left := max; end < len(body); {
+	end, left := 0, max
+	for end < len(body) {
 		line, _, more := strings.Cut(body[end:], "\n")
 		n := sentLen(line)
 		if n > left {
@@ -2692,12 +2721,23 @@ func opening(body string, max int) string {
 		left -= n
 	}
 	head := body[:end]
-	if strings.TrimSpace(head) == "" {
-		for head = strings.TrimLeft(body, "\n"); sentLen(head) > max; {
-			head = prefixUnits(head, utf16Len(head)*9/10)
-		}
+	if end < len(body) && left > max/4 {
+		line, _, _ := strings.Cut(body[end:], "\n")
+		head += lineStart(line, left)
 	}
 	return strings.TrimRightFunc(head, unicode.IsSpace)
+}
+
+// lineStart is the start of a line within max characters as sent, cut at a word when there is one in its second half.
+func lineStart(line string, max int) string {
+	whole := line
+	for line != "" && sentLen(line) > max {
+		line = prefixUnits(line, utf16Len(line)*9/10)
+	}
+	if at := strings.LastIndex(line, " "); len(line) < len(whole) && at > len(line)/2 {
+		line = line[:at]
+	}
+	return line
 }
 
 // underHeading is a passage's text under the heading it sits under on its page, unless it opens with it.
@@ -2705,7 +2745,7 @@ func underHeading(c search.Citation, text string) string {
 	if c.Heading == "" || strings.HasPrefix(text, "#") {
 		return text
 	}
-	return "## " + c.Heading + "\n\n" + text
+	return "## " + cutRunes(c.Heading, headingChars) + "\n\n" + text
 }
 
 // partEnd is where a passage may be cut: after a line, or after the end of a sentence.

@@ -86,3 +86,34 @@ func TestIsArchivedReadsTheFoldersOfAPath(t *testing.T) {
 		}
 	}
 }
+
+func TestRecallAnArchivedPageGivesWayToItsOwnProjectNotToAPageOfTheSameNameElsewhere(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "progetti/bottega/archivio/note.md", pageOf("Note della bottega", "La vernice della porta era verde salvia."))
+	write(t, s, "progetti/serra/note.md", pageOf("Note della serra", "La vernice della porta della serra."))
+	q := "vernice della porta"
+	even := DefaultRecallWeights
+	even.ArchiveShare = 1
+	if got, want := shown(recall(t, s, ix, q, RecallOptions{})), shown(recall(t, s, ix, q, RecallOptions{Weights: &even})); !slices.Equal(got, want) {
+		t.Errorf("held back for a page of another project: %v, want %v", got, want)
+	}
+	write(t, s, "progetti/bottega/note.md", pageOf("Note della bottega", "La vernice della porta."))
+	before(t, shown(recall(t, s, ix, q, RecallOptions{})), "progetti/bottega/note.md", "progetti/bottega/archivio/note.md")
+}
+
+func TestReplacesByNameOnlyInTheProjectTheArchiveBelongsTo(t *testing.T) {
+	for _, c := range []struct {
+		old, live string
+		want      bool
+	}{
+		{"progetti/bottega/archivio/note.md", "progetti/bottega/note.md", true},
+		{"progetti/bottega/archivio/2025/note.md", "progetti/bottega/vendite/note.md", true},
+		{"progetti/bottega/archivio/note.md", "progetti/serra/note.md", false},
+		{"progetti/bottega/archivio/note.md", "progetti/bottega/altre-note.md", false},
+		{"archivio/note.md", "progetti/serra/note.md", false},
+	} {
+		if got := replacesByName(c.old, c.live); got != c.want {
+			t.Errorf("%s by %s: %v, want %v", c.old, c.live, got, c.want)
+		}
+	}
+}

@@ -174,3 +174,45 @@ func TestRecallAShortPagePastTheFirstComesWholeALongOneByItsPassage(t *testing.T
 		t.Errorf("the long page = %+v", p)
 	}
 }
+
+// inTime fails the test when f does not end: a recall that spins takes a processor from everything else.
+func inTime(t *testing.T, name string, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s: no end after 10 s", name)
+	}
+}
+
+func TestExcerptEndsAndHoldsItsLengthWhateverThePageIsMadeOf(t *testing.T) {
+	line := strings.Repeat("parola ", 400)
+	for name, c := range map[string]struct {
+		body string
+		cite search.Citation
+		max  int
+	}{
+		"a heading as long as a page":       {pageOf("Titolo", line), search.Citation{Heading: strings.Repeat("sezione ", 200), Text: "il testo trovato"}, 1500},
+		"signs that take six characters":    {pageOf("Titolo", line), search.Citation{Text: strings.Repeat("<&>", 200)}, 800},
+		"one line with no space":            {strings.Repeat("x", 5000), search.Citation{Text: strings.Repeat("y", 3000)}, 1500},
+		"bytes that are no text":            {strings.Repeat("\xff\xfe", 3000), search.Citation{Text: "\xff"}, 1500},
+		"nothing but white space and marks": {strings.Repeat("\n \n", 2000), search.Citation{}, 1500},
+		"no room":                           {pageOf("Titolo", line), search.Citation{Text: "trovato"}, 1},
+	} {
+		inTime(t, name, func() {
+			got, cut := excerpt(c.body, c.cite, []string{"trovato"}, c.max)
+			if n := sentLen(got); n > c.max || !cut {
+				t.Errorf("%s: %d characters as sent, at most %d; cut %v", name, n, c.max, cut)
+			}
+		})
+	}
+}
+
+func TestExcerptOpensALongLineInsteadOfLeavingTheHeadingAlone(t *testing.T) {
+	got, _ := excerpt("# Contratto\n\n"+strings.Repeat("Una clausola dopo l'altra, tutta su una riga. ", 45), search.Citation{}, nil, 1500)
+	if n := sentLen(got); n < 1200 || !strings.HasPrefix(got, "# Contratto\n\nUna clausola") {
+		t.Errorf("%d characters of the 1500 there is room for: %.80q", n, got)
+	}
+}
