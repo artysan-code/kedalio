@@ -240,3 +240,17 @@ func TestRemovingAPasskeyWhoseIdStartsWithADash(t *testing.T) {
 		}
 	}
 }
+
+// Someone who starts with a command finds what to do next, not a talk of keys and recovery codes.
+func TestAFolderNeverStartedSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := openData(dir); err == nil || !strings.Contains(err.Error(), "no memory in") {
+		t.Errorf("an empty folder: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "core.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openData(dir); err == nil || !strings.Contains(err.Error(), "recovery code") {
+		t.Errorf("a database without its key: %v", err)
+	}
+}
