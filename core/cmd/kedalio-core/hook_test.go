@@ -96,3 +96,28 @@ func TestTheHookSettlesTheLanguageItWasGiven(t *testing.T) {
 		t.Errorf("language %q, %v", language, err)
 	}
 }
+
+// The order is what makes a small model go on saving (hookSave): what to do with news comes after what the memory holds.
+func TestTheHookEndsWithWhatToSave(t *testing.T) {
+	dir := t.TempDir()
+	o := instance.Options{Data: dir, Version: "test", Stdio: true}
+	inst, err := o.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.Close()
+	var out bytes.Buffer
+	if err := runHook(t.Context(), []string{"-data", dir, "-dir", "/home/alice/work/new-site"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var said struct {
+		HookSpecificOutput struct{ AdditionalContext string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &said); err != nil {
+		t.Fatal(err)
+	}
+	text := said.HookSpecificOutput.AdditionalContext
+	if !strings.HasPrefix(text, hookReminder) || !strings.Contains(text, "of no project yet") || !strings.HasSuffix(text, hookSave) {
+		t.Errorf("the hook says %q", text)
+	}
+}
