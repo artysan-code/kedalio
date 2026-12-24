@@ -25,3 +25,22 @@ func TestDefaultDataDirFollowsThePlatform(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalCopiesAreMadeUnlessTheOwnerSaysNone(t *testing.T) {
+	data := filepath.Join("home", "alice", "kedalio")
+	for _, c := range []struct {
+		dir      string
+		keep     int
+		want     string
+		wantKeep int
+	}{
+		{"", 14, filepath.Join(data, "backups"), ownCopies},
+		{"", 2, filepath.Join(data, "backups"), 2},
+		{"/mnt/disk", 14, "/mnt/disk", 14},
+		{"none", 14, "", 14},
+	} {
+		if dir, keep := localCopies(c.dir, data, c.keep); dir != c.want || keep != c.wantKeep {
+			t.Errorf("-backup-dir %q -backup-keep %d: %q and %d, want %q and %d", c.dir, c.keep, dir, keep, c.want, c.wantKeep)
+		}
+	}
+}

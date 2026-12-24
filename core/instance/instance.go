@@ -424,17 +424,17 @@ var retryAfter = 15 * time.Minute
 func backUpEvery(ctx context.Context, d *sql.DB, key []byte, dir string, every time.Duration, keep int, off *offsite.Uploader) {
 	for {
 		var wait time.Duration
-		if copies, err := db.Copies(dir); err == nil && len(copies) > 0 {
-			if t, ok := db.CopyTime(copies[len(copies)-1]); ok {
-				wait = max(0, every-time.Since(t))
-			}
+		if last, err := db.LastCopy(dir, time.Now()); err == nil && !last.IsZero() {
+			wait = max(0, every-time.Since(last))
 		}
 		if wait == 0 {
 			path, err := db.Backup(ctx, d, dir, key, time.Now())
 			if err == nil {
-				err = db.Rotate(dir, keep)
+				err = db.Rotate(dir, keep, path)
 			}
-			if err != nil {
+			if errors.Is(err, db.ErrCopying) {
+				wait = min(time.Minute, every) // then the other's copy is there, or its process is gone
+			} else if err != nil {
 				if ctx.Err() != nil {
 					return
 				}
