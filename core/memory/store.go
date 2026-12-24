@@ -800,18 +800,22 @@ func (s *Store) akas(ctx context.Context) (map[string][]string, error) {
 }
 
 func (s *Store) resolver(ctx context.Context) (Resolver, error) {
-	rows, err := s.db.QueryContext(ctx, "select path from docs where deleted = 0")
+	rows, err := s.db.QueryContext(ctx, "select path, title from docs where deleted = 0")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var paths []string
+	titles := map[string]string{}
 	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
+		var p, title string
+		if err := rows.Scan(&p, &title); err != nil {
 			return nil, err
 		}
 		paths = append(paths, p)
+		if !strings.HasPrefix(p, "tasks/") { // a task is linked by its id
+			titles[p] = title
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -820,7 +824,28 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 	if err != nil {
 		return nil, err
 	}
-	return MakeAkaResolver(paths, akas), nil
+	return orByTitle(MakeAkaResolver(paths, akas), titles), nil
+}
+
+// orByTitle is a resolver that, where r finds nothing, takes a plain name (no "/") as a page's title, whatever its case.
+// People, clients and places have names with spaces and accents, their files have not: without it, what an assistant
+// writes («about [[Two Moons Brewery]]») leads nowhere. A title that two pages share resolves to none, as an aka does.
+func orByTitle(r Resolver, titles map[string]string) Resolver {
+	byTitle := map[string]string{}
+	for p, title := range titles {
+		k := strings.ToLower(strings.TrimSpace(title))
+		if _, dup := byTitle[k]; dup {
+			byTitle[k] = ""
+		} else {
+			byTitle[k] = p
+		}
+	}
+	return func(target string) string {
+		if p := r(target); p != "" || strings.Contains(target, "/") {
+			return p
+		}
+		return byTitle[strings.ToLower(strings.TrimSpace(stripMD(target)))]
+	}
 }
 
 // Link is an outgoing link: its target as written, the path it resolves to ("" if none) and its relation ("" if plain).
@@ -874,14 +899,14 @@ func (s *Store) Links(ctx context.Context, path string, resolve Resolver) (Links
 	if err := rows.Err(); err != nil {
 		return res, err
 	}
-	// a link reaches this page when it names it (by path, by name or by an aka) and resolves to it
-	name := strings.ToLower(lastSegment(strings.TrimSuffix(p, ".md")))
-	query, args := `select src, dst, rel from links where lower(dst) = ? or lower(dst) like ? escape '\'`,
-		[]any{name, "%/" + likeEscaper.Replace(name)}
-	var body string
-	if err := s.db.QueryRowContext(ctx, "select body from docs where path = ? and deleted = 0", p).Scan(&body); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	// a link reaches this page when it names it (by path, by name, by an aka or by its title) and resolves to it
+	var title, body string
+	if err := s.db.QueryRowContext(ctx, "select title, body from docs where path = ? and deleted = 0", p).Scan(&title, &body); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return res, err
 	}
+	name := strings.ToLower(lastSegment(strings.TrimSuffix(p, ".md")))
+	query, args := `select src, dst, rel from links where lower(dst) in (?, ?) or dst = ? or lower(dst) like ? escape '\'`,
+		[]any{name, strings.ToLower(title), title, "%/" + likeEscaper.Replace(name)}
 	if len(Aka(body)) > 0 {
 		// SQLite folds ASCII only, so with an aka every plain-name link is a candidate and resolve() decides
 		query += ` or dst not like '%/%'`
