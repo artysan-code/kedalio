@@ -10,6 +10,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Improved
 
 - `memory_recall` shows the passage that matches the question, in the first page and in the four after it, so the answer itself is there more often in the same length.
+- `memory_recall` says "nothing relevant" when the memory holds nothing about a question, also when a page's title shares a common word with it.
+
+### Fixed
+
+- `memory_recall` no longer says "nothing relevant" about something it holds: with no embedding model this hid nearly half of the answers to long questions.
 
 ## 1.14.0 (2026-12-22)
 

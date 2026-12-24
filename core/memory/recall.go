@@ -57,11 +57,17 @@ type RecallWeights struct {
 	// OutsideWindow: an episode outside that window counts for this share of its activation.
 	// no answer moved on the three eval sets (2026-12-04); kept for the questions of time.
 	OutsideWindow float64
-	// FloorWords and FloorMeaning are the floor under which the memory has nothing about the question: the share of
-	// the query's words some seed must hold, or else the cosine it must reach, which is the account's «near»
-	// threshold less this margin.
-	// no answer moved on the three eval sets (2026-12-04); kept for the questions the memory cannot answer, which the sets ask few of.
-	FloorWords, FloorMeaning float64
+	// FloorMeaning and FloorRare are the floor under which the memory has nothing about the question: the cosine of the
+	// nearest page found, and FloorRare times the share of the question's words a page holds (each weighed by how rare it
+	// is in the memory), must together come within FloorMeaning of the account's «near» threshold.
+	// Set 2026-12-24 on LongMemEval: 470 questions asked of their own chats, 500 of another question's. The floor before it
+	// (60% of the words, or one of them in a title) hid 46 of the 470; this one 4, and it is as silent on the real memory's
+	// questions about things it does not hold.
+	FloorMeaning, FloorRare float64
+	// FloorShare is the floor with no model: the share of the rare words alone, for a question of more than shortQuestion
+	// words, which a page answers in other words. FloorWords is the one of a shorter question: the plain share of its words
+	// some seed must hold, unless its title holds one. 0: never nothing. With words alone the old floor hid 219 of the 470.
+	FloorShare, FloorWords float64
 	// ChildPrefer: 1: a hub's child that holds a query word the hub lacks leads it and the hub's other children are
 	// left out; 0: off.
 	// no answer moved on the three eval sets (2026-12-04); kept for questions that single out a hub's child.
@@ -118,8 +124,10 @@ var DefaultRecallWeights = RecallWeights{
 	RecentSeed:     0.8,
 	RecentEpisodes: 8,
 	OutsideWindow:  0.2,
+	FloorMeaning:   0.10,
+	FloorRare:      0.4,
+	FloorShare:     0.25,
 	FloorWords:     0.6,
-	FloorMeaning:   0.15,
 	ChildPrefer:    1,
 	ChildSpread:    0.8,
 	CoverageWeight: 0.5,
@@ -138,6 +146,10 @@ var DefaultRecallWeights = RecallWeights{
 
 const (
 	iterations = 20
+	// shortQuestion is the most content words of a question that names what it wants in few words.
+	shortQuestion = 3
+	// rareName: a page is named by a word of the question when the word is this rare beside the question's rarest one.
+	rareName = 0.6
 	// docFloorWords is the share of a multi-word query's words a document's passage must hold to be shown.
 	docFloorWords = 0.75
 	// meaningTimeout is how long recall waits for the model before it goes on with the words: longer than a search's,
@@ -915,31 +927,88 @@ func (r *recaller) episodesIn(g *graph, subjects []int, from, to string, max int
 	return out, nil
 }
 
-// belowFloor: whether the memory has nothing about the question: no seed holds minWords of the query's total words,
-// and none sits as near in meaning as near. A floor of 0 words, or a query with no content word, never says so.
-func belowFloor(seeds []floorSeed, total int, minWords, near float64) bool {
-	if total == 0 || minWords <= 0 {
-		return false
+// nothingHere is whether the memory has nothing about the question. With a model, the nearest page found is far and none
+// holds the question's rare words. With words alone, a short question needs most of its words on a seed; a longer one is
+// said in other words than the page's, and needs a share of the rare ones. cover is how many words each seed holds.
+func (run *recallRun) nothingHere(cover map[int]int) (bool, error) {
+	w, terms := run.w, run.terms
+	if len(terms) == 0 || w.FloorWords == 0 {
+		return false, nil
 	}
-	for _, s := range seeds {
-		if s.named || (s.cover > 0 && float64(s.cover)/float64(total) >= minWords) || (s.cosine != nil && *s.cosine >= near) {
-			return false
+	if run.meaning {
+		near, err := run.s.NearThreshold(run.ctx)
+		if err != nil {
+			return false, fmt.Errorf("recall: similar threshold: %w", err)
 		}
+		if !w.farFrom(run.nearest, 0, near) {
+			return false, nil
+		}
+		share, _, err := run.rareShare()
+		return w.farFrom(run.nearest, share, near), err
 	}
-	return true
+	if len(terms) <= shortQuestion {
+		for _, i := range run.seeds.keys {
+			path := run.g.nodes[i]
+			if float64(cover[i]) >= w.FloorWords*float64(len(terms)) || namesTerm(path, run.titleOf[path], terms) {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	share, named, err := run.rareShare()
+	return share < w.FloorShare && !named, err
 }
 
-type floorSeed struct {
-	cover  int
-	cosine *float64
-	// named: the page's title or path holds a word of the query: the question is about that page even when its body
-	// holds few of the other words (or says them in another language).
-	named bool
+// farFrom is the floor with a model: cosine is the nearest page's, share how much of the question's rare words a page
+// holds, near the account's threshold.
+func (w RecallWeights) farFrom(cosine, share, near float64) bool {
+	return cosine+w.FloorRare*share < near-w.FloorMeaning
+}
+
+// rareShare is the most of the question any page the search found holds, each word weighed by how rare it is in the memory
+// (a common word that a page holds by chance says little), and whether a page is named by one of the question's rare words.
+func (run *recallRun) rareShare() (share float64, named bool, err error) {
+	terms := QuestionTerms(run.asked)
+	rarity, err := run.opts.Index.Rarity(run.ctx, terms)
+	if err != nil {
+		return 0, false, err
+	}
+	total, rarest := 0.0, 0.0
+	for _, r := range rarity {
+		total += r
+		rarest = math.Max(rarest, r)
+	}
+	if total == 0 {
+		return 1, false, nil
+	}
+	for path := range run.pageScore {
+		d, err := run.rc.get(path)
+		if err != nil {
+			return 0, false, err
+		}
+		if d == nil {
+			continue
+		}
+		held := 0.0
+		for t := range coveredTerms(Fold(d.Title+"\n"+d.Body), terms) {
+			held += rarity[t]
+		}
+		share = math.Max(share, held/total)
+		for t := range coveredTerms(Fold(namesOf(path, d.Title)), terms) {
+			named = named || rarity[t] >= rareName*rarest
+		}
+	}
+	return share, named, nil
 }
 
 // namesTerm: whether the page's title or file name holds a term of the query.
 func namesTerm(path, title string, terms []string) bool {
-	return coverage(title+"\n"+strings.NewReplacer("/", " ", "-", " ", "_", " ").Replace(stripMD(path)), terms) > 0
+	return coverage(namesOf(path, title), terms) > 0
+}
+
+// namesOf is the words a page is named by: its title, its folders and its file.
+func namesOf(path, title string) string {
+	return title + "\n" + strings.NewReplacer("/", " ", "-", " ", "_", " ").Replace(stripMD(path))
 }
 
 // seedable: whether a page the search found may be a seed. The inbox is notes waiting for their page, never an
@@ -1411,6 +1480,8 @@ type recallRun struct {
 	pageScore map[string]float64
 	// the seeds the meaning also found; the others only the words did
 	byMeaning map[int]bool
+	// the cosine of the nearest page the search found, 0 when no model answered
+	nearest float64
 	// the best passage the search found in each page: what answers the question, where the page's opening only says what the
 	// page is
 	cited map[string]search.Citation
@@ -1483,14 +1554,13 @@ func (run *recallRun) seedsFromQuestion() error {
 	if run.opts.Index == nil {
 		return errNoIndex
 	}
-	cosines, err := run.searchSeeds()
-	if err != nil {
+	if err := run.searchSeeds(); err != nil {
 		return err
 	}
 	if err := run.seedStage("name", run.nameSeed); err != nil {
 		return err
 	}
-	if err := run.pruneSeeds(cosines); err != nil {
+	if err := run.pruneSeeds(); err != nil {
 		return err
 	}
 	if err := run.seedStage("focus", run.focusHubs); err != nil {
@@ -1580,14 +1650,13 @@ func folderChild(hub, child string) bool {
 func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return len(m), err }
 
 // searchSeeds runs the search and turns its hits into seeds, the documents that lead the pack and the cited passages.
-// It returns the cosine of each seed the meaning found, for the floor.
-func (run *recallRun) searchSeeds() (map[int]*float64, error) {
+func (run *recallRun) searchSeeds() error {
 	w, g := run.w, run.g
 	found, err := run.opts.Index.Search(run.ctx, run.asked, search.Options{
 		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout,
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	run.meaning = found.Meaning
 	// a model that was asked and did not answer, or has not seen every chunk, leaves the nearness out of the seeds:
@@ -1620,14 +1689,17 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		}
 		pageHits++
 		run.pageScore[r.Path] = r.Score
+		if r.Cosine != nil {
+			run.nearest = math.Max(run.nearest, *r.Cosine)
+		}
 		topScore = math.Max(topScore, r.Score)
 		if scores[k], err = counted(r); err != nil {
-			return nil, err
+			return err
 		}
 		if i, ok := g.index[r.Path]; ok {
 			d, err := run.rc.get(g.nodes[i])
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if d != nil && (isSuperseded(d.Body) || FactsOf(d.Body).ExpiredOn(run.today) != "") {
 				scores[k] *= supersededShare
@@ -1660,7 +1732,6 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		}
 		run.documents = append(run.documents, *p)
 	}
-	cosines := map[int]*float64{}
 	tr := run.opts.Trace
 	for k, r := range found.Results {
 		if r.Document != nil {
@@ -1684,11 +1755,8 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		if r.Meaning {
 			run.byMeaning[i] = true
 		}
-		if r.Cosine != nil {
-			cosines[i] = r.Cosine
-		}
 	}
-	return cosines, nil
+	return nil
 }
 
 // nameSeed makes a seed of the page the query names, as strongly as from the best hit: the whole query is the name, or
@@ -1721,7 +1789,7 @@ func (run *recallRun) nameSeed() error {
 
 // pruneSeeds drops the seeds that are not evidence: those that hold part of the question's words and no link to a
 // stronger seed, and all of them when the memory has nothing about the question.
-func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
+func (run *recallRun) pruneSeeds() error {
 	w, g := run.w, run.g
 	terms := run.terms
 	cover := map[int]int{}
@@ -1742,16 +1810,11 @@ func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
 	// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
 	// time (its words are «cambiato», «settimana»: the episodes answer)
 	if run.pinned == noSeed && run.window == nil && run.seeds.size() > 0 && !run.meaningMissing {
-		threshold, err := run.s.NearThreshold(run.ctx)
+		nothing, err := run.nothingHere(cover)
 		if err != nil {
-			return fmt.Errorf("recall: similar threshold: %w", err)
+			return err
 		}
-		cutoff := threshold - w.FloorMeaning
-		var fs []floorSeed
-		for _, i := range run.seeds.keys {
-			fs = append(fs, floorSeed{cover[i], cosines[i], namesTerm(g.nodes[i], run.titleOf[g.nodes[i]], terms)})
-		}
-		if belowFloor(fs, len(terms), w.FloorWords, cutoff) {
+		if nothing {
 			before = run.seedWeights()
 			run.seeds = newSeeds()
 			run.traceSeeds("prune:floor", before)

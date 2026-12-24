@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -220,6 +221,30 @@ func matchExpression(q string) string {
 		}
 	}
 	return strings.Join(parts, " OR ")
+}
+
+// Rarity is how much each word tells what a question is about, by word: the log of the odds of a piece without it, as
+// BM25 weighs words. A word no piece holds weighs as one a single piece holds: the page may say it another way. A long
+// word is looked for by its stem, the word less its last letter.
+func (ix *Index) Rarity(ctx context.Context, words []string) (map[string]float64, error) {
+	var all float64
+	if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks").Scan(&all); err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, w := range words {
+		match := `"` + w + `"`
+		if r := []rune(w); len(r) >= prefixMin {
+			match = `"` + string(r[:len(r)-1]) + `"*`
+		}
+		var n float64
+		if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks_fts where search_chunks_fts match ?", match).Scan(&n); err != nil {
+			return nil, err
+		}
+		n = max(1, n)
+		out[w] = math.Log(1 + (max(all, n)-n+0.5)/(n+0.5))
+	}
+	return out, nil
 }
 
 func (ix *Index) byWords(ctx context.Context, q string, o Options) ([]int64, error) {

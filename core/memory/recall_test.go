@@ -420,29 +420,6 @@ func TestRecallAQuestionAboutTheLastDaysBringsTheDiaryDaysOfThatWindowHoweverMan
 	}
 }
 
-func TestBelowFloorNothingRelevantOnlyWhenNoSeedHoldsMostOfTheWordsOrSitsNearInMeaning(t *testing.T) {
-	f := func(x float64) *float64 { return &x }
-	weak := floorSeed{cover: 1}
-	for name, c := range map[string]struct {
-		seeds []floorSeed
-		total int
-		min   float64
-		want  bool
-	}{
-		"far":           {[]floorSeed{weak, {cosine: f(0.4)}}, 3, 0.6, true},
-		"two of three":  {[]floorSeed{weak, {cover: 2}}, 3, 0.6, false},
-		"near":          {[]floorSeed{weak, {cosine: f(0.7)}}, 3, 0.6, false},
-		"floor off":     {[]floorSeed{weak}, 3, 0, false},
-		"no content":    {[]floorSeed{{cover: 0}}, 0, 0.6, false},
-		"exactly three": {[]floorSeed{{cover: 3}}, 3, 0.6, false},
-		"named":         {[]floorSeed{weak, {named: true}}, 3, 0.6, false},
-	} {
-		if got := belowFloor(c.seeds, c.total, c.min, 0.55); got != c.want {
-			t.Errorf("%s: belowFloor = %v, want %v", name, got, c.want)
-		}
-	}
-}
-
 func TestRecallAQuestionTheMemoryCannotAnswerReturnsNothingOneItCanStillReturnsThePage(t *testing.T) {
 	s, ix := recallStore(t)
 	write(t, s, "note/polizza.md", pageOf("Polizza RC",
