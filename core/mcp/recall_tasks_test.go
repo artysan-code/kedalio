@@ -147,3 +147,15 @@ func TestASearchFindsATaskByMostOfItsWords(t *testing.T) {
 		t.Errorf("a search that found nothing = %v", out)
 	}
 }
+
+// Asked back by whoever said it from the web: the task waits for the owner, and the line says so.
+func TestARecallMarksATaskNobodyConfirmed(t *testing.T) {
+	r := newRig(t, nil)
+	if _, err := r.srv.cfg.Tasks.Add(ctx, tasks.Input{Title: "Return the library books", Labels: &[]string{tasks.ToConfirm}}); err != nil {
+		t.Fatal(err)
+	}
+	out := mustCall(t, r.session(t), "memory_recall", map[string]any{"query": "library books"})
+	if got := fmt.Sprint(out["open_tasks"]); !strings.Contains(got, "Return the library books · not confirmed by the owner") {
+		t.Errorf("open_tasks = %s", got)
+	}
+}
