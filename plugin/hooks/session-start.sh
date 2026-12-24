@@ -7,7 +7,8 @@
 # Where the core and the data are comes from the plugin's settings, which Claude Code gives its hooks under these names.
 core=${CLAUDE_PLUGIN_OPTION_CORE_PATH:-}
 data=${CLAUDE_PLUGIN_OPTION_DATA_DIR:-}
-if [ -n "$core" ] && line=$("$core" hook ${data:+-data "$data"} 2>/dev/null) && [ -n "$line" ]; then
+language=${CLAUDE_PLUGIN_OPTION_LANGUAGE:-}
+if [ -n "$core" ] && line=$("$core" hook ${data:+-data "$data"} ${language:+-language "$language"} 2>/dev/null) && [ -n "$line" ]; then
   printf '%s\n' "$line"
   exit 0
 fi

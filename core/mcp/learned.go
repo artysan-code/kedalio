@@ -254,6 +254,13 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 			parts = append(parts, head+"\n- "+strings.Join(l, "\n- "))
 		}
 	}
+	if own, _ := start["own"].(map[string]any); own != nil { // open leaves out what these say
+		for _, x := range [][2]string{{"overdue", "Overdue here:"}, {"today", "Due here today:"}} {
+			if l, _ := own[x[0]].([]string); len(l) > 0 {
+				parts = append(parts, x[1]+"\n- "+strings.Join(l, "\n- "))
+			}
+		}
+	}
 	if project != "" {
 		list("open", "Open tasks of this project:")
 	} else {

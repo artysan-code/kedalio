@@ -14,7 +14,7 @@ import (
 	"kedalio/core/instance"
 )
 
-const hookUsage = "usage: kedalio-core hook [-data dir] [-dir folder]"
+const hookUsage = "usage: kedalio-core hook [-data dir] [-dir folder] [-language name]"
 
 // hookReminder is what a Claude Code session is told of Kedalio when the memory's own words are already before it.
 const hookReminder = "Kedalio is this person's memory and tasks, shared by all their assistants. What it holds for this folder is below, already looked up: " +
@@ -30,6 +30,7 @@ func runHook(ctx context.Context, args []string, out io.Writer) error {
 	fs.SetOutput(io.Discard)
 	data := fs.String("data", env("DATA", ""), "folder of the database and the instance key; empty: the platform's application data folder")
 	dir := fs.String("dir", "", "the session's folder; empty: this one")
+	language := fs.String("language", env("LANGUAGE", ""), "as for stdio: at the first start this may be the one that settles a new database's")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("%v; %s", err, hookUsage)
 	}
@@ -51,7 +52,7 @@ func runHook(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 	ctx, stop := context.WithCancel(ctx)
-	o := instance.Options{Data: *data, Version: version, Stdio: true}
+	o := instance.Options{Data: *data, Version: version, Stdio: true, Language: *language}
 	inst, err := o.Start(ctx)
 	if err != nil {
 		stop()

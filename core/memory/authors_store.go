@@ -72,8 +72,8 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 		if err != nil {
 			return nil, err
 		}
-		if len(seg) > room {
-			res.More = true
+		more := len(seg) > room
+		if more {
 			seg = seg[len(seg)-room:]
 		}
 		if hop > 0 && len(seg) == 0 {
@@ -84,6 +84,14 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 		if err != nil {
 			return nil, err
 		}
+		// a move replaces what the path held: what came before the last one is another page's life
+		for i := len(seg) - 1; i > 0; i-- {
+			if _, ok := mv[seg[i].Rev]; ok {
+				seg, more = seg[i:], false
+				break
+			}
+		}
+		res.More = res.More || more
 		follow := false
 		var next recordedMove
 		for i := range seg {

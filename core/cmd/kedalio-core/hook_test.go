@@ -66,3 +66,33 @@ func TestHookPrintsWhatTheMemoryHoldsAsPlainText(t *testing.T) {
 		t.Errorf("event %q, %d characters", line.HookSpecificOutput.HookEventName, len(said))
 	}
 }
+
+// The hook and the server start together: when the hook is the first on a database just made, its language is the one
+// the plugin was given, not English for good.
+func TestTheHookSettlesTheLanguageItWasGiven(t *testing.T) {
+	data := t.TempDir()
+	inst, err := (&instance.Options{Data: data, Stdio: true}).Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.Close()
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("delete from memory_meta where k = 'language'"); err != nil { // the server is a step behind
+		t.Fatal(err)
+	}
+	d.Close()
+	if err := runHook(t.Context(), []string{"-data", data, "-language", "Italian"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = openData(data); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var language string
+	if err := d.QueryRow("select v from memory_meta where k = 'language'").Scan(&language); err != nil || language != "Italian" {
+		t.Errorf("language %q, %v", language, err)
+	}
+}
