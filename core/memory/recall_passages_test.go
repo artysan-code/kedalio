@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"kedalio/core/memory/search"
 )
@@ -127,7 +128,7 @@ func TestRecallTheBudgetCountsTheRelatedLinesAsTheyAreSent(t *testing.T) {
 func TestRecallAPageOnlyALinkBroughtOpensWithItsFirstLineWhenThereIsRoom(t *testing.T) {
 	s, ix := recallStore(t)
 	write(t, s, "progetti/bottega.md", pageOf("Bottega", "La bottega di Bob, con [[persone/carla]]."))
-	write(t, s, "persone/carla.md", pageOf("Carla", "Tiene i conti il giovedì."))
+	write(t, s, "persone/carla.md", pageOf("Carla", "Tiene i conti il giovedì.\n\n"+filler("conti", 20)))
 	p := pageIn(recall(t, s, ix, "bottega", RecallOptions{}), "persone/carla.md")
 	if p == nil || !p.Near || !p.Cut || p.Body != "Tiene i conti il giovedì." {
 		t.Errorf("the page next door = %+v", p)
@@ -147,5 +148,29 @@ func TestRecallTheCoreStillGivesItsPagesInFull(t *testing.T) {
 	}
 	if full != 3 {
 		t.Errorf("%d pages in full in the core, want 3", full)
+	}
+}
+
+func TestRecallAPassageSaysWhereItsPageComesFromAndWhenItWasChecked(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "note/listino.md", pageOf("Listino vasi", "Il listino dei vasi, vasi grandi e vasi piccoli."))
+	write(t, s, "note/telefonata.md", "---\norigin: chat of 2026-05-20\nchecked: 2026-06-30\n---\n"+pageOf("Telefonata", "Alice chiede il listino dei vasi, [[note/listino]]."))
+	p := pageIn(recall(t, s, ix, "listino vasi", RecallOptions{Now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}), "note/telefonata.md")
+	if p == nil || !p.Near || p.Origin != "chat of 2026-05-20" || p.Checked != "2026-06-30" {
+		t.Errorf("the passage came without its day: %+v", p)
+	}
+}
+
+func TestRecallAShortPagePastTheFirstComesWholeALongOneByItsPassage(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "note/vasi.md", pageOf("Vasi", "I vasi della serra, vasi e ancora vasi.\n\n"+filler("vasi", 10)))
+	write(t, s, "note/vasi-corti.md", pageOf("Vasi corti", "Dodici vasi corti.\n\nStanno sul ripiano in alto."))
+	write(t, s, "note/vasi-lunghi.md", pageOf("Vasi lunghi", "I vasi lunghi.\n\n"+filler("pagina", 30)+"\n## Dove\n\nI vasi lunghi stanno in cantina."))
+	a := recall(t, s, ix, "vasi", RecallOptions{})
+	if p := pageIn(a, "note/vasi-corti.md"); p == nil || p.Cut || !strings.Contains(p.Body, "ripiano in alto") {
+		t.Errorf("the short page = %+v", p)
+	}
+	if p := pageIn(a, "note/vasi-lunghi.md"); p == nil || !p.Cut || sentLen(p.Body) > 600 {
+		t.Errorf("the long page = %+v", p)
 	}
 }

@@ -1016,7 +1016,7 @@ func TestRecallAPagePastTheOnesInFullShowsThePassageThatAnswersNotItsLede(t *tes
 	s, ix := recallStore(t)
 	for i := 0; i < 6; i++ {
 		write(t, s, fmt.Sprintf("progetti/p%d.md", i), pageOf(fmt.Sprintf("Progetto %d", i),
-			"Un progetto di quelli che durano.\n\n## Dettagli\n\nIl codice di accesso del lotto è zorblax."))
+			"Un progetto di quelli che durano.\n\n"+filler("lavori", 20)+"\n## Dettagli\n\nIl codice di accesso del lotto è zorblax."))
 	}
 	a := recall(t, s, ix, "zorblax", RecallOptions{Budget: 4000})
 	near := 0

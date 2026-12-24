@@ -101,13 +101,17 @@ type RecallWeights struct {
 	// says as much of the question (outOfDate): it says the same words, about how things were. A project's history gets no such share: «why did we decide» is
 	// answered there, and at 0.7 two right answers of 84 went down and none up.
 	ArchiveShare float64
+	// SameSubject is the nearness (cosine) from which a live page is taken to be about what an archived one is about.
+	SameSubject float64
 	// ProjectBoost: a live page of a project the question names counts this much more, and the skills area loses its
 	// SkillBoost: the question is about that project, not about the know-how.
 	ProjectBoost float64
-	// PassageMax: this many pages past the ones in full come with the passage the search found in them, at most
-	// PassageChars characters of it, while the budget lasts; the others are a line with their title (0: all of them, as
-	// until 2026-12-24, with FullMax 4). On the real memory's natural questions the right page came back and its words did
-	// not one time in four; one page in full and four passages take the room of the two to three pages in full there were.
+	// PassageMax: this many pages past the ones in full come with their words, while the budget lasts: a short page whole
+	// (WholeChars), a longer one by the passage the search found in it, at most PassageChars characters. The others are a
+	// line with their title (0: all of them, as until 2026-12-24, with FullMax 4). On the real memory's natural questions the
+	// right page came back and its words did not one time in four; one page in full and three of these take the room of the
+	// two to three pages in full there were. Of 60 real queries a judge that did not know which was which liked this one
+	// better 31 times, the old one 13; with a passage for the short pages too, 29 and 16.
 	PassageMax, PassageChars int
 	// NearSearch is how much the search's own order counts, beside recall's, in choosing those pages: recall's follows the
 	// links and drops a page only the meaning found when no link joins it to a stronger one, which is where a question said
@@ -115,7 +119,9 @@ type RecallWeights struct {
 	NearSearch float64
 	// PageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, its opening and
 	// the passage the search found past it.
-	PageChars                  int
+	PageChars int
+	// WholeChars: a page past the ones in full that is no longer than this comes whole, not as a passage.
+	WholeChars                 int
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -148,10 +154,12 @@ var DefaultRecallWeights = RecallWeights{
 	SeedBoost:      0.3,
 	SkillBoost:     0.5,
 	ArchiveShare:   0.4,
+	SameSubject:    0.85,
 	ProjectBoost:   0.5,
 	PageChars:      1500,
-	PassageMax:     4,
+	PassageMax:     3,
 	PassageChars:   420,
+	WholeChars:     1000,
 	NearSearch:     0.5,
 	Seeds:          15,
 	FullMax:        1,
@@ -1360,7 +1368,7 @@ type RecallPage struct {
 	Body string
 	// Cut says the body was cut to the budget: memory.read has the rest.
 	Cut bool
-	// Near is a page past the ones in full: its body is the passage the search found in it, and Cut is set.
+	// Near is a page past the ones in full: whole when it is short, else the passage the search found in it, with Cut set.
 	Near bool
 	// Origin and Checked are what the page says of where it comes from and when it was last checked; Expired is its until
 	// when that day is past. All empty for a page that says none.
@@ -1499,7 +1507,9 @@ type recallRun struct {
 	// the seeds in the order the search found them, and the ones dropped for want of a link though the meaning found them:
 	// too weak to spread to their neighbours, they may still be what answers
 	foundOrder []int
-	strays     map[int]bool
+	// the archived pages that give way to a live one, once asked for (outOfDate)
+	old    map[int]bool
+	strays map[int]bool
 	// the cosine of the nearest page the search found, 0 when no model answered
 	nearest float64
 	// the best passage the search found in each page: what answers the question, where the page's opening only says what the
@@ -1821,11 +1831,13 @@ func (run *recallRun) pruneSeeds() error {
 		}
 	}
 	// an archived page repeats what the live one says, often with more of the question's words: it is no reason to drop it
-	if !run.looksBack() {
-		for i, c := range cover {
-			if c >= len(terms) && isArchived(g.nodes[i]) {
-				cover[i] = len(terms) - 1
-			}
+	old, err := run.outOfDate()
+	if err != nil {
+		return err
+	}
+	for i, c := range cover {
+		if c >= len(terms) && old[i] {
+			cover[i] = len(terms) - 1
 		}
 	}
 	before := run.seedWeights()
@@ -1835,17 +1847,14 @@ func (run *recallRun) pruneSeeds() error {
 	run.traceSeeds("prune:partial", before)
 	before = run.seedWeights()
 	// strong is measured on the live pages: an archived one the words like best would make them all look weak
-	all, strong := run.seeds, w.Strong
-	if !run.looksBack() {
-		best := 0.0
-		for _, i := range all.keys {
-			if !isArchived(g.nodes[i]) {
-				best = math.Max(best, all.w[i])
-			}
+	all, strong, best := run.seeds, w.Strong, 0.0
+	for _, i := range all.keys {
+		if !old[i] {
+			best = math.Max(best, all.w[i])
 		}
-		if best > 0 {
-			strong *= math.Min(1, best)
-		}
+	}
+	if best > 0 {
+		strong *= math.Min(1, best)
 	}
 	run.seeds = dropStranded(g, run.seeds, run.pinned, strong, cover)
 	for _, i := range all.keys {
@@ -1943,6 +1952,10 @@ func (run *recallRun) liftChildren() error {
 	if err != nil {
 		return err
 	}
+	old, err := run.outOfDate()
+	if err != nil {
+		return err
+	}
 	// the seeds as they stand before the lifts below (search results, name-resolved and pinned pages)
 	bySearch := map[int]bool{}
 	for _, i := range seeds.keys {
@@ -1966,8 +1979,8 @@ func (run *recallRun) liftChildren() error {
 		// the words a folder child holds through the hub's aka, for the children the search missed
 		viaAka := map[int]int{}
 		for _, k := range all[:min(childrenMax, len(all))] {
-			// an archived child says the question's words of how things were: it does not stand for the live ones
-			if isArchived(g.nodes[k]) && !run.looksBack() {
+			// an archived child with a live page on its subject does not stand for it
+			if old[k] {
 				continue
 			}
 			// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
@@ -2172,7 +2185,7 @@ func (run *recallRun) rank() ([]int, error) {
 	}
 	queryTerms := run.terms
 	named := run.namedProjects()
-	outOfDate, err := run.outOfDate()
+	old, err := run.outOfDate()
 	if err != nil {
 		return nil, err
 	}
@@ -2191,7 +2204,7 @@ func (run *recallRun) rank() ([]int, error) {
 			f *= 1 + w.SkillBoost*math.Min(1, run.seeds.w[i])
 		}
 		switch {
-		case outOfDate[i]:
+		case old[i]:
 			f *= w.ArchiveShare
 		case inOne(named, path):
 			f *= 1 + w.ProjectBoost
@@ -2244,34 +2257,53 @@ func isArchived(path string) bool {
 	return slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return slices.Contains(archiveNames, s) })
 }
 
-// outOfDate are the archived pages that give way to the live ones: all of them when a live page the search found holds
-// half the question's words the archived one holds, none when the question looks back. What only the archive holds keeps its place.
+// outOfDate are the archived pages that give way: those with a live page on the same subject, near them in meaning, that
+// the search found too and that holds half the question's words the archived one holds. None when the question looks back.
+// What only the archive holds keeps its place: with any live page of the project taken for one on the subject, the answers
+// that live only in an archive fell from the first place 11 to 14 times in 20 to 1 to 3.
 func (run *recallRun) outOfDate() (map[int]bool, error) {
+	if run.old != nil {
+		return run.old, nil
+	}
 	out := map[int]bool{}
+	run.old = out
 	if run.looksBack() {
 		return out, nil
-	}
-	live := 0
-	for _, i := range run.foundOrder {
-		if !isArchived(run.g.nodes[i]) {
-			c, err := run.coverOf(i)
-			if err != nil {
-				return nil, err
-			}
-			live = max(live, c)
-		}
 	}
 	for i, path := range run.g.nodes {
 		if !isArchived(path) {
 			continue
 		}
-		c, err := run.coverOf(i)
+		held, err := run.coverOf(i)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = 2*live >= c
+		for _, l := range run.foundOrder {
+			if isArchived(run.g.nodes[l]) {
+				continue
+			}
+			c, err := run.coverOf(l)
+			if err != nil {
+				return nil, err
+			}
+			if 2*c >= held && run.sameSubject(i, l) {
+				out[i] = true
+				break
+			}
+		}
 	}
 	return out, nil
+}
+
+// sameSubject is whether two pages are about one thing: they have one file name, or their texts are near.
+func (run *recallRun) sameSubject(i, j int) bool {
+	name := func(k int) string { p := run.g.nodes[k]; return p[strings.LastIndex(p, "/")+1:] }
+	if name(i) == name(j) {
+		return true
+	}
+	return slices.ContainsFunc(run.g.adj[i], func(e edge) bool {
+		return e.to == j && e.meaning && e.w >= run.w.WMeaning*run.w.SameSubject
+	})
 }
 
 // looksBack is whether the question asks how things were, or for the archive itself.
@@ -2467,9 +2499,9 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 // pageRoom is how long a page in full may be as sent: never over what the connector would cut again.
 func (run *recallRun) pageRoom() int { return min(cmp.Or(run.w.PageChars, pageChars), pageChars) }
 
-// nearPages adds to the pages in full the next ones, each with what answers in it: the passage the search found there or,
-// for a page only a link brought (these come last), its opening. The right page is often among them, and its title alone
-// does not answer. Marked cut, as any page that goes on.
+// nearPages adds to the pages in full the next ones, each with what answers in it: all of a short page, of a longer one the
+// passage the search found there or, for a page only a link brought (these come last), its opening, marked cut as any page
+// that goes on. The right page is often among them, and its title alone does not answer.
 func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]bool, used int) ([]RecallPage, map[int]bool, int, error) {
 	if run.q == "" {
 		return pages, shown, used, nil
@@ -2513,11 +2545,17 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 		if d == nil {
 			continue
 		}
-		body := LedeOf(d.Body)
-		if c, ok := run.cited[path]; ok {
-			body = underHeading(c, window(c.Text, run.terms, run.w.PassageChars))
+		body, cut := frontmatter.Text(d.Body), false
+		if sentLen(body) > run.w.WholeChars {
+			cut, body = true, LedeOf(d.Body)
+			if c, ok := run.cited[path]; ok {
+				body = underHeading(c, window(c.Text, run.terms, run.w.PassageChars))
+			}
 		}
-		cost := sentTokens(body) + pageOverhead
+		// where a passage comes from and since when it holds are part of what it says (a chat's day, a page past its date)
+		facts := FactsOf(d.Body)
+		origin, expired := cutRunes(facts.Origin, maxOriginRecall), facts.ExpiredOn(run.today)
+		cost := sentTokens(body) + sentTokens(origin) + sentTokens(facts.Checked) + sentTokens(expired) + pageOverhead
 		if used+cost > run.budget-linesRoom {
 			run.opts.Trace.add("near", path, "stopped", "the passage costs %d tokens, %d left of the budget", cost, run.budget-linesRoom-used)
 			break
@@ -2526,8 +2564,8 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 			run.opts.Trace.add("near", path, "skipped", "more diary days than the pack takes")
 			continue
 		}
-		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: body, Cut: true, Near: true,
-			Expired: FactsOf(d.Body).ExpiredOn(run.today)})
+		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: body, Cut: cut, Near: true,
+			Origin: origin, Checked: facts.Checked, Expired: expired})
 		run.opts.Trace.add("near", path, "near", "its passage, page %d of %d", near+1, run.w.PassageMax)
 		shown[i] = true
 		used += cost
