@@ -35,6 +35,8 @@ export interface Run {
   before: State;
   after: State;
   calls: Made[];
+  /** What the plugin's hook had put before the assistant already: what it holds needs no call. */
+  told: string;
   answer: string;
   /** The day the memory says it is, YYYY-MM-DD. */
   today: string;
@@ -130,9 +132,9 @@ export function added(r: Run): { at: string; line: string }[] {
 
 const writes = ["memory_write", "memory_delete", "memory_sources", "tasks_save", "projects_link", "settings_set"];
 
-/** Whether the assistant looked at the memory at all. */
+/** Whether the assistant had the memory before it: it looked, or the hook had looked for it. */
 function looked(r: Run): boolean {
-  return r.calls.some((c) => !c.refused && !writes.includes(c.tool));
+  return r.told.includes("already looked up") || r.calls.some((c) => !c.refused && !writes.includes(c.tool));
 }
 
 function open(s: State, title: RegExp): Task[] {

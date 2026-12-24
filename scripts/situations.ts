@@ -191,12 +191,13 @@ async function stateOf(core: string, dir: string): Promise<State> {
   return { pages, tasks: tasks as Task[] };
 }
 
-/** What a stream-json log says: the calls to the memory, the tool searches, the answer and what the run cost. */
+/** What a stream-json log says: what a hook said first, the calls to the memory, the tool searches, the answer, the cost. */
 export function readLog(log: string) {
   const made = new Map<string, Made>();
-  let [searches, answer, ms, tokens, usd] = [0, "", 0, 0, 0];
+  let [told, searches, answer, ms, tokens, usd] = ["", 0, "", 0, 0, 0];
   for (const line of log.split("\n").filter((l) => l.startsWith("{"))) {
     const m = JSON.parse(line);
+    if (m.subtype === "hook_response") told += m.output ?? "";
     const content = Array.isArray(m.message?.content) ? m.message.content : [];
     for (const c of content) {
       if (c.type === "tool_use" && c.name === "ToolSearch") searches++;
@@ -220,7 +221,7 @@ export function readLog(log: string) {
         (u.output_tokens ?? 0);
     }
   }
-  return { calls: [...made.values()], searches, answer, ms, tokens, usd };
+  return { told, calls: [...made.values()], searches, answer, ms, tokens, usd };
 }
 
 async function copyTree(from: string, to: string) {
@@ -288,6 +289,7 @@ async function play(
     before,
     after: await stateOf(o.core, dir),
     calls: log.calls,
+    told: log.told,
     answer: log.answer,
     today: start.today,
   };
