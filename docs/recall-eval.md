@@ -175,7 +175,7 @@ What moved it, each step on the working half:
 
 - One page in full, then three with their words (`PassageMax`): a short page whole, a longer one by the passage the search
   found. With the steps below, the words shown go from 60.7% to 71.4% (both forms), 13 up and 4 down, in 3,540 characters instead
-  of 3,800. The larger pack shows 73.8% in 3,810; it goes over the length this memory of tests allows (`size_test.go`).
+  of 3,800. The larger pack (`PageChars` 1500, `NearChars` 1800) shows 73.8% in 3,810, and needs a higher cap in `core/mcp/size_test.go`.
 - The floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`). The floor before said «nothing
   relevant» only when no page held 60% of the words, or one of them in its title: common words let everything through,
   and a long question said in other words than the page's was refused. On LongMemEval it hid 46 answers of 470, now 4; with words
@@ -219,8 +219,7 @@ By language: Italian 27 of 30, Portuguese 25, Spanish 22, English 21, German and
 other derived words are not joined). Of the pairs, 200 of 240 forms of one word are joined and 13 of 150 look-alikes
 («porto» and «porta» are not, «mobile» and «mobilità» are). Synonyms («intolleranze») still need a model.
 
-On the real memory's 84 questions one answer is lost (its words were on the third page, now cut to another passage) and with words alone two
-are, one is won; on the made-up memory search moves three answers up and none down, recall one more page is found. Tried and
+On the real memory's 84 questions, each in two forms, one answer is lost (its page went from the passages to the titles: the person's line above is 73.8% with the forms) and with words alone two are, one is won; on the made-up memory search moves three answers up and none down, recall one more page is found. Tried and
 taken out: every word widened (14 of 84 answers lost or lowered), the forms as a list of their own beside the words (131 found
 of the working half instead of 150), the forms weighed less than the word in the floor, the most common forms left out.
 
