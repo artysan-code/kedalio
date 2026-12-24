@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- An example memory to try before your own: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.

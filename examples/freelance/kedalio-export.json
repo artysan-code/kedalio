@@ -1,0 +1,181 @@
+{
+  "format_version": 2,
+  "kedalio_version": "1.14.0",
+  "language": "English",
+  "created": "2026-12-21T00:00:00Z",
+  "files": [
+    {
+      "path": "about-this-example.md",
+      "size": 165,
+      "sha256": "7b7668b7b8b9b7dd10f2e14e9ecfdf99839fc20f0e8f963e5e2e3c7481036274",
+      "created": "2026-12-18T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "clients/blue-door-dental.md",
+      "size": 547,
+      "sha256": "7f53c76e363b945cb90590021ba2f257958bc6cd08d627639226cfabc7b56a25",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "clients/hedgehog-books.md",
+      "size": 393,
+      "sha256": "79286ee22798fae8bb71cafdcb9e2d4ce12851977340c3b4bcea72925867ff80",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-17T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "clients/the-mole-bookshop.md",
+      "size": 321,
+      "sha256": "7da824c6384dbfd4c3e16e63b38e9879bc860ad82a80dc1f767eeac79b3dad9c",
+      "created": "2026-12-18T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "clients/two-moons-brewery.md",
+      "size": 641,
+      "sha256": "217db47292974ae227882471d3134a194e0c342776c46a6f381b4d36f1bbab84",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-10T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "me/about-me.md",
+      "size": 136,
+      "sha256": "d790ac71e50d7ddc0215ba658e7244bc025f944797c9f54b0578bc8d1cc24ac4",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "me/how-i-work.md",
+      "size": 549,
+      "sha256": "a036bc3691a8af721d04038f98bbcd9b9774fbaebe44f1f3df54fb9bfa67ef07",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-14T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "me/short-profile.md",
+      "size": 281,
+      "sha256": "c8ad3893d1359b1d17828f31c9c6387220699d741c08949826be32edc7c2d91a",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "projects.json",
+      "size": 400,
+      "sha256": "b07cacd8c218af88b003f841cf9219ef9775874f1485b737d091fb84aa519bba"
+    },
+    {
+      "path": "tasks/t-20261123-2b3ba2.md",
+      "size": 320,
+      "sha256": "61759b0c54ad2dc02f86522a247ac69f2579989f52468f6de168d16c6ba453bf",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261123-9c76d0.md",
+      "size": 322,
+      "sha256": "b2905e963f8a5245ae6e71054cb478f3436af940b07f062b0251a8d6c1e44b21",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261123-d04e7c.md",
+      "size": 309,
+      "sha256": "8b7d13fba7f87baa9fd2660a62b03b0e7efcfd9ffb38fa8dc62b74588c2212b0",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-12-17T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261130-433b61.md",
+      "size": 379,
+      "sha256": "3af32407d9e8c9498025fb7a6d7073bc546143cb63940d0ad14d906a454a0092",
+      "created": "2026-11-30T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261210-a7ec02.md",
+      "size": 315,
+      "sha256": "99ce4639f7664b95b12b587f73d00cf62c75d04af3e16dd3f202f29ddf459601",
+      "created": "2026-12-10T09:00:00Z",
+      "updated": "2026-12-10T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261217-e96d9d.md",
+      "size": 304,
+      "sha256": "70f6115da5ca31f3365b9c24ebde6c0a414039ac728e57bb59bfa42aa3a9ca31",
+      "created": "2026-12-17T09:00:00Z",
+      "updated": "2026-12-17T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261218-3f03c5.md",
+      "size": 336,
+      "sha256": "36f291cf2fd8a2c93397853b9174bbb3fd8401492b2d9d2587f762282e631fa9",
+      "created": "2026-12-18T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "tasks/t-20261218-4a866b.md",
+      "size": 388,
+      "sha256": "3570da1333ab85c02fb6b9a0e7080ba5a32f76994e8cee8e33eb8b86ef65fe55",
+      "created": "2026-12-18T09:00:00Z",
+      "updated": "2026-12-18T09:00:00Z",
+      "by": "claude-code"
+    },
+    {
+      "path": "views/board.md",
+      "size": 151,
+      "sha256": "13f8b190408772ebe314260714eb34c686255041590407e77dc6ea1ed2ac9b4a",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "kedalio"
+    },
+    {
+      "path": "views/days.md",
+      "size": 192,
+      "sha256": "530af7667e50392c819081fa6f33854fa83471e5223553ff287c128499e9c9ec",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "kedalio"
+    },
+    {
+      "path": "views/others.md",
+      "size": 211,
+      "sha256": "61e0acc15233c6b03ca5ac25d6dbb58ac1e5c4e4c94dedb6aab082585f38b487",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "kedalio"
+    },
+    {
+      "path": "views/stalled.md",
+      "size": 146,
+      "sha256": "00a0dd23977f4b156cab59abaab9ad85a6101a9dde8fd979875d738b3725f301",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "kedalio"
+    },
+    {
+      "path": "views/today.md",
+      "size": 136,
+      "sha256": "4364dc22a20865888f528a8b1b035a6c50e60746649ff5f70eeecd4d7dd2a904",
+      "created": "2026-11-23T09:00:00Z",
+      "updated": "2026-11-23T09:00:00Z",
+      "by": "kedalio"
+    }
+  ]
+}
