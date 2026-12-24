@@ -1,7 +1,7 @@
 # The nightly memory upkeep
 
 Optional, off by default. Once a night a small Claude Code run tidies the memory: it files inbox entries on the right
-pages, splits pages that grew too long, summarizes long task logs and merges duplicates. The core already does the
+pages, makes room in pages near the length limit, summarizes long task logs and merges duplicates. The core already does the
 upkeep that needs no model ([architecture.md](architecture.md#upkeep)); this is the part that needs one.
 
 ## What it reads and what leaves your machine
@@ -29,7 +29,12 @@ Enforced in the core (`core/mcp/policy.go`), not only asked of the model:
   no move that would relink them.
 - At most 200 writes in 24 hours, counted from the database, so a new run or a restart does not reset it. A move counts
   the pages it relinks.
-- The hubs job offers only pages over 500 words with at least two sections that the upkeep did not create.
+- The hubs job offers only pages over 700 words (a page may hold 800) with at least two sections that the upkeep did not
+  create. Until 2026-12-24 it offered them from 500: on a copy of a real memory, 291 of 726 pages were pieces the job had
+  cut. With 214 of them put back where they came from and the same 42 questions asked, the right page came first 57 to
+  64% of the times instead of 50 to 57% (`lab unsplit`, not in the repository).
+- The duplicates job never offers a page of an archive folder (`archivio/`, `archive/`, … at any depth), and keeps the
+  page more others link to.
 - `## Earlier` is a history section, like `## History` and `## Storia`.
 - No sentence is lost: every sentence a page loses must stand, word for word, on the page itself or on the pages named
   in `kept_in` (never the page being changed), or the write is refused.
