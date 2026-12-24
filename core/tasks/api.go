@@ -911,10 +911,38 @@ func inputOf(s protocol.TasksSave) Input {
 	}
 }
 
+// maxItems is the most names, tasks or steps one list of a call holds. Each is looked for among the others, so the work
+// grows with the square of them, and a longer list is a page's, or another task's.
+const maxItems = 200
+
+func listsOfACall(s protocol.TasksSave) error {
+	size := func(l *[]string) int {
+		if l == nil {
+			return 0
+		}
+		return len(*l)
+	}
+	for _, l := range []struct {
+		name string
+		n    int
+	}{
+		{"about", size(s.About)}, {"related", size(s.Related)}, {"blocked_by", size(s.BlockedBy)}, {"steps_add", len(s.StepsAdd)},
+		{"steps_check", len(s.StepsCheck)}, {"steps_uncheck", len(s.StepsUncheck)}, {"steps_promote", len(s.StepsPromote)},
+	} {
+		if l.n > maxItems {
+			return refusef("%s: %d in one call, at most %d", l.name, l.n, maxItems)
+		}
+	}
+	return nil
+}
+
 // Save adds or changes a task, and in the same call writes a log or decision line, edits one passage of the notes,
 // adds, ticks, unticks or promotes steps, and attaches a link. Without an ID it adds one; Done closes it (a repeating
 // task moves to its next day).
 func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, error) {
+	if err := listsOfACall(s); err != nil {
+		return nil, err
+	}
 	in := inputOf(s)
 	toStatus := Input{}
 	if in.Status != "" && in.Status != Done {

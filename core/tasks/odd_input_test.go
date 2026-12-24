@@ -72,3 +72,24 @@ func TestAViewThatIsNotThereIsARefusal(t *testing.T) {
 		t.Errorf("%T %v", err, err)
 	}
 }
+
+func TestAListOfACallHasALimit(t *testing.T) {
+	b := newBook(t)
+	names := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("step %d", i)
+		}
+		return out
+	}
+	many := names(maxItems + 1)
+	for what, s := range map[string]protocol.TasksSave{
+		"about": {Title: "x", About: &many}, "related": {Title: "x", Related: &many}, "steps_add": {Title: "x", StepsAdd: many},
+	} {
+		var no *RefusedError
+		if _, err := b.Save(ctx, s); !errors.As(err, &no) || !strings.Contains(err.Error(), what) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	must(b.Save(ctx, protocol.TasksSave{Title: "x", StepsAdd: names(maxItems)}))
+}
