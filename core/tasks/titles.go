@@ -8,7 +8,7 @@ import (
 // Titled is an open task as far as the index has it: enough to name it, without reading its page.
 type Titled struct {
 	ID, Title, Project, Parent, Due, Time string
-	// Unconfirmed is a task a cloud client made, which waits for the owner (ToConfirm).
+	// Unconfirmed is a task a cloud client made, which waits for the owner (ToConfirm), or whose words are still its own.
 	Unconfirmed bool
 }
 
@@ -28,7 +28,7 @@ func (b *Book) OpenTitles(ctx context.Context) ([]Titled, error) {
 		if err := rows.Scan(&t.ID, &t.Title, &t.Project, &t.Parent, &t.Due, &t.Time, &labels); err != nil {
 			return nil, err
 		}
-		t.Unconfirmed = strings.Contains(labels, ","+ToConfirm+",")
+		t.Unconfirmed = strings.Contains(labels, ","+ToConfirm+",") || strings.Contains(labels, ","+WebWords+",")
 		out = append(out, t)
 	}
 	return out, rows.Err()

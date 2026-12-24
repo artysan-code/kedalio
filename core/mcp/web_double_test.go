@@ -10,6 +10,8 @@ import (
 func TestATaskOfTheWebIsNoDoubleOfOneMadeAtHome(t *testing.T) {
 	_, cloud, local, _ := webRig(t, false)
 	mustCall(t, cloud, "tasks_save", map[string]any{"title": "Pay the plumber to account zanzibar"})
+	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Pay the plumber zanzibar now"}))
+	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"}) // confirmed, with the web's words still on it
 	if out := mustCall(t, local, "tasks_save", map[string]any{"title": "Pay the plumber"}); out["similar_open"] != nil {
 		t.Errorf("named: %v", out)
 	}
