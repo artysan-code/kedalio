@@ -357,8 +357,16 @@ func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
 		t.Error("a cloud client set the mark by hand")
 	}
 	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"})
-	if !shown("session_start") || !shown("tasks_brief") {
-		t.Error("the task is not shown after a full client saved it")
+	// it is one of the owner's now, but its words are still the web's: a session is told that it is there, not what it says
+	if b, _ := json.Marshal(mustCall(t, local, "session_start", map[string]any{})); !strings.Contains(string(b), id) || shown("session_start") {
+		t.Errorf("after a full client saved it: %s", b)
+	}
+	if b, _ := json.Marshal(mustCall(t, local, "tasks_brief", map[string]any{})); !strings.Contains(string(b), "Wire the money") || !strings.Contains(string(b), "words from the web") {
+		t.Errorf("the debrief, which was asked for, says it with its sign: %s", b)
+	}
+	mustCall(t, local, "tasks_save", map[string]any{"id": id, "title": "Wire the money to the roofer"})
+	if !shown("session_start") {
+		t.Error("the owner wrote the title, and it is not shown")
 	}
 }
 
@@ -380,7 +388,7 @@ func TestCloudUpdateOfAnOwnerTaskMarksItAndCannotPromoteSteps(t *testing.T) {
 		t.Error("a cloud client promoted a step")
 	}
 	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"})
-	if !strings.Contains(urgent(), "wire the money") {
-		t.Error("not shown after the owner saved it")
+	if got := urgent(); !strings.Contains(got, id) || strings.Contains(got, "wire the money") {
+		t.Error("after a save at home the task is there and the web's words are not: " + got)
 	}
 }

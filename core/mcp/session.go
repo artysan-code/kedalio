@@ -24,6 +24,8 @@ import (
 const listMax = 6
 
 // taskLine is a task as one line: its id, its ref, its title, and the day and time when they say something.
+// A session reads these lines by itself, before anyone asks, and an assistant takes a likely order in a title for the
+// owner's: words a cloud client chose are not among them, only that the task is there and where to read it.
 func taskLine(t tasks.Task, withDay bool) string {
 	var when []string
 	if withDay && t.Due != "" {
@@ -33,10 +35,17 @@ func taskLine(t tasks.Task, withDay bool) string {
 		when = append(when, t.Time)
 	}
 	line := t.ID
-	if t.Ref != "" {
-		line += " " + t.Ref
+	if tasks.HasWebWords(t) {
+		line += " (its words came from the web: tasks_get shows them)"
+	} else {
+		if t.Ref != "" {
+			line += " " + t.Ref
+		}
+		line += " " + t.Title
 	}
-	line += " " + t.Title
+	if slices.Contains(t.Labels, tasks.WebTouched) {
+		line += " (changed from the web)"
+	}
 	if len(when) > 0 {
 		line += " · " + strings.Join(when, " ")
 	}
@@ -118,7 +127,7 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	for _, t := range append(append(append([]tasks.Task{}, b.Overdue...), b.Missed...), b.Today...) {
 		if !here(t) && t.Priority == 1 {
 			line := taskLine(t, true)
-			if t.Project != "" {
+			if t.Project != "" && !tasks.HasWebWords(t) {
 				line = projects.CleanPath(t.Project) + ": " + line
 			}
 			urgent = append(urgent, line)

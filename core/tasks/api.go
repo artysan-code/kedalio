@@ -145,6 +145,11 @@ func (b *Book) briefLine(t Task) string {
 	if t.Priority == 1 {
 		parts = append(parts, "!")
 	}
+	if HasWebWords(t) {
+		parts = append(parts, "words from the web")
+	} else if slices.Contains(t.Labels, WebTouched) {
+		parts = append(parts, "changed from the web")
+	}
 	parts = append(parts, "#"+t.ID)
 	return strings.Join(parts, " · ")
 }

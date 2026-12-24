@@ -235,36 +235,49 @@ func clearNulls(raw []byte) []byte {
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	cloud := s.policyOf(ctx) != nil
-	if cloud && q.Labels != nil && slices.ContainsFunc(*q.Labels, func(l string) bool { return strings.EqualFold(strings.TrimSpace(l), tasks.ToConfirm) }) {
-		return refusal("labels", tasks.ToConfirm+" is the server's mark on what a cloud client created", "leave it out")
+	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
+	isMark := func(l string) bool {
+		return slices.ContainsFunc(marks, func(m string) bool { return strings.EqualFold(strings.TrimSpace(l), m) })
 	}
-	waits := false
+	if cloud && q.Labels != nil {
+		if i := slices.IndexFunc(*q.Labels, isMark); i >= 0 {
+			return refusal("labels", strings.TrimSpace((*q.Labels)[i])+" is the server's mark on what a cloud client wrote", "leave it out")
+		}
+	}
+	// the task as it is, when the call names one: an id that does not resolve is Save's refusal to give
+	var had []string
 	if q.ID != "" {
 		all, err := s.cfg.Tasks.List(ctx)
 		if err != nil {
 			return err
 		}
-		// an id that does not resolve is Save's refusal to give
 		if t, err := tasks.ResolveTask(all, q.ID, derefString(q.Project)); err == nil {
-			waits = cloud || tasks.NeedsConfirm(t)
-			if waits && q.Labels == nil {
-				q.Labels = &t.Labels
-			}
+			had = t.Labels
+		} else if !cloud {
+			return nil
 		}
-	} else {
-		waits = cloud
 	}
-	if !waits {
+	var now []string
+	// the words of its line: the web's as soon as it chooses one, the owner's again when the title is written at home
+	words := cloud && (q.ID == "" || q.Title != "" || q.Ref != nil || q.Project != nil)
+	// to-confirm alone is a mark of the releases before this one: the words may be the web's, so they are taken for it
+	webs := slices.Contains(had, tasks.WebWords) || slices.Contains(had, tasks.ToConfirm)
+	switch {
+	case cloud && (words || webs):
+		now = []string{tasks.ToConfirm, tasks.WebWords}
+	case cloud:
+		now = []string{tasks.WebTouched}
+	case webs && q.Title == "":
+		now = []string{tasks.WebWords}
+	}
+	if len(now) == 0 && !slices.ContainsFunc(had, isMark) {
 		return nil
 	}
-	var ls []string
+	ls := slices.Clone(had)
 	if q.Labels != nil {
 		ls = slices.Clone(*q.Labels)
 	}
-	ls = slices.DeleteFunc(ls, func(l string) bool { return l == tasks.ToConfirm })
-	if cloud {
-		ls = append(ls, tasks.ToConfirm)
-	}
+	ls = append(slices.DeleteFunc(ls, isMark), now...)
 	q.Labels = &ls
 	return nil
 }
