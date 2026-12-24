@@ -2731,16 +2731,50 @@ func excerpt(body string, best search.Citation, terms []string, forms map[string
 		return body, false
 	}
 	head := opening(body, max)
-	text := window(best.Text, terms, forms, max/5)
-	if text == "" || strings.Contains(oneLine(head), oneLine(text)) {
+	text, later := window(best.Text, terms, forms, max/5), false
+	if text != "" && !strings.Contains(oneLine(head), oneLine(text)) {
+		text = underHeading(best, text)
+	} else if text, later = laterLine(head, body[len(head):], terms, forms, max/5), true; text == "" {
 		return head, true
 	}
-	tail := "\n\n" + gap + "\n\n" + underHeading(best, text)
+	tail := "\n\n" + gap + "\n\n" + text
 	// text that is long as sent (marks, a line of code) would leave the page no opening: then the opening alone
 	if sentLen(tail) > max/2 {
 		return head, true
 	}
-	return opening(body, max-sentLen(tail)) + tail, true
+	short := opening(body, max-sentLen(tail))
+	if later && len(coveredForms(head[len(short):], terms, forms)) > 0 {
+		return head, true // what would leave the opening may be the answer
+	}
+	return short + tail, true
+}
+
+// laterLine is the line past the opening that says as much of the question as any line of it, the last of those that say the
+// most, or nothing: a page grows at its end, so what replaced a fact is often past the cut, and the old one shown alone reads
+// as the answer. One word in common says too little, unless it is all the question has.
+func laterLine(head, rest string, terms []string, forms map[string][]string, room int) string {
+	held := func(line string) int {
+		if strings.HasPrefix(line, "#") {
+			return 0
+		}
+		return len(coveredForms(line, terms, forms))
+	}
+	most := min(2, len(terms))
+	for line := range strings.SplitSeq(head, "\n") {
+		most = max(most, held(line))
+	}
+	if most == 0 {
+		return ""
+	}
+	// the opening may end inside a line: the rest of it is no line of its own
+	_, rest, _ = strings.Cut(rest, "\n")
+	found := ""
+	for line := range strings.SplitSeq(rest, "\n") {
+		if n := held(line); n >= most {
+			found, most = line, n
+		}
+	}
+	return window(found, terms, forms, room)
 }
 
 // opening is the start of a page within max characters as sent: whole lines and, when the next one is long enough to

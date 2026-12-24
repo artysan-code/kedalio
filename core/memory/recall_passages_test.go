@@ -216,3 +216,29 @@ func TestExcerptOpensALongLineInsteadOfLeavingTheHeadingAlone(t *testing.T) {
 		t.Errorf("%d characters of the 1500 there is room for: %.80q", n, got)
 	}
 }
+
+// A page grows at its end: the fact that replaced another is often past the cut, and the old one alone reads as the answer.
+func TestRecallACutPageShowsALaterLineThatSaysAsMuch(t *testing.T) {
+	s, ix := recallStore(t)
+	notes := func(from, to int) string {
+		var b strings.Builder
+		for i := from; i < to; i++ {
+			fmt.Fprintf(&b, "- Something else of the shop, number %d, that nobody asks about here.\n", i)
+		}
+		return b.String()
+	}
+	write(t, s, "work/shop.md", pageOf("Shop", notes(0, 3)+"- The production server is in Frankfurt.\n"+notes(3, 40)+"- The production server moved to Milan.\n"+notes(40, 43)))
+	a := recall(t, s, ix, "which city is the production server in", RecallOptions{Budget: 700})
+	if len(a.Pages) == 0 || !a.Pages[0].Cut {
+		t.Fatalf("the page is not cut: %v", shown(a))
+	}
+	for _, want := range []string{"in Frankfurt", "moved to Milan"} {
+		if !strings.Contains(a.Pages[0].Body, want) {
+			t.Errorf("%q is not in the excerpt:\n%s", want, a.Pages[0].Body)
+		}
+	}
+	// a line that says less of the question than the one shown takes no room from the opening
+	if got := laterLine("- The production server is in Frankfurt.", "- A server.\n- Production of milk.\n", []string{"production", "server"}, nil, 200); got != "" {
+		t.Errorf("%q", got)
+	}
+}
