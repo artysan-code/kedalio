@@ -78,6 +78,27 @@ func TestSessionStartSaysWhichPageTheProjectHas(t *testing.T) {
 	}
 }
 
+func TestRememberShowsWhatThePageSaidAboutTheSameThing(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "people/bruno.md",
+		"body": "# Bruno\n\nBruno is a friend from the climbing gym.\n\n- Vegetarian, allergic to walnuts.\n- Works at Acme as a baker.\n"})
+	out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "Bruno", "text": "Bruno now works at Example Corp"})
+	if said := fmt.Sprint(out["page_says"]); !strings.Contains(said, "Works at Acme") || strings.Contains(said, "walnuts") || strings.Contains(said, "climbing") {
+		t.Errorf("page_says = %v", out["page_says"])
+	}
+	if hint, _ := out["hint"].(string); !strings.Contains(hint, "op edit") {
+		t.Errorf("hint = %q", hint)
+	}
+	// a fact about something else on the same page has nothing beside it
+	if out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "Bruno", "text": "His birthday is on 3 May"}); out["page_says"] != nil || out["hint"] != nil {
+		t.Errorf("a new subject = %v", out)
+	}
+	// so has the first line of a new page
+	if out := mustCall(t, s, "memory_write", map[string]any{"op": "remember", "about": "Carol", "text": "Carol works at Acme"}); out["page_says"] != nil {
+		t.Errorf("a new page = %v", out)
+	}
+}
+
 func TestAPasswordSaidInWordsIsNeverKept(t *testing.T) {
 	secrets := []string{
 		"The office alarm code is 4471",
