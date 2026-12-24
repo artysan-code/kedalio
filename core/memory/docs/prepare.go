@@ -91,6 +91,13 @@ var types = map[string]string{
 	"xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
+// NotText says whether a file of this name and these bytes would be read by a reader of a binary format, PDF or
+// workbook, and not as text.
+func NotText(name string, b []byte) bool {
+	n := pathOf(strings.TrimSpace(name))
+	return hasPDFHeader(b) || pdfName.MatchString(n) || xlsxName.MatchString(n) || strings.HasSuffix(strings.ToLower(n), ".xls")
+}
+
 // GuessType is a content type from a file's ending, for a file that came with none.
 func GuessType(name string) string {
 	if m := extension.FindStringSubmatch(name); m != nil {
@@ -122,29 +129,39 @@ func lastSegment(raw string) string {
 // Read turns the bytes of a file or a fetched answer into a document by their type, or by the name when the type says
 // nothing.
 func Read(origin string, typ string, b []byte) (search.Kind, string, []search.Section, error) {
+	return read(context.Background(), origin, typ, b)
+}
+
+// read is Read under a context, which stops the reading when it ends.
+func read(ctx context.Context, origin string, typ string, b []byte) (search.Kind, string, []search.Section, error) {
 	name := unescape(lastSegment(origin))
 	path := pathOf(origin)
 	switch {
 	case strings.Contains(typ, "pdf") || pdfName.MatchString(path):
-		s, err := PDFSections(b)
+		s, err := pdfSections(ctx, b)
 		return search.KindPDF, name, s, err
 	case strings.HasSuffix(strings.ToLower(path), ".xls") || strings.Contains(typ, "ms-excel"):
 		return "", "", nil, errors.New("save it as .xlsx or .csv")
 	case xlsxName.MatchString(path) || strings.Contains(typ, "spreadsheetml"):
-		s, err := SheetSections(b)
+		s, err := sheetSections(ctx, b)
 		return search.KindSheet, name, s, err
+	}
+	// what is left is text already, or less than it: only HTML drops enough to be judged on what comes out
+	if len(b) > maxText && !strings.Contains(typ, "html") && !csvName.MatchString(path) && !strings.Contains(typ, "csv") &&
+		!(typ == "" && htmlStart.Match(b)) {
+		return "", "", nil, errTooMuchText
 	}
 	text := string(b)
 	switch {
 	case csvName.MatchString(path) || strings.Contains(typ, "csv"):
-		s, err := CSVSections(text)
+		s, err := csvSections(ctx, text)
 		return search.KindSheet, name, s, err
 	case strings.Contains(typ, "html") || (typ == "" && htmlStart.MatchString(text)):
-		title, s := HTMLSections(text, origin)
+		title, s, err := htmlSections(ctx, text, origin)
 		if title == "" {
 			title = name
 		}
-		return search.KindHTML, title, s, nil
+		return search.KindHTML, title, s, err
 	}
 	kind := search.KindText
 	if strings.Contains(typ, "markdown") || mdName.MatchString(path) {
@@ -220,12 +237,14 @@ func (f *Fetcher) Prepare(ctx context.Context, in Source) (Prepared, error) {
 		}
 		p.Kind, p.Title, p.Sections = search.KindImage, title, []search.Section{{Text: strings.Join(parts, "\n\n")}}
 	} else {
-		read := p.Origin
+		origin := p.Origin
 		// a PDF is known by its first bytes whatever it is called
-		if in.File != nil && hasPDFHeader(body) && !pdfName.MatchString(read) {
-			read += ".pdf"
+		if in.File != nil && hasPDFHeader(body) && !pdfName.MatchString(origin) {
+			origin += ".pdf"
 		}
-		kind, title, sections, err := Read(read, typ, body)
+		timed, cancel := context.WithTimeout(ctx, extractTimeout)
+		defer cancel()
+		kind, title, sections, err := read(timed, origin, typ, body)
 		if err != nil {
 			return p, err
 		}

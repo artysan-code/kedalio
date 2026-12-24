@@ -277,3 +277,14 @@ func TestIngestIsAKnownPolicyAndItsInstructionsNameNoOtherTool(t *testing.T) {
 		}
 	}
 }
+
+func TestIngestTokenSendsNothingThatIsReadAsAPDFOrAWorkbook(t *testing.T) {
+	_, _, s, mine, _ := ingestRig(t)
+	for name, text := range map[string]string{"call.pdf": "hello", "call.XLSX": "hello", "call.xls": "hello",
+		"call.pdf?x": "hello", "call.pdf ": "hello", "call.txt": "%PDF-1.7\nhello"} {
+		out, failed := call(t, s, "memory_sources", map[string]any{"op": "add_document", "collection": mine, "file_name": name, "text": text})
+		if !denied(out, failed) || !strings.Contains(fmt.Sprint(out), "text formats only") {
+			t.Errorf("%q: %v", name, out)
+		}
+	}
+}

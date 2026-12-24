@@ -3,6 +3,7 @@ package docs
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ledongthuc/pdf"
 
@@ -18,8 +20,33 @@ import (
 )
 
 const (
+	// maxText is the most bytes of text a document may give: a small file can expand to far more than it weighs.
+	maxText = 8 << 20
+
 	defaultPDFMaxPages = 2000
-	defaultPDFMaxText  = 8 << 20 // bytes of text; the upload is at most 10 MB, but compressed streams expand
+	defaultPDFMaxText  = maxText // past this no further page is read
+)
+
+// What the content of a PDF may cost to read: its streams are compressed, and a page's text is built whole in memory.
+const (
+	maxPDFPageBytes    = 8 << 20  // decoded content streams of one page
+	maxPDFCMapBytes    = 1 << 20  // decoded character map of one font
+	maxPDFDecodedBytes = 64 << 20 // content streams over the whole document
+	maxPDFPageStreams  = 1024     // content streams of one page
+	maxPDFString       = 1 << 16  // one shown string (the format's own limit is 32767)
+	maxPDFCMapTarget   = 512      // what one character code may stand for (the format's own limit)
+)
+
+// extractTimeout is how long reading one document may take; a variable so a test can lower it.
+var extractTimeout = 30 * time.Second
+
+var (
+	errTooMuchText = fmt.Errorf("the document expands to more than %d MB of text: split it", maxText>>20)
+	errPDFPage     = fmt.Errorf("this PDF has a page over the limit of what is read (%d MB of content, %d MB of text)",
+		maxPDFPageBytes>>20, maxText>>20)
+	errPDFTotal  = fmt.Errorf("this PDF holds more than %d MB of page content: split it", maxPDFDecodedBytes>>20)
+	errTooSlow   = errors.New("reading this document takes too long: split it")
+	errTooSheets = fmt.Errorf("workbook has more than %d sheets", maxSheets)
 )
 
 // variables so a test can lower them without building a huge file
@@ -27,7 +54,11 @@ var pdfMaxPages, pdfMaxText = defaultPDFMaxPages, defaultPDFMaxText
 
 // PDFSections reads the pages of a PDF, numbered from 1; pages with no text are left out. A scan has none: nothing is read
 // from it, and the file's title and the words the caller gave it are what finds it.
-func PDFSections(data []byte) (out []search.Section, err error) {
+func PDFSections(data []byte) ([]search.Section, error) {
+	return pdfSections(context.Background(), data)
+}
+
+func pdfSections(ctx context.Context, data []byte) (out []search.Section, err error) {
 	// the reader panics on a file it cannot follow: the file is not a PDF it can read, not a crash
 	defer func() {
 		if r := recover(); r != nil {
@@ -41,10 +72,18 @@ func PDFSections(data []byte) (out []search.Section, err error) {
 	// a hostile file can declare any number of pages and make each one expensive: read what a document plausibly holds
 	// and keep it, rather than refuse or run without bound
 	pages, size := min(r.NumPage(), pdfMaxPages), 0
-	for i := 1; i <= pages && size < pdfMaxText; i++ {
-		text, err := r.Page(i).GetPlainText(nil)
+	budget := int64(maxPDFDecodedBytes)
+	var over error // the limit that left a page out
+	for i := 1; i <= pages && size < pdfMaxText && budget > 0; i++ {
+		text, err := pageText(ctx, r.Page(i), &budget)
+		if ctx.Err() != nil {
+			return nil, errTooSlow
+		}
 		if err != nil {
 			// one page that does not read is left out; the others stand
+			if errors.Is(err, errPDFPage) || errors.Is(err, errPDFTotal) {
+				over = err
+			}
 			continue
 		}
 		if text = strings.TrimSpace(text); text != "" {
@@ -52,7 +91,177 @@ func PDFSections(data []byte) (out []search.Section, err error) {
 			out = append(out, search.Section{Text: text, Page: i})
 		}
 	}
+	// nothing read and a limit met: the file is refused, not taken for a scan
+	if len(out) == 0 && over != nil {
+		return nil, over
+	}
 	return out, nil
+}
+
+// streamSize is how many bytes a stream decodes to, counted up to what the budget and the limit leave and charged to
+// the budget, without holding them.
+func streamSize(v pdf.Value, limit int64, budget *int64) error {
+	rd := v.Reader()
+	defer rd.Close()
+	// a stream that fails part of the way gives the reader no more than it gives here
+	n, _ := io.Copy(io.Discard, io.LimitReader(rd, min(limit, *budget)+1))
+	over := errPDFPage
+	if n > *budget {
+		over = errPDFTotal
+	}
+	left := *budget
+	*budget -= n
+	if n > limit || n > left {
+		return over
+	}
+	return nil
+}
+
+// checkCMap refuses a font's character map that could turn a short string into a huge text.
+func checkCMap(font pdf.Value) error {
+	m := font.Key("ToUnicode")
+	if m.Kind() != pdf.Stream {
+		return nil
+	}
+	// not charged to the document: every page that uses a font reads its map again, long books included
+	own := int64(maxPDFCMapBytes)
+	if streamSize(m, maxPDFCMapBytes, &own) != nil {
+		return errPDFPage
+	}
+	long := false
+	func() {
+		// a map that cannot be followed is the library's to judge: it stops at the same place
+		defer func() { _ = recover() }()
+		pdf.Interpret(m, func(stk *pdf.Stack, _ string) {
+			for stk.Len() > 0 {
+				v := stk.Pop()
+				long = long || len(v.RawString()) > maxPDFCMapTarget
+				for i := range v.Len() {
+					long = long || len(v.Index(i).RawString()) > maxPDFCMapTarget
+				}
+			}
+		})
+	}()
+	if long {
+		return errPDFPage
+	}
+	return nil
+}
+
+type sameText struct{}
+
+func (sameText) Decode(raw string) string { return raw }
+
+// pageText is pdf.Page.GetPlainText with limits: the content is measured before it is read, the text is counted as it
+// is written, and the context stops it between operators.
+func pageText(ctx context.Context, p pdf.Page, budget *int64) (result string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = ""
+			if e, ok := r.(error); ok {
+				err = e
+			} else {
+				err = errors.New(fmt.Sprint(r))
+			}
+		}
+	}()
+	if p.V.IsNull() || p.V.Key("Contents").Kind() == pdf.Null {
+		return "", nil
+	}
+	strm := p.V.Key("Contents")
+	parts := []pdf.Value{strm}
+	if strm.Kind() == pdf.Array {
+		if strm.Len() > maxPDFPageStreams {
+			return "", errPDFPage
+		}
+		parts = parts[:0]
+		for i := range strm.Len() {
+			parts = append(parts, strm.Index(i))
+		}
+	}
+	left := int64(maxPDFPageBytes)
+	for _, part := range parts {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		before := *budget
+		if err := streamSize(part, left, budget); err != nil {
+			return "", err
+		}
+		left -= before - *budget
+	}
+
+	fonts := map[string]*pdf.Font{}
+	for _, name := range p.Fonts() {
+		f := p.Font(name)
+		fonts[name] = &f
+	}
+	checked := map[string]bool{}
+	var enc pdf.TextEncoding = sameText{}
+	var out strings.Builder
+	write := func(s string) {
+		if out.Len()+len(s) > pdfMaxText {
+			panic(errPDFPage)
+		}
+		out.WriteString(s)
+	}
+	show := func(raw string) {
+		if len(raw) > maxPDFString {
+			panic(errPDFPage)
+		}
+		var b strings.Builder
+		for _, ch := range enc.Decode(raw) {
+			b.WriteRune(ch)
+		}
+		write(b.String())
+	}
+	pdf.Interpret(strm, func(stk *pdf.Stack, op string) {
+		if err := ctx.Err(); err != nil {
+			panic(err)
+		}
+		args := make([]pdf.Value, stk.Len())
+		for i := len(args) - 1; i >= 0; i-- {
+			args[i] = stk.Pop()
+		}
+		switch op {
+		case "BT": // add a space between text objects
+			write("\n")
+		case "T*": // move to start of next line
+			show("\n")
+		case "Tf": // set text font and size
+			if len(args) != 2 {
+				panic("bad TL")
+			}
+			name := args[0].Name()
+			font, ok := fonts[name]
+			if !ok {
+				enc = sameText{}
+				return
+			}
+			if !checked[name] {
+				if err := checkCMap(font.V); err != nil {
+					panic(err)
+				}
+				checked[name] = true
+			}
+			enc = font.Encoder()
+		case "\"": // the library takes no such operator, with any number of operands
+			panic("bad \" operator")
+		case "'", "Tj": // show text
+			if len(args) != 1 {
+				panic("bad " + op + " operator")
+			}
+			show(args[0].RawString())
+		case "TJ": // show text, allowing individual glyph positioning
+			v := args[0]
+			for i := range v.Len() {
+				if x := v.Index(i); x.Kind() == pdf.String {
+					show(x.RawString())
+				}
+			}
+		}
+	})
+	return out.String(), nil
 }
 
 var (
@@ -95,6 +304,11 @@ func headingText(inner string) string {
 // HTMLText is an HTML page as its title and its readable text: what is not content (scripts, styles, navigation,
 // headers and footers) is dropped; headings become Markdown headings, blocks become paragraphs.
 func HTMLText(page string) (title, text string) {
+	title, text, _ = htmlText(context.Background(), page)
+	return title, text
+}
+
+func htmlText(ctx context.Context, page string) (title, text string, err error) {
 	t := titleTag.FindStringSubmatch(page)
 	if t == nil {
 		t = h1Tag.FindStringSubmatch(page)
@@ -114,6 +328,9 @@ func HTMLText(page string) (title, text string) {
 	body = comment.ReplaceAllString(body, "")
 	body = dropHidden(body)
 	for _, re := range dropped {
+		if ctx.Err() != nil {
+			return "", "", errTooSlow
+		}
 		body = re.ReplaceAllString(body, "")
 	}
 	body = preTag.ReplaceAllStringFunc(body, func(m string) string {
@@ -123,6 +340,9 @@ func HTMLText(page string) (title, text string) {
 		return fmt.Sprintf("\n\n\uE000%d\uE000\n\n", len(code)-1)
 	})
 	for i, re := range headings {
+		if ctx.Err() != nil {
+			return "", "", errTooSlow
+		}
 		body = re.ReplaceAllStringFunc(body, func(m string) string {
 			return "\n\n" + strings.Repeat("#", i+1) + " " + headingText(re.FindStringSubmatch(m)[1]) + "\n\n"
 		})
@@ -136,24 +356,37 @@ func HTMLText(page string) (title, text string) {
 		lines[i] = strings.TrimSpace(blanks.ReplaceAllString(l, " "))
 	}
 	clean := strings.TrimSpace(manyLines.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
+	// what the code blocks put back is counted against the limit too
+	size := len(clean)
 	clean = codeMark.ReplaceAllStringFunc(clean, func(m string) string {
 		n, err := strconv.Atoi(codeMark.FindStringSubmatch(m)[1])
 		if err != nil || n >= len(code) {
 			// the page itself carries the marker: it is text, not a place held for a code block
 			return m
 		}
+		if size += len(code[n]) + len("```\n\n```") - len(m); size > maxText {
+			return ""
+		}
 		return "```\n" + code[n] + "\n```"
 	})
-	return title, clean
+	if size > maxText || len(clean) > maxText || len(title) > maxText {
+		return "", "", errTooMuchText
+	}
+	return title, clean, nil
 }
 
 // HTMLSections is an HTML page as its title and one section carrying its URL.
 func HTMLSections(page, url string) (string, []search.Section) {
-	title, text := HTMLText(page)
-	if text == "" {
-		return title, nil
+	title, s, _ := htmlSections(context.Background(), page, url)
+	return title, s
+}
+
+func htmlSections(ctx context.Context, page, url string) (string, []search.Section, error) {
+	title, text, err := htmlText(ctx, page)
+	if err != nil || text == "" {
+		return title, nil, err
 	}
-	return title, []search.Section{{Text: text, URL: url}}
+	return title, []search.Section{{Text: text, URL: url}}, nil
 }
 
 var (
@@ -169,9 +402,24 @@ func rowLine(cells []string) string {
 	return trailBars.ReplaceAllString(strings.Join(c, " | "), "")
 }
 
+// joinedLen is about what a row's line weighs: its cells up to the last that holds something, and the separators.
+func joinedLen(cells []string) int {
+	n, last := 0, 0
+	for i, v := range cells {
+		if v = strings.TrimSpace(v); v != "" {
+			n, last = n+len(v), i
+		}
+	}
+	return n + 3*last
+}
+
 // CSVSections is CSV text as one section: its rows as lines of cells separated by « | »; empty rows are left out.
 // The separator is the comma, semicolon or tab the first line has most of.
 func CSVSections(text string) ([]search.Section, error) {
+	return csvSections(context.Background(), text)
+}
+
+func csvSections(ctx context.Context, text string) ([]search.Section, error) {
 	text = strings.TrimPrefix(text, "\ufeff")
 	first, _, _ := strings.Cut(text, "\n")
 	sep, most := ',', 0
@@ -183,7 +431,11 @@ func CSVSections(text string) ([]search.Section, error) {
 	r := csv.NewReader(strings.NewReader(text))
 	r.Comma, r.LazyQuotes, r.FieldsPerRecord = sep, true, -1
 	var lines []string
+	size := 0
 	for {
+		if ctx.Err() != nil {
+			return nil, errTooSlow
+		}
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break
@@ -191,7 +443,12 @@ func CSVSections(text string) ([]search.Section, error) {
 		if err != nil {
 			return nil, err
 		}
+		// counted before the line is built: its separators alone can be far more than the record weighs
+		if size+joinedLen(rec) > maxText {
+			return nil, errTooMuchText
+		}
 		if l := rowLine(rec); l != "" {
+			size += len(l) + 1
 			lines = append(lines, l)
 		}
 	}
@@ -237,6 +494,30 @@ func attr(tag, name string) (string, bool) {
 	return m[2], true
 }
 
+// maxSheets is the most sheets a workbook may list.
+const maxSheets = 1000
+
+// each gives f the submatches of re in s one at a time, until it says no: a part of millions of elements is never
+// held as a list of them all.
+func each(re *regexp.Regexp, s string, f func([]string) bool) {
+	for {
+		loc := re.FindStringSubmatchIndex(s)
+		if loc == nil {
+			return
+		}
+		m := make([]string, len(loc)/2)
+		for i := range m {
+			if loc[2*i] >= 0 {
+				m[i] = s[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		if !f(m) {
+			return
+		}
+		s = s[loc[1]:]
+	}
+}
+
 // runs are the text runs of an element (rich text has several; phonetic hints are not text).
 func runs(xml string) string {
 	var b strings.Builder
@@ -273,6 +554,10 @@ var (
 // written in the file (a date is its serial number, a formula its last result); sheets with no cell are left out. At
 // most maxCells cells are read; a last line says when the rest was dropped.
 func SheetSections(data []byte) ([]search.Section, error) {
+	return sheetSections(context.Background(), data)
+}
+
+func sheetSections(ctx context.Context, data []byte) ([]search.Section, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, errors.New("not an .xlsx workbook")
@@ -280,6 +565,9 @@ func SheetSections(data []byte) ([]search.Section, error) {
 	files := map[string]string{}
 	budget, entries := maxXLSXBytes, 0
 	for _, f := range zr.File {
+		if ctx.Err() != nil {
+			return nil, errTooSlow
+		}
 		if !wanted.MatchString(f.Name) || f.UncompressedSize64 >= uint64(maxXLSXEntryBytes) {
 			continue
 		}
@@ -306,9 +594,10 @@ func SheetSections(data []byte) ([]search.Section, error) {
 		return nil, errors.New("not an .xlsx workbook")
 	}
 	var shared []string
-	for _, m := range siRe.FindAllStringSubmatch(files["xl/sharedStrings.xml"], -1) {
+	each(siRe, files["xl/sharedStrings.xml"], func(m []string) bool {
 		shared = append(shared, runs(m[1]))
-	}
+		return ctx.Err() == nil
+	})
 	targets := map[string]string{}
 	for _, m := range relRe.FindAllString(files["xl/_rels/workbook.xml.rels"], -1) {
 		id, ok1 := attr(m, "Id")
@@ -321,15 +610,28 @@ func SheetSections(data []byte) ([]search.Section, error) {
 			}
 		}
 	}
+	sheets := sheetRe.FindAllString(workbook, maxSheets+1)
+	if len(sheets) > maxSheets {
+		return nil, errTooSheets
+	}
 	var out []search.Section
 	cells, dropped := 0, false
-	for _, m := range sheetRe.FindAllString(workbook, -1) {
+	size := 0 // bytes of text so far, counted before a line is built: shared strings and padding multiply what is read
+	read := map[string]bool{}
+	var over error
+	for _, m := range sheets {
 		name, _ := attr(m, "name")
 		rid, _ := attr(m, "r:id")
+		// a sheet file is read once, however many sheets point at it
+		if read[targets[rid]] {
+			continue
+		}
+		read[targets[rid]] = true
 		var lines []string
-		for _, row := range rowRe.FindAllStringSubmatch(files[targets[rid]], -1) {
+		each(rowRe, files[targets[rid]], func(row []string) bool {
 			var line []string
-			for _, c := range cellRe.FindAllStringSubmatch(row[1], -1) {
+			held := 0
+			each(cellRe, row[1], func(c []string) bool {
 				body := c[2]
 				t, _ := attr(c[1], "t")
 				v := valueRe.FindStringSubmatch(body)
@@ -349,31 +651,59 @@ func SheetSections(data []byte) ([]search.Section, error) {
 				default:
 					value = html.UnescapeString(v[1])
 				}
+				if ctx.Err() != nil {
+					over = errTooSlow
+					return false
+				}
+				if size+held > maxText {
+					over = errTooMuchText
+					return false
+				}
 				if strings.TrimSpace(value) == "" {
-					continue
+					return true
 				}
 				if cells++; cells > maxCells {
 					dropped = true
-					break
+					return false
 				}
 				at := len(line)
 				if ref, ok := attr(c[1], "r"); ok && column(ref) > 0 {
 					at = column(ref) - 1
 				}
 				for len(line) <= at {
+					if len(line) > 0 {
+						held += len(" | ")
+					}
 					line = append(line, "")
 				}
 				line[at] = value
+				held += len(value)
+				return true
+			})
+			if size+held > maxText {
+				over = errTooMuchText
+			}
+			if over != nil {
+				return false
 			}
 			if l := rowLine(line); l != "" {
+				size += len(l) + 1
 				lines = append(lines, l)
 			}
-			if dropped {
-				break
-			}
+			return !dropped && ctx.Err() == nil
+		})
+		if over != nil {
+			return nil, over
+		}
+		if ctx.Err() != nil {
+			return nil, errTooSlow
 		}
 		if len(lines) > 0 {
-			out = append(out, search.Section{Text: "## " + html.UnescapeString(name) + "\n\n" + strings.Join(lines, "\n")})
+			title := "## " + html.UnescapeString(name) + "\n\n"
+			if size += len(title); size > maxText {
+				return nil, errTooMuchText
+			}
+			out = append(out, search.Section{Text: title + strings.Join(lines, "\n")})
 		}
 		if dropped {
 			break
@@ -482,7 +812,7 @@ func dropHidden(page string) string {
 			if rawText[next] && inner[3] == inner[2] && next != name {
 				// a raw-text element holds text, not tags: its content is skipped without counting what looks like a tag
 				pos += inner[1]
-				if e := strings.Index(strings.ToLower(page[pos:]), "</"+next); e >= 0 {
+				if e := indexClose(page[pos:], next); e >= 0 {
 					pos += e
 				} else {
 					pos = len(page)
@@ -501,6 +831,21 @@ func dropHidden(page string) string {
 	}
 	out.WriteString(page[pos:])
 	return out.String()
+}
+
+// indexClose is where the close tag of name starts in s, in any letter case, or -1. It reads no further than that.
+func indexClose(s, name string) int {
+	for from := 0; ; {
+		i := strings.Index(s[from:], "</")
+		if i < 0 {
+			return -1
+		}
+		i += from
+		if end := i + 2 + len(name); end <= len(s) && strings.EqualFold(s[i+2:end], name) {
+			return i
+		}
+		from = i + 2
+	}
 }
 
 // optionalEnd is the elements whose end tag HTML lets a page leave out, with the tags that end them when it does.

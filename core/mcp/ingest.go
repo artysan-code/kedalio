@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"kedalio/core/memory/docs"
 	"kedalio/protocol"
 )
 
@@ -68,6 +69,10 @@ func (s *Server) ingestSource(ctx context.Context, a protocol.MemorySources) err
 	}
 	if len(*a.Text) > IngestMaxText {
 		return refusal("text", "an ingest token sends at most 1 MB of text per document", "split the text in parts, each with its own file_name")
+	}
+	// text is all this token drops in: nothing of it goes to the readers of binary formats
+	if docs.NotText(a.FileName, []byte(*a.Text)) {
+		return refusal("file_name", "an ingest token sends text formats only, not a PDF or a workbook", "name the file .txt or .md and send plain text")
 	}
 	// the title is written on the collection's hub page: one plain line
 	if strings.IndexFunc(a.Title, isLineBreakOrControl) >= 0 {
