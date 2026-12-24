@@ -3,6 +3,7 @@ package words
 // Languages is what is known of each language the core speaks, by code.
 var Languages = map[string]Language{
 	"en": {
+		Common: `the an of to on for and or with my is are what who how where when which about`,
 		Families: []Family{
 			{Root: 3, Doubled: 3, Ends: "- s ed ing"},
 			{Root: 4, Doubled: 4, Ends: "- s ed ing er ers ings"},
@@ -115,6 +116,9 @@ hop hope
 not note`,
 	},
 	"it": {
+		Common: `il lo la i gli le un uno una di a da in con su per tra fra e ed o ma che chi cosa come dove quando quale quali mi ti ci si me te mio mia
+			miei mie suo sua del dello della dei degli delle al allo alla ai agli alle dal dalla nel nella nei nelle sul sulla non ho ha sono dell all nell
+			sull dall quell`,
 		Families: []Family{
 			{Root: 3, Ends: "a e"},
 			{Root: 3, Ends: "o i"},
@@ -185,7 +189,10 @@ corso corsa
 mostra mostro
 parte partito
 parte partita
+parte partite
 parti partita
+parti partite
+partito partita
 parte parto
 mare mari
 mare marito

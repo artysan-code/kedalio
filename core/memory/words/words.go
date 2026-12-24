@@ -66,7 +66,7 @@ var table = sync.OnceValue(func() (t struct {
 	// the groups a word is in: two languages may have the same word («posso»)
 	same     map[string][]string
 	groups   map[string][]string
-	apart    [][2]string
+	apart    []apart
 	prefixes []string
 	long     int
 }) {
@@ -124,11 +124,18 @@ var table = sync.OnceValue(func() (t struct {
 				group(code+" "+forms[0], w)
 			}
 		}
+		from := map[string]map[string]bool{}
 		for _, line := range strings.Split(l.Apart, "\n") {
 			if p := strings.Fields(line); len(p) == 2 {
-				t.apart = append(t.apart, [2]string{p[0], p[1]}, [2]string{p[1], p[0]})
+				for i, r := range p {
+					if from[r] == nil {
+						from[r] = map[string]bool{}
+					}
+					from[r][p[1-i]] = true
+				}
 			}
 		}
+		t.apart = append(t.apart, apart{from})
 	}
 	return t
 })
@@ -151,12 +158,23 @@ func Related(a, b string) bool {
 		}
 		return true
 	}
-	for _, pair := range t.apart {
-		if strings.HasPrefix(a, pair[0]) && strings.HasPrefix(b, pair[1]) {
-			return false
+	if !shareGroup(t.same, a, b) && !joins(t.byEnd, t.long, a, b) && !prefixed(t.byEnd, t.long, t.prefixes, a, b) {
+		return false
+	}
+	return !slices.ContainsFunc(t.apart, func(l apart) bool { return l.from[l.rootOf(a)][l.rootOf(b)] })
+}
+
+// apart is a language's Apart: the roots set apart from each root.
+type apart struct{ from map[string]map[string]bool }
+
+// rootOf is the root of the list a word is a form of: of those it begins with the longest («notes» is of «note», not of «not»).
+func (l apart) rootOf(w string) string {
+	for n := len(w); n > 0; n-- {
+		if l.from[w[:n]] != nil {
+			return w[:n]
 		}
 	}
-	return shareGroup(t.same, a, b) || joins(t.byEnd, t.long, a, b) || prefixed(t.byEnd, t.long, t.prefixes, a, b)
+	return ""
 }
 
 func sameStart(a, b string) bool { return len(a) > 1 && len(b) > 1 && a[0] == b[0] && a[1] == b[1] }

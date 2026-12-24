@@ -63,3 +63,21 @@ func TestFoldAndCommon(t *testing.T) {
 		t.Error("«war» says nothing in German and something in English")
 	}
 }
+
+// Two words set apart may begin alike («not», «note»): each keeps its own forms, and has none of the other's.
+func TestWordsSetApartKeepTheirOwnForms(t *testing.T) {
+	for _, p := range [][2]string{{"note", "notes"}, {"plane", "planes"}, {"hope", "hopes"}, {"signal", "signals"}, {"course", "courses"}, {"partita", "partite"}, {"porte", "portes"}, {"marido", "maridos"}, {"appartement", "appartements"}} {
+		if !Related(p[0], p[1]) || !Related(p[1], p[0]) {
+			t.Errorf("%s, %s are not related", p[0], p[1])
+		}
+	}
+	for _, l := range table().apart {
+		for a, others := range l.from {
+			for b := range others {
+				if Related(a, b) {
+					t.Errorf("%s, %s are set apart and related", a, b)
+				}
+			}
+		}
+	}
+}
