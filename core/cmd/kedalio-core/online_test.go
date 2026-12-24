@@ -36,7 +36,8 @@ type pretend struct {
 	mu                       sync.Mutex
 	installed, signed, allow bool // allow: the owner said yes in Tailscale's page
 	operator                 bool
-	starting                 int // how many times it still answers that it is starting
+	stuck                    bool // refuses to close
+	starting                 int  // how many times it still answers that it is starting
 	name                     string
 	port                     string // what 443 leads to
 	asked                    []string
@@ -79,6 +80,8 @@ func (p *pretend) run(_ context.Context, live io.Writer, name string, args ...st
 		}
 		io.WriteString(orDiscard(live), "Available on the internet:\n\nhttps://noise.example/\n")
 		p.port = args[len(args)-1]
+	case k == "funnel --https=443 off" && p.stuck:
+		return "", errors.New("Access denied: serve config denied")
 	case k == "funnel --https=443 off":
 		p.port = ""
 	}
@@ -303,6 +306,81 @@ func TestOnlineStatusAndOff(t *testing.T) {
 	}
 	if err := runOnline(t.Context(), []string{"unpack", "-data", to, pkg}, e); err != nil || !strings.Contains(out.String(), "whole:") {
 		t.Fatal(err, out)
+	}
+}
+
+// Closing that did not work is never told as closed, now or later.
+func TestOnlineOffThatFailsStaysOpen(t *testing.T) {
+	e, p, out, data := onlineFixture(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- runOnline(ctx, []string{"-data", data}, e) }()
+	waitFor(t, out, "Keep this window open")
+	p.mu.Lock()
+	p.stuck = true
+	p.mu.Unlock()
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "not everything was closed") {
+		t.Fatal(err)
+	}
+	if s, _ := online.Load(data); !s.Open {
+		t.Fatal("the settings say closed while the address is published")
+	}
+	p.mu.Lock()
+	p.stuck = false
+	p.mu.Unlock()
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err != nil {
+		t.Fatal(err)
+	}
+	// the window that held it ends by itself
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server in the other terminal goes on")
+	}
+}
+
+// From the background to a terminal: the program in the background does not stay behind.
+func TestOnlineHereTakesOverFromTheService(t *testing.T) {
+	e, p, out, data := onlineFixture(t)
+	home := t.TempDir()
+	e.service = online.Service{GOOS: "linux", Home: home, UID: 1000, Run: p.run}
+	if err := e.service.Start(t.Context(), "/bin/kedalio-core", data); err != nil {
+		t.Fatal(err)
+	}
+	(&online.Settings{Address: "https://alices-laptop.example.ts.net", Way: online.WayTailscale, IPHeader: "x-forwarded-for", Open: true, Service: true}).Save(data)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() { done <- runOnline(ctx, []string{"-here", "-data", data}, e) }()
+	waitFor(t, out, "Keep this window open")
+	if left, _ := filepath.Glob(filepath.Join(home, ".config/systemd/user/*")); len(left) != 0 {
+		t.Fatal("the service is still installed:", left)
+	}
+	// a second window does not close what the first holds
+	if err := runOnline(t.Context(), []string{"-here", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "is taken") {
+		t.Fatal(err)
+	}
+	if s, _ := online.Load(data); !s.Open || p.port == "" {
+		t.Fatalf("the second window closed the first: %+v %q", s, p.port)
+	}
+	stop()
+	<-done
+	if p.port != "" {
+		t.Fatal("still published")
+	}
+}
+
+// The code of the passkey runs out: in a terminal that means the walk is over, and nothing stays open behind it.
+func TestOnlineHereClosesWhenTheWalkFails(t *testing.T) {
+	e, p, out, data := onlineFixture(t)
+	e.tty, e.patience = true, 700*time.Millisecond
+	err := runOnline(t.Context(), []string{"-here", "-data", data}, e)
+	if err == nil || !strings.Contains(err.Error(), "the code expired") || p.port != "" || !strings.Contains(out.String(), "Closed again") {
+		t.Fatalf("%v %q\n%s", err, p.port, out)
 	}
 }
 

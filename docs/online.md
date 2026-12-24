@@ -34,14 +34,15 @@ At the end it says what it opened and how to close it.
 ## What it checks, every time
 
 The command asks public DNS servers for the name, connects as a stranger would and goes on only if all of this is true.
-`kedalio-core online status` does the same whenever you like.
+`kedalio-core online status` does the same whenever you like; nothing checks by itself in between.
 
 - The address answers over https with a valid certificate, and it is your Kedalio and no other.
 - Each visitor is counted by their own address, and cannot write a false one, so the limits against guessing work.
 - Without your sign-in the memory answers nobody.
 - Nothing answers without https.
 
-If one of the last three is false, the address is closed at once and the command says why. The request starts from your
+If one of the last three is false, the command closes the address and says why. Behind a proxy of your own (`-url`) it
+cannot always tell your router from a proxy that hides everybody: then it warns instead. The request starts from your
 own computer, goes out to the public address and comes back in: it is not a test from another network.
 
 ## Close it
@@ -61,7 +62,8 @@ To take access away from one app, see `kedalio-core clients -data <folder> list`
 - A small server on `127.0.0.1`, over the same data folder Claude Code uses (two processes on one folder are fine:
   [local.md](local.md#two-clients-at-once)). It answers only for its own address. Linux keeps it running as the systemd
   user service `kedalio-online`, macOS as the launch agent `com.kedalio.online`. On Windows, and with `-here`, it stays in
-  the terminal: closing the window closes the address.
+  the terminal: closing the window closes the address (after a
+  power cut, run `kedalio-core online off`).
 - Tailscale Funnel, which carries the connections from the public address to it. They are encrypted up to your computer:
   the certificate's key is there and not at Tailscale's relays.
 - `online.json` in the data folder: the address, the port and a key this computer uses to recognise itself. It does not

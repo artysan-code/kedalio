@@ -128,7 +128,7 @@ type way struct {
 // site starts the whole thing and gives a checker that reaches it as the internet would.
 func site(t *testing.T, w way, core http.Handler) (Checker, Settings) {
 	t.Helper()
-	s := Settings{Address: "https://example.com", IPHeader: "x-forwarded-for", Key: "k"}
+	s := Settings{Address: "https://example.com", IPHeader: "x-forwarded-for", Way: WayTailscale, Key: "k"}
 	seen := func(r *http.Request) string {
 		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
 		if v := strings.TrimSpace(parts[len(parts)-1]); v != "" {
@@ -200,13 +200,14 @@ func TestCheck(t *testing.T) {
 			}
 			return "198.51.100.4"
 		}}, signIn(false), "choose the address"},
-		"everybody looks like one":      {way{visitor: func(*http.Request) string { return "127.0.0.1" }}, signIn(false), "count everybody as one"},
-		"the memory answers a stranger": {way{visitor: fixed}, signIn(true), "answered a stranger"},
-		"it also answers in the clear":  {way{visitor: fixed, clear: true}, signIn(false), "without https"},
+		"everybody comes from a container's network": {way{visitor: func(*http.Request) string { return "172.17.0.1" }}, signIn(false), "count everybody as one"},
+		"everybody looks like one":                   {way{visitor: func(*http.Request) string { return "127.0.0.1" }}, signIn(false), "count everybody as one"},
+		"the memory answers a stranger":              {way{visitor: fixed}, signIn(true), "answered a stranger"},
+		"it also answers in the clear":               {way{visitor: fixed, clear: true}, signIn(false), "without https"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ch, s := site(t, c.way, c.core)
-			err := ch.Check(t.Context(), s, func(string) {})
+			err := ch.Check(t.Context(), s, func(string) {}, func(string) {})
 			var u UnsafeError
 			if c.unsafe == "" {
 				if err != nil {
@@ -217,7 +218,7 @@ func TestCheck(t *testing.T) {
 			if !errors.As(err, &u) || !strings.Contains(u.Why, c.unsafe) {
 				t.Fatalf("got %v", err)
 			}
-			if ch.Gone(t.Context(), s) {
+			if !ch.Answers(t.Context(), s) {
 				t.Fatal("an unsafe address passed for a closed one")
 			}
 		})
@@ -227,16 +228,36 @@ func TestCheck(t *testing.T) {
 func TestCheckKnowsAnotherSite(t *testing.T) {
 	ch, s := site(t, way{visitor: func(*http.Request) string { return "198.51.100.4" }}, signIn(false))
 	s.Key = "another"
-	if err := ch.Check(t.Context(), s, func(string) {}); err == nil || !strings.Contains(err.Error(), "not this Kedalio") {
+	if err := ch.Check(t.Context(), s, func(string) {}, func(string) {}); err == nil || !strings.Contains(err.Error(), "not this Kedalio") {
 		t.Fatalf("got %v", err)
 	}
-	if !ch.Gone(t.Context(), s) {
+	if ch.Answers(t.Context(), s) {
 		t.Fatal("another site counts as ours still open")
 	}
 	// a certificate no authority vouches for
 	ch.Roots = nil
-	if err := ch.Check(t.Context(), s, func(string) {}); err == nil {
+	if err := ch.Check(t.Context(), s, func(string) {}, func(string) {}); err == nil {
 		t.Fatal("an unknown certificate passed")
+	}
+}
+
+// A firewall in front that refuses the one request with a false address has not answered the question.
+func TestCheckWantsAnAnswerAboutForging(t *testing.T) {
+	ch, s := site(t, way{visitor: func(r *http.Request) string {
+		if r.Header.Get("X-Forwarded-For") != "" {
+			panic(http.ErrAbortHandler)
+		}
+		return "198.51.100.4"
+	}}, signIn(false))
+	if err := ch.Check(t.Context(), s, func(string) {}, func(string) {}); err == nil {
+		t.Fatal("passed without an answer")
+	}
+	// behind one's own proxy a private address may be this network's router: said, not refused
+	ch, s = site(t, way{visitor: func(*http.Request) string { return "192.168.1.1" }}, signIn(false))
+	s.Way = WayOwn
+	warned := ""
+	if err := ch.Check(t.Context(), s, func(string) {}, func(w string) { warned = w }); err != nil || !strings.Contains(warned, "192.168.1.1") {
+		t.Fatal(err, warned)
 	}
 }
 

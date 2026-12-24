@@ -31,6 +31,7 @@ type Manifest struct {
 	Made    time.Time `json:"made"`
 	// Address is the public address the memory had, "" when it never had one: passkeys and connected apps belong to it.
 	Address string `json:"address,omitempty"`
+	Way     string `json:"way,omitempty"`
 	// Rows is how many rows each table has.
 	Rows map[string]int64 `json:"rows"`
 	// Sum is the sha256 of each file.
@@ -108,7 +109,7 @@ func Pack(ctx context.Context, data, version string, w io.Writer) (Manifest, err
 	if err != nil {
 		return m, err
 	}
-	m.Address = set.Address
+	m.Address, m.Way = set.Address, set.Way
 
 	// in the data folder: the copy is as private as the database, and /tmp may be small or shared
 	tmp, err := os.MkdirTemp(data, ".pack-")
@@ -269,22 +270,34 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 		}
 	}
 
-	if m.Address != "" {
-		s := Settings{Address: m.Address}
-		if err := s.Save(data); err != nil {
-			return m, err
-		}
-	}
-	if err := empty(data); err != nil { // a core started meanwhile
+	// neither takes the place of a file that is there: a core may have started in this folder meanwhile, and its
+	// database would be pulled from under it
+	if err := place(filepath.Join(tmp, "kek"), filepath.Join(data, "kek")); err != nil {
 		return m, err
 	}
-	// the key first: a folder with a key and no database starts anew, one with a database and no key is locked
-	for _, name := range []string{"kek", "core.db"} {
-		if err := os.Rename(filepath.Join(tmp, name), filepath.Join(data, name)); err != nil {
-			return m, err
-		}
+	if err := place(filepath.Join(tmp, "core.db"), filepath.Join(data, "core.db")); err != nil {
+		os.Remove(filepath.Join(data, "kek")) // the one put there a moment ago: a key alone would make the next try refuse
+		return m, err
+	}
+	if m.Address != "" {
+		return m, (&Settings{Address: m.Address, Way: m.Way}).Save(data)
 	}
 	return m, nil
+}
+
+// place gives a file its final name, unless there is one of that name.
+func place(from, to string) error {
+	err := os.Link(from, to)
+	switch {
+	case errors.Is(err, os.ErrExist):
+		return ErrNotEmpty
+	case err != nil: // a disk without hard links
+		if _, serr := os.Lstat(to); serr == nil {
+			return ErrNotEmpty
+		}
+		return os.Rename(from, to)
+	}
+	return nil
 }
 
 func empty(data string) error {

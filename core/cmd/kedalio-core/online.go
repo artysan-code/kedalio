@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -53,7 +52,7 @@ type onlineEnv struct {
 	exists  func(string) bool
 	service online.Service
 	checker online.Checker
-	// rehearsal is set when the check does not go through the internet (see realOnlineEnv).
+	// rehearsal is set when the check does not go through the internet (see rehearse).
 	rehearsal bool
 	// poll is the pause between two looks at something the owner or the internet is doing; patience, for how long.
 	poll, patience time.Duration
@@ -80,28 +79,15 @@ func realOnlineEnv() *onlineEnv {
 		checker: online.Checker{Lookup: online.PublicLookup, Dial: dial},
 		poll:    3 * time.Second, patience: 10 * time.Minute, warmup: 30 * time.Second,
 	}
-	// For a rehearsal with a pretend tunnel on this computer: where port 443 of the address is. The answer is then said
-	// not to come from outside, so nobody takes it for the real check.
-	if to := os.Getenv("KEDALIO_ONLINE_REHEARSAL"); to != "" {
-		e.rehearse(to)
+	if rehearse != nil {
+		rehearse(e)
 	}
 	return e
 }
 
-func (e *onlineEnv) rehearse(to string) {
-	e.rehearsal, e.poll = true, 200*time.Millisecond
-	e.checker = online.Checker{
-		Lookup: func(context.Context, string) ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
-		},
-		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if !strings.HasSuffix(addr, ":443") {
-				return nil, errors.New("nothing there")
-			}
-			return (&net.Dialer{}).DialContext(ctx, network, to)
-		},
-	}
-}
+// rehearse is set only in a program built for the rehearsal (online_rehearsal.go): what people install always checks
+// from the internet.
+var rehearse func(*onlineEnv)
 
 func (e *onlineEnv) say(format string, a ...any) { fmt.Fprintf(e.out, format+"\n", a...) }
 
@@ -172,7 +158,7 @@ func runOnline(ctx context.Context, args []string, e *onlineEnv) error {
 		fs.Usage()
 		return errors.New("that is not how this command is written")
 	}
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP) // SIGHUP: the terminal was closed
 	defer stop()
 	if cmd != "serve" && e.quiet {
 		// what a person reads here is written for them; the core's log is for the service
@@ -266,7 +252,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		if ts, node, err = e.tailscale(ctx); err != nil {
 			return err
 		}
-		if set.Address == "" && e.tty {
+		if who.passkeys == 0 && e.tty { // until there is one the address can still change
 			if node, err = e.name(ctx, ts, node); err != nil {
 				return err
 			}
@@ -279,23 +265,29 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 	}
 	e.step(3, "Your address", next.Address)
 
+	next.Service = !o.here && e.service.Available(ctx) == nil
+	// what was open in another way is closed first, or nobody would remember to
+	if set.Open && (set.Way != next.Way || set.Address != next.Address || set.IPHeader != next.IPHeader || (set.Service && !next.Service)) {
+		if err := e.closeWay(ctx, data, set); err != nil {
+			return fmt.Errorf("%s is still open in another way, and closing it did not work: %w", set.Address, err)
+		}
+	}
 	if next.Port == 0 {
 		if next.Port, err = freePort(); err != nil {
 			return err
 		}
 	}
 	next.Open, next.Since = true, time.Now().UTC().Truncate(time.Second)
-	next.Service = !o.here
-	if next.Service {
-		if err := e.service.Available(ctx); err != nil {
-			next.Service = false
-		}
-	}
 	if err := next.Save(data); err != nil {
 		return err
 	}
 	// from here on something may be open: whatever goes wrong, it does not stay open unsaid
+	closed := false
 	closeAll := func() {
+		if closed {
+			return
+		}
+		closed = true
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := e.closeWay(cctx, data, next); err != nil {
@@ -335,8 +327,11 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		select {
 		case <-ready:
 		case err := <-served:
-			return err
+			// most likely another terminal holds it open: its settings go back as they were
+			return errors.Join(err, set.Save(data))
 		}
+		// whatever ends this window's walk also ends what it opened
+		defer closeAll()
 	}
 	if next.Way == online.WayTailscale {
 		e.step(4, "Opening", "through Tailscale")
@@ -357,7 +352,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		closeAll()
 		return err
 	}
-	e.say("\nOpen: %s\nOnly who signs in as you gets in, and only while this computer is on and awake.\nClose it whenever you like: kedalio-core online off", next.Address)
+	e.say("\nOpen: %s\nOnly who signs in as you gets in, and only while this computer is on and awake: after a sleep it comes back by itself.\nClose it whenever you like: kedalio-core online off", next.Address)
 	if err := e.welcome(ctx, data, next); err != nil && ctx.Err() == nil {
 		return err
 	}
@@ -371,12 +366,15 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		case err = <-served:
 		}
 	}
-	closeAll()
 	return err
 }
 
+// onlinePort is not a port programs usually take: Tailscale goes on publishing it if this computer loses power while
+// `-here` runs, and what answers there next would be on the internet.
+const onlinePort = "28787"
+
 func freePort() (int, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:8787")
+	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", onlinePort))
 	if err != nil {
 		if l, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			return 0, err
@@ -398,7 +396,7 @@ func (e *onlineEnv) tailscale(ctx context.Context) (online.Tailscale, online.Nod
 			need = "Tailscale gives this computer an https address of its own, free for personal use. It is not here yet.\n\n"
 			if e.goos == "linux" {
 				need += "     In another terminal:\n       curl -fsSL https://tailscale.com/install.sh | sh\n       sudo tailscale up --operator=" + e.user +
-					"\n     The second prints a link: open it and sign in (or sign up)."
+					"\n     The second prints a link: open it and sign in (or sign up). Use this line, not the one the installer shows."
 			} else {
 				need += "     Install it from https://tailscale.com/download, open it and sign in (or sign up)."
 			}
@@ -450,7 +448,7 @@ func (e *onlineEnv) tailscale(ctx context.Context) (online.Tailscale, online.Nod
 // name lets the owner choose the first word of the address before it is for good.
 func (e *onlineEnv) name(ctx context.Context, ts online.Tailscale, node online.Node) (online.Node, error) {
 	first, rest, _ := strings.Cut(node.Host, ".")
-	e.say("\n     Your address will be https://%s\n     It cannot change later without connecting everything again, and anybody can read it.", node.Host)
+	e.say("\n     Your address will be https://%s\n     It cannot change later without connecting everything again, and anybody can see the name\n     (not what is in your memory): choose one without your own name in it if you prefer.", node.Host)
 	for {
 		fmt.Fprintf(e.out, "     Press Enter to keep %q, or type another name for this computer: ", first)
 		line, err := e.in.ReadString('\n')
@@ -519,7 +517,8 @@ func (a *asks) Write(p []byte) (int, error) {
 		}
 		if !a.said {
 			a.said = true
-			a.e.say("     Tailscale asks for your yes, once. I go on by myself after it:\n")
+			a.e.say("     Tailscale asks for your yes, once, to give your memory a page on the internet. What the page shows to\n" +
+				"     everybody is a closed door: only you can open it. Say yes there and I go on by myself:\n")
 		}
 		a.e.say("       %s", line)
 	}
@@ -541,6 +540,9 @@ func (e *onlineEnv) openFunnel(ctx context.Context, ts online.Tailscale, set onl
 		}
 		return err == nil, err
 	})
+	if err == nil && told {
+		e.say("\n     ok  Tailscale opened the address")
+	}
 	switch {
 	case errors.Is(err, online.ErrNeedsOperator):
 		return e.operator()
@@ -562,7 +564,7 @@ func (e *onlineEnv) check(ctx context.Context, set online.Settings) error {
 				said[ok] = true
 				e.say("     ok  %s", ok)
 			}
-		})
+		}, func(warn string) { e.say("     !!  %s", warn) })
 		var unsafe online.UnsafeError
 		if errors.As(last, &unsafe) {
 			return false, fmt.Errorf("it opened in a way that is not safe: %w", last)
@@ -586,7 +588,8 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 		return err
 	}
 	if e.exists(filepath.Join(data, "first-run.txt")) {
-		e.say("\nBefore you forget: %s holds your recovery code. Copy it to a password manager and delete the file.", filepath.Join(data, "first-run.txt"))
+		e.say("\nBefore you forget: your recovery code. If this computer breaks, a backup opens only with it, and nobody can give it back to you.\n"+
+			"  It is in %s\n  Open that file, copy the code on paper or in a password manager, then delete the file.", filepath.Join(data, "first-run.txt"))
 	}
 	if who.passkeys == 0 {
 		if !e.tty {
@@ -640,7 +643,7 @@ func (e *onlineEnv) passkey(ctx context.Context, data string, set online.Setting
 		return n > 0, err
 	})
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("the code expired. The address is open but has no passkey: run `kedalio-core online` again for a new code")
+		return errors.New("the code expired. Run `kedalio-core online` again for a new code")
 	}
 	if err == nil {
 		e.say("Your passkey is made.")
@@ -685,7 +688,12 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 	if e.rehearsal {
 		e.say("REHEARSAL: against a pretend tunnel, not from the internet")
 	}
-	if err := e.checker.Check(ctx, set, func(ok string) { e.say("  ok  %s", ok) }); err != nil {
+	err = e.checker.Check(ctx, set, func(ok string) { e.say("  ok  %s", ok) }, func(warn string) { e.say("  !!  %s", warn) })
+	var unsafe online.UnsafeError
+	if errors.As(err, &unsafe) {
+		return errors.Join(fmt.Errorf("it was open in a way that is not safe, so it is being closed: %w", err), e.closeWay(ctx, data, set))
+	}
+	if err != nil {
 		return fmt.Errorf("it should be open, but %w.\n`kedalio-core online` puts it right, `%s` says more", err, e.service.Logs(data))
 	}
 	return nil
@@ -702,14 +710,16 @@ func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settin
 			}
 		}
 	}
-	if set.Service {
-		errs = errors.Join(errs, e.service.Stop(ctx, data))
-	}
+	// whatever the settings say: a service left behind would go on
+	errs = errors.Join(errs, e.service.Stop(ctx, data))
 	if set.Stays {
 		errs = errors.Join(errs, e.service.Leave(ctx))
 	}
+	if errs != nil {
+		return errs // still open, as far as anybody knows: the settings go on saying so
+	}
 	set.Open, set.Stays = false, false
-	return errors.Join(errs, set.Save(data))
+	return set.Save(data)
 }
 
 func (e *onlineEnv) off(ctx context.Context, data string) error {
@@ -724,10 +734,21 @@ func (e *onlineEnv) off(ctx context.Context, data string) error {
 	if err := e.closeWay(ctx, data, set); err != nil {
 		return fmt.Errorf("not everything was closed: %w", err)
 	}
-	if !e.checker.Gone(ctx, set) {
-		return fmt.Errorf("%s still answers: another Kedalio runs on this memory (a terminal with `kedalio-core online -here`?)", set.Address)
+	// a server in another terminal reads that it is closed, and ends
+	wctx, cancel := context.WithTimeout(ctx, 3*e.poll+2*time.Second)
+	defer cancel()
+	for online.Running(wctx, set) || e.checker.Answers(wctx, set) {
+		select {
+		case <-wctx.Done():
+			set.Open = true
+			return errors.Join(fmt.Errorf("%s still answers: something keeps it running on this computer", set.Address), set.Save(data))
+		case <-time.After(e.poll):
+		}
 	}
 	e.say("Closed: %s no longer leads here. The memory stays in %s and Claude on this computer goes on as before.\n"+
 		"Your passkey and connected apps are kept: `kedalio-core online` opens it again at the same address.", set.Address, data)
+	if set.Way == online.WayTailscale {
+		e.say("Tailscale is still installed and signed in, with nothing of Kedalio in it.")
+	}
 	return nil
 }
