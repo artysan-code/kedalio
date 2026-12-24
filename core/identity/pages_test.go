@@ -1,0 +1,55 @@
+package identity
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// Before saying yes the owner reads, in plain words, what the client will be able to do; it depends on where it runs.
+func TestThePagesSayWhatAClientMayDo(t *testing.T) {
+	remote := url.Values{"redirect_uri": {"https://claude.ai/api/mcp/auth_callback"}}
+	local := url.Values{"redirect_uri": {"http://127.0.0.1:41234/callback"}}
+	for _, lang := range []string{"en", "it"} {
+		for name, page := range map[string]func(url.Values) string{
+			"consent": func(p url.Values) string { return consentPage(lang, "Claude", p) },
+			"pair":    func(p url.Values) string { return pairPage(lang, "Claude", p, "", false) },
+		} {
+			if got := shown(page(remote)); !strings.Contains(got, t_(lang, "mayCloud")) || strings.Contains(got, t_(lang, "mayLocal")) {
+				t.Errorf("%s %s, from the web: %s", lang, name, got)
+			}
+			if got := shown(page(local)); !strings.Contains(got, t_(lang, "mayLocal")) || strings.Contains(got, t_(lang, "mayCloud")) {
+				t.Errorf("%s %s, on this computer: %s", lang, name, got)
+			}
+		}
+	}
+	got := accessPage("en", []ClientInfo{{ID: "a", Name: "Claude", Remote: true, Scope: ScopeFull}, {ID: "b", Name: "Claude Code", Scope: ScopeFull}, {ID: "c", Name: "Phone", Remote: true, Scope: ScopeInbox}})
+	for _, want := range []string{"full: reads everything, writes on its own pages", "full: reads and changes everything", "inbox: reads, leaves notes"} {
+		if !strings.Contains(strings.ReplaceAll(got, "&#39;", "'"), want) {
+			t.Errorf("/access does not say %q", want)
+		}
+	}
+}
+
+// shown is the page without the strings its script carries, which are the whole catalogue.
+func shown(page string) string {
+	before, _, _ := strings.Cut(page, `<script type="application/json"`)
+	return before
+}
+
+// t_ is a text as a page carries it.
+func t_(lang, key string) string { return t(lang, key, nil) }
+
+// What went wrong is said once, beside the field when the page has one.
+func TestAnErrorHasOnePlace(t *testing.T) {
+	for name, p := range map[string]string{
+		"pair": pairPage("en", "Claude", nil, "", false), "setup": setupPage("en", false), "consent": consentPage("en", "Claude", nil), "sign-in": signInPage("en", "", true),
+	} {
+		if n := strings.Count(p, `id="error"`); n != 1 {
+			t.Errorf("%s: %d places for an error", name, n)
+		}
+	}
+	if p := pairPage("en", "Claude", nil, "", false); strings.Index(p, `id="error"`) < strings.Index(p, `for="code"`) {
+		t.Error("the error is not beside the code's field")
+	}
+}

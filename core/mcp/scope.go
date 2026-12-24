@@ -167,10 +167,10 @@ func init() {
 }
 
 // compose is the policy of a client at a level: it may call the tools that have an operation at or below the level, and
-// a cloud client also only those a cloud client may call. What it writes to the memory waits for the owner, unless it is
-// a local client at full.
+// a cloud client also only those a cloud client may call. What a client at full keeps in the memory is there at once: a
+// local one's on any page, a cloud one's on the web's own pages (web). What any other leaves waits for the owner.
 func compose(l level, remote bool) *policy {
-	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, local: !remote}
+	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, web: remote && l == levelFull, local: !remote}
 	var names []string
 	for name, t := range catalog {
 		if t.scope.lowest() <= l && (!remote || t.cloud) {
@@ -192,8 +192,14 @@ func compose(l level, remote bool) *policy {
 	return p
 }
 
-// needsLevel is the refusal of a call whose operation is above the caller's scope, or that nobody classified.
+// needsLevel is the refusal of a call whose operation is above the caller's scope, or that nobody classified; for the
+// upkeep, also of one that names a page of the web.
 func (p *policy) needsLevel(t *tool, raw []byte) []issue {
+	if p == upkeepPolicy {
+		if no := webKeptFrom(raw); no != nil {
+			return no
+		}
+	}
 	op, l, ok := t.scope.levelOf(raw)
 	what := t.name
 	if op != "" {

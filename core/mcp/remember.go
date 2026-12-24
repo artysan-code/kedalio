@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"kedalio/core/memory"
@@ -80,6 +79,46 @@ func namedIn(text string, pages []memory.Info) string {
 	return best
 }
 
+// placeable are the pages a fact goes to by its name or meaning: no diary, no task (a fact about one goes through
+// tasks_save, never into its page by name), and no page of the web's own, where a hostile page could change it after.
+func placeable(all []memory.Info) []memory.Info {
+	var out []memory.Info
+	for _, p := range all {
+		if p.Kind != memory.KindEpisode && !isTask(p.Path) && !isWebPage(p.Path) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// placeByText is the page a text goes to when nobody said what it is about: the one it names, else the one nearest in
+// meaning, when it is near enough; "" when there is none. how says which of the two.
+func (s *Server) placeByText(ctx context.Context, one string, pages []memory.Info) (path, how string, score float64, err error) {
+	if named := namedIn(one, pages); named != "" {
+		return named, "named", 0, nil
+	}
+	if s.cfg.Embedder == nil {
+		return "", "", 0, nil
+	}
+	// the text's vector, asked of the model once and only when needed; a model that does not answer leaves the names
+	// and the inbox
+	ectx, cancel := context.WithTimeout(ctx, embedWait)
+	vecs, err := s.cfg.Embedder.Embed(ectx, []string{one})
+	cancel()
+	if err != nil || len(vecs) != 1 {
+		return "", "", 0, nil
+	}
+	near, err := s.cfg.Memory.NearThreshold(ctx)
+	if err != nil {
+		return "", "", 0, err
+	}
+	path, w, err := s.cfg.Memory.NearestPage(ctx, search.Normalize(vecs[0]), s.cfg.Embedder.Model(), max(nearFloor, near-belowPages))
+	if err != nil || path == "" || isWebPage(path) {
+		return "", "", 0, err
+	}
+	return path, "meaning", float64(int(w*1000+0.5)) / 1000, nil
+}
+
 type remembered struct {
 	Remembered string  `json:"remembered"`
 	How        string  `json:"how"`
@@ -105,8 +144,11 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		return nil, []string{"it looks like a secret (a password, a token): never in the memory"}, nil
 	}
 	now := time.Now()
+	if s.webChat(ctx) {
+		return s.webRemember(ctx, said, about, now)
+	}
 	if s.waitsForOwner(ctx) {
-		// a cloud client's fact waits in the inbox for the owner, whatever page it names or is near
+		// a narrowed client's fact waits in the inbox for the owner, whatever page it names or is near
 		why := s.cloudWhy(ctx)
 		if about = strings.TrimSpace(about); about != "" {
 			why += "; about " + about
@@ -116,97 +158,40 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		if err != nil || errs != nil {
 			return nil, errs, err
 		}
-		return &remembered{Remembered: r.path, How: "inbox", Line: line, Reason: "a cloud client's facts wait in the inbox for the owner"}, nil, nil
+		return &remembered{Remembered: r.path, How: "inbox", Line: line, Reason: "this client only leaves notes: they wait in the inbox for the owner"}, nil, nil
 	}
 	all, err := s.cfg.Memory.LivePages(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	var pages []memory.Info
-	for _, p := range all {
-		// a task is the tasks' own: a fact about it goes through tasks_save, never into its page by name
-		if p.Kind != memory.KindEpisode && !isTask(p.Path) {
-			pages = append(pages, p)
-		}
-	}
+	pages := placeable(all)
 	one := strings.ReplaceAll(said, "\n", " ")
 	day := tasks.DayOf(now, s.zone)
 
-	type target struct {
+	type place struct {
 		path, how string
 		score     float64
 	}
-	var tgt *target
+	var tgt *place
 	why := ""
 	if about = strings.TrimSpace(about); about != "" {
-		resolve, err := s.cfg.Memory.Resolver(ctx)
+		on, err := s.aboutTarget(ctx, about, pages)
 		if err != nil {
 			return nil, nil, err
 		}
-		aboutPath, err := s.pagePath(ctx, about)
-		if err != nil {
-			return nil, nil, err
+		if on.no != "" {
+			return nil, []string{on.no}, nil
 		}
-		p := resolve(about)
-		if p == "" {
-			p = resolve(strings.TrimSuffix(aboutPath, ".md"))
-		}
-		if p != "" && isTask(p) {
-			return nil, []string{about + " is a task: write its notes with tasks_save"}, nil
-		}
-		project, err := s.projectOf(ctx, about)
-		if err != nil {
-			return nil, nil, err
-		}
-		// the owner has an area of their own: a page by their name (in the root, or none yet) is never where a fact goes
-		ownerPlace := p == "" || !strings.Contains(p, "/")
-		pageOf := ""
-		forOwner := false
-		if ownerPlace {
-			if forOwner, pageOf, err = s.aboutOwner(ctx, about, pages); err != nil {
-				return nil, nil, err
-			}
-		}
-		// a project's facts go to its page, never to its card (replaced whole at each session) or a page outside its area
-		forProject := project != "" && !forOwner && (p == "" || strings.HasSuffix(p, "/card.md"))
-		path, title := aboutPath, strings.Join(strings.Fields(about), " ")
-		switch {
-		case forOwner:
-			p = pageOf
-			if p == "" {
-				// none yet: theirs is made in their area, titled in the language of the installation
-				title = s.lang().AboutMe
-				if path, err = s.pagePath(ctx, s.areas.Self+"/"+title); err != nil {
-					return nil, nil, err
-				}
-				// a page of that name that no longer says it is theirs still takes the fact
-				if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
-					return nil, nil, err
-				} else if d != nil {
-					p = path
-				}
-			}
-		case forProject:
-			p = ""
-			path = s.areas.Projects + "/" + project + ".md"
-			if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
-				return nil, nil, err
-			} else if d != nil {
-				p = path
-			} else if title, err = s.projectPageTitle(ctx, project); err != nil {
-				return nil, nil, err
-			}
-		}
-		if what := s.upkeepKeepsOutAs(ctx, p, path); what != "" {
+		if what := s.upkeepKeepsOutAs(ctx, on.page, on.path); what != "" {
 			return nil, []string{"the upkeep does not write " + what + ": leave it to the owner"}, nil
 		}
 		switch {
-		case p != "":
-			tgt = &target{path: p, how: "about"}
+		case on.page != "":
+			tgt = &place{path: on.page, how: "about"}
 		default:
 			// a name with no page yet: the page is made, with the text as its first sentence
-			r, n := utf8.DecodeRuneInString(title)
-			body := "# " + string(unicode.ToUpper(r)) + title[n:] + "\n\n" + one + "\n"
+			path := on.path
+			body := "# " + capital(on.title) + "\n\n" + one + "\n"
 			v, err := s.check(ctx, path, body, "", true, false)
 			if err != nil {
 				return nil, nil, err
@@ -222,28 +207,12 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		}
 	}
 	if tgt == nil {
-		if named := namedIn(one, pages); named != "" {
-			tgt = &target{path: named, how: "named"}
+		path, how, score, err := s.placeByText(ctx, one, pages)
+		if err != nil {
+			return nil, nil, err
 		}
-	}
-	if tgt == nil && s.cfg.Embedder != nil {
-		// the text's vector, asked of the model once and only when needed; a model that does not answer leaves the names
-		// and the inbox
-		ectx, cancel := context.WithTimeout(ctx, embedWait)
-		vecs, err := s.cfg.Embedder.Embed(ectx, []string{one})
-		cancel()
-		if err == nil && len(vecs) == 1 {
-			near, err := s.cfg.Memory.NearThreshold(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			path, w, err := s.cfg.Memory.NearestPage(ctx, search.Normalize(vecs[0]), s.cfg.Embedder.Model(), max(nearFloor, near-belowPages))
-			if err != nil {
-				return nil, nil, err
-			}
-			if path != "" {
-				tgt = &target{path, "meaning", float64(int(w*1000+0.5)) / 1000}
-			}
+		if path != "" {
+			tgt = &place{path, how, score}
 		}
 	}
 	reason := "no page names it or is near it in meaning"

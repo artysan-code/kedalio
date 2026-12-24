@@ -15,6 +15,73 @@ import (
 // page by their name) and a project (whose facts belong on its page, never in its card, which is replaced whole at
 // every session).
 
+// target is where a fact about something goes: the page that is there, else the path and the title of the one to make.
+// no is why it goes nowhere: it is a task's.
+type target struct{ page, path, title, no string }
+
+// aboutTarget is what `about` names, among pages (placeable) and the projects.
+func (s *Server) aboutTarget(ctx context.Context, about string, pages []memory.Info) (target, error) {
+	resolve, err := s.cfg.Memory.Resolver(ctx)
+	if err != nil {
+		return target{}, err
+	}
+	aboutPath, err := s.pagePath(ctx, about)
+	if err != nil {
+		return target{}, err
+	}
+	p := resolve(about)
+	if p == "" {
+		p = resolve(strings.TrimSuffix(aboutPath, ".md"))
+	}
+	if p != "" && isTask(p) {
+		return target{no: about + " is a task: write its notes with tasks_save"}, nil
+	}
+	project, err := s.projectOf(ctx, about)
+	if err != nil {
+		return target{}, err
+	}
+	// the owner has an area of their own: a page by their name (in the root, or none yet) is never where a fact goes
+	ownerPlace := p == "" || !strings.Contains(p, "/")
+	pageOf := ""
+	forOwner := false
+	if ownerPlace {
+		if forOwner, pageOf, err = s.aboutOwner(ctx, about, pages); err != nil {
+			return target{}, err
+		}
+	}
+	// a project's facts go to its page, never to its card (replaced whole at each session) or a page outside its area
+	forProject := project != "" && !forOwner && (p == "" || strings.HasSuffix(p, "/card.md"))
+	path, title := aboutPath, strings.Join(strings.Fields(about), " ")
+	switch {
+	case forOwner:
+		p = pageOf
+		if p == "" {
+			// none yet: theirs is made in their area, titled in the language of the installation
+			title = s.lang().AboutMe
+			if path, err = s.pagePath(ctx, s.areas.Self+"/"+title); err != nil {
+				return target{}, err
+			}
+			// a page of that name that no longer says it is theirs still takes the fact
+			if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
+				return target{}, err
+			} else if d != nil {
+				p = path
+			}
+		}
+	case forProject:
+		p = ""
+		path = s.areas.Projects + "/" + project + ".md"
+		if d, err := s.cfg.Memory.Get(ctx, path); err != nil {
+			return target{}, err
+		} else if d != nil {
+			p = path
+		} else if title, err = s.projectPageTitle(ctx, project); err != nil {
+			return target{}, err
+		}
+	}
+	return target{page: p, path: path, title: title}, nil
+}
+
 // ownerNames are the names the owner goes by, folded to words, with how far each is from the full name (0 the full name
 // or the id, 1 the first name): the account's owner as the instance was set up, and the account's id.
 func (s *Server) ownerNames() map[string]int {
@@ -187,6 +254,5 @@ func (s *Server) projectPageTitle(ctx context.Context, project string) (string, 
 			return t, nil
 		}
 	}
-	r, n := utf8.DecodeRuneInString(readable)
-	return string(unicode.ToUpper(r)) + readable[n:], nil
+	return capital(readable), nil
 }

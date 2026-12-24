@@ -11,6 +11,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - `kedalio-core forget` removes a text you choose for good, old versions included, after showing how often it is there.
 - Kedalio on your computer keeps five daily encrypted copies by itself, in `daily-backups` in its data folder; `-backup-dir none` turns them off.
+- From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
+- From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
+- If you share the account, one line in `me/who-is-speaking` (`web: [people/bob]`) lets a person write on their own pages from the web.
 
 ### Improved
 
@@ -30,6 +33,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
 - `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
+- A connected claude.ai or ChatGPT starts writing on its own pages, under `web/`. To keep notes only, lower it to `inbox` at `/access`.
+- Tokens with policy `cloud` still leave notes in the inbox only.
 
 ## 1.14.0 (2026-12-22)
 
