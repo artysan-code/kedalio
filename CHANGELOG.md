@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Fixed
+
+- What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.
