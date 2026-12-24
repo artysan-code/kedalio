@@ -169,6 +169,9 @@ func (s *Server) taskTools() []*tool {
 				if a == nil {
 					return nil, refusal("(arguments)", "nothing to do", "give a title to add a task, or an id with what to change")
 				}
+				if n := noteOf(ctx); n != nil {
+					n.about = "tasks/" + a.ID + ".md"
+				}
 				return a, nil
 			},
 		},

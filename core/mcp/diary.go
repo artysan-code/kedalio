@@ -137,10 +137,11 @@ func closureOf(text string, titleOf func(id string) string) (done, dropped int, 
 		if t := titleOf(m[1]); t == "" || t != m[2] {
 			return 0, 0, nil, false
 		}
+		link := titledLink(m[1], m[2])
 		if isDone(m[3]) {
-			return 1, 0, []string{"[[" + m[1] + "]]"}, true
+			return 1, 0, []string{link}, true
 		}
-		return 0, 1, []string{"[[" + m[1] + "]]"}, true
+		return 0, 1, []string{link}, true
 	}
 	m := closeGroup.FindStringSubmatch(text)
 	if m == nil {
@@ -159,6 +160,18 @@ func closureOf(text string, titleOf func(id string) string) (done, dropped int, 
 	return done, dropped, links, true
 }
 
+// closureTitles is how many links of a grouped line carry their task's title: a day reads as what was done in it, and
+// the closing of sixty tasks at once is not sixty titles.
+const closureTitles = 8
+
+// titledLink is a link to a task that shows its title; the characters that would end the link are changed.
+func titledLink(id, title string) string {
+	if title = strings.TrimSpace(strings.NewReplacer("[", "(", "]", ")", "|", "/").Replace(title)); title == "" {
+		return "[[" + id + "]]"
+	}
+	return "[[" + id + "|" + title + "]]"
+}
+
 // closureText is the grouped line's text.
 func closureText(done, dropped int, links []string, l *memory.Language) string {
 	var parts []string
@@ -174,8 +187,8 @@ func closureText(done, dropped int, links []string, l *memory.Language) string {
 
 // addClosure is the page body with the closing of task c at time (HH:MM) added to the day. When the day already has a
 // closure line (a lone one or a grouped one) whose end is at most closeWindow minutes before, that line is replaced by
-// one grouped line over the span, counting both kinds and keeping every task's link (titles are not kept: the links
-// say which, and a bulk close of sixty tasks is not sixty titles); else the lone line is added, as addDiaryLine does.
+// one grouped line over the span, counting both kinds and keeping every task's link, the first closureTitles of them with
+// the title; else the lone line is added, as addDiaryLine does.
 // titleOf gives a task's title ("" when it has none to give): see closureOf.
 func addClosure(body, time string, c tasks.Closed, l *memory.Language, titleOf func(id string) string) string {
 	how := l.Done
@@ -211,8 +224,12 @@ func addClosure(body, time string, c tasks.Closed, l *memory.Language, titleOf f
 			continue
 		}
 		// the same task closed again is not counted twice
-		if !slices.Contains(links, link) {
-			links = append(links, link)
+		if !slices.ContainsFunc(links, func(l string) bool { return l == link || strings.HasPrefix(l, "[["+c.ID+"|") }) {
+			if len(links) < closureTitles {
+				links = append(links, titledLink(c.ID, c.Title))
+			} else {
+				links = append(links, link)
+			}
 			if c.Done {
 				done++
 			} else {

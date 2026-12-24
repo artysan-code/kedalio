@@ -80,6 +80,10 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		project = projects.CleanPath(a.Project)
 	}
 
+	if n := noteOf(ctx); n != nil {
+		n.about = project
+	}
+
 	folder, err := s.folderState(ctx, a, linked)
 	if err != nil {
 		return nil, err

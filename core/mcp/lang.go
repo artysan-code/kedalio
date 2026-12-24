@@ -20,8 +20,8 @@ var (
 	// closeSingle is a lone closure's text: `[[t-…]] Title: done`.
 	closeSingle = regexp.MustCompile(`^\[\[(t-[^\]|]+)\]\] (.*): (` +
 		anyOf(func(l *memory.Language) string { return l.Done }, func(l *memory.Language) string { return l.Dropped }) + `)$`)
-	// closeGroup is a grouped one: `closed 63 tasks: 41 done, 22 dropped — [[t-a]], [[t-b]]`.
-	closeGroup = regexp.MustCompile(`^(?:` + closedHeads(`\d+`) + `)(.*) — (\[\[t-[^\]|]+\]\](?:, \[\[t-[^\]|]+\]\])*)$`)
+	// closeGroup is a grouped one: `closed 63 tasks: 41 done, 22 dropped — [[t-a|Title]], [[t-b]]`.
+	closeGroup = regexp.MustCompile(`^(?:` + closedHeads(`\d+`) + `)(.*) — (\[\[t-[^\]]+\]\](?:, \[\[t-[^\]]+\]\])*)$`)
 	closeDone  = regexp.MustCompile(`(\d+) (?:` + anyOf(func(l *memory.Language) string { return l.DonePl }) + `)`)
 	closeDrop  = regexp.MustCompile(`(\d+) (?:` + anyOf(func(l *memory.Language) string { return l.DroppedPl }) + `)`)
 	// closeCounts read the number of a grouped line's head, one pattern for each language (its head has {n} anywhere)
@@ -32,7 +32,7 @@ var (
 		}
 		return out
 	}()
-	closeLink = regexp.MustCompile(`\[\[t-[^\]|]+\]\]`)
+	closeLink = regexp.MustCompile(`\[\[t-[^\]]+\]\]`)
 )
 
 // anyOf is the alternation, quoted, of what each shipped language says; more than one field may be given.
