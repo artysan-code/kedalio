@@ -75,7 +75,7 @@ func (e *onlineEnv) serve(ctx context.Context, data string, ready chan<- struct{
 	if ready != nil {
 		close(ready)
 	}
-	// `off`, or a change of address, from another terminal ends this server too, whoever started it
+	// `off`, or a later `online`, from another terminal ends this server too, whoever started it
 	look := time.NewTicker(e.poll)
 	defer look.Stop()
 	for open := true; open; {
@@ -86,7 +86,7 @@ func (e *onlineEnv) serve(ctx context.Context, data string, ready chan<- struct{
 			open = false
 		case <-look.C:
 			now, err := online.Load(data)
-			open = err != nil || (now.Open && now.Address == set.Address && now.Port == set.Port && now.IPHeader == set.IPHeader)
+			open = err != nil || (now.Open && now.Run == set.Run)
 		}
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

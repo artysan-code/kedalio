@@ -364,17 +364,49 @@ func TestOnlineHereTakesOverFromTheService(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(home, ".config/systemd/user/*")); len(left) != 0 {
 		t.Fatal("the service is still installed:", left)
 	}
-	// a second window does not close what the first holds
-	if err := runOnline(t.Context(), []string{"-here", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "is taken") {
-		t.Fatal(err)
-	}
-	if s, _ := online.Load(data); !s.Open || p.port == "" {
-		t.Fatalf("the second window closed the first: %+v %q", s, p.port)
-	}
 	stop()
 	<-done
 	if p.port != "" {
 		t.Fatal("still published")
+	}
+}
+
+// The last one is in charge: a window left open from before neither blocks the next run nor closes it when it goes.
+func TestOnlineLastRunIsInCharge(t *testing.T) {
+	e, p, out, data := onlineFixture(t)
+	first := make(chan error, 1)
+	fctx, stopFirst := context.WithCancel(t.Context())
+	defer stopFirst()
+	go func() { first <- runOnline(fctx, []string{"-here", "-data", data}, e) }()
+	waitFor(t, out, "Keep this window open")
+
+	e2, out2 := *e, &output{}
+	e2.out = out2
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	second := make(chan error, 1)
+	go func() { second <- runOnline(ctx, []string{"-here", "-data", data}, &e2) }()
+	waitFor(t, out2, "Keep this window open")
+	select { // the first ends by itself
+	case err := <-first:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first server goes on")
+	}
+	if strings.Contains(out.String(), "Closed again") || !strings.Contains(out.String(), "no longer holds it") {
+		t.Fatal(out)
+	}
+	if err := runOnline(t.Context(), []string{"status", "-data", data}, e); err != nil {
+		t.Fatal("the first window closed what the second opened:", err)
+	}
+	stop()
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := online.Load(data); s.Open || p.port != "" {
+		t.Fatalf("%+v %q", s, p.port)
 	}
 }
 

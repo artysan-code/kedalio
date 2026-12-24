@@ -296,17 +296,30 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 			return err
 		}
 	}
+	next.Run = online.NewKey()
 	next.Open, next.Since = true, time.Now().UTC().Truncate(time.Second)
 	if err := next.Save(data); err != nil {
 		return err
 	}
 	// from here on something may be open: whatever goes wrong, it does not stay open unsaid
+	if set.Open && !set.Service {
+		// a terminal may hold it open: its server reads that this run is in charge, and frees the port
+		wctx, cancel := context.WithTimeout(ctx, 3*e.poll+2*time.Second)
+		for online.Running(wctx, set) && wctx.Err() == nil {
+			time.Sleep(e.poll / 4)
+		}
+		cancel()
+	}
 	closed := false
 	closeAll := func() {
 		if closed {
 			return
 		}
 		closed = true
+		if now, err := online.Load(data); err == nil && now.Run != next.Run {
+			e.say("\nThis window no longer holds it: `kedalio-core online` was run again after it. See `%s`.", e.cmd(" status"))
+			return
+		}
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := e.closeWay(cctx, data, next); err != nil {
@@ -346,7 +359,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		select {
 		case <-ready:
 		case err := <-served:
-			// most likely another terminal holds it open: its settings go back as they were
+			// something else has the port: the settings go back as they were
 			return errors.Join(err, set.Save(data))
 		}
 		// whatever ends this window's walk also ends what it opened
@@ -376,6 +389,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		return err
 	}
 	if next.Service {
+		e.say("\nYou can close this window: the address stays open, also after a restart once you are signed in to this computer,\nuntil you run %s", e.cmd(" off"))
 		return nil
 	}
 	if ctx.Err() == nil {
@@ -415,7 +429,7 @@ func (e *onlineEnv) tailscale(ctx context.Context) (online.Tailscale, online.Nod
 			need = "Tailscale gives this computer an https address of its own, free for personal use. It is not here yet.\n\n"
 			if e.goos == "linux" {
 				need += "     In another terminal:\n       curl -fsSL https://tailscale.com/install.sh | sh\n       sudo tailscale up --operator=" + e.user +
-					"\n     The second prints a link: open it and sign in (or sign up). Use this line, not the one the installer shows."
+					"\n     The second prints a link: open it and sign in (or sign up). Use this line, not the one the installer shows.\n     Both may ask for this computer's password."
 			} else {
 				need += "     Install it from https://tailscale.com/download, open it and sign in (or sign up)."
 			}
@@ -536,8 +550,9 @@ func (a *asks) Write(p []byte) (int, error) {
 		}
 		if !a.said {
 			a.said = true
-			a.e.say("     Tailscale asks for your yes, once, to give your memory a page on the internet. What the page shows to\n" +
-				"     everybody is a closed door: only you can open it. Say yes there and I go on by myself:\n")
+			a.e.say("     Tailscale asks your permission, once, to open this one address (it calls that «Funnel»).\n"+
+				"     What strangers can reach is the sign-in page of your Kedalio: not your files, not your memory.\n"+
+				"     To undo it at any time: %s\n     Open the page it names and say yes. I go on by myself:\n", a.e.cmd(" off"))
 		}
 		a.e.say("       %s", line)
 	}
@@ -607,8 +622,12 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 		return err
 	}
 	if e.exists(filepath.Join(data, "first-run.txt")) {
+		show := "cat"
+		if e.goos == "windows" {
+			show = "type"
+		}
 		e.say("\nBefore you forget: your recovery code. If this computer breaks, a backup opens only with it, and nobody can give it back to you.\n"+
-			"  It is in %s\n  Open that file, copy the code on paper or in a password manager, then delete the file.", filepath.Join(data, "first-run.txt"))
+			"  It is in %s\n  To read it, in another terminal: %s %s\n  Copy the code on paper or in a password manager, then delete that one file.", filepath.Join(data, "first-run.txt"), show, shellQuote(filepath.Join(data, "first-run.txt")))
 	}
 	if who.passkeys == 0 {
 		if !e.tty {

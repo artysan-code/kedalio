@@ -35,6 +35,9 @@ type Settings struct {
 	// Open is whether it should be open now; Service, whether the system keeps it running.
 	Open    bool `json:"open"`
 	Service bool `json:"service"`
+	// Run names the run of `online` these settings are of. The last one is in charge: a server of an earlier run ends when
+	// it reads another name here, and an earlier terminal no longer closes anything.
+	Run string `json:"run,omitempty"`
 	// Stays: the service was let live with nobody signed in to the computer (Service.Stay), which closing undoes.
 	Stays bool      `json:"stays,omitempty"`
 	Since time.Time `json:"since,omitzero"`
@@ -62,17 +65,20 @@ func Load(data string) (Settings, error) {
 // Save writes them, readable by the owner only, whole or not at all.
 func (s *Settings) Save(data string) error {
 	if s.Key == "" {
-		var b [32]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			return err
-		}
-		s.Key = hex.EncodeToString(b[:])
+		s.Key = NewKey()
 	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
 	return writePrivate(filepath.Join(data, File), append(b, '\n'))
+}
+
+// NewKey is a random name nobody can guess.
+func NewKey() string {
+	var b [32]byte
+	rand.Read(b[:]) // never fails: it ends the program instead
+	return hex.EncodeToString(b[:])
 }
 
 // writePrivate puts b at path through a temporary file beside it, for the owner's eyes only.
