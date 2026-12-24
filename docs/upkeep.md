@@ -30,9 +30,8 @@ Enforced in the core (`core/mcp/policy.go`), not only asked of the model:
 - At most 200 writes in 24 hours, counted from the database, so a new run or a restart does not reset it. A move counts
   the pages it relinks.
 - The hubs job offers only pages over 700 words (a page may hold 800) with at least two sections that the upkeep did not
-  create. Until 2026-12-24 it offered them from 500: on a copy of a real memory, 291 of 726 pages were pieces the job had
-  cut. With 214 of them put back where they came from and the same 42 questions asked, the right page came first 57 to
-  64% of the times instead of 50 to 57% (`lab unsplit`, not in the repository).
+  create. Until 2026-12-24 it offered them from 500, and made 291 of the 726 pages of a real memory pieces of another;
+  put back together, the right page comes first more often ([recall-eval.md](recall-eval.md)).
 - The duplicates job never offers a page of an archive folder (`archivio/`, `archive/`, … at any depth), and keeps the
   page more others link to.
 - `## Earlier` is a history section, like `## History` and `## Storia`.

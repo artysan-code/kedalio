@@ -98,8 +98,8 @@ type RecallWeights struct {
 	// another and pass each other their activation, so a general question put it behind them (0: off).
 	SkillBoost float64
 	// ArchiveShare: a page kept in an archive folder counts for this share of its score in the final order when a live page
-	// says as much of the question (outOfDate): it says the same words, about how things were. A project's history gets no such share: «why did we decide» is
-	// answered there, and at 0.7 two right answers of 84 went down and none up.
+	// on its subject says as much of the question (outOfDate): it says the same words, about how things were. A project's
+	// history gets no such share: «why did we decide» is answered there, and at 0.7 a right answer lost the first place.
 	ArchiveShare float64
 	// SameSubject is the nearness (cosine) from which a live page is taken to be about what an archived one is about.
 	SameSubject float64

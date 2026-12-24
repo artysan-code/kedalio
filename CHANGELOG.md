@@ -9,7 +9,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### Improved
 
-- `memory_recall` shows the passage that matches the question, in the first page and in the four after it, so the answer itself is there more often in the same length.
+- `memory_recall` shows the words that match the question, a short page whole and a longer one by its passage: the answer is there far more often, in the same length.
 - `memory_recall` puts the live page of the project you name before its archived copy and the general know-how; what only an archive holds is still found.
 - `memory_recall` also shows a page that matches the question only in meaning, when no link ties it to a stronger one.
 - `memory_recall` says "nothing relevant" when the memory holds nothing about a question, also when a page's title shares a common word with it.

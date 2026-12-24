@@ -152,29 +152,49 @@ pages past the first ones came as a title, and the budget was spent on text that
 page's opening and how it was reached): 3,800 characters of the 8,000 allowed.
 
 The questions: 84 with an answer and 30 without, written by agents that read the pages and never saw recall, each in a
-person's words and as the query an assistant would send. Half of them were put aside and asked once, at the end. The second
-judge is LongMemEval (S, cleaned, MIT; 500 questions, each with its own 48 chats, a chat a page, user turns only), which no
-weight below was chosen on except the floor's.
+person's words and as the query an assistant would send. Half of them were put aside and asked once, when the code was final:
 
-| change                                                                                                   | working half, words shown (person / assistant)             | LongMemEval                                                    |
-| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| before                                                                                                   | 54.8% / 66.7%, 3,800 characters                            | evidence shown 86.9%, recall_any@5 94.7, recall_all@5 85.9     |
-| one page in full, then four with the passage the search found (`PassageMax`)                             | 69.0% / 73.8%, 4,030 characters: 13 up, 4 down             | shown 89.3%, 5% shorter                                        |
-| the floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`)                | 71.4% / 73.8%, no answer hidden                            | false «nothing relevant» 46 to 4 of 470; words only, 219 to 17 |
-| those four pages chosen half by the search's own order (`NearSearch`)                                    | 71.4% / 76.2%, no answer lost                              | shown 92.6%, any@5 96.4, all@5 89.0                            |
-| the named project's live page over its archive and the know-how (`ArchiveShare` 0.4, `ProjectBoost` 0.5) | on a copy given 137 archived old versions: 4 up, none down | no archive there                                               |
+| the half put aside, 42 with an answer, 15 without | before        | after           |
+| ------------------------------------------------- | ------------- | --------------- |
+| the words that answer were in the text, person    | 45.2%         | 78.6% (+14, -0) |
+| the same, assistant's query                       | 54.8%         | 73.8% (+8, -0)  |
+| MRR, person / assistant                           | 0.663 / 0.681 | 0.694 / 0.701   |
+| «nothing relevant» about things it does not hold  | 1 and 2 of 7  | 6 and 6 of 7    |
+| «nothing relevant» about something it holds       | 3 and 1 of 42 | 1 and 0 of 42   |
+| characters an answer                              | 3,339 / 3,540 | 3,902 / 3,754   |
 
-The floor before said «nothing relevant» only when no page held 60% of the words, or one of them in its title: common words
-let everything through, and a long question said in other words than the page's was refused. It is a trade: asked of
-another question's chats, where nothing answers, recall now says so 182 times in 500 instead of 332 (words only 169 instead of
-420). The unanswerable questions about something the memory does hold (15) still get its pages: no signal of a search tells
-them apart, the reader has to.
+Two judges the weights were not chosen on (the floor's were, on the first). LongMemEval (S, cleaned, MIT; 500 questions, each
+with its own 48 chats, a chat a page, user turns only; 419 questions scored as its own script does): recall_any@5 94.7 to
+96.4, recall_all@5 85.9 to 89.3, the evidence itself in the text 86.9% to 92.4%, at the same length; a reader that sees only
+that text answered 58 of 84 questions instead of 53 (ten up, five down: not enough to call). And 60 real queries of assistants,
+where a judge that did not know which answer was which liked the new one 31 times, the old one 13, neither 16.
 
-Tried and taken out: a lower share for a project's history (two right answers of 84 down, none up: «why did we decide» is
-answered there); a longer list of function words (one answer down, words-only LongMemEval down); the passage chosen by
+What moved it, each step on the working half:
+
+- One page in full, then three with their words (`PassageMax`): a short page whole (`WholeChars`), a longer one by the
+  passage the search found. The words shown go from 60.7% to 73.8% (both forms), 15 up and 4 down, at the same 3,800 characters. A
+  passage for the short pages too was liked less by the blind judge (29 to 16). Four pages show 76%, at 4,360 characters.
+- The floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`). The floor before said «nothing
+  relevant» only when no page held 60% of the words, or one of them in its title: common words let everything through,
+  and a long question said in other words than the page's was refused. On LongMemEval it hid 46 answers of 470, now 4; with words
+  alone, as an installation with no model runs, 219 and now 17. It is a trade: asked of another question's chats, where
+  nothing answers, recall now says so 182 times in 500 instead of 332. A question about something the memory does hold,
+  asking for what no page says, still gets its pages: no signal of a search tells them apart, the reader has to.
+- Those three pages chosen half by the search's own order (`NearSearch`): a page only the meaning found, that no link joins
+  to a stronger one, was dropped. No answer lost, LongMemEval any@5 up 1.
+- The named project's live page over its archive and the know-how (`ProjectBoost`, `ArchiveShare`, `SameSubject`), on a copy
+  given 137 archived old versions and 14 pages of know-how: 4 answers up, none down. The archive gives way only to a live page
+  on its subject: when any live page of the project was enough, 20 answers that live only in an archive fell from the first
+  place 11 to 14 times to 1 to 3; now 10 to 13.
+
+Tried and taken out: a lower share for a project's history (a right answer lost the first place in both its forms: «why did we decide» is answered there); a longer list of function words (one answer lost in both its forms, words-only LongMemEval down); the passage chosen by
 nearness alone (six answers lost); a page's folders counted among its words (nothing moved); two or three passages inside the
-page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers a place down, five up). A bigger pack shows more:
-two pages in full and four passages, 74% at 5,150 characters.
+page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers down, five up).
+
+Pages cut in pieces by the nightly upkeep: with 214 of the 291 pieces put back into the 102 pages they came from and the same 84
+questions, the right page came first 61% of the times instead of 55%. With the recall of before the pieces showed the answer
+more often (55% to 41%), because a long page was cut at its opening; with this one it is 75% to 72%, and the reason to cut a
+page is gone.
 
 ## The fictional memory, and the weights
 
