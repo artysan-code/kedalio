@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -379,7 +381,33 @@ func (s *Server) masked(issues []issue) []issue {
 
 // handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text, the call
 // recorded in the activity log (activity.go).
-func (s *Server) handler(t *tool) sdk.ToolHandler { return s.recorded(t, s.dispatch(t)) }
+func (s *Server) handler(t *tool) sdk.ToolHandler { return s.recorded(t, s.alone(t, s.dispatch(t))) }
+
+// alone keeps a call that panics from taking the rest down: the SDK runs each call in a goroutine of its own, where a
+// panic nobody recovers ends the process, and with it every other client's work. The transaction it had open is rolled
+// back on the way here, so nothing is half written.
+func (s *Server) alone(t *tool, dispatch sdk.ToolHandler) sdk.ToolHandler {
+	return func(ctx context.Context, req *sdk.CallToolRequest) (res *sdk.CallToolResult, err error) {
+		defer func() {
+			r := recover()
+			if r == nil {
+				return
+			}
+			// where, not what: the value of a panic may quote a text of the memory
+			what := fmt.Sprintf("%T", r)
+			if e, ok := r.(runtime.Error); ok {
+				what = e.Error()
+			}
+			slog.Error("tool call panicked", "tool", t.name, "err", what, "stack", string(debug.Stack()))
+			if n := noteOf(ctx); n != nil {
+				n.core = true
+			}
+			res, err = s.refused([]issue{{"(call)", "the call failed inside the core and nothing was saved",
+				"do not repeat it as it is: change the text (its headings, its links) and try again; the owner finds the cause in the core's log"}}), nil
+		}()
+		return dispatch(ctx, req)
+	}
+}
 
 func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
