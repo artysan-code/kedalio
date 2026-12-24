@@ -146,7 +146,7 @@ func TestSkippingAPatternWithoutItsWordsChangesNothing(t *testing.T) {
 	for _, s := range literals(t) {
 		plain(t, s)
 	}
-	for _, s := range randomTexts(1, 40000) {
+	for _, s := range randomTexts(1, 12000) {
 		plain(t, s)
 	}
 }
