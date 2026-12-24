@@ -182,3 +182,24 @@ func TestAnArgumentTheToolDoesNotHaveIsNamedInTheAnswer(t *testing.T) {
 		t.Errorf("an empty answer = %s", got)
 	}
 }
+
+// The decoder takes an argument in any case, and the checks before it read the name as the schema has it: «AS_OF» passed
+// a switch that was off, and «Title» was used by a call whose answer said that it was not.
+func TestAnArgumentInAnotherCaseIsTheSameArgument(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	out := mustCall(t, s, "tasks_save", map[string]any{"Title": "Buy flour", "DUE": "2027-01-15"})
+	if out["title"] != "Buy flour" || out["ignored"] != nil {
+		t.Errorf("tasks_save Title = %v", out)
+	}
+	if out, failed := call(t, s, "tasks_save", map[string]any{"Title": "Buy eggs", "Priority": 9}); !failed || !strings.Contains(fmt.Sprint(out), "priority") {
+		t.Errorf("a wrong value under another case passed the check: %v", out)
+	}
+	if out, failed := call(t, s, "memory_recall", map[string]any{"query": "x", "AS_OF": "2026-01-01"}); !failed || !strings.Contains(fmt.Sprint(out), "asof is off") {
+		t.Errorf("a switch that is off was passed by: %v", out)
+	}
+	// given twice, the one the schema has is taken and the other is said to be left out
+	out = mustCall(t, s, "tasks_save", map[string]any{"title": "Buy milk", "TITLE": "Buy wine"})
+	if out["title"] != "Buy milk" || !strings.Contains(fmt.Sprint(out["ignored"]), "TITLE") {
+		t.Errorf("two titles = %v", out)
+	}
+}

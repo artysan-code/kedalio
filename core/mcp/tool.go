@@ -212,12 +212,42 @@ func (t *tool) unknown(args map[string]any) []issue {
 	}
 	var out []issue
 	for _, name := range slices.Sorted(maps.Keys(args)) {
-		if !slices.Contains(names, name) && !slices.Contains(addedByClients, name) {
+		if as := t.schema.nameOf(name); as != "" && (as == name || args[as] == nil) {
+			continue
+		}
+		if !slices.Contains(addedByClients, name) {
 			out = append(out, issue{name, "not an argument of " + t.name + ": it was not used",
 				"put it in one of: " + strings.Join(names, ", ")})
 		}
 	}
 	return out
+}
+
+// nameOf is the argument a name means, in whatever case it is written; "" for none.
+func (s schema) nameOf(name string) string {
+	for _, p := range s.props {
+		if strings.EqualFold(p.name, name) {
+			return p.name
+		}
+	}
+	return ""
+}
+
+// named gives the arguments the names the schema has, in place, and is them as JSON. The decoder takes a name in any
+// case, so one that kept its own passed by the checks that read it here: a switch that is off, a value out of range.
+func (s schema) named(args map[string]any) json.RawMessage {
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		as := s.nameOf(name)
+		if as == name {
+			continue
+		}
+		if _, given := args[as]; as != "" && !given {
+			args[as] = args[name]
+		}
+		delete(args, name)
+	}
+	raw, _ := json.Marshal(args)
+	return raw
 }
 
 // withIgnored is an answer, a JSON object, that begins with what the call carried and the tool did not use.
@@ -371,12 +401,13 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err := dec.Decode(&args); err != nil {
 			return failure([]issue{{"(arguments)", "not a JSON object", "give the arguments as an object"}}), nil
 		}
+		ignored := t.unknown(args)
+		raw = t.schema.named(args)
 		if t.feature != "" || t.schema.hasGated() {
 			if err := featureOff(t, args, s.enabled(ctx)); err != nil {
 				return s.refused(err.(*callError).issues), nil
 			}
 		}
-		ignored := t.unknown(args)
 		if issues := t.schema.validate(args); len(issues) > 0 {
 			return s.refused(append(issues, ignored...)), nil
 		}
