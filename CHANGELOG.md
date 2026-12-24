@@ -15,6 +15,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
 - Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
+- The check for secrets in old versions (`memory_list` `health`) takes one second instead of ten.
 
 ### Fixed
 
