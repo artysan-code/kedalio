@@ -13,7 +13,7 @@ It checks what is there, tells you what is missing and goes on by itself when yo
    personal, non-commercial use ([prices](https://tailscale.com/pricing)).
 2. **Say yes in Tailscale's page**, which the command names, to publish an address.
 3. **Make a passkey** in your browser (fingerprint, face or PIN), with the code the command prints.
-4. **Paste one address in Claude**: Customize, Connectors, Add custom connector. Your phone has it from then on, with the
+4. **Paste one address in Claude**, at <https://claude.ai/customize/connectors>: «+ Add», «Add custom connector». Your phone has it from then on, with the
    same account and nothing to install.
 
 At the end it says what it opened and how to close it.
@@ -67,6 +67,9 @@ To take access away from one app, see `kedalio-core clients -data <folder> list`
 - `online.json` in the data folder: the address, the port and a key this computer uses to recognise itself. It does not
   open the memory.
 
+One memory per computer and user: there is one address, and one background program. A second memory needs another
+computer, or `-here` with an address of its own (`-url`).
+
 Do not run it as root. The background program reads no setting of the Claude Code plugin: an embeddings server or a backup
 folder set there is not used by it (search from the web is then by words).
 
@@ -99,7 +102,7 @@ You need Kedalio and Tailscale on the new machine, and a normal user there (not 
 2. Carry it. The package holds the key of your memory, so a pipe over ssh, which leaves no file behind, is best:
 
    ```sh
-   kedalio-core online pack - | ssh you@server kedalio-core online unpack -
+   kedalio-core online pack - | ssh you@server '~/.local/bin/kedalio-core online unpack -'
    ```
 
    Without ssh: `kedalio-core online pack memory.kedalio`, carry the file yourself, `kedalio-core online unpack

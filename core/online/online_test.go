@@ -307,14 +307,24 @@ func TestServiceStartsAndLeavesNothing(t *testing.T) {
 		if st, err := os.Stat(s.path()); err != nil || st.Mode().Perm() != 0o600 {
 			t.Fatal(st, err)
 		}
-		if err := s.Stop(t.Context()); err != nil {
+		// a second memory neither takes its place nor closes it
+		if err := s.Start(t.Context(), "/bin/kedalio-core", "/data2"); !errors.Is(err, ErrOtherMemory) {
+			t.Fatal(err)
+		}
+		if err := s.Stop(t.Context(), "/data2"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(s.path()); err != nil {
+			t.Fatal("another memory's service is gone", err)
+		}
+		if err := s.Stop(t.Context(), "/data"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(s.path()); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("the file is still there")
 		}
 		n := len(*asked)
-		if err := s.Stop(t.Context()); err != nil || len(*asked) != n {
+		if err := s.Stop(t.Context(), "/data"); err != nil || len(*asked) != n {
 			t.Fatal("a second stop did something", err)
 		}
 	}

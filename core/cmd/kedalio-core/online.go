@@ -309,6 +309,9 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 	if next.Service {
 		if err := e.service.Start(ctx, e.program, data); err != nil {
 			closeAll()
+			if errors.Is(err, online.ErrOtherMemory) {
+				err = fmt.Errorf("%w: there is room for one. Close that one first (`kedalio-core online off` with its -data), or use another computer", err)
+			}
 			return err
 		}
 		if e.ssh {
@@ -598,9 +601,10 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 		e.say("\nClaude is already connected. Nothing else to do.")
 		return nil
 	}
-	e.say("\nLast step, in Claude (claude.ai or the app on this computer):\n"+
-		"  Customize > Connectors > Add custom connector, and paste\n\n    %s/mcp\n\n"+
-		"  Then press Connect and use your passkey, this once. Claude on your phone has it from then on: same account, nothing to install.", set.Address)
+	// the page and the words of Claude's own help (support.claude.com, article 11175166)
+	e.say("\nLast step, in Claude: open https://claude.ai/customize/connectors\n"+
+		"  Press «+ Add», «Add custom connector», and paste\n\n    %s/mcp\n\n"+
+		"  Then Continue, Add, Connect, leaving the rest as Claude fills it in, and use your passkey, this once. Claude on your phone has it from then on: same account, nothing to install.", set.Address)
 	if !e.tty {
 		return nil
 	}
@@ -699,7 +703,7 @@ func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settin
 		}
 	}
 	if set.Service {
-		errs = errors.Join(errs, e.service.Stop(ctx))
+		errs = errors.Join(errs, e.service.Stop(ctx, data))
 	}
 	if set.Stays {
 		errs = errors.Join(errs, e.service.Leave(ctx))

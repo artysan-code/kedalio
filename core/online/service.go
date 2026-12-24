@@ -30,6 +30,26 @@ const (
 // ErrNoService: this system has none this package knows, so the program has to stay open in a terminal.
 var ErrNoService = errors.New("this system has no service manager Kedalio can use")
 
+// ErrOtherMemory: the service already keeps another data folder open. There is one per user, as there is one port 443 per
+// computer, and a second memory must not take the place of the first unsaid.
+var ErrOtherMemory = errors.New("another memory of yours is already open from this computer")
+
+// holds is whether the installed service is for data; free when there is none.
+func (s Service) holds(data string) (ours, free bool, err error) {
+	b, err := os.ReadFile(s.path())
+	if errors.Is(err, os.ErrNotExist) {
+		return false, true, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	want := " -data " + quoteUnit(data) + "\n"
+	if s.GOOS == "darwin" {
+		want = "<string>" + escapeXML(data) + "</string>"
+	}
+	return strings.Contains(string(b), want), false, nil
+}
+
 func (s Service) path() string {
 	switch s.GOOS {
 	case "linux":
@@ -58,17 +78,24 @@ func (s Service) Available(ctx context.Context) error {
 	return ErrNoService
 }
 
-// unit is the systemd unit. A path is quoted and its specifiers escaped: a home folder may hold a space or a «%».
+// quoteUnit quotes a path for a systemd unit and escapes its specifiers: a home folder may hold a space or a «%».
+func quoteUnit(p string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(p) + `"`
+}
+
+func escapeXML(p string) string {
+	var b strings.Builder
+	_ = xml.EscapeText(&b, []byte(p))
+	return b.String()
+}
+
 func unit(program, data string) string {
-	q := func(p string) string {
-		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(p) + `"`
-	}
 	return `[Unit]
 Description=Kedalio, reachable from the web (kedalio-core online off closes it)
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=` + q(program) + ` online serve -data ` + q(data) + `
+ExecStart=` + quoteUnit(program) + ` online serve -data ` + quoteUnit(data) + `
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
@@ -80,11 +107,6 @@ WantedBy=default.target
 }
 
 func plist(program, data, log string) string {
-	esc := func(p string) string {
-		var b strings.Builder
-		_ = xml.EscapeText(&b, []byte(p))
-		return b.String()
-	}
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -92,15 +114,15 @@ func plist(program, data, log string) string {
   <key>Label</key><string>` + agentName + `</string>
   <key>ProgramArguments</key>
   <array>
-    <string>` + esc(program) + `</string>
+    <string>` + escapeXML(program) + `</string>
     <string>online</string>
     <string>serve</string>
     <string>-data</string>
-    <string>` + esc(data) + `</string>
+    <string>` + escapeXML(data) + `</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardErrorPath</key><string>` + esc(log) + `</string>
+  <key>StandardErrorPath</key><string>` + escapeXML(log) + `</string>
 </dict>
 </plist>
 `
@@ -110,6 +132,11 @@ func plist(program, data, log string) string {
 func (s Service) Start(ctx context.Context, program, data string) error {
 	if err := s.Available(ctx); err != nil {
 		return err
+	}
+	if ours, free, err := s.holds(data); err != nil {
+		return err
+	} else if !ours && !free {
+		return ErrOtherMemory
 	}
 	p := s.path()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -155,14 +182,14 @@ func (s Service) Leave(ctx context.Context) error {
 	return err
 }
 
-// Stop stops the service and takes it away; nothing to do when there is none.
-func (s Service) Stop(ctx context.Context) error {
+// Stop stops the service of data and takes it away; nothing to do when there is none, or it is another memory's.
+func (s Service) Stop(ctx context.Context, data string) error {
 	p := s.path()
 	if p == "" {
 		return nil
 	}
-	if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
-		return nil
+	if ours, _, err := s.holds(data); err != nil || !ours {
+		return err
 	}
 	if s.GOOS == "darwin" {
 		_, _ = s.Run(ctx, nil, "launchctl", "bootout", "gui/"+strconv.Itoa(s.UID)+"/"+agentName)
