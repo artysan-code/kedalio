@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -17,6 +19,7 @@ import (
 
 	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
+	"kedalio/core/memory/words"
 )
 
 // Recall is everything the memory holds about a subject, in one call and within a budget. The hybrid search's pages are the seeds; a personalized PageRank spreads from
@@ -55,11 +58,17 @@ type RecallWeights struct {
 	// OutsideWindow: an episode outside that window counts for this share of its activation.
 	// no answer moved on the three eval sets (2026-12-04); kept for the questions of time.
 	OutsideWindow float64
-	// FloorWords and FloorMeaning are the floor under which the memory has nothing about the question: the share of
-	// the query's words some seed must hold, or else the cosine it must reach, which is the account's «near»
-	// threshold less this margin.
-	// no answer moved on the three eval sets (2026-12-04); kept for the questions the memory cannot answer, which the sets ask few of.
-	FloorWords, FloorMeaning float64
+	// FloorMeaning and FloorRare are the floor under which the memory has nothing about the question: the cosine of the
+	// nearest page found, and FloorRare times the share of the question's words a page holds (each weighed by how rare it
+	// is in the memory), must together come within FloorMeaning of the account's «near» threshold.
+	// Set 2026-12-24 on LongMemEval: 470 questions asked of their own chats, 500 of another question's. The floor before it
+	// (60% of the words, or one of them in a title) hid 46 of the 470; this one 4, and it is as silent on the real memory's
+	// questions about things it does not hold.
+	FloorMeaning, FloorRare float64
+	// FloorShare is the floor with no model: the share of the rare words alone, for a question of more than shortQuestion
+	// words, which a page answers in other words. FloorWords is the one of a shorter question: the plain share of its words
+	// some seed must hold, unless its title holds one. 0: never nothing. With words alone the old floor hid 219 of the 470.
+	FloorShare, FloorWords float64
 	// ChildPrefer: 1: a hub's child that holds a query word the hub lacks leads it and the hub's other children are
 	// left out; 0: off.
 	// no answer moved on the three eval sets (2026-12-04); kept for questions that single out a hub's child.
@@ -88,7 +97,34 @@ type RecallWeights struct {
 	// SkillBoost: a page of the skills area (know-how that belongs to no project) the search found counts this much
 	// more, by its seed weight. Nothing links to it, while the pages of the project it was learned in link to one
 	// another and pass each other their activation, so a general question put it behind them (0: off).
-	SkillBoost                 float64
+	SkillBoost float64
+	// ArchiveShare: a page kept in an archive folder counts for this share of its score in the final order when a live page
+	// on its subject says as much of the question (outOfDate): it says the same words, about how things were. A project's
+	// history gets no such share: «why did we decide» is answered there, and at 0.7 a right answer lost the first place.
+	ArchiveShare float64
+	// SameSubject is the nearness (cosine) from which a live page is taken to be about what an archived one is about.
+	SameSubject float64
+	// ProjectBoost: a live page of a project the question names counts this much more, and the skills area loses its
+	// SkillBoost: the question is about that project, not about the know-how.
+	ProjectBoost float64
+	// PassageMax: this many pages past the ones in full come with their words, while the budget lasts: a short page whole
+	// (WholeChars, NearChars), a longer one by the passage the search found in it, at most PassageChars characters. The
+	// others are a line with their title (0: all of them, as until 2026-12-24, with FullMax 4). On the real memory's natural
+	// questions the right page came back and its words did not one time in four; one page in full and three of these take
+	// no more room than the two to three pages in full there were. With PageChars 1500 and NearChars 1800 more short pages
+	// come whole, and a judge that did not know which was which liked that better on real queries (29 to 14 against the old
+	// pack, this one 29 to 22): it is the pack to have when an answer may be a tenth longer, a fifth at worst (size_test.go in core/mcp).
+	PassageMax, PassageChars int
+	// NearSearch is how much the search's own order counts, beside recall's, in choosing those pages: recall's follows the
+	// links and drops a page only the meaning found when no link joins it to a stronger one, which is where a question said
+	// in other words than the page's has its answer.
+	NearSearch float64
+	// PageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, its opening and
+	// the passage the search found past it.
+	PageChars int
+	// WholeChars: a page past the ones in full that is no longer than this comes whole, not as a passage, while those pages
+	// together stay within NearChars, a passage for each one still to come counted.
+	WholeChars, NearChars      int
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -108,8 +144,10 @@ var DefaultRecallWeights = RecallWeights{
 	RecentSeed:     0.8,
 	RecentEpisodes: 8,
 	OutsideWindow:  0.2,
+	FloorMeaning:   0.10,
+	FloorRare:      0.4,
+	FloorShare:     0.25,
 	FloorWords:     0.6,
-	FloorMeaning:   0.15,
 	ChildPrefer:    1,
 	ChildSpread:    0.8,
 	CoverageWeight: 0.5,
@@ -118,13 +156,27 @@ var DefaultRecallWeights = RecallWeights{
 	TitleBonus:     0.8,
 	SeedBoost:      0.3,
 	SkillBoost:     0.5,
+	ArchiveShare:   0.4,
+	SameSubject:    0.85,
+	ProjectBoost:   0.5,
+	PageChars:      1500,
+	PassageMax:     3,
+	PassageChars:   420,
+	WholeChars:     1000,
+	NearChars:      1800,
+	NearSearch:     0.5,
 	Seeds:          15,
-	FullMax:        4,
+	FullMax:        1,
 	RelatedMax:     6,
 }
 
 const (
 	iterations = 20
+	// shortQuestion is the most content words of a question that names what it wants in few words. Two: with three, «chi è
+	// allergico alla frutta secca» was refused a page that says who is allergic (14 of 180 questions in six languages).
+	shortQuestion = 2
+	// rareName: a page is named by a word of the question when the word is this rare beside the question's rarest one.
+	rareName = 0.6
 	// docFloorWords is the share of a multi-word query's words a document's passage must hold to be shown.
 	docFloorWords = 0.75
 	// meaningTimeout is how long recall waits for the model before it goes on with the words: longer than a search's,
@@ -139,8 +191,21 @@ const (
 	// page that replaced it comes first while it stays findable as history. Read from the page, not the index: no
 	// chunk carries the flag.
 	supersededShare = 0.3
-	// ledeTokens is the length of the passage a related page shows in place of its lede.
-	ledeTokens = 60
+	// pageChars is how much of a page the connector sends, in characters as sent (recallPageChars in core/mcp): a longer
+	// page is an excerpt, and the budget counts the excerpt, not the page.
+	pageChars = 1500
+	// nearRank is the constant of the reciprocal rank that joins the two orders of the pages past the ones in full.
+	nearRank = 5
+	// coreFull is the pages in full of the core (an empty query): nothing was searched, so no passage stands for a page.
+	coreFull = 4
+	// pageOverhead is what a page of the pack costs besides its body (its path, its title, the marks around them), and
+	// linesRoom what the passages leave to the related lines, a path and a title each.
+	pageOverhead = 40
+	linesRoom    = 150
+	// headingChars is the most of a heading shown over a passage.
+	headingChars = 120
+	// gap stands for the text an excerpt leaves out.
+	gap = "[…]"
 	// childrenMax is the children of a hub looked at for the question's words, childShare the share of the hub's
 	// weight a child it brings in starts from.
 	childrenMax = 40
@@ -155,10 +220,7 @@ const (
 // stopwords say nothing about the subject of a question, Italian and English.
 var stopwords = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Split("il lo la i gli le un uno una di a da in con su per tra fra e ed o ma che chi cosa come dove quando quale quali "+
-		"mi ti ci si me te mio mia miei mie suo sua del dello della dei degli delle al allo alla ai agli alle dal dalla "+
-		"nel nella nei nelle sul sulla non ho ha è sono the an of to on for and or with my is are what who "+
-		"how where when which about dell all nell sull dall quell", " ") {
+	for _, w := range strings.Fields(words.Languages["it"].Common + " " + words.Languages["en"].Common) {
 		m[w] = true
 	}
 	return m
@@ -493,12 +555,24 @@ func contentTerms(q string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, w := range wordsOf(q) {
+		if len(out) == questionTerms {
+			break
+		}
 		if utf16Len(w) > 1 && !stopwords[w] && !seen[w] {
 			seen[w] = true
 			out = append(out, w)
 		}
 	}
 	return out
+}
+
+// content is the terms without the common words of the memory's own language; contentTerms knows the Italian and English ones.
+func (s *Store) content(terms []string) []string {
+	code := LanguageOf(s.Areas).Code
+	if code == "it" || code == "en" {
+		return terms // contentTerms took theirs out as they are written: without its accent «tè» would be one of them
+	}
+	return slices.DeleteFunc(terms, func(t string) bool { return words.Common(code, words.Fold(t)) })
 }
 
 // QuestionTerms are a question's content words with accents folded, to match text that is no page (what waits in the
@@ -513,13 +587,28 @@ func QuestionTerms(q string) []string {
 	return out
 }
 
-// Holds is how many of QuestionTerms' terms the text holds, matched as recall matches them.
-func Holds(text string, terms []string) int { return coverage(Fold(text), terms) }
+// Holds is how many of QuestionTerms' terms the text holds, in any form of theirs (package words): the text is no page, so no
+// index says which forms the memory knows.
+func Holds(text string, terms []string) int {
+	n, said := 0, wordsOf(Fold(text))
+	exact := coveredTerms(Fold(text), terms)
+	for _, t := range terms {
+		if exact[t] || slices.ContainsFunc(said, func(w string) bool { return words.Related(words.Fold(t), words.Fold(w)) }) {
+			n++
+		}
+	}
+	return n
+}
 
 // coveredTerms are the terms the text holds; a long term also matches the words that start with it less its last
 // letter (gioca, giocare).
 func coveredTerms(text string, terms []string) map[string]bool {
-	words := wordsOf(text)
+	return coveredForms(text, terms, nil)
+}
+
+// coveredForms is coveredTerms with, for some terms, the other forms of them to count as said (search.Index.Forms).
+func coveredForms(text string, terms []string, forms map[string][]string) map[string]bool {
+	said := wordsOf(text)
 	out := map[string]bool{}
 	for _, t := range terms {
 		stem := ""
@@ -527,8 +616,8 @@ func coveredTerms(text string, terms []string) map[string]bool {
 			_, w := utf8.DecodeLastRuneInString(t)
 			stem = t[:len(t)-w]
 		}
-		for _, w := range words {
-			if w == t || (stem != "" && strings.HasPrefix(w, stem)) {
+		for _, w := range said {
+			if w == t || (stem != "" && strings.HasPrefix(w, stem)) || len(forms[t]) > 0 && slices.Contains(forms[t], Fold(w)) {
 				out[t] = true
 				break
 			}
@@ -895,31 +984,87 @@ func (r *recaller) episodesIn(g *graph, subjects []int, from, to string, max int
 	return out, nil
 }
 
-// belowFloor: whether the memory has nothing about the question: no seed holds minWords of the query's total words,
-// and none sits as near in meaning as near. A floor of 0 words, or a query with no content word, never says so.
-func belowFloor(seeds []floorSeed, total int, minWords, near float64) bool {
-	if total == 0 || minWords <= 0 {
-		return false
+// nothingHere is whether the memory has nothing about the question. With a model, the nearest page found is far and none
+// holds the question's rare words. With words alone, a short question needs most of its words on a seed; a longer one is
+// said in other words than the page's, and needs a share of the rare ones. cover is how many words each seed holds.
+func (run *recallRun) nothingHere(cover map[int]int) (bool, error) {
+	w, terms := run.w, run.terms
+	if len(terms) == 0 || w.FloorWords == 0 {
+		return false, nil
 	}
-	for _, s := range seeds {
-		if s.named || (s.cover > 0 && float64(s.cover)/float64(total) >= minWords) || (s.cosine != nil && *s.cosine >= near) {
-			return false
+	if run.meaning {
+		near, err := run.s.NearThreshold(run.ctx)
+		if err != nil {
+			return false, fmt.Errorf("recall: similar threshold: %w", err)
+		}
+		if !w.farFrom(run.nearest, 0, near) {
+			return false, nil
+		}
+		share, _, err := run.rareShare()
+		return w.farFrom(run.nearest, share, near), err
+	}
+	if len(terms) <= shortQuestion {
+		for _, i := range run.seeds.keys {
+			path := run.g.nodes[i]
+			if float64(cover[i]) >= w.FloorWords*float64(len(terms)) || len(run.covered(namesOf(path, run.titleOf[path]))) > 0 {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	share, named, err := run.rareShare()
+	return share < w.FloorShare && !named, err
+}
+
+// farFrom is the floor with a model: cosine is the nearest page's, share how much of the question's rare words a page
+// holds, near the account's threshold.
+func (w RecallWeights) farFrom(cosine, share, near float64) bool {
+	return cosine+w.FloorRare*share < near-w.FloorMeaning
+}
+
+// rareShare is the most of the question any page the search found holds, each word weighed by how rare it is in the memory
+// (a common word that a page holds by chance says little), and whether a page is named by one of the question's rare words.
+func (run *recallRun) rareShare() (share float64, named bool, err error) {
+	terms := run.s.content(QuestionTerms(run.asked))
+	forms := run.forms
+	rarity, err := run.opts.Index.Rarity(run.ctx, terms, forms)
+	if err != nil {
+		return 0, false, err
+	}
+	// summed in the question's order: a map's would change the last digit from one call to the next
+	total, rarest := 0.0, 0.0
+	for _, t := range terms {
+		total += rarity[t]
+		rarest = math.Max(rarest, rarity[t])
+	}
+	if total == 0 {
+		return 1, false, nil
+	}
+	for path := range run.pageScore {
+		d, err := run.rc.get(path)
+		if err != nil {
+			return 0, false, err
+		}
+		if d == nil {
+			continue
+		}
+		held, says := 0.0, coveredForms(Fold(d.Title+"\n"+d.Body), terms, forms)
+		for _, t := range terms {
+			if says[t] {
+				held += rarity[t]
+			}
+		}
+		share = math.Max(share, held/total)
+		for t := range coveredForms(Fold(namesOf(path, d.Title)), terms, forms) {
+			named = named || rarity[t] >= rareName*rarest
 		}
 	}
-	return true
+	return share, named, nil
 }
 
-type floorSeed struct {
-	cover  int
-	cosine *float64
-	// named: the page's title or path holds a word of the query: the question is about that page even when its body
-	// holds few of the other words (or says them in another language).
-	named bool
-}
-
-// namesTerm: whether the page's title or file name holds a term of the query.
-func namesTerm(path, title string, terms []string) bool {
-	return coverage(title+"\n"+strings.NewReplacer("/", " ", "-", " ", "_", " ").Replace(stripMD(path)), terms) > 0
+// namesOf is the words a page is named by: its title, its folders and its file.
+func namesOf(path, title string) string {
+	return title + "\n" + strings.NewReplacer("/", " ", "-", " ", "_", " ").Replace(stripMD(path))
 }
 
 // seedable: whether a page the search found may be a seed. The inbox is notes waiting for their page, never an
@@ -1254,6 +1399,8 @@ type RecallPage struct {
 	Body string
 	// Cut says the body was cut to the budget: memory.read has the rest.
 	Cut bool
+	// Near is a page past the ones in full: whole when it is short, else the passage the search found in it, with Cut set.
+	Near bool
 	// Origin and Checked are what the page says of where it comes from and when it was last checked; Expired is its until
 	// when that day is past. All empty for a page that says none.
 	Origin, Checked, Expired string
@@ -1261,44 +1408,12 @@ type RecallPage struct {
 	Passages []Passage
 }
 
-// Via says why a related page is here.
-type Via struct {
-	// From is the page it was reached from, Rel the relation between them when one is named («plays_with»), Meaning
-	// that no page links them and they are only near in meaning.
-	From    string `json:"from,omitempty"`
-	Rel     string `json:"rel,omitempty"`
-	Meaning bool   `json:"meaning,omitempty"`
-	// Found is, for a page the search itself found that no path reaches, whether the "words" or the "meaning" found it.
-	Found string `json:"found,omitempty"`
-}
-
-// RecallRelated is a page of the pack by title and lede.
+// RecallRelated is a page of the pack by its path and title alone: what it says is a memory_read away.
 type RecallRelated struct {
-	Path  string
-	Title string
-	// Kind is "" for a page that has none.
-	Kind Kind
-	Lede string
-	Via  Via
-	// Passages are, for a collection's source page (its hub), its best passages for the query.
-	Passages []Passage
-}
-
-// wire is the form a related page takes when it is sent: what the budget is counted on.
-func (r RecallRelated) wire() any {
-	var kind *string
-	if r.Kind != "" {
-		k := string(r.Kind)
-		kind = &k
-	}
-	return struct {
-		Path     string    `json:"path"`
-		Title    string    `json:"title"`
-		Kind     *string   `json:"kind,omitempty"`
-		Lede     string    `json:"lede"`
-		Via      Via       `json:"via"`
-		Passages []Passage `json:"passages,omitempty"`
-	}{r.Path, r.Title, kind, r.Lede, r.Via, r.Passages}
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	// Kind is "" for a page that has none; it is not sent.
+	Kind Kind `json:"-"`
 }
 
 // RecallAnswer is what recall returns.
@@ -1335,11 +1450,9 @@ type RecallOptions struct {
 }
 
 // nameWords is the longest page name looked for inside a question, in words, and nameScan how far into it the names are
-// looked for: the runs of words grow with the square of the question, and a whole text can come as one.
-const (
-	nameWords = 12
-	nameScan  = 400
-)
+// looked for: the runs of words grow with the square of the question. questionTerms is the most content words of one: a text
+// pasted whole says what it is about well before its end.
+const nameWords, nameScan, questionTerms = 12, 400, 120
 
 // nameCandidates are the page names a query may be: the whole of it when it reads like a name, then the runs of two or
 // more of its words, longest first (one word of a longer question names a page too often by chance).
@@ -1379,11 +1492,11 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 	if run.seeds.size() == 0 {
 		return run.documentsOnly(), nil
 	}
-	act, order, err := run.rank()
+	order, err := run.rank()
 	if err != nil {
 		return RecallAnswer{}, err
 	}
-	return run.assemble(act, order)
+	return run.assemble(order)
 }
 
 // recallRun is the state one Recall carries from stage to stage.
@@ -1403,6 +1516,9 @@ type recallRun struct {
 	// today is the day a page's until is compared with: one that ended before it weighs as a superseded page does
 	today string
 	terms []string
+	// forms are, for a term the memory does not hold as it is written, the other forms of it that it does; looked for once,
+	// since each word reads a part of the memory's vocabulary
+	forms map[string][]string
 
 	kindOf    map[string]Kind
 	titleOf   map[string]string
@@ -1428,8 +1544,20 @@ type recallRun struct {
 	pageScore map[string]float64
 	// the seeds the meaning also found; the others only the words did
 	byMeaning map[int]bool
-	// the best passage the search found in each page: what answers the question, where the lede only says what the page is
+	// the seeds in the order the search found them, and the ones dropped for want of a link though the meaning found them:
+	// too weak to spread to their neighbours, they may still be what answers
+	foundOrder []int
+	// the archived pages that give way to a live one, once asked for (outOfDate)
+	old    map[int]bool
+	strays map[int]bool
+	// the cosine of the nearest page the search found, 0 when no model answered
+	nearest float64
+	// the best passage the search found in each page: what answers the question, where the page's opening only says what the
+	// page is
 	cited map[string]search.Citation
+
+	// the diary days the pack holds past the pages in full
+	episodes int
 
 	// per page: how many of the query's words it holds, and which of them it says itself
 	held      map[int]int
@@ -1466,10 +1594,10 @@ func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptio
 		run.asked = run.window.Rest
 	}
 	run.isPast = aboutPast(run.q, now)
-	run.terms = contentTerms(run.asked)
+	run.terms = run.s.content(contentTerms(run.asked))
 	run.lift = map[int][]int{}
 	run.pageScore = map[string]float64{}
-	run.byMeaning = map[int]bool{}
+	run.byMeaning, run.strays = map[int]bool{}, map[int]bool{}
 	run.cited = map[string]search.Citation{}
 	run.held = map[int]int{}
 	run.saidCache = map[int]map[string]bool{}
@@ -1496,14 +1624,22 @@ func (run *recallRun) seedsFromQuestion() error {
 	if run.opts.Index == nil {
 		return errNoIndex
 	}
-	cosines, err := run.searchSeeds()
-	if err != nil {
+	var err error
+	if run.forms, err = run.opts.Index.Forms(run.ctx, run.terms); err != nil {
+		return err
+	}
+	for _, t := range run.terms {
+		if f, ok := run.forms[t]; ok {
+			run.forms[Fold(t)] = f // rareShare asks for its words without accents
+		}
+	}
+	if err := run.searchSeeds(); err != nil {
 		return err
 	}
 	if err := run.seedStage("name", run.nameSeed); err != nil {
 		return err
 	}
-	if err := run.pruneSeeds(cosines); err != nil {
+	if err := run.pruneSeeds(); err != nil {
 		return err
 	}
 	if err := run.seedStage("focus", run.focusHubs); err != nil {
@@ -1526,6 +1662,11 @@ func (run *recallRun) seedStage(name string, f func() error) error {
 	return err
 }
 
+// covered are the question's words a text holds, in the forms the memory knows them in.
+func (run *recallRun) covered(text string) map[string]bool {
+	return coveredForms(text, run.terms, run.forms)
+}
+
 // coverOf is how many of the query's words the page holds.
 func (run *recallRun) coverOf(i int) (int, error) {
 	if c, ok := run.held[i]; ok {
@@ -1537,7 +1678,7 @@ func (run *recallRun) coverOf(i int) (int, error) {
 	}
 	c := 0
 	if d != nil {
-		c = coverage(d.Title+"\n"+d.Body, run.terms)
+		c = len(run.covered(d.Title + "\n" + d.Body))
 	}
 	run.held[i] = c
 	return c, nil
@@ -1555,7 +1696,7 @@ func (run *recallRun) said(i int) (map[string]bool, error) {
 	}
 	m := map[string]bool{}
 	if d != nil {
-		m = coveredTerms(d.Title+"\n"+linkText.ReplaceAllString(d.Body, " "), run.terms)
+		m = run.covered(d.Title + "\n" + linkText.ReplaceAllString(d.Body, " "))
 	}
 	run.saidCache[i] = m
 	return m, nil
@@ -1570,14 +1711,14 @@ func (run *recallRun) akaOf(hub int) (map[string]bool, error) {
 	if err != nil || d == nil {
 		return nil, err
 	}
-	return inheritedTerms(Aka(d.Body), run.terms), nil
+	return inheritedTerms(Aka(d.Body), run.terms, run.forms), nil
 }
 
 // inheritedTerms are the query's terms that a hub's aka holds (as coveredTerms reads a page).
-func inheritedTerms(hubAka []string, terms []string) map[string]bool {
+func inheritedTerms(hubAka []string, terms []string, forms map[string][]string) map[string]bool {
 	out := map[string]bool{}
 	for _, a := range hubAka {
-		for t := range coveredTerms(a, terms) {
+		for t := range coveredForms(a, terms, forms) {
 			out[t] = true
 		}
 	}
@@ -1593,14 +1734,13 @@ func folderChild(hub, child string) bool {
 func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return len(m), err }
 
 // searchSeeds runs the search and turns its hits into seeds, the documents that lead the pack and the cited passages.
-// It returns the cosine of each seed the meaning found, for the floor.
-func (run *recallRun) searchSeeds() (map[int]*float64, error) {
+func (run *recallRun) searchSeeds() error {
 	w, g := run.w, run.g
 	found, err := run.opts.Index.Search(run.ctx, run.asked, search.Options{
-		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout,
+		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout, Forms: run.forms,
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	run.meaning = found.Meaning
 	// a model that was asked and did not answer, or has not seen every chunk, leaves the nearness out of the seeds:
@@ -1633,14 +1773,17 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		}
 		pageHits++
 		run.pageScore[r.Path] = r.Score
+		if r.Cosine != nil {
+			run.nearest = math.Max(run.nearest, *r.Cosine)
+		}
 		topScore = math.Max(topScore, r.Score)
 		if scores[k], err = counted(r); err != nil {
-			return nil, err
+			return err
 		}
 		if i, ok := g.index[r.Path]; ok {
 			d, err := run.rc.get(g.nodes[i])
 			if err != nil {
-				return nil, err
+				return err
 			}
 			if d != nil && (isSuperseded(d.Body) || FactsOf(d.Body).ExpiredOn(run.today) != "") {
 				scores[k] *= supersededShare
@@ -1668,12 +1811,11 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		}
 		p := PassageOf(r, r.Citations[0], passageTokens)
 		if len(terms) >= 2 && r.Score < bestHit &&
-			float64(coverage(p.Title+"\n"+p.Text, terms)) < docFloorWords*float64(len(terms)) {
+			float64(len(run.covered(p.Title+"\n"+p.Text))) < docFloorWords*float64(len(terms)) {
 			continue
 		}
 		run.documents = append(run.documents, *p)
 	}
-	cosines := map[int]*float64{}
 	tr := run.opts.Trace
 	for k, r := range found.Results {
 		if r.Document != nil {
@@ -1692,16 +1834,14 @@ func (run *recallRun) searchSeeds() (map[int]*float64, error) {
 		if r.Meaning {
 			by = "meaning"
 		}
+		run.foundOrder = append(run.foundOrder, i)
 		tr.add("search", r.Path, "seed", "weight %.2f, found by %s", scores[k]/top, by)
 		run.seeds.set(i, scores[k]/top)
 		if r.Meaning {
 			run.byMeaning[i] = true
 		}
-		if r.Cosine != nil {
-			cosines[i] = r.Cosine
-		}
 	}
-	return cosines, nil
+	return nil
 }
 
 // nameSeed makes a seed of the page the query names, as strongly as from the best hit: the whole query is the name, or
@@ -1734,7 +1874,7 @@ func (run *recallRun) nameSeed() error {
 
 // pruneSeeds drops the seeds that are not evidence: those that hold part of the question's words and no link to a
 // stronger seed, and all of them when the memory has nothing about the question.
-func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
+func (run *recallRun) pruneSeeds() error {
 	w, g := run.w, run.g
 	terms := run.terms
 	cover := map[int]int{}
@@ -1744,27 +1884,47 @@ func (run *recallRun) pruneSeeds(cosines map[int]*float64) error {
 			return err
 		}
 	}
+	// an archived page repeats what the live one says, often with more of the question's words: it is no reason to drop it
+	old, err := run.outOfDate()
+	if err != nil {
+		return err
+	}
+	for i, c := range cover {
+		if c >= len(terms) && old[i] {
+			cover[i] = len(terms) - 1
+		}
+	}
 	before := run.seedWeights()
 	if len(terms) > 1 {
 		run.seeds = dropPartial(g, run.seeds, cover, len(terms), run.byMeaning, run.pinned)
 	}
 	run.traceSeeds("prune:partial", before)
 	before = run.seedWeights()
-	run.seeds = dropStranded(g, run.seeds, run.pinned, w.Strong, cover)
+	// strong is measured on the live pages: an archived one the words like best would make them all look weak
+	all, strong, best := run.seeds, w.Strong, 0.0
+	for _, i := range all.keys {
+		if !old[i] {
+			best = math.Max(best, all.w[i])
+		}
+	}
+	if best > 0 {
+		strong *= math.Min(1, best)
+	}
+	run.seeds = dropStranded(g, run.seeds, run.pinned, strong, cover)
+	for _, i := range all.keys {
+		if run.byMeaning[i] && !run.seeds.has(i) {
+			run.strays[i] = true
+		}
+	}
 	run.traceSeeds("prune:stranded", before)
 	// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
 	// time (its words are «cambiato», «settimana»: the episodes answer)
 	if run.pinned == noSeed && run.window == nil && run.seeds.size() > 0 && !run.meaningMissing {
-		threshold, err := run.s.NearThreshold(run.ctx)
+		nothing, err := run.nothingHere(cover)
 		if err != nil {
-			return fmt.Errorf("recall: similar threshold: %w", err)
+			return err
 		}
-		cutoff := threshold - w.FloorMeaning
-		var fs []floorSeed
-		for _, i := range run.seeds.keys {
-			fs = append(fs, floorSeed{cover[i], cosines[i], namesTerm(g.nodes[i], run.titleOf[g.nodes[i]], terms)})
-		}
-		if belowFloor(fs, len(terms), w.FloorWords, cutoff) {
+		if nothing {
 			before = run.seedWeights()
 			run.seeds = newSeeds()
 			run.traceSeeds("prune:floor", before)
@@ -1846,6 +2006,10 @@ func (run *recallRun) liftChildren() error {
 	if err != nil {
 		return err
 	}
+	old, err := run.outOfDate()
+	if err != nil {
+		return err
+	}
 	// the seeds as they stand before the lifts below (search results, name-resolved and pinned pages)
 	bySearch := map[int]bool{}
 	for _, i := range seeds.keys {
@@ -1869,6 +2033,10 @@ func (run *recallRun) liftChildren() error {
 		// the words a folder child holds through the hub's aka, for the children the search missed
 		viaAka := map[int]int{}
 		for _, k := range all[:min(childrenMax, len(all))] {
+			// an archived child with a live page on its subject does not stand for it
+			if old[k] {
+				continue
+			}
 			// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
 			// no evidence that the question is about that child. The exception is a folder child of a hub whose
 			// aka the question holds: the child never says the hub's other name, so the question's other words
@@ -1969,7 +2137,7 @@ func (run *recallRun) windowSeeds() error {
 			continue
 		}
 		title := run.titleOf[path]
-		if h := coverage(title, run.terms); h > 0 {
+		if h := len(run.covered(title)); h > 0 {
 			named = append(named, titled{i, h, utf16Len(title)})
 		}
 	}
@@ -2050,15 +2218,15 @@ func (run *recallRun) documentsOnly() RecallAnswer {
 }
 
 // rank spreads the seeds over the graph and orders the pages it reached: the pinned page first, then by activation
-// weighed by title, kind and state. It returns the activation too, which the related pages' «via» reads.
-func (run *recallRun) rank() ([]float64, []int, error) {
+// weighed by title, kind and state.
+func (run *recallRun) rank() ([]int, error) {
 	w, g, rc := run.w, run.g, run.rc
 	r := activate(withoutSiblings(g, run.cuts), run.seeds, w.Damping, iterations)
 	var days map[string]string
 	if run.window != nil {
 		eds, err := rc.episodeDays()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		days = map[string]string{}
 		for _, e := range eds {
@@ -2067,22 +2235,33 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 	}
 	records, err := rc.recordsFor(g)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	queryTerms := run.terms
+	named := run.namedProjects()
+	old, err := run.outOfDate()
+	if err != nil {
+		return nil, err
+	}
 	score := func(i int) float64 {
 		path := g.nodes[i]
 		f := 1.0
 		// the page the question is about carries its subject in the title: a hub, a person, over a sub-page, a log or a
 		// note that only says the words more often
 		if len(queryTerms) > 0 {
-			f += w.TitleBonus * float64(coverage(run.titleOf[path], queryTerms)) / float64(len(queryTerms))
+			f += w.TitleBonus * float64(len(run.covered(run.titleOf[path]))) / float64(len(queryTerms))
 		}
 		if w.SeedBoost > 0 && run.seeds.has(i) {
 			f *= 1 + w.SeedBoost*math.Min(1, run.seeds.w[i])
 		}
-		if w.SkillBoost > 0 && run.seeds.has(i) && strings.HasPrefix(path, run.s.Areas.Skills+"/") {
+		if w.SkillBoost > 0 && len(named) == 0 && run.seeds.has(i) && strings.HasPrefix(path, run.s.Areas.Skills+"/") {
 			f *= 1 + w.SkillBoost*math.Min(1, run.seeds.w[i])
+		}
+		switch {
+		case old[i]:
+			f *= w.ArchiveShare
+		case inOne(named, path):
+			f *= 1 + w.ProjectBoost
 		}
 		if _, ok := records[path]; ok {
 			f = recordShare
@@ -2119,11 +2298,125 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 	})
 	order = preferChildren(order, run.lift)
 	run.traceRanking(order, r)
-	return r, order, nil
+	return order, nil
+}
+
+// archiveNames are the folders the pages of the past are put away in, in the languages of the areas. A page named like an
+// archive is a page about it.
+var archiveNames = []string{"archivio", "archive", "archives", "archived", "archivo", "archiv", "arquivo"}
+
+// isArchived is whether a page sits in an archive folder, at any depth: a project keeps its own beside its live pages.
+func isArchived(path string) bool {
+	segs := strings.Split(path, "/")
+	return slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return slices.Contains(archiveNames, s) })
+}
+
+// outOfDate are the archived pages that give way: those with a live page on the same subject, near them in meaning, that
+// the search found too and that holds half the question's words the archived one holds. None when the question looks back.
+// What only the archive holds keeps its place: with any live page of the project taken for one on the subject, the answers
+// that live only in an archive fell from the first place 11 to 14 times in 20 to 1 to 3.
+func (run *recallRun) outOfDate() (map[int]bool, error) {
+	if run.old != nil {
+		return run.old, nil
+	}
+	out := map[int]bool{}
+	run.old = out
+	if run.looksBack() {
+		return out, nil
+	}
+	var live []int
+	for _, l := range run.foundOrder {
+		if !isArchived(run.g.nodes[l]) {
+			live = append(live, l)
+		}
+	}
+	if len(live) == 0 {
+		return out, nil
+	}
+	for i, path := range run.g.nodes {
+		if !isArchived(path) {
+			continue
+		}
+		for _, l := range live {
+			// the pages are read only for a pair on one subject: an archive may hold thousands
+			if !run.sameSubject(i, l) {
+				continue
+			}
+			held, err := run.coverOf(i)
+			if err != nil {
+				return nil, err
+			}
+			c, err := run.coverOf(l)
+			if err != nil {
+				return nil, err
+			}
+			if 2*c >= held {
+				out[i] = true
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// sameSubject is whether a live page is about what an archived one is about: it has its file name in the project the
+// archive belongs to, or their texts are near.
+func (run *recallRun) sameSubject(old, live int) bool {
+	return replacesByName(run.g.nodes[old], run.g.nodes[live]) || slices.ContainsFunc(run.g.adj[old], func(e edge) bool {
+		return e.to == live && e.meaning && e.w >= run.w.WMeaning*run.w.SameSubject
+	})
+}
+
+// replacesByName: `x/archivio/2025/note.md` was `x/note.md`, or a page of that name further down in x; not `y/note.md`.
+func replacesByName(old, live string) bool {
+	segs := strings.Split(old, "/")
+	at := slices.IndexFunc(segs, func(s string) bool { return slices.Contains(archiveNames, s) })
+	return at > 0 && strings.HasPrefix(live, strings.Join(segs[:at], "/")+"/") && strings.HasSuffix(live, "/"+segs[len(segs)-1])
+}
+
+// looksBack is whether the question asks how things were, or for the archive itself.
+func (run *recallRun) looksBack() bool {
+	return run.isPast || slices.ContainsFunc(wordsOf(run.asked), func(w string) bool { return slices.Contains(archiveNames, w) })
+}
+
+// namedProjects are the projects the question names, as folders: a project page with pages of its own, whose title, other
+// name or file name the question holds as whole words. One word is enough here, unlike a page's (nameCandidates): only
+// the pages the question already reached change place.
+func (run *recallRun) namedProjects() []string {
+	if run.q == "" || run.w.ProjectBoost == 0 {
+		return nil
+	}
+	says, root := MentionsIn(run.asked), run.s.Areas.Projects+"/"
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range run.g.nodes {
+		if !strings.HasPrefix(p, root) || !strings.Contains(p, "/") {
+			continue
+		}
+		dir := p[:strings.LastIndex(p, "/")]
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if _, ok := run.g.index[dir+".md"]; !ok {
+			continue
+		}
+		names := strings.FieldsFunc(run.titleOf[dir+".md"], func(r rune) bool { return strings.ContainsRune("(),:;", r) })
+		names = append(names, dir[strings.LastIndex(dir, "/")+1:])
+		if slices.ContainsFunc(names, func(n string) bool { return len(contentTerms(n)) > 0 && says(n) }) {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// inOne is whether the page is one of the projects or sits in it.
+func inOne(projects []string, path string) bool {
+	return slices.ContainsFunc(projects, func(p string) bool { return path == p+".md" || strings.HasPrefix(path, p+"/") })
 }
 
 // assemble fills the budget: the documents first, then the pages in full, then the related lines.
-func (run *recallRun) assemble(act []float64, order []int) (RecallAnswer, error) {
+func (run *recallRun) assemble(order []int) (RecallAnswer, error) {
 	used := 0
 	for _, d := range run.documents {
 		used += d.cost()
@@ -2137,7 +2430,7 @@ func (run *recallRun) assemble(act []float64, order []int) (RecallAnswer, error)
 	if err != nil {
 		return RecallAnswer{}, err
 	}
-	related, used, err := run.relatedPages(act, order, shown, passagesOf, used)
+	related, used, err := run.relatedPages(order, shown, used)
 	if err != nil {
 		return RecallAnswer{}, err
 	}
@@ -2183,7 +2476,7 @@ func (run *recallRun) passageLookup(hubs map[string]string) func(path string) ([
 			return nil, nil
 		}
 		found, err := run.opts.Index.Search(run.ctx, run.q, search.Options{
-			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2,
+			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2, Forms: run.forms,
 			Scope: search.Scope{Kind: search.ScopeCollections, IDs: []string{id}},
 		})
 		if err != nil {
@@ -2212,9 +2505,13 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 	pages := []RecallPage{}
 	shown := map[int]bool{}
 	tr := run.opts.Trace
+	most := w.FullMax
+	if run.q == "" {
+		most = coreFull
+	}
 	for _, i := range order {
-		if len(pages) >= w.FullMax {
-			tr.add("full", g.nodes[i], "stopped", "FullMax (%d) pages are in full already", w.FullMax)
+		if len(pages) >= most {
+			tr.add("full", g.nodes[i], "stopped", "FullMax (%d) pages are in full already", most)
 			break
 		}
 		// a document answers better than the pages: a page the search held under docPageShare of the document's score
@@ -2235,16 +2532,17 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		room := int(math.Floor(float64(run.budget)*w.FullShare)) - used
 		body := frontmatter.Text(d.Body)
 		// over the share, what held before goes first, unless the question looks back
-		if Tokens(body) > room && !run.isPast {
+		if sentTokens(body) > min(room, run.pageRoom()/4) && !run.isPast {
 			body, _ = withoutHistory(body)
 		}
+		size := min(sentTokens(body), run.pageRoom()/4)
 		// a page that does not fit ends the pages in full: `order` is relevance, and a smaller page after it (often a task)
-		// must not take the place of the one that did not fit. It leads the related lines, with the rest.
-		if len(pages) > 0 && Tokens(body) > room {
-			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", Tokens(body), room)
+		// must not take the place of the one that did not fit. It leads the passages and the related lines, with the rest.
+		if len(pages) > 0 && size > room {
+			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", size, room)
 			break
 		}
-		cutBody, wasCut := cutTo(body, max(room, 200))
+		cutBody, wasCut := excerpt(body, run.cited[g.nodes[i]], run.terms, run.forms, min(run.pageRoom(), max(room, 200)*4))
 		passages, err := passagesOf(d.Path)
 		if err != nil {
 			return nil, nil, 0, err
@@ -2253,7 +2551,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		facts.Origin = cutRunes(facts.Origin, maxOriginRecall)
 		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages,
 			Origin: facts.Origin, Checked: facts.Checked, Expired: facts.ExpiredOn(run.today)})
-		used += Tokens(cutBody) + 20
+		used += sentTokens(cutBody) + pageOverhead
 		used += Tokens(facts.Origin) + Tokens(facts.Checked) + Tokens(facts.ExpiredOn(run.today))
 		for _, p := range passages {
 			used += p.cost()
@@ -2263,20 +2561,108 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
 		}
 	}
+	return run.nearPages(order, pages, shown, used)
+}
+
+// pageRoom is how long a page in full may be as sent: never over what the connector would cut again.
+func (run *recallRun) pageRoom() int { return min(cmp.Or(run.w.PageChars, pageChars), pageChars) }
+
+// nearPages adds to the pages in full the next ones, each with what answers in it: all of a short page, of a longer one the
+// passage the search found there or, for a page only a link brought (these come last), its opening, marked cut as any page
+// that goes on. The right page is often among them, and its title alone does not answer.
+func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]bool, used int) ([]RecallPage, map[int]bool, int, error) {
+	if run.q == "" {
+		return pages, shown, used, nil
+	}
+	// two orders make the queue, by reciprocal rank: recall's, over the pages the search found, and the search's own
+	queue, key := append([]int(nil), order...), map[int]float64{}
+	ranked := map[int]bool{}
+	for k, i := range order {
+		ranked[i] = true
+		if _, ok := run.cited[run.g.nodes[i]]; ok {
+			key[i] = (1 - run.w.NearSearch) / float64(nearRank+k)
+		}
+	}
+	for k, i := range run.foundOrder {
+		if !ranked[i] {
+			if !run.strays[i] {
+				continue
+			}
+			queue = append(queue, i)
+		}
+		key[i] += run.w.NearSearch / float64(nearRank+k)
+	}
+	// the days a question of time asks about come before both
+	for _, i := range run.inWindow {
+		key[i]++
+	}
+	slices.SortStableFunc(queue, func(a, b int) int { return cmp.Compare(key[b], key[a]) })
+	near, words := 0, 0
+	for _, i := range queue {
+		if near >= run.w.PassageMax {
+			break
+		}
+		if shown[i] {
+			continue
+		}
+		path := run.g.nodes[i]
+		d, err := run.rc.get(path)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if d == nil {
+			continue
+		}
+		body, cut := frontmatter.Text(d.Body), false
+		if n := sentLen(body); n > run.w.WholeChars || words+n+(run.w.PassageMax-near-1)*run.w.PassageChars > run.w.NearChars {
+			cut, body = true, LedeOf(d.Body)
+			if c, ok := run.cited[path]; ok {
+				body = underHeading(c, window(c.Text, run.terms, run.forms, run.w.PassageChars))
+			}
+			body = opening(body, run.pageRoom())
+		}
+		// where a passage comes from and since when it holds are part of what it says (a chat's day, a page past its date)
+		facts := FactsOf(d.Body)
+		origin, expired := cutRunes(facts.Origin, maxOriginRecall), facts.ExpiredOn(run.today)
+		cost := sentTokens(body) + sentTokens(origin) + sentTokens(facts.Checked) + sentTokens(expired) + pageOverhead
+		if used+cost > run.budget-linesRoom {
+			run.opts.Trace.add("near", path, "stopped", "the passage costs %d tokens, %d left of the budget", cost, run.budget-linesRoom-used)
+			break
+		}
+		if d.Kind == KindEpisode && !run.anotherEpisode() {
+			run.opts.Trace.add("near", path, "skipped", "more diary days than the pack takes")
+			continue
+		}
+		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: body, Cut: cut, Near: true,
+			Origin: origin, Checked: facts.Checked, Expired: expired})
+		run.opts.Trace.add("near", path, "near", "its passage, page %d of %d", near+1, run.w.PassageMax)
+		shown[i] = true
+		used += cost
+		words += sentLen(body)
+		near++
+	}
 	return pages, shown, used, nil
+}
+
+// anotherEpisode takes one of the pack's places for diary days past the pages in full, while there are any: a subject is
+// named on many days, and they say little of it each. A question about the last days is about the diary, and has more.
+func (run *recallRun) anotherEpisode() bool {
+	most := run.w.EpisodesMax
+	if run.window != nil {
+		most = max(most, run.w.RecentEpisodes)
+	}
+	if run.episodes >= most {
+		return false
+	}
+	run.episodes++
+	return true
 }
 
 // relatedPages are the one-line pages that follow the ones in full, while they fit what is left of the budget: the
 // window's episodes first, then the ranking, at most RelatedMax of them and a few diary days.
-func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]bool, passagesOf func(string) ([]Passage, error), used int) ([]RecallRelated, int, error) {
+func (run *recallRun) relatedPages(order []int, shown map[int]bool, used int) ([]RecallRelated, int, error) {
 	w, g := run.w, run.g
 	related := []RecallRelated{}
-	episodes := 0
-	// a question about the last days is about the diary: the window's days are not held to the usual two
-	episodesMax := w.EpisodesMax
-	if run.window != nil {
-		episodesMax = max(w.EpisodesMax, w.RecentEpisodes)
-	}
 	for _, i := range append(append([]int(nil), run.inWindow...), order...) {
 		if len(related) >= w.RelatedMax {
 			run.opts.Trace.add("related", g.nodes[i], "stopped", "RelatedMax (%d) lines are listed already", w.RelatedMax)
@@ -2292,39 +2678,12 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 		if d == nil {
 			continue
 		}
-		if d.Kind == KindEpisode {
-			episodes++
-			if episodes > episodesMax {
-				run.opts.Trace.add("related", d.Path, "skipped", "more than %d diary days", episodesMax)
-				continue
-			}
+		if d.Kind == KindEpisode && !run.anotherEpisode() {
+			run.opts.Trace.add("related", d.Path, "skipped", "more diary days than the pack takes")
+			continue
 		}
-		// the page it came through; else what the search found it by; else its strongest neighbour, shown or not
-		var via *Via
-		if v := viaOf(g, i, shown, act); v != nil {
-			via = v
-		} else if run.seeds.has(i) {
-			found := "words"
-			if run.byMeaning[i] {
-				found = "meaning"
-			}
-			via = &Via{Found: found}
-		} else if v := viaOf(g, i, nil, act); v != nil {
-			via = v
-		} else {
-			via = &Via{Found: "words"}
-		}
-		passages, err := passagesOf(d.Path)
-		if err != nil {
-			return nil, 0, err
-		}
-		lede := LedeOf(d.Body)
-		// the first chunk is the page's opening, which the lede already is
-		if c, ok := run.cited[d.Path]; ok && c.Position > 0 {
-			lede = passageLede(c)
-		}
-		item := RecallRelated{Path: d.Path, Title: d.Title, Kind: d.Kind, Lede: lede, Via: *via, Passages: passages}
-		sent, err := wireTokens(item.wire())
+		item := RecallRelated{Path: d.Path, Title: d.Title, Kind: d.Kind}
+		sent, err := wireTokens(item)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -2361,13 +2720,168 @@ func isSuperseded(body string) bool {
 	return false
 }
 
-// passageLede is a cited passage as a related page shows it: its heading path, then its text on one line, cut.
-func passageLede(c search.Citation) string {
-	text := strings.Join(strings.Fields(cutPassage(c.Text, ledeTokens)), " ")
-	if c.Context != "" {
-		return c.Context + ": " + text
+// sentLen is the length of s as the connector sends it, inside a JSON string: a newline or a quote takes two characters.
+func sentLen(s string) int {
+	b, _ := json.Marshal(s) // a string always encodes
+	return len(b) - 2
+}
+
+// sentTokens is what s costs the budget as sent.
+func sentTokens(s string) int { return (sentLen(s) + 3) / 4 }
+
+// excerpt is a page's text as the pack shows it within max characters as sent, and whether it is a part of it: whole when
+// it fits, else its opening and, after a gap, the best passage the search found past the opening. The passage has a fifth
+// of the room: with more, as many answers were lost at the end of a shorter opening as were won.
+func excerpt(body string, best search.Citation, terms []string, forms map[string][]string, max int) (string, bool) {
+	if sentLen(body) <= max {
+		return body, false
 	}
-	return text
+	head := opening(body, max)
+	text, later := window(best.Text, terms, forms, max/5), false
+	if text != "" && !strings.Contains(oneLine(head), oneLine(text)) {
+		text = underHeading(best, text)
+	} else if text, later = laterLine(head, body[len(head):], terms, forms, max/5), true; text == "" {
+		return head, true
+	}
+	tail := "\n\n" + gap + "\n\n" + text
+	// text that is long as sent (marks, a line of code) would leave the page no opening: then the opening alone
+	if sentLen(tail) > max/2 {
+		return head, true
+	}
+	short := opening(body, max-sentLen(tail))
+	if later && len(coveredForms(head[len(short):], terms, forms)) > 0 {
+		return head, true // what would leave the opening may be the answer
+	}
+	return short + tail, true
+}
+
+// laterLine is the line past the opening that says as much of the question as any line of it, the last of those that say the
+// most, under its heading, or nothing: a page grows at its end, so what replaced a fact is often past the cut, and the old one shown alone reads
+// as the answer. One word in common says too little, unless it is all the question has.
+func laterLine(head, rest string, terms []string, forms map[string][]string, room int) string {
+	held := func(line string) int {
+		if strings.HasPrefix(line, "#") {
+			return 0
+		}
+		return len(coveredForms(line, terms, forms))
+	}
+	most := min(2, len(terms))
+	for line := range strings.SplitSeq(head, "\n") {
+		most = max(most, held(line))
+	}
+	if most == 0 {
+		return ""
+	}
+	// the opening may end inside a line: the rest of it is no line of its own
+	_, rest, _ = strings.Cut(rest, "\n")
+	// what the line is about is in its heading («Discarded»), which may be above the cut
+	heading, under, found := "", "", ""
+	for line := range strings.SplitSeq(head, "\n") {
+		if strings.HasPrefix(line, "##") {
+			heading = line
+		}
+	}
+	for line := range strings.SplitSeq(rest, "\n") {
+		if strings.HasPrefix(line, "##") {
+			heading = line
+		}
+		if n := held(line); n >= most {
+			found, under, most = line, heading, n
+		}
+	}
+	text := window(found, terms, forms, room)
+	if text == "" || under == "" {
+		return text
+	}
+	return cutRunes(under, headingChars) + "\n\n" + text
+}
+
+// opening is the start of a page within max characters as sent: whole lines and, when the next one is long enough to
+// leave over a quarter of the room empty, the start of that one.
+func opening(body string, max int) string {
+	end, left := 0, max
+	for end < len(body) {
+		line, _, more := strings.Cut(body[end:], "\n")
+		n := sentLen(line)
+		if n > left {
+			break
+		}
+		end += len(line)
+		if more {
+			end++
+			n += 2
+		}
+		left -= n
+	}
+	head := body[:end]
+	if end < len(body) && left > max/4 {
+		line, _, _ := strings.Cut(body[end:], "\n")
+		head += lineStart(line, left)
+	}
+	return strings.TrimRightFunc(head, unicode.IsSpace)
+}
+
+// lineStart is the start of a line within max characters as sent, cut at a word when there is one in its second half.
+func lineStart(line string, max int) string {
+	whole := line
+	for line != "" && sentLen(line) > max {
+		line = prefixUnits(line, utf16Len(line)*9/10)
+	}
+	if at := strings.LastIndex(line, " "); len(line) < len(whole) && at > len(line)/2 {
+		line = line[:at]
+	}
+	return line
+}
+
+// underHeading is a passage's text under the heading it sits under on its page, unless it opens with it.
+func underHeading(c search.Citation, text string) string {
+	if c.Heading == "" || strings.HasPrefix(text, "#") {
+		return text
+	}
+	return "## " + cutRunes(c.Heading, headingChars) + "\n\n" + text
+}
+
+// partEnd is where a passage may be cut: after a line, or after the end of a sentence.
+var partEnd = regexp.MustCompile(`\n+|[.!?;]["')\]*_]*\s+`)
+
+// window is the part of a passage, at most max characters, that holds most of the question's words: whole lines and
+// sentences, the first such part when several hold as many (so a passage only the meaning found opens at its start).
+func window(text string, terms []string, forms map[string][]string, max int) string {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) <= max {
+		return text
+	}
+	var parts []string
+	at := 0
+	for _, m := range partEnd.FindAllStringIndex(text, -1) {
+		parts = append(parts, text[at:m[1]])
+		at = m[1]
+	}
+	parts = append(parts, text[at:])
+	lens, says := make([]int, len(parts)), make([]map[string]bool, len(parts))
+	for i, p := range parts {
+		lens[i], says[i] = utf8.RuneCountInString(p), coveredForms(p, terms, forms)
+	}
+	from, to, bestHeld := 0, 0, -1
+	for i := range parts {
+		n, end, held := 0, i, map[string]bool{}
+		for ; end < len(parts) && n+lens[end] <= max; end++ {
+			n += lens[end]
+			maps.Copy(held, says[end])
+		}
+		if end == i { // one sentence longer than the room: it is cut below
+			end++
+			maps.Copy(held, says[i])
+		}
+		if len(held) > bestHeld {
+			from, to, bestHeld = i, end, len(held)
+		}
+	}
+	best := strings.TrimSpace(strings.Join(parts[from:to], ""))
+	if utf8.RuneCountInString(best) > max {
+		best = cutPassage(best, max/4)
+	}
+	return best
 }
 
 // cutTo is a body cut at a line so it fits max tokens, and whether it was. Lines, not paragraphs: a page's sections
@@ -2391,26 +2905,6 @@ func cutTo(body string, max int) (string, bool) {
 		out = prefixUnits(body, max*4)
 	}
 	return strings.TrimRightFunc(out, unicode.IsSpace), true
-}
-
-// viaOf is the page already in the pack (any page when shown is nil) that most likely brought i up, and the name of
-// the edge between them; nil when there is none.
-func viaOf(g *graph, i int, shown map[int]bool, r []float64) *Via {
-	var best *edge
-	bestScore := 0.0
-	for k := range g.adj[i] {
-		e := &g.adj[i][k]
-		if shown != nil && !shown[e.to] {
-			continue
-		}
-		if s := r[e.to] * e.w; best == nil || s > bestScore {
-			best, bestScore = e, s
-		}
-	}
-	if best == nil {
-		return nil
-	}
-	return &Via{From: g.nodes[best.to], Rel: best.rel, Meaning: best.meaning}
 }
 
 var errNoIndex = errors.New("recall: a query needs the search index")

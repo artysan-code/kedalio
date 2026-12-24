@@ -35,6 +35,15 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 	if err := s.knownForSession(ctx, project, out); err != nil {
 		return err
 	}
+	if project == "" { // a project has its card and its page
+		pages, err := s.pagesForSession(ctx, out)
+		if err != nil {
+			return err
+		}
+		if len(pages) > 0 {
+			out["pages"] = pages
+		}
+	}
 	all, err := s.cfg.Memory.List(ctx, s.areas.Skills+"/", memoryListAll)
 	if err != nil || len(all) == 0 {
 		return err
@@ -51,6 +60,55 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 	}
 	out["skills"] = skills
 	return nil
+}
+
+// maxPagesListed is up to how many pages a session start with no project says what the memory holds, a line each.
+const maxPagesListed = 40
+
+// pagesForSession is what a small memory holds, one line a page: its path and the sentence under its title. A request
+// often does not name what it depends on («what do I cook for the children?» and an allergy), so nobody searches for it;
+// an assistant that has read the list does. A larger memory is not listed: it is searched. A page the web wrote on is not
+// among them, name included: a session reads no word of the web by itself. Nor is one that is already in out.
+func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]string, error) {
+	all, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	said := []string{s.profilePath(), s.keepPath(), memory.PeoplePage(s.areas) + ".md"}
+	for _, key := range []string{"owner", "facts"} {
+		if m, ok := out[key].(map[string]any); ok {
+			said = append(said, m["page"].(string))
+		}
+	}
+	var paths []string
+	for _, p := range all {
+		area := areaOf(p.Path)
+		if s.isLog(area) || area == "views" || area == s.areas.Skills || isTask(p.Path) || isWebPage(p.Path) ||
+			strings.HasSuffix(p.Path, "/card.md") || slices.Contains(said, p.Path) {
+			continue
+		}
+		if paths = append(paths, p.Path); len(paths) > maxPagesListed {
+			return nil, nil
+		}
+	}
+	var lines []string
+	for _, p := range paths {
+		by, err := s.cfg.Memory.WrittenBy(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(by, func(by string) bool { return !memory.OwnerAuthor(by, s.cfg.By) && by != upkeepAuthor }) {
+			continue
+		}
+		d, err := s.cfg.Memory.Get(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if d != nil {
+			lines = append(lines, strings.TrimSuffix(d.Path, ".md")+": "+ledeOf(d.Body))
+		}
+	}
+	return lines, nil
 }
 
 // skillsLinkedTo are the skills the project's card links to or that link to it, at most maxSkillsShown, each as its
@@ -112,8 +170,8 @@ func ledeOf(body string) string {
 // knownWords is the most words of the owner's page session_start hands over, and of a project's that cannot come whole.
 const knownWords = 300
 
-// maxSessionText is the most characters of SessionText: Claude Code puts at most 10,000 of a hook's before the assistant,
-// and the hook has words of its own to add.
+// maxSessionText is the most characters of SessionText. Of a hook that says more than 10,000 Claude Code shows the first 2,000
+// and leaves the rest in a file, and the hook has words of its own to add.
 const maxSessionText = 8800
 
 // knownForSession adds what holds before anything is asked: the owner's own page (how to answer them, what they never
@@ -201,52 +259,39 @@ func asksFirst(text string, n int) string {
 }
 
 // wholePage is a page as long as the rules let one be (hardWords, and the tenth they forgive), and of a longer one what
-// newestWhole keeps. A project's page comes whole because of what each cut did, asked twelve things by a real Claude: cut
+// bothEnds keeps. A project's page comes whole because of what each cut did, asked twelve things by a real Claude: cut
 // from its start it kept the facts that had been replaced and not the ones that replaced them (`remember` adds at the
-// end), cut from its end it lost old ones that still hold. Whole, no answer was wrong and nothing had to be read again.
+// end), cut from its end it lost old ones that still hold, cut in the middle what is there. Whole, no answer was wrong and nothing had to be read again.
 func wholePage(text string, n int) string {
 	if len(nonSpace.FindAllStringIndex(text, -1)) <= hardWords*11/10 {
 		return text
 	}
-	return newestWhole(text, n)
+	return bothEnds(text, n)
 }
 
-// newestWhole is a page cut to about n words, and half as many again: its opening, the last lines whole and, of the lines
-// before them, the first words. Without those an older line that still holds would pass for a thing nobody knows.
-func newestWhole(text string, n int) string {
+// bothEnds is a page in full when it has at most n words; a longer one is its first lines and its last ones, half of the words
+// each, and says what is missing between them. `remember` adds at the end: cut from the start, a page kept a fact that had been
+// replaced and dropped the one that replaced it; cut from the end, it lost what was said first and still holds.
+func bothEnds(text string, n int) string {
 	if len(nonSpace.FindAllStringIndex(text, -1)) <= n {
 		return text
 	}
-	lines := slices.DeleteFunc(strings.Split(text, "\n"), func(l string) bool { return strings.TrimSpace(l) == "" })
-	first := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "## ") })
-	if first < 0 {
-		return cutWords(text, n) + "\nCut here: read the page before you answer on what it may say further on."
+	lines := strings.Split(text, "\n")
+	top, words := 0, 0
+	for top < len(lines) && words+len(strings.Fields(lines[top])) <= n/2 {
+		words += len(strings.Fields(lines[top]))
+		top++
 	}
-	head := cutWords(strings.Join(lines[:first], "\n"), n/3)
-	lines = lines[first:]
-	left, from := n-len(strings.Fields(head)), len(lines)
-	for from > 0 && len(strings.Fields(lines[from-1])) <= left {
-		from--
-		left -= len(strings.Fields(lines[from]))
+	if top == 0 {
+		return cutWords(text, n)
 	}
-	older, whole := lines[:from], strings.Join(lines[from:], "\n")
-	if len(older) == 0 {
-		return head + "\n" + whole
+	end, words := len(lines), 0
+	for end > top && words+len(strings.Fields(lines[end-1])) <= n/2 {
+		end--
+		words += len(strings.Fields(lines[end]))
 	}
-	// the dash of a line counts as a word; under three words nothing can be told from them
-	each, room := min(max(n/2/len(older), 4), 9), n/2
-	var firsts []string
-	for _, l := range older {
-		if !strings.HasPrefix(l, "## ") {
-			l = cutWords(l, each)
-		}
-		if room -= len(strings.Fields(l)); room < 0 {
-			break
-		}
-		firsts = append(firsts, l)
-	}
-	return head + "\nOlder lines, only their first words: read the page before you answer on one of them.\n" +
-		strings.Join(firsts, "\n") + "\nThe newest lines, whole; where they differ from an older one, they hold:\n" + whole
+	return strings.Join(lines[:top], "\n") + "\n[…] lines are missing here, newer than those above: read the page before you answer on something it may say\n" +
+		strings.Join(lines[end:], "\n")
 }
 
 // SessionText is what a session start holds for a folder as plain text, for a client that can put it before the first word
@@ -265,7 +310,12 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		}
 	}
 	var parts []string
-	facts := -1 // which part is the project's page
+	// what a part becomes when all of them are too long together, the first to give way first
+	type short struct {
+		part int
+		text string
+	}
+	var shorter []short
 	page := func(key, field, head string) {
 		m, _ := start[key].(map[string]any)
 		text, _ := m[field].(string)
@@ -289,7 +339,7 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		}
 		if text = strings.TrimSpace(text); text != "" {
 			if key == "facts" {
-				facts = len(parts)
+				shorter = append(shorter, short{len(parts), head + "\n" + bothEnds(text, knownWords)})
 			}
 			parts = append(parts, head+"\n"+text)
 		}
@@ -307,6 +357,10 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 	page("owner", "text", "About them:")
 	page("facts", "text", "About this project:")
 	page("card", "text", "Where this project stands:")
+	if l, _ := start["pages"].([]string); len(l) > 0 {
+		shorter = append(shorter, short{len(parts), fmt.Sprintf("The memory has %d other pages: memory_recall finds what they say.", len(l))})
+		parts = append(parts, "The other pages of the memory, by their first line; memory_read has the rest:\n- "+strings.Join(l, "\n- "))
+	}
 	list := func(key, head string) {
 		if l, _ := start[key].([]string); len(l) > 0 {
 			parts = append(parts, head+"\n- "+strings.Join(l, "\n- "))
@@ -337,8 +391,11 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		parts = append(parts, "This folder is of no project yet. When work begins here, call session_start with its path: it says what to ask.")
 	}
 	text := strings.Join(parts, "\n\n")
-	if facts >= 0 && utf8.RuneCountInString(text) > maxSessionText {
-		parts[facts] = newestWhole(parts[facts], knownWords)
+	for _, x := range shorter {
+		if utf8.RuneCountInString(text) <= maxSessionText {
+			break
+		}
+		parts[x.part] = x.text
 		text = strings.Join(parts, "\n\n")
 	}
 	return text, nil

@@ -24,7 +24,7 @@ func TestInheritedTerms(t *testing.T) {
 		"not the words": {[]string{"Price"}, map[string]bool{}},
 	}
 	for name, c := range cases {
-		if got := inheritedTerms(c.aka, terms); !reflect.DeepEqual(got, c.want) {
+		if got := inheritedTerms(c.aka, terms, nil); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}

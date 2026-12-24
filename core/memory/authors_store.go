@@ -139,6 +139,7 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 	}
 	res.Compared = len(all)
 	var lines []tagged
+	seen := map[string]origin{} // who wrote each line the page ever had, for a version that is put back
 	for i, st := range all {
 		fresh := origin{by: st.By, at: st.At, rev: st.Rev, path: st.Path}
 		if st.Op == OpDelete {
@@ -153,7 +154,14 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 			lines = advance(lines, "", fresh, true)
 			continue
 		}
-		lines = advance(lines, r.Body, fresh, st.gap || i == 0 && firstGap)
+		back := st.Op == OpRestore
+		lines = advance(lines, r.Body, fresh, st.gap || back || i == 0 && firstGap)
+		for j := range lines {
+			if from, ok := seen[lines[j].key]; ok && back && lines[j].from.unknown {
+				lines[j].from = from
+			}
+			seen[lines[j].key] = lines[j].from
+		}
 	}
 	for _, l := range lines {
 		la := LineAuthor{Text: l.text, By: l.from.by, At: l.from.at, Day: stampDay(l.from.at), Rev: l.from.rev, Unknown: l.from.unknown}
@@ -163,6 +171,30 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 		res.Lines = append(res.Lines, la)
 	}
 	return res, nil
+}
+
+// WrittenBy is every author the page ever had, at its path and at those it was moved from, however long ago: for a line
+// LineAuthors has no author for, whose it could be.
+func (s *Store) WrittenBy(ctx context.Context, path string) ([]string, error) {
+	p, err := CleanPath(path)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `with recursive was(path) as (select ? union select m.from_path from moves m join was on m.path = was.path)
+select distinct r.by from revisions r join was on r.path = was.path`, p)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var by string
+		if err := rows.Scan(&by); err != nil {
+			return nil, err
+		}
+		out = append(out, by)
+	}
+	return out, rows.Err()
 }
 
 // authorSegment is the last limit revisions of a path (only those before rev upTo when it is above 0), oldest first,

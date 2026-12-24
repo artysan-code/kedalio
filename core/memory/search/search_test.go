@@ -31,7 +31,7 @@ func TestMatchExpression(t *testing.T) {
 		"tabletop":              `"tabletop"*`,
 		"  ?! ":                 "",
 	} {
-		if got := matchExpression(in); got != want {
+		if got := matchExpression(in, nil); got != want {
 			t.Errorf("matchExpression(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -286,7 +286,7 @@ func TestSearchAPageWithMoreMatchingChunksThanTheWindowDoesNotHideTheNextPage(t 
 	}
 	ix.page(t, "long.md", "Long", strings.Join(sections, "\n\n"))
 	ix.page(t, "short.md", "Short", "one note about tyres and a few other words around it to rank lower than the long page")
-	ids, err := ix.byWords(context.Background(), "tyres", Options{})
+	ids, err := ix.byWords(context.Background(), "tyres", nil, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

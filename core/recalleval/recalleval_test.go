@@ -141,3 +141,30 @@ func TestKindNoneIsTotalledApart(t *testing.T) {
 		t.Error("a file without the kind reports totals for it")
 	}
 }
+
+func TestScoreSaysWhetherTheAnswerWasShown(t *testing.T) {
+	q := Question{Q: "q", Expect: []string{"people/alice.md"}, Answer: []string{"waters  the plants on Monday", "every Monday"}}
+	shown := func(text string) *bool {
+		return Score(q, ModeRecall, Answer{Pages: []string{"people/alice.md"}, Text: text}).Shown
+	}
+	if got := shown("Alice waters the\nplants on Monday, Bob does not."); got == nil || !*got {
+		t.Errorf("an answer broken over two lines: got %v, want shown", got)
+	}
+	if got := shown("Alice looks after the plants"); got == nil || *got {
+		t.Errorf("the page came back cut before the answer: got %v, want not shown", got)
+	}
+	if got := Score(Question{Q: "q", Expect: []string{}}, ModeRecall, Answer{Text: "x"}).Shown; got != nil {
+		t.Errorf("a question that gives no answer: got %v, want nil", *got)
+	}
+}
+
+func TestTotalsCountTheAnswersShown(t *testing.T) {
+	yes, no := true, false
+	got := TotalsOf([]Outcome{{Shown: &yes, Chars: 100}, {Shown: &no, Chars: 300}, {Shown: &yes}, {}, {Shown: &yes, Chars: 9, Err: "failed"}})
+	if got.Answers != 3 || math.Abs(got.Shown-2.0/3) > 1e-9 {
+		t.Errorf("got %d answers, %.3f shown, want 3 and 0.667", got.Answers, got.Shown)
+	}
+	if got.Chars != 100 {
+		t.Errorf("mean length %d, want 100 over the four that were asked", got.Chars)
+	}
+}

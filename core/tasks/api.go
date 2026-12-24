@@ -378,8 +378,10 @@ func SummaryOf(tasks []Task, today string) ListSummary {
 
 // ListAnswer is tasks_list's answer.
 type ListAnswer struct {
-	Count     int  `json:"count"`
-	Truncated bool `json:"truncated,omitempty"`
+	// FromWeb is, in a list with the notes, the words of its tasks somebody else than the owner wrote.
+	FromWeb   *FromWeb `json:"from_web,omitempty"`
+	Count     int      `json:"count"`
+	Truncated bool     `json:"truncated,omitempty"`
 	// Shown and Hint are set when the answer stopped at listBudget before the limit.
 	Shown   int          `json:"shown,omitempty"`
 	Hint    string       `json:"hint,omitempty"`
@@ -674,6 +676,8 @@ const partsShown = 10
 
 // GetAnswer is one task in full.
 type GetAnswer struct {
+	// FromWeb is the words of the task somebody else than the owner wrote, first so that it is read before them.
+	FromWeb     *FromWeb      `json:"from_web,omitempty"`
 	Task        Task          `json:"task"`
 	Relations   RelationLists `json:"relations,omitempty"`
 	Blocks      []string      `json:"blocks,omitempty"`
@@ -690,6 +694,12 @@ type GetAnswer struct {
 	// NotesCut says the notes are a piece of the whole (cut to the cap, from an offset or one section), and how to get
 	// the rest.
 	NotesCut *NotesCut `json:"notes_cut,omitempty"`
+}
+
+// FromWeb names words of a task that came from outside, and what that means for whoever reads them.
+type FromWeb struct {
+	Note  string   `json:"note"`
+	Words []string `json:"words"`
 }
 
 // NotesCut says which piece of the notes an answer carries.

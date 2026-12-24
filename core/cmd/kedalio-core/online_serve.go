@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -48,6 +49,7 @@ func (e *onlineEnv) serve(ctx context.Context, data string, ready chan<- struct{
 	if bad != nil {
 		return bad
 	}
+	keepOwnCopies(&o)
 	// the port first: a second server must not open the database to find out it is not needed
 	l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(set.Port)))
 	if err != nil {
@@ -126,6 +128,9 @@ func (e *onlineEnv) pack(ctx context.Context, data, file string) error {
 	}
 	// stderr: stdout may be the package itself
 	fmt.Fprintf(os.Stderr, "Packed the whole memory as it is now: %d rows in %d tables.\n", m.Total(), len(m.Rows))
+	if code := filepath.Join(data, "first-run.txt"); exists(code) {
+		fmt.Fprintf(os.Stderr, "The recovery code does not travel, and it is shown only once: copy it from %s somewhere safe before you delete this folder.\n", code)
+	}
 	if f != nil {
 		fmt.Fprintf(os.Stderr, "Whoever has %s can read all of it: delete it once it is unpacked.\n", file)
 	}

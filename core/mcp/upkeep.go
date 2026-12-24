@@ -39,9 +39,11 @@ const (
 	// the most items of a job one answer carries; hubs went from 5 to 15 when 70 were queued and 5 took 80 s of a
 	// run's 700; logs from 6 to 10 with 43 queued
 	conflictItems, inboxItems, duplicateItems, hubItems, logItems, weekItems = 10, 15, 15, 15, 10, 3
-	// hubWords is how long a page may grow before it is offered to be split. It is above the 400 words the health
-	// check calls long, so a child split off a hub (up to about 400) does not come back the next night.
-	hubWords = 500
+	// hubWords is how long a page may grow before it is offered to be split: near the 800 it may hold (hardWords), where
+	// the next note is refused. It was 500 until 2026-12-24, and length alone made four pages in ten of a real memory
+	// fragments of another, decisions apart from what they decide; put back together, the right page came first more
+	// often, and recall now shows the passage of a long page that answers.
+	hubWords = 700
 	runCap   = 1 << 30
 	// the most keys or pages one call names, and the longest of them
 	maxKeys, maxKeyLen = 50, 200

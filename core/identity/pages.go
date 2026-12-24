@@ -362,11 +362,14 @@ func commandHelp(lang, command string, container bool) string {
 }
 
 // pairCommand is the line that prints a code, as this installation is run.
-func pairCommand(container bool) string {
+func pairCommand(container bool) string { return Command(container, "pair") }
+
+// Command is a command of this program as the owner types it for this installation.
+func Command(container bool, name string) string {
 	if container {
-		return "docker compose exec core kedalio-core pair"
+		return "docker compose exec core kedalio-core " + name
 	}
-	return "kedalio-core pair"
+	return "kedalio-core " + name
 }
 
 // setupPage makes the first passkey, with a code from the server: opening /setup (a prefetch, a scanner) starts nothing.

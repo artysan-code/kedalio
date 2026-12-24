@@ -17,8 +17,11 @@ func TestAsOfTodayAnswersAsTheLiveMemoryDoes(t *testing.T) {
 	_, live, _ := evalRun(t, "-testdata", fictionalMemory, "-zone", "UTC", "-now", pin)
 	out, past, _ := evalRun(t, "-testdata", fictionalMemory, "-zone", "UTC", "-now", pin, "-as-of", day, "-timing")
 	for _, mode := range []string{"recall", "search"} {
-		if past.Totals[mode] != live.Totals[mode] || past.Totals[mode].Count != 59 || past.Totals[mode].Errors != 0 {
-			t.Errorf("%s: as of %s %+v, live %+v", mode, day, past.Totals[mode], live.Totals[mode])
+		// a past day's answer says so, and is that much longer
+		was, is := past.Totals[mode], live.Totals[mode]
+		was.Chars, is.Chars = 0, 0
+		if was != is || was.Count != 59 || was.Errors != 0 {
+			t.Errorf("%s: as of %s %+v, live %+v", mode, day, was, is)
 		}
 	}
 	if past.Timing == nil || past.Timing.PagesInSnapshot == 0 || past.Timing.ColdBuildMS <= 0 || past.Timing.Questions != 126 {

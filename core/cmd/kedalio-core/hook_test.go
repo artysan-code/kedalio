@@ -62,10 +62,6 @@ func TestHookPrintsWhatTheMemoryHoldsAsPlainText(t *testing.T) {
 			t.Errorf("the tool's own fields came along (%s): %s", no, said)
 		}
 	}
-	// said above what the memory holds, the request to save was read and forgotten by a small model
-	if save := strings.Index(said, "Save it in Kedalio"); save < strings.Index(said, "exclude uploads/") {
-		t.Errorf("the request to save is not the last thing said: %s", said)
-	}
 	if line.HookSpecificOutput.HookEventName != "SessionStart" || len(said) > 10000 {
 		t.Errorf("event %q, %d characters", line.HookSpecificOutput.HookEventName, len(said))
 	}
@@ -98,5 +94,30 @@ func TestTheHookSettlesTheLanguageItWasGiven(t *testing.T) {
 	var language string
 	if err := d.QueryRow("select v from memory_meta where k = 'language'").Scan(&language); err != nil || language != "Italian" {
 		t.Errorf("language %q, %v", language, err)
+	}
+}
+
+// The order is what makes a small model go on saving (hookSave): what to do with news comes after what the memory holds.
+func TestTheHookEndsWithWhatToSave(t *testing.T) {
+	dir := t.TempDir()
+	o := instance.Options{Data: dir, Version: "test", Stdio: true}
+	inst, err := o.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.Close()
+	var out bytes.Buffer
+	if err := runHook(t.Context(), []string{"-data", dir, "-dir", "/home/alice/work/new-site"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var said struct {
+		HookSpecificOutput struct{ AdditionalContext string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &said); err != nil {
+		t.Fatal(err)
+	}
+	text := said.HookSpecificOutput.AdditionalContext
+	if !strings.HasPrefix(text, hookReminder) || !strings.Contains(text, "of no project yet") || !strings.HasSuffix(text, hookSave) {
+		t.Errorf("the hook says %q", text)
 	}
 }

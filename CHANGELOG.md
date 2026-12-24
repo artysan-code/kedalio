@@ -16,9 +16,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- `tasks_get`, and `tasks_list` with notes, name the words of a task that were written from the web, and asks the assistant for your yes before it does what they say.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
+- While your memory is small, a conversation starts knowing what is in it, one line a page: «what do I cook for the children?» finds the allergy nobody named.
 - `session_start` brings your own page, the project's page whole and what is open, the work in progress first; only lines you wrote come by themselves.
 - `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
 - When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
@@ -27,6 +29,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### Improved
 
+- When you ask to delete something, the assistant now tells you that old versions keep it, and gives you the `kedalio-core forget` command that ends that.
+- Who wrote a line is still known after an old version of its page is put back, and after a page it links to moves.
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
 - Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
 - The check for secrets in old versions (`memory_list` `health`) takes one second instead of ten.
@@ -38,6 +42,12 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
 - A new project no longer makes the assistant ask you about its environments; they stay a setting for who wants them.
+- `memory_recall` finds a fact asked in another form of its words, also with no embedding model: "allergies" finds "allergic", in all six languages.
+- `memory_recall` shows the words that match the question, a short page whole and a longer one by its passage: the answer is there far more often, in the same length.
+- `memory_recall` shows, of a page it has to cut, also a later line that says as much of the question: what replaced a fact is often there.
+- `memory_recall` puts the live page of the project you name before its archived copy and the general know-how; what only an archive holds is still found.
+- `memory_recall` also shows a page that matches the question only in meaning, when no link ties it to a stronger one.
+- `memory_recall` says "nothing relevant" when the memory holds nothing about a question, also when a page's title shares a common word with it.
 
 ### Fixed
 
@@ -53,6 +63,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A search showed the start of the page it found and not the line that matched.
 - Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
 - A task closed from the web says so in the diary.
+- A page with an empty heading that ends in a space no longer stops the whole core.
+- A long text pasted as the question no longer keeps `memory_recall` busy for minutes.
+- The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
+- The nightly upkeep no longer splits a page just because it passed 500 words: it makes room only near the 800 a page may hold.
+- `memory_recall` no longer says "nothing relevant" about something it holds: with no embedding model this hid nearly half of the answers to long questions.
 
 ### Upgrading
 

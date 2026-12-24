@@ -52,6 +52,11 @@ rate or MRR: it passes when no page comes back as an answer (the pages in full a
 results for search; the nearest fallback is not an answer), and the totals count `passed` and `answered`. The questions
 that return pages are listed under `returned` in the JSON. A file with no kinds gives the same output as before.
 
+`answer` is optional: words copied from the pages, any one of which answers the question. The run then says, per question
+(`shown`) and in the totals, whether the text the client was handed holds them. A page that came back cut before its answer,
+or as a title, is a hit and is not shown: this is the number closest to what an assistant can say after one call. `chars` is
+the length of an answer as sent, so a change that shows more is weighed against what it costs.
+
 ## Running it
 
 ```sh
@@ -104,8 +109,8 @@ text kept, so a longer-lived memory will cost more: the cache builds a day once 
 
 `-trace` asks recall (not search) to say what it did with each page, and adds it to the JSON as `trace` on each recall
 question. An event is a stage (`search`, `name`, `prune:partial`, `prune:stranded`, `prune:floor`, `focus`, `lift`,
-`window`, `rank`, `full`, `related`), a page, what happened (`seed`, `dropped`, `added`, `changed`, `ranked`, `full`,
-`related`, `skipped`, `stopped`) and a detail: the seed weight a stage took away, the position and activation the ranking
+`window`, `rank`, `full`, `near`, `related`), a page, what happened (`seed`, `dropped`, `added`, `changed`, `ranked`, `full`,
+`near`, `related`, `skipped`, `stopped`) and a detail: the seed weight a stage took away, the position and activation the ranking
 gave, the budget a page did not fit, the line limit that closed the list. At most 400 events a question; the ranking
 lists its best 30. The summary adds, for each recall question whose best expected page is not first, what happened to that
 page and which pages came in full. The answers are the same with or without `-trace`; the connector never traces
@@ -138,6 +143,92 @@ name in the question holds the project first.
 
 With both kept (5 answers up, none down): fictional MRR 0.682 to 0.703, hand-written unchanged, real corrected 0.603 to 0.620; rank-1 on the real
 set did not move (47.4%): the pages ahead of the expected one are mostly the project's hub or its sibling pages.
+
+## Whether the answer is in the text (2026-12-24)
+
+Until now the questions said which page should come back. Asked whether the words that answer were in the text, the same
+recall did much worse: on a copy of a real memory the right page was in the answer 8 to 9 times in 10, its words 5 to 7. The
+pages past the first ones came as a title, and the budget was spent on text that was counted and never sent (each related
+page's opening and how it was reached): 3,800 characters of the 8,000 allowed.
+
+The questions: 84 with an answer and 30 without, written by agents that read the pages and never saw recall, each in a
+person's words and as the query an assistant would send. Half of them were put aside and asked when the code was final, then
+once more after a review found bugs in it (an excerpt that could loop, among others); no weight was chosen on them:
+
+| the half put aside, 42 with an answer, 15 without   | before        | after           |
+| --------------------------------------------------- | ------------- | --------------- |
+| the words that answer were in the text, person      | 45.2%         | 76.2% (+13, -0) |
+| the same, assistant's query                         | 54.8%         | 73.8% (+8, -0)  |
+| MRR, person / assistant                             | 0.663 / 0.681 | 0.694 / 0.701   |
+| «nothing relevant» about a subject it does not hold | 1 and 2 of 7  | 6 and 6 of 7    |
+| «nothing relevant» about something it holds         | 3 and 1 of 42 | 1 and 0 of 42   |
+| characters an answer                                | 3,339 / 3,540 | 3,606 / 3,446   |
+
+Two judges the weights were not chosen on (the floor's were, on the first). LongMemEval (S, cleaned, MIT; 500 questions, each
+with its own 48 chats, a chat a page, user turns only; 419 questions scored as its own script does): recall_any@5 94.7 to
+96.4, recall_all@5 85.9 to 89.3, the evidence itself in the text 86.9% to 91.9%, 4% shorter; a reader that sees only that
+text answered 58 of 84 questions instead of 53 (ten up, five down: not enough to call). And 60 real queries of assistants, where
+a judge that did not know which answer was which liked the new one 29 times, the old one 22, neither 9: not enough to call
+either. With `PageChars` 1500 and `NearChars` 1800, where more short pages come whole, it was 29 to 14. On 160 other real queries
+(2026-12-25) the same judge liked the final code 85 times and 1.14.0 40 (33 neither, 2 answers the same); and the final code with
+those two weights 67 times against 5 without them (53 neither, 35 the same), for 303 characters more in the middle answer.
+
+What moved it, each step on the working half:
+
+- One page in full, then three with their words (`PassageMax`): a short page whole, a longer one by the passage the search
+  found. With the steps below, the words shown go from 60.7% to 71.4% (both forms), 13 up and 4 down, in 3,540 characters instead
+  of 3,800. The larger pack (`PageChars` 1500, `NearChars` 1800) shows 73.8% in 3,810, and needs a higher cap in `core/mcp/size_test.go`.
+- The floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`). The floor before said «nothing
+  relevant» only when no page held 60% of the words, or one of them in its title: common words let everything through,
+  and a long question said in other words than the page's was refused. On LongMemEval it hid 46 answers of 470, now 4; with words
+  alone, as an installation with no model runs, 219 and now 17. It is a trade: asked of another question's chats, where
+  nothing answers, recall now says so 182 times in 500 instead of 332. A question about something the memory does hold,
+  asking for what no page says, still gets its pages: no signal of a search tells them apart, the reader has to.
+- Those three pages chosen half by the search's own order (`NearSearch`): a page only the meaning found, that no link joins
+  to a stronger one, was dropped. No answer lost, LongMemEval any@5 up 1.
+- The named project's live page over its archive and the know-how (`ProjectBoost`, `ArchiveShare`, `SameSubject`), on a copy
+  given 137 archived old versions and 14 pages of know-how: 4 answers up, none down. The archive gives way only to a live page
+  on its subject: when any live page of the project was enough, 20 answers that live only in an archive fell from the first
+  place 11 to 14 times to 1 to 3; now 10 to 13.
+
+Tried and taken out: a lower share for a project's history (a right answer lost the first place in both its forms: «why did we
+decide» is answered there); a longer list of function words (one answer lost in both its forms, words-only LongMemEval down); the
+passage chosen by nearness alone (six answers lost); a page's folders counted among its words (nothing moved); two or three
+passages inside the page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers down, five up).
+
+Pages cut in pieces by the nightly upkeep: with 214 of the 291 pieces put back into the 102 pages they came from and the same 84
+questions, the right page came first 61% of the times instead of 55%. With the recall of before, the pieces showed the answer
+more often (55% to 41%), because a long page was cut at its opening; with this one it is 73% to 71%, and the reason to cut a
+page is gone.
+
+A page too long to come whole is cut at its opening, and what replaced a fact is often at its end: on five invented pages of 40
+notes, asked with the queries a model wrote, 1.14.0 handed over the old fact alone 5 times. A line past the cut that says as much
+of the question as any line shown now comes too, when what leaves the opening for it says nothing of the question: the new fact is
+there 3 times in 5, and no real question loses its answer (without that condition one did).
+
+## Another form of a word (2026-12-24)
+
+With words alone, «Marta è allergica alle noci» was not found by «allergie», «allergia» or «noce», nor «allergic» by
+«allergies»: asked to propose a dessert, an assistant searched exactly so and proposed one with nuts. A word the memory does
+not hold as it is written is now looked for in the other forms it does hold (`core/memory/words`: the endings one root takes in
+turn, by language, with the length its root must have). A word the memory does hold is searched as before, so a question made of
+such words gets the answer it got. Nothing changes in the database: the forms are read from the index's own words.
+
+The data is invented, written by agents that did not see the rules: for each of the six languages 130 pairs of words, 30 facts
+and 80 questions that reach their fact only by another form, or are about none. Half was put aside.
+
+| words only, the half put aside                   | before 2026-12-24 | after the floor | with the forms |
+| ------------------------------------------------ | ----------------- | --------------- | -------------- |
+| the fact is found (180 questions, 30 a language) | 7                 | 26              | 135            |
+| nothing said of what is not there (60 questions) | 60                | 58              | 57             |
+
+By language: Italian 27 of 30, Portuguese 25, Spanish 22, English 21, German and French 20 (compounds, as in «Pilzgericht», and
+other derived words are not joined). Of the pairs, 200 of 240 forms of one word are joined and 13 of 150 look-alikes
+(«porto» and «porta» are not, «mobile» and «mobilità» are). Synonyms («intolleranze») still need a model.
+
+On the real memory's 84 questions, each in two forms, one answer is lost (its page went from the passages to the titles: the person's line above is 73.8% with the forms) and with words alone two are, one is won; on the made-up memory search moves three answers up and none down, recall one more page is found. Tried and
+taken out: every word widened (14 of 84 answers lost or lowered), the forms as a list of their own beside the words (131 found
+of the working half instead of 150), the forms weighed less than the word in the floor, the most common forms left out.
 
 ## The fictional memory, and the weights
 

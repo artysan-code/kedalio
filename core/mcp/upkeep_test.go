@@ -130,7 +130,7 @@ func TestUpkeepHubsAreLongPagesLongestFirst(t *testing.T) {
 	long := func(n int) string {
 		return "# Hub\n\nA hub page.\n\n## One\n\n" + strings.Repeat("word ", n) + "\n\n## Two\n\nmore\n"
 	}
-	for path, n := range map[string]int{"notes/short.md": 50, "notes/mid.md": 550, "notes/edge.md": 450, "notes/big.md": 700} {
+	for path, n := range map[string]int{"notes/short.md": 50, "notes/mid.md": 720, "notes/edge.md": 650, "notes/big.md": 780} {
 		if _, err := r.store.Write(ctx, path, long(n), "owner"); err != nil {
 			t.Fatal(err)
 		}
@@ -844,7 +844,7 @@ func TestUpkeepWorklistTurnsToAnotherJobAfterARun(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
 	mustCall(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
-	if _, err := r.store.Write(ctx, "notes/big.md", "# Hub\n\nA hub page.\n\n## One\n\n"+strings.Repeat("word ", 600)+"\n\n## Two\n\nmore\n", "owner"); err != nil {
+	if _, err := r.store.Write(ctx, "notes/big.md", "# Hub\n\nA hub page.\n\n## One\n\n"+strings.Repeat("word ", 720)+"\n\n## Two\n\nmore\n", "owner"); err != nil {
 		t.Fatal(err)
 	}
 	if w := mustCall(t, s, "memory_upkeep", map[string]any{"op": "worklist"}); w["next"] != "inbox" {
@@ -890,7 +890,7 @@ func TestUpkeepRunsAnswersTheLastRunsWithTheirReports(t *testing.T) {
 func TestUpkeepHubsAnswerAtMostHubItems(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
-	body := "# Hub\n\nA hub page.\n\n## One\n\n" + strings.Repeat("word ", 550) + "\n\n## Two\n\nmore\n"
+	body := "# Hub\n\nA hub page.\n\n## One\n\n" + strings.Repeat("word ", 720) + "\n\n## Two\n\nmore\n"
 	for i := 0; i < hubItems+2; i++ {
 		if _, err := r.store.Write(ctx, "notes/hub-"+string(rune('a'+i))+".md", body, "owner"); err != nil {
 			t.Fatal(err)
@@ -910,7 +910,7 @@ func TestUpkeepHubsAnswerAtMostHubItems(t *testing.T) {
 func TestUpkeepHubsDoNotOfferChildrenOrPagesWithoutSections(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
-	words := strings.Repeat("word ", 600)
+	words := strings.Repeat("word ", 720)
 	pages := map[string]struct{ body, by string }{
 		"notes/hub.md":      {"# Hub\n\nA hub.\n\n## One\n\n" + words + "\n\n## Two\n\nmore\n", "owner"},
 		"notes/one-section": {"# Flat\n\nA page.\n\n## Only\n\n" + words + "\n", "owner"},

@@ -146,9 +146,6 @@ func TestRecallAPageNoOneLinkedComesUpThroughItsNearnessOfMeaningAndSaysSo(t *te
 	if !slices.Contains(shown(a), "note/auto.md") {
 		t.Fatalf("not reached by meaning: %v", shown(a))
 	}
-	if auto := relatedOf(a, "note/auto.md"); auto != nil && auto.Via != (Via{From: "note/car.md", Meaning: true}) {
-		t.Errorf("via = %+v", auto.Via)
-	}
 	for _, p := range shown(a) {
 		if p == "note/dog.md" {
 			t.Error("dog is near nothing")

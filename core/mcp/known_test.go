@@ -63,46 +63,7 @@ func TestSessionStartKeepsWhatALongPageAsksFor(t *testing.T) {
 	}
 }
 
-// `remember` adds at the end: cut from its start, a long project page kept the fact that had been replaced and dropped the
-// one that replaced it; cut from its end, it lost the old ones that still hold
-func TestSessionStartBringsALongProjectPageWhole(t *testing.T) {
-	r := newOpsRig(t)
-	s := r.session(t)
-	page := "# Tern-shop\n\nThe shop of a client.\n\n## Notes\n\n- The site is released on Wednesday mornings. (2026-01-02)\n" +
-		"- Parcels go out with the courier Merel. (2026-01-03)\n"
-	for i := range 40 {
-		page += fmt.Sprintf("- In round %d of the tests the menu opened twice on small phones and was mended. (2026-02-03)\n", i)
-	}
-	page += "- The site is now released on Friday afternoons. (2026-11-05)\n"
-	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/tern-shop.md", "base_rev": 0, "body": page}); w["written"] == nil {
-		t.Fatalf("the page was not written: %v", w)
-	}
-	out := mustCall(t, s, "session_start", map[string]any{"dir": "/home/alice/work/tern-shop"})
-	if text := fmt.Sprint(out["facts"].(map[string]any)["text"]); text != strings.TrimSpace(page) {
-		t.Errorf("not the whole page: %s", text)
-	}
-}
-
-// a page from before the rules, or a start that would not fit before the first word: the new lines whole, and of the old
-// ones enough to know that the page has them
-func TestAPageTooLongKeepsItsNewLinesAndTheStartOfTheOld(t *testing.T) {
-	page := "# Shop\n\nThe shop of a client.\n\n## Shipping\n\n- Parcels go out with the courier Merel, before noon. (2026-01-03)\n"
-	for i := range 70 {
-		page += fmt.Sprintf("- In round %d of the tests the menu opened twice on small phones and was mended. (2026-02-03)\n", i)
-	}
-	page += "\n## Later\n\n- The site is now released on Friday afternoons. (2026-11-05)\n"
-	text := wholePage(page, knownWords)
-	for _, want := range []string{"The shop of a client.", "released on Friday afternoons. (2026-11-05)", "- Parcels go out", "read the page"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("%q is missing: %s", want, text)
-		}
-	}
-	if n := len(strings.Fields(text)); n > knownWords*3/2+40 {
-		t.Errorf("%d words", n)
-	}
-}
-
-// Claude Code drops what a hook says over 10,000 characters: a page of long words must not push out the open tasks
+// Claude Code shows the start alone of a hook that says more than 10,000 characters: a page of long words must not push out the open tasks
 func TestTheTextOfASessionStartFitsBeforeTheFirstWord(t *testing.T) {
 	r := newOpsRig(t)
 	s := r.session(t)
@@ -120,21 +81,30 @@ func TestTheTextOfASessionStartFitsBeforeTheFirstWord(t *testing.T) {
 	if err != nil || utf8.RuneCountInString(text) > maxSessionText {
 		t.Fatalf("%v, %d characters", err, utf8.RuneCountInString(text))
 	}
-	for _, want := range []string{"Friday afternoons", "- Parcels", "Mend the menu"} {
+	for _, want := range []string{"- Parcels", "lines are missing here", "Friday afternoons", "Mend the menu"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%q is missing: %s", want, text)
 		}
 	}
 }
 
-// a page of prose has no lines to choose from: its start, and the word that it goes on
-func TestALongPageOfProseSaysThatItIsCut(t *testing.T) {
-	text := newestWhole("# Shop\n\n"+strings.Repeat("word ", 400), 300)
-	if !strings.Contains(text, "read the page") || len(strings.Fields(text)) > 330 {
-		t.Errorf("%s", text)
+// a small memory is listed one line a page, and forty long lines are more than a hook may say
+func TestTheListOfPagesGivesWayWhenItDoesNotFit(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	owner := "# About me\n\nAlice, who keeps a shop.\n\n" + strings.Repeat("- Never a telephone conversation before breakfast, whatever happens. (2026-02-03)\n", 26)
+	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/about-me.md", "base_rev": 0, "body": owner}); w["written"] == nil {
+		t.Fatalf("the page was not written: %v", w)
 	}
-	if short := "# Shop\n\n- One line."; newestWhole(short, 300) != short {
-		t.Error("a short page comes as it is")
+	for i := range maxPagesListed {
+		body := fmt.Sprintf("# Subject %d-%s\n\n%s.\n", i, strings.Repeat(string(rune('a'+i%26)), 9), strings.TrimSpace(strings.Repeat(fmt.Sprintf("Sentence%d about it ", i), 16)))
+		if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": fmt.Sprintf("notes/subject-%d.md", i), "base_rev": 0, "body": body, "distinct": true}); w["written"] == nil {
+			t.Fatalf("the page was not written: %v", w)
+		}
+	}
+	text, err := r.srv.SessionText(ctx, "/home/alice/desk")
+	if err != nil || utf8.RuneCountInString(text) > maxSessionText || !strings.Contains(text, "40 other pages") {
+		t.Errorf("%v, %d characters: %s", err, utf8.RuneCountInString(text), text)
 	}
 }
 

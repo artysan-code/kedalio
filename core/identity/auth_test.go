@@ -72,12 +72,13 @@ func TestARemoteClientIsOneWithAnyRedirectOffThisMachine(t *testing.T) {
 	for _, q := range []string{
 		"insert into oauth_clients (id, name, redirects, created) values ('cloud', 'Claude', '[\"" + claude + "\"]', '" + now + "')",
 		"insert into oauth_clients (id, name, redirects, created) values ('cli', 'Claude Code', '[\"" + local + "\"]', '" + now + "')",
+		"insert into oauth_clients (id, name, redirects, created) values ('hers', '" + namedFor("Claude Code", "Marta") + "', '[\"" + local + "\"]', '" + now + "')",
 	} {
 		if _, err := i.Auth.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for tok, client := range map[string]string{"t-cloud": "cloud", "t-cli": "cli"} {
+	for tok, client := range map[string]string{"t-cloud": "cloud", "t-cli": "cli", "t-hers": "hers"} {
 		if _, err := i.Auth.db.ExecContext(ctx, "insert into tokens (hash, kind, client, family, expires, created) values (?, 'access', ?, 'f', ?, ?)",
 			hash(tok), client, time.Now().Add(time.Hour).UnixMilli(), now); err != nil {
 			t.Fatal(err)
@@ -88,6 +89,9 @@ func TestARemoteClientIsOneWithAnyRedirectOffThisMachine(t *testing.T) {
 	}
 	if name, remote := i.Auth.ClientOf(ctx, "t-cli"); name != "Claude Code" || remote {
 		t.Errorf("the loopback client: %q, remote %v", name, remote)
+	}
+	if name, remote := i.Auth.ClientOf(ctx, "t-hers"); name != "Claude Code · Marta" || !remote {
+		t.Errorf("another person's app on their own computer passes for the owner's: %q, remote %v", name, remote)
 	}
 	if name, _ := i.Auth.ClientOf(ctx, "t-none"); name != "" {
 		t.Errorf("an unknown token: %q", name)

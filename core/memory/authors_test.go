@@ -238,7 +238,7 @@ func TestLineAuthorsDeletedAndRestored(t *testing.T) {
 	if _, err := r.Restore(ctx, "a/p.md", 1, "bot"); err != nil {
 		t.Fatal(err)
 	}
-	wantShow(t, r.authors("a/p.md"), "one|bot|2026-01-03|3")
+	wantShow(t, r.authors("a/p.md"), "one|owner|2026-01-01|1") // put back, not written
 }
 
 func TestLineAuthorsUpkeepSplit(t *testing.T) {

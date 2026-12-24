@@ -23,7 +23,10 @@ const MaxTitle = 80
 // jsLen is a string's length in UTF-16 units, how the limits below were counted.
 func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
 
-func oneLine(s string, max int) bool { return !strings.Contains(s, "\n") && jsLen(s) <= max }
+// oneLine is a text of at most max characters with no line break in it, the ones of other alphabets included.
+func oneLine(s string, max int) bool {
+	return !strings.ContainsAny(s, "\n\r\v\f\u0085\u2028\u2029") && jsLen(s) <= max
+}
 
 // words keeps each word once, in order, empty ones out, spaces collapsed.
 func words(xs []string, lower bool) []string {
@@ -51,7 +54,7 @@ func relationInputs(in Input) bool {
 func ApplyInput(base Task, in Input, now time.Time, me string) (Task, error) {
 	t := base
 	if in.Title != "" {
-		title := strings.TrimSpace(spacesRe.ReplaceAllString(in.Title, " "))
+		title := strings.Join(strings.Fields(in.Title), " ") // Fields knows every line break there is, a pattern's \s only the plain ones
 		if title == "" {
 			return t, refusef("a task needs a title")
 		}

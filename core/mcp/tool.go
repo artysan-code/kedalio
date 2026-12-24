@@ -445,6 +445,11 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 				return s.refused(no), nil
 			}
 		}
+		if s.policyOf(ctx) == upkeepPolicy {
+			if no := s.webKeptFrom(ctx, raw); no != nil {
+				return s.refused(no), nil
+			}
+		}
 		out, err := t.run(ctx, raw)
 		if err != nil {
 			var ce *callError

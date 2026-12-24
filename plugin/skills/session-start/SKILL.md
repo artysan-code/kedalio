@@ -28,7 +28,8 @@ before you, and for a quick question unrelated to a folder, unless the memory's 
 4. Report in at most five lines: when the project was last worked on, what is next, the tasks due, overdue or in progress
    (`open`: when the user says one of them is done, close it by its id). Nothing else; no tool output pasted. An `upkeep_changed` field says how many pages the nightly upkeep changed and names a few: say it in one line, and read those pages if something looks off. A `due_pages` field counts the project's pages past their `until` (last 30 days) and those to check: say it in one line and offer `memory_list` `what` `due` for the project's folder; the user decides, nothing is deleted.
 5. What the memory learned comes with the answer, each part only when it exists. `owner` is the user's own page and `facts` the
-   project's: what they say of how to work holds for this request too, even when it does not ask. `keep` is the owner's rules on what not to
+   project's: what they say of how to work holds for this request too, even when it does not ask. `pages`, while the memory is
+   small, is what else it holds, a line each: read with `memory_read` the ones the request may touch without naming them. `keep` is the owner's rules on what not to
    keep (`rules`, in their words, and `blocked`, the exact words the server refuses): before you save anything, judge by
    the meaning whether it falls under a rule, since the server compares only the listed words; if it does, do not save it
    and tell the owner in one line what you left out. `profile` is how the owner speaks and likes to work: let it set your
@@ -38,7 +39,7 @@ before you, and for a quick question unrelated to a folder, unless the memory's 
    project (path, title, one line): read one with `memory_read` when the work touches its subject, and find the others with
    `memory_recall`.
 6. A person who has just installed Kedalio, or asks to set it up, gets the `first-run` skill. If the answer is empty in every
-   part (no `owner`, `facts` or card, nothing `open` or due, an empty inbox) the memory is probably new: offer that walk in one line, and do it only on their yes.
+   part (no `owner`, `facts`, `pages` or card, nothing `open` or due, an empty inbox) the memory is probably new: offer that walk in one line, and do it only on their yes.
 7. Continue with what the user asked. A task or decision the user states later is saved at once (`tasks_save`,
    `memory_write`), not left to the end.
 

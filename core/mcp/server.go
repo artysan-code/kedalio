@@ -97,6 +97,9 @@ type Config struct {
 	// Ops are the stores of the session tools (ops.go); nil: those tools are not offered.
 	Ops *Ops
 
+	// Forget is the command that takes a text out of the memory for good, for the owner to run; "" when not known.
+	Forget string
+
 	// By is the author kept on every revision and task log; «owner» when empty.
 	By string
 	// Owner names whose memory it is in the instructions, Language is what the model answers in.

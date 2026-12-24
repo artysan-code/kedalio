@@ -765,7 +765,7 @@ func TestAnotherPersonsAppWritesAsTheirs(t *testing.T) {
 			}
 		}
 	}
-	for by, want := range map[string]string{"oauth:Claude [cloud]": "", "oauth:Claude · Marta [cloud]": "Marta", "oauth:Claude · Marta": "", "token:Claude · Marta [cloud]": "", "oauth:Claude Code (kedalio) [cloud]": "", "owner": ""} {
+	for by, want := range map[string]string{"oauth:Claude [cloud]": "", "oauth:Claude · Marta [cloud]": "Marta", "oauth:Claude · Marta": "", "oauth:Claude · Marta [inbox]": "Marta", "token:Claude · Marta [cloud]": "", "oauth:Claude Code (kedalio) [cloud]": "", "owner": ""} {
 		if got := personOf(by); got != want {
 			t.Errorf("personOf(%q) = %q, want %q", by, got, want)
 		}

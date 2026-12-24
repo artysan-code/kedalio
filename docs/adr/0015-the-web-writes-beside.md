@@ -25,16 +25,17 @@ place where it writes for real.
    particular goes to `web/notes.web`. Every chat finds them, and they never fill up: a page is as long as a recall shows
    whole, then another begins.
 2. **There it corrects and takes back.** `edit`, `write` and `restore` work on those pages. Nothing is deleted for good:
-   every version stays. A line a client at home wrote on one of them, or one too old to know whose it is, cannot be taken
-   out.
+   every version stays. `restore` goes back no further than the last change or removal made at home. A line a client at
+   home wrote on one of them, or one too old to know whose it is, cannot be taken out.
 3. **The owner can open a person's pages.** While `people` is on, the page who-is-speaking may carry
-   `web: [people/bob]` in its front matter: `people/bob` and what is under `people/bob/` are then written from the web as
-   from home, but for deleting and moving. Only folders of the people area open, and only a client at home can write that
-   line.
+   `web: [people/bob]` in its front matter: the pages there already, `people/bob` and what is under `people/bob/`, then
+   take the web's words, and new pages may be made among them. A new page or title there may not be a name of something of
+   the owner's (a fact then goes beside). The web changes no front matter, is held to the content rules of its own pages,
+   and does not delete or move. Only folders of the people area open, and only a client at home can write that line.
 4. **Everything from the web says so.** On its own pages by the path, the title and the front matter, which the web cannot
    change, and by the author of each version; `remember` also marks its line («from the web», the day). In a recall the
    page carries `by` and `origin`, and at home a note on what such a page is worth. On a page the owner opened, by the
-   author of the version and of each line (`memory_read` with `authors`).
+   author of the version and of each line (`memory_read` with `authors`), and at home by a note in a recall that shows it.
 5. **200 changes a day** for each client name, as for the upkeep.
 
 A client the owner narrows to `inbox` still leaves notes only, so the old behaviour is one tap away at `/access`. A named
@@ -42,15 +43,15 @@ token with policy `cloud` is a program with nobody talking, and still leaves not
 
 ## What a hostile page could still use, and what closes it
 
-| The way in                                                                                 | What closes it                                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Changing or deleting a page of the owner, a card, a task's page, the profile, the settings | the path is judged under every reading the write could take; only the web's pages and the opened ones pass                                                                             |
-| A task made and closed from the web, whose title goes in the diary                         | the line says it is from the web, links to nothing but the task, and is not counted in with what was closed at home                                                                    |
-| Text a session reads by itself at its start                                                | those pages are in `me/`, `skills/` and the cards; none of the web's is there                                                                                                          |
-| Taking a name, so that a link or a fact told at home lands on its page                     | names go by file name, and `bob.web` is nobody's; facts told at home never look among the web's pages; a new page on an opened folder is refused a name that already answers elsewhere |
-| The nightly upkeep copying its text into a good page                                       | the web's pages are of kind `source`, which the jobs neither merge nor split; the upkeep recalls none, and is refused any call that names one                                          |
-| Links that lift it in a recall, a false title, other names, hidden text                    | refused, on the text as it will be stored; the server writes the title and the one link                                                                                                |
-| A flood                                                                                    | the daily cap; one folder to sweep                                                                                                                                                     |
+| The way in                                                                                 | What closes it                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Changing or deleting a page of the owner, a card, a task's page, the profile, the settings | the path is judged under every reading the write could take; only the web's pages and the opened ones pass                                                                                   |
+| A task made and closed from the web, whose title goes in the diary                         | the line says it is from the web, links to nothing but the task, and is not counted in with what was closed at home                                                                          |
+| Text a session reads by itself at its start                                                | those pages are in `me/`, `skills/` and the cards; none of the web's is there                                                                                                                |
+| Taking a name, so that a link or a fact told at home lands on its page                     | names go by file name, and `bob.web` is nobody's; facts told at home never look among the web's pages; on an opened folder a new page or title is refused a name of something of the owner's |
+| The nightly upkeep copying its text into a good page                                       | the web's pages are of kind `source`, which the jobs neither merge nor split; the upkeep recalls none, and is refused any call that names one, by whatever name it resolves                  |
+| Links that lift it in a recall, a false title, other names, hidden text                    | refused, on the text as it will be stored; the server writes the title and the one link                                                                                                      |
+| A flood                                                                                    | the daily cap; one folder to sweep                                                                                                                                                           |
 
 What is left:
 
@@ -65,7 +66,6 @@ What is left:
   `conflicts` job can offer two lines of one of them. The upkeep can write neither back there, but could carry a sentence
   elsewhere. A tested patch closes the three; until it is in, the upkeep should not run beside a web chat that writes.
 - `kedalio-core export` leaves out pages of kind `source`, these included; the same patch puts them back in.
-- On an opened folder a page made from the web may later share its name with one the owner makes deeper in the tree.
 
 ## Not chosen
 

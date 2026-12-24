@@ -260,7 +260,16 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 	if err != nil {
 		return err
 	}
-	cur, err := s.getPage(ctx, a.Path)
+	// the page the op will change: a write goes by the slug, a restore by the path as written
+	var cur *memory.Doc
+	switch a.Op {
+	case "write":
+		cur, err = s.cfg.Memory.Get(ctx, read)
+	case "restore":
+		cur, err = s.cfg.Memory.Get(ctx, written)
+	default:
+		cur, err = s.getPage(ctx, a.Path)
+	}
 	if err != nil {
 		return closed
 	}
@@ -289,6 +298,9 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 		}
 		next = strings.Replace(cur.Body, a.Find, a.Replace, 1)
 	case "restore":
+		if err := s.webRestorable(ctx, written, a.Rev); err != nil {
+			return err
+		}
 		old, err := s.cfg.Memory.Revision(ctx, written, a.Rev)
 		if err != nil || old == nil {
 			return err
@@ -369,6 +381,24 @@ func (s *Server) ownersName(ctx context.Context, title string, rooms []string) (
 	return false, nil
 }
 
+// cloudAuthor is whether a version or a line is a cloud client's, by the mark the server puts on its author.
+func cloudAuthor(by string) bool { return strings.HasSuffix(by, " [cloud]") }
+
+// webRestorable refuses a version older than the last change or removal made at home: what the owner took out stays out.
+func (s *Server) webRestorable(ctx context.Context, path string, rev int) error {
+	history, err := s.cfg.Memory.History(ctx, path)
+	if err != nil {
+		return err
+	}
+	for _, v := range history {
+		if v.Rev > rev && !cloudAuthor(v.By) {
+			return refusal("rev", "the page was changed or removed at home after that version",
+				"leave what was done at home; say what to add with op remember or edit")
+		}
+	}
+	return nil
+}
+
 // webKeeps is what a page the web changes keeps: its front matter, no link out of the web's pages, no hidden text; and,
 // on the web's own pages, the title the server gave and every line a client at home wrote.
 func (s *Server) webKeeps(ctx context.Context, cur *memory.Doc, next string, own bool, rooms []string) error {
@@ -420,7 +450,7 @@ func frontKept(was, next string, own bool) bool {
 	if !has {
 		return !own && onlyKind(old)
 	}
-	return had && strings.TrimSpace(now) == strings.TrimSpace(old) || !had && !own && onlyKind(now)
+	return had && strings.TrimSpace(now) == strings.TrimSpace(old)
 }
 
 func onlyKind(front string) bool {
@@ -588,6 +618,14 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 	if cur != nil {
 		next, how, rev = addNote(cur.Body, line, "## "+s.lang().NotesHead), "about", cur.Rev
 	}
+	// a line put here is held to what a write is; one that would not pass goes beside
+	if err := s.webKeeps(ctx, cur, next, false, rooms); err != nil {
+		var refused *callError
+		if errors.As(err, &refused) {
+			return nil, nil
+		}
+		return nil, err
+	}
 	v, err := s.check(ctx, path, next, bodyOf(cur), cur == nil, true)
 	if err != nil || len(v.errors) > 0 {
 		return nil, err
@@ -603,10 +641,11 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 // the client «Claude · Marta» (identity.namedFor). "" for the owner's own. It gives no right: an app that took such a
 // name would only put its own words on that person's page of the web.
 func personOf(by string) string {
-	name, cloud := strings.CutSuffix(by, " [cloud]")
-	if !cloud || !strings.HasPrefix(name, "oauth:") {
+	i := strings.LastIndex(by, " [") // the mark: [cloud], or the scope it was narrowed to
+	if i < 0 || !strings.HasPrefix(by, "oauth:") || !strings.HasSuffix(by, "]") {
 		return ""
 	}
+	name := by[:i]
 	_, person, _ := strings.Cut(name, " · ")
 	return strings.TrimSpace(person)
 }
@@ -646,16 +685,30 @@ func capital(t string) string {
 func path1(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
 // webKeptFrom refuses the upkeep any call that names a page of the web, to read it, write it or throw it away: it is a
-// model nobody watches, and what a stranger's page got written there must not pass through it into the owner's.
-func webKeptFrom(raw []byte) []issue {
+// model nobody watches, and what a stranger's page got written there must not pass through it into the owner's. A name is
+// judged as spelled and as the page it resolves to.
+func (s *Server) webKeptFrom(ctx context.Context, raw []byte) []issue {
 	var a struct{ Path, From, To, About, Folder string }
 	if json.Unmarshal(raw, &a) != nil {
 		return nil // the executor's to refuse
 	}
-	for _, p := range []string{a.Path, a.From, a.To, a.About, a.Folder + "/x" + webSuffix} {
-		if isWebPage(p) || isWebPage(slugPath(p)) {
-			return []issue{{"path", "the web's own pages are not for the upkeep", "leave them to the owner; they are not part of a nightly job"}}
+	names := []string{a.Folder + "/x" + webSuffix}
+	resolve, err := s.cfg.Memory.Resolver(ctx)
+	if err != nil {
+		return []issue{{"(call)", "the pages could not be read", "try again"}}
+	}
+	for _, p := range []string{a.Path, a.From, a.To, a.About} {
+		if p == "" {
+			continue
 		}
+		names = append(names, p, slugPath(p), resolve(strings.TrimSuffix(slugPath(p), ".md")))
+		// a name that is no path is the executor's to refuse
+		if d, err := s.find(ctx, p); err == nil && d != nil {
+			names = append(names, d.Path)
+		}
+	}
+	if slices.ContainsFunc(names, func(p string) bool { return isWebPage(p) || isWebPage(slugPath(p)) }) {
+		return []issue{{"path", "the web's own pages are not for the upkeep", "leave them to the owner; they are not part of a nightly job"}}
 	}
 	return nil
 }

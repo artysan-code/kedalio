@@ -19,7 +19,8 @@ const (
 // Duplicate is a pair of pages that may be one page twice.
 type Duplicate struct {
 	// Key is the two paths, sorted, joined by `|`: what upkeep remembers when the pair is rejected.
-	Key  string
+	Key string
+	// A is the page more others link to, the one to keep (the first path when as many do), B the other.
 	A, B string
 	// Reason says which rule found it: "same text" or "near meaning, alike names".
 	Reason string
@@ -34,9 +35,10 @@ type dupPage struct {
 }
 
 // DuplicateCandidates lists the likely duplicate pairs, the surest first (then by key), leaving out the keys in skip
-// and stopping at limit (all when limit <= 0). Tasks, episodes, sources and the pages of the diary, the inbox and the
-// projects' archive (the areas a) are not compared: a day or an inbox entry is a record, not a subject, and an archived
-// page is a copy of one that lives elsewhere. Pages that link to each other are a family, not doubles.
+// and stopping at limit (all when limit <= 0). Tasks, episodes, sources, the pages of the diary and the inbox (the areas
+// a) and those of any archive folder are not compared: a day or an inbox entry is a record, not a subject, and an archived
+// page is a copy of one that lives elsewhere, which must never take its place. Pages that link to each other are a family,
+// not doubles.
 func (s *Store) DuplicateCandidates(ctx context.Context, a Areas, skip map[string]bool, limit int) ([]Duplicate, error) {
 	rows, err := s.db.QueryContext(ctx, `select path, title, coalesce(kind, '') from docs
      where deleted = 0 and path not like 'tasks/%' and coalesce(kind, '') not in ('episode', 'source', 'task') order by path`)
@@ -51,7 +53,7 @@ func (s *Store) DuplicateCandidates(ctx context.Context, a Areas, skip map[strin
 			rows.Close()
 			return nil, err
 		}
-		if strings.HasPrefix(p.path, a.Diary+"/") || strings.HasPrefix(p.path, a.Inbox+"/") || strings.HasPrefix(p.path, a.Projects+"/archivio/") {
+		if strings.HasPrefix(p.path, a.Diary+"/") || strings.HasPrefix(p.path, a.Inbox+"/") || isArchived(p.path) {
 			continue
 		}
 		p.stem = strings.ReplaceAll(strings.TrimSuffix(p.path[strings.LastIndex(p.path, "/")+1:], ".md"), "-", " ")
@@ -93,7 +95,7 @@ func (s *Store) DuplicateCandidates(ctx context.Context, a Areas, skip map[strin
 		return nil, err
 	}
 
-	linked, err := s.linkedPairs(ctx, byPath)
+	linked, inbound, err := s.linkedPairs(ctx, byPath)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +126,12 @@ func (s *Store) DuplicateCandidates(ctx context.Context, a Areas, skip map[strin
 		if skip[k] {
 			continue
 		}
-		out = append(out, Duplicate{Key: k, A: min(x.path, y.path), B: max(x.path, y.path), Reason: reason, Weight: w})
+		// byPath is in the paths' order, so c.i is the first of the two
+		keep, fold := c.i, c.j
+		if inbound[c.j] > inbound[c.i] {
+			keep, fold = fold, keep
+		}
+		out = append(out, Duplicate{Key: k, A: pages[keep].path, B: pages[fold].path, Reason: reason, Weight: w})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Weight != out[j].Weight {
@@ -232,28 +239,36 @@ func jaccard(x, y map[string]bool) float64 {
 type pair struct{ i, j int }
 
 // linkedPairs are the pairs of pages, among byPath, of which one links to the other (a hub's list, `part_of` either
-// way): a hub the upkeep split into children is alike its children by construction.
-func (s *Store) linkedPairs(ctx context.Context, byPath map[string]int) (map[pair]bool, error) {
+// way): a hub the upkeep split into children is alike its children by construction. inbound is how many pages, tasks
+// included, link to each.
+func (s *Store) linkedPairs(ctx context.Context, byPath map[string]int) (linked map[pair]bool, inbound map[int]int, err error) {
 	resolve, err := s.Resolver(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, "select src, dst from links")
+	rows, err := s.db.QueryContext(ctx, "select distinct src, dst from links")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := map[pair]bool{}
+	linked, inbound = map[pair]bool{}, map[int]int{}
 	for rows.Next() {
 		var src, dst string
 		if err := rows.Scan(&src, &dst); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		i, ok1 := byPath[src]
-		j, ok2 := byPath[resolve(dst)]
-		if ok1 && ok2 && i != j {
-			out[pair{min(i, j), max(i, j)}] = true
+		j, ok := byPath[resolve(dst)]
+		if !ok {
+			continue
+		}
+		i, known := byPath[src]
+		if known && i == j {
+			continue
+		}
+		inbound[j]++
+		if known {
+			linked[pair{min(i, j), max(i, j)}] = true
 		}
 	}
-	return out, rows.Err()
+	return linked, inbound, rows.Err()
 }
