@@ -7,6 +7,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### Improved
+
+- `memory_recall` shows the passage that matches the question, in the first page and in the four after it, so the answer itself is there more often in the same length.
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.

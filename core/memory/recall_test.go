@@ -109,15 +109,6 @@ func shown(a RecallAnswer) []string {
 	return out
 }
 
-func relatedOf(a RecallAnswer, path string) *RecallRelated {
-	for i := range a.Related {
-		if a.Related[i].Path == path {
-			return &a.Related[i]
-		}
-	}
-	return nil
-}
-
 func seedsOf(pairs ...[2]float64) *seedSet {
 	s := newSeeds()
 	for _, p := range pairs {
@@ -202,9 +193,6 @@ func TestRecallFromThePagesTheWordsFindToTheOnesTheyReachWithTheEdgeThatBroughtT
 	}
 	if slices.Contains(got, "note/fatture.md") {
 		t.Error("a page with no path to the subject is in the pack")
-	}
-	if alice := relatedOf(a, "persone/alice.md"); alice != nil && alice.Via != (Via{From: "giochi/tabletop.md", Rel: "gioca_con"}) {
-		t.Errorf("alice via = %+v", alice.Via)
 	}
 	if a.Meaning {
 		t.Error("meaning without an embedder")
@@ -318,22 +306,6 @@ func TestRecallAPageThatHoldsOnlyPartOfTheQueryWordsGoesWhenAnotherHoldsThemAll(
 	}
 }
 
-func TestRecallEveryRelatedPageSaysWhyItIsThere(t *testing.T) {
-	s, ix := brain(t)
-	for _, n := range []string{"uno", "due", "tre"} {
-		write(t, s, "note/"+n+".md", pageOf(n, "Vedi [[giochi/tabletop]]."))
-	}
-	a := recall(t, s, ix, "tabletop", RecallOptions{Budget: 4000})
-	if len(a.Related) == 0 {
-		t.Fatal("no related pages")
-	}
-	for _, r := range a.Related {
-		if r.Via.From == "" && r.Via.Found == "" {
-			t.Errorf("%s says nothing of why", r.Path)
-		}
-	}
-}
-
 func TestRecallAPageNearOnlyInMeaningWithNoPathToTheSubjectStaysOutOfThePack(t *testing.T) {
 	s, ix := recallStore(t)
 	// the fake model puts car and automobile on one dimension: the words find only the first page
@@ -355,7 +327,7 @@ func TestRecallAPageNearOnlyInMeaningWithNoPathToTheSubjectStaysOutOfThePack(t *
 	}
 }
 
-func TestRecallAtMostTwoDiaryDaysAmongTheRelatedPagesHoweverManyLinkTheSubject(t *testing.T) {
+func TestRecallAtMostTwoDiaryDaysPastThePagesInFullHoweverManyLinkTheSubject(t *testing.T) {
 	s, ix := brain(t)
 	for d := 10; d < 18; d++ {
 		write(t, s, fmt.Sprintf("diario/2026-10-%d.md", d),
@@ -368,8 +340,13 @@ func TestRecallAtMostTwoDiaryDaysAmongTheRelatedPagesHoweverManyLinkTheSubject(t
 			n++
 		}
 	}
+	for _, p := range a.Pages {
+		if p.Near && p.Kind == KindEpisode {
+			n++
+		}
+	}
 	if n != 2 {
-		t.Errorf("%d diary days among the related pages", n)
+		t.Errorf("%d diary days past the pages in full", n)
 	}
 	if !slices.Contains(shown(a), "persone/alice.md") {
 		t.Error("the pages that answer are crowded out")
@@ -923,30 +900,6 @@ func TestRecallWithoutAnIndexAQueryIsAnError(t *testing.T) {
 	}
 }
 
-func TestViaOfTheShownNeighbourThatMostLikelyBroughtThePageUpAndTheNameOfTheEdge(t *testing.T) {
-	g := &graph{
-		nodes: []string{"a", "b", "c"},
-		adj: [][]edge{
-			{{to: 1, w: 1, rel: "plays_with"}, {to: 2, w: 0.5, meaning: true}},
-			{{to: 0, w: 1, rel: "plays_with"}},
-			{{to: 0, w: 0.5, meaning: true}},
-		},
-	}
-	r := []float64{0.2, 0.5, 0.3}
-	if got := viaOf(g, 0, map[int]bool{1: true, 2: true}, r); *got != (Via{From: "b", Rel: "plays_with"}) {
-		t.Errorf("via = %+v", got)
-	}
-	if got := viaOf(g, 0, map[int]bool{2: true}, r); *got != (Via{From: "c", Meaning: true}) {
-		t.Errorf("via = %+v", got)
-	}
-	if viaOf(g, 0, map[int]bool{}, r) != nil {
-		t.Error("none of the neighbours is in the pack")
-	}
-	if got := viaOf(g, 0, nil, r); got.From != "b" {
-		t.Errorf("any page: %+v", got)
-	}
-}
-
 func TestRecallAPageWhoseTitleHoldsAQueryWordPassesTheGateHoweverFewOfTheOtherWordsItHolds(t *testing.T) {
 	s, ix := recallStore(t)
 	write(t, s, "note/polizza.md", pageOf("Polizza RC", "La responsabilità professionale dello studio."))
@@ -1082,20 +1035,25 @@ func TestRecallAPageMarkedSupersededRanksBelowTheCurrentOneThatSaysTheSame(t *te
 	}
 }
 
-func TestRecallARelatedPageShowsThePassageThatAnswersNotItsLede(t *testing.T) {
+func TestRecallAPagePastTheOnesInFullShowsThePassageThatAnswersNotItsLede(t *testing.T) {
 	s, ix := recallStore(t)
 	for i := 0; i < 6; i++ {
 		write(t, s, fmt.Sprintf("progetti/p%d.md", i), pageOf(fmt.Sprintf("Progetto %d", i),
 			"Un progetto di quelli che durano.\n\n## Dettagli\n\nIl codice di accesso del lotto è zorblax."))
 	}
 	a := recall(t, s, ix, "zorblax", RecallOptions{Budget: 4000})
-	if len(a.Related) == 0 {
-		t.Fatalf("no related page: %v", shown(a))
-	}
-	for _, r := range a.Related {
-		if !strings.Contains(r.Lede, "zorblax") || !strings.Contains(r.Lede, "Dettagli") {
-			t.Errorf("%s lede = %q", r.Path, r.Lede)
+	near := 0
+	for _, p := range a.Pages {
+		if !p.Near {
+			continue
 		}
+		near++
+		if !strings.Contains(p.Body, "zorblax") || !strings.Contains(p.Body, "Dettagli") || strings.Contains(p.Body, "durano") {
+			t.Errorf("%s body = %q", p.Path, p.Body)
+		}
+	}
+	if near == 0 {
+		t.Fatalf("no page past the ones in full: %v", shown(a))
 	}
 }
 
@@ -1105,21 +1063,18 @@ func TestLedeOfSkipsHeadingsAndTakesTheFirstLineOfText(t *testing.T) {
 	}
 }
 
-func TestRecallAPageTooBigForItsShareEndsThePagesInFullAndLeadsTheRelatedLines(t *testing.T) {
+func TestRecallAPageTooBigForItsShareEndsThePagesInFullAndLeadsThePassages(t *testing.T) {
 	s, ix := recallStore(t)
 	write(t, s, "a/primo.md", pageOf("Gatto nero", "Il gatto nero dorme. Il gatto nero mangia. Il gatto nero gioca."))
 	write(t, s, "a/enorme.md", pageOf("Gatto nero grande", "Il gatto nero.\n"+strings.Repeat("Dorme sul divano del gatto nero grande.\n", 200)))
 	write(t, s, "a/piccolo.md", pageOf("Gatto nero in giardino", "Il gatto nero gioca in giardino con i bambini della casa accanto e poi torna a casa per la cena della sera."))
-	a := recall(t, s, ix, "gatto nero", RecallOptions{Budget: 2000})
-	var full []string
-	for _, p := range a.Pages {
-		full = append(full, p.Path)
+	// 360 tokens for the pages in full: the first takes some, and a long page is an excerpt of 375
+	a := recall(t, s, ix, "gatto nero", RecallOptions{Budget: 600})
+	if big := pageIn(a, "a/enorme.md"); big == nil || !big.Near || a.Pages[1].Path != "a/enorme.md" {
+		t.Errorf("the page that did not fit does not lead the passages: %v", shown(a))
 	}
-	if slices.Contains(full, "a/piccolo.md") {
-		t.Errorf("a smaller page after the one that did not fit took its place in full: %v", full)
-	}
-	if relatedOf(a, "a/enorme.md") == nil {
-		t.Errorf("the page that did not fit is not among the related lines: %v", shown(a))
+	if small := pageIn(a, "a/piccolo.md"); small != nil && !small.Near {
+		t.Errorf("a smaller page after the one that did not fit took its place in full: %v", shown(a))
 	}
 }
 

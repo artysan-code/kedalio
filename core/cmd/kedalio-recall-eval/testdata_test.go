@@ -61,11 +61,11 @@ func TestFictionalMemoryReportsTotalsPerKind(t *testing.T) {
 
 func TestWeightsFlagOverridesAndRefusesAWrongName(t *testing.T) {
 	_, base, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
-	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.4,FullMax=4")
-	if same.Totals["recall"] != base.Totals["recall"] || same.Weights["FullMax"] != 4 {
+	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.4,FullMax=1")
+	if same.Totals["recall"] != base.Totals["recall"] || same.Weights["FullMax"] != 1 {
 		t.Errorf("the defaults spelled out changed the totals: %+v vs %+v", same.Totals, base.Totals)
 	}
-	_, one, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "FullMax=1,RelatedMax=0")
+	_, one, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "PassageMax=0,RelatedMax=0")
 	if one.Totals["recall"] == base.Totals["recall"] {
 		t.Error("one page in full and no related page left the totals as they were")
 	}

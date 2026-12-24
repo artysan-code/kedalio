@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -88,7 +90,15 @@ type RecallWeights struct {
 	// SkillBoost: a page of the skills area (know-how that belongs to no project) the search found counts this much
 	// more, by its seed weight. Nothing links to it, while the pages of the project it was learned in link to one
 	// another and pass each other their activation, so a general question put it behind them (0: off).
-	SkillBoost                 float64
+	SkillBoost float64
+	// PassageMax: this many pages past the ones in full come with the passage the search found in them, at most
+	// PassageChars characters of it, while the budget lasts; the others are a line with their title (0: all of them, as
+	// until 2026-12-24, with FullMax 4). On the real memory's natural questions the right page came back and its words did
+	// not one time in four; one page in full and four passages take the room of the two to three pages in full there were.
+	PassageMax, PassageChars int
+	// PageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, its opening and
+	// the passage the search found past it.
+	PageChars                  int
 	Seeds, FullMax, RelatedMax int
 }
 
@@ -118,8 +128,11 @@ var DefaultRecallWeights = RecallWeights{
 	TitleBonus:     0.8,
 	SeedBoost:      0.3,
 	SkillBoost:     0.5,
+	PageChars:      1500,
+	PassageMax:     4,
+	PassageChars:   420,
 	Seeds:          15,
-	FullMax:        4,
+	FullMax:        1,
 	RelatedMax:     6,
 }
 
@@ -139,8 +152,17 @@ const (
 	// page that replaced it comes first while it stays findable as history. Read from the page, not the index: no
 	// chunk carries the flag.
 	supersededShare = 0.3
-	// ledeTokens is the length of the passage a related page shows in place of its lede.
-	ledeTokens = 60
+	// pageChars is how much of a page the connector sends, in characters as sent (recallPageChars in core/mcp): a longer
+	// page is an excerpt, and the budget counts the excerpt, not the page.
+	pageChars = 1500
+	// coreFull is the pages in full of the core (an empty query): nothing was searched, so no passage stands for a page.
+	coreFull = 4
+	// pageOverhead is what a page of the pack costs besides its body (its path, its title, the marks around them), and
+	// linesRoom what the passages leave to the related lines, a path and a title each.
+	pageOverhead = 40
+	linesRoom    = 150
+	// gap stands for the text an excerpt leaves out.
+	gap = "[…]"
 	// childrenMax is the children of a hub looked at for the question's words, childShare the share of the hub's
 	// weight a child it brings in starts from.
 	childrenMax = 40
@@ -1253,6 +1275,8 @@ type RecallPage struct {
 	Body string
 	// Cut says the body was cut to the budget: memory.read has the rest.
 	Cut bool
+	// Near is a page past the ones in full: its body is the passage the search found in it, and Cut is set.
+	Near bool
 	// Origin and Checked are what the page says of where it comes from and when it was last checked; Expired is its until
 	// when that day is past. All empty for a page that says none.
 	Origin, Checked, Expired string
@@ -1260,44 +1284,12 @@ type RecallPage struct {
 	Passages []Passage
 }
 
-// Via says why a related page is here.
-type Via struct {
-	// From is the page it was reached from, Rel the relation between them when one is named («plays_with»), Meaning
-	// that no page links them and they are only near in meaning.
-	From    string `json:"from,omitempty"`
-	Rel     string `json:"rel,omitempty"`
-	Meaning bool   `json:"meaning,omitempty"`
-	// Found is, for a page the search itself found that no path reaches, whether the "words" or the "meaning" found it.
-	Found string `json:"found,omitempty"`
-}
-
-// RecallRelated is a page of the pack by title and lede.
+// RecallRelated is a page of the pack by its path and title alone: what it says is a memory_read away.
 type RecallRelated struct {
-	Path  string
-	Title string
-	// Kind is "" for a page that has none.
-	Kind Kind
-	Lede string
-	Via  Via
-	// Passages are, for a collection's source page (its hub), its best passages for the query.
-	Passages []Passage
-}
-
-// wire is the form a related page takes when it is sent: what the budget is counted on.
-func (r RecallRelated) wire() any {
-	var kind *string
-	if r.Kind != "" {
-		k := string(r.Kind)
-		kind = &k
-	}
-	return struct {
-		Path     string    `json:"path"`
-		Title    string    `json:"title"`
-		Kind     *string   `json:"kind,omitempty"`
-		Lede     string    `json:"lede"`
-		Via      Via       `json:"via"`
-		Passages []Passage `json:"passages,omitempty"`
-	}{r.Path, r.Title, kind, r.Lede, r.Via, r.Passages}
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	// Kind is "" for a page that has none; it is not sent.
+	Kind Kind `json:"-"`
 }
 
 // RecallAnswer is what recall returns.
@@ -1370,11 +1362,11 @@ func (s *Store) Recall(ctx context.Context, query string, opts RecallOptions) (R
 	if run.seeds.size() == 0 {
 		return run.documentsOnly(), nil
 	}
-	act, order, err := run.rank()
+	order, err := run.rank()
 	if err != nil {
 		return RecallAnswer{}, err
 	}
-	return run.assemble(act, order)
+	return run.assemble(order)
 }
 
 // recallRun is the state one Recall carries from stage to stage.
@@ -1419,8 +1411,12 @@ type recallRun struct {
 	pageScore map[string]float64
 	// the seeds the meaning also found; the others only the words did
 	byMeaning map[int]bool
-	// the best passage the search found in each page: what answers the question, where the lede only says what the page is
+	// the best passage the search found in each page: what answers the question, where the page's opening only says what the
+	// page is
 	cited map[string]search.Citation
+
+	// the diary days the pack holds past the pages in full
+	episodes int
 
 	// per page: how many of the query's words it holds, and which of them it says itself
 	held      map[int]int
@@ -2041,15 +2037,15 @@ func (run *recallRun) documentsOnly() RecallAnswer {
 }
 
 // rank spreads the seeds over the graph and orders the pages it reached: the pinned page first, then by activation
-// weighed by title, kind and state. It returns the activation too, which the related pages' «via» reads.
-func (run *recallRun) rank() ([]float64, []int, error) {
+// weighed by title, kind and state.
+func (run *recallRun) rank() ([]int, error) {
 	w, g, rc := run.w, run.g, run.rc
 	r := activate(withoutSiblings(g, run.cuts), run.seeds, w.Damping, iterations)
 	var days map[string]string
 	if run.window != nil {
 		eds, err := rc.episodeDays()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		days = map[string]string{}
 		for _, e := range eds {
@@ -2058,7 +2054,7 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 	}
 	records, err := rc.recordsFor(g)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	queryTerms := run.terms
 	score := func(i int) float64 {
@@ -2110,11 +2106,11 @@ func (run *recallRun) rank() ([]float64, []int, error) {
 	})
 	order = preferChildren(order, run.lift)
 	run.traceRanking(order, r)
-	return r, order, nil
+	return order, nil
 }
 
 // assemble fills the budget: the documents first, then the pages in full, then the related lines.
-func (run *recallRun) assemble(act []float64, order []int) (RecallAnswer, error) {
+func (run *recallRun) assemble(order []int) (RecallAnswer, error) {
 	used := 0
 	for _, d := range run.documents {
 		used += d.cost()
@@ -2128,7 +2124,7 @@ func (run *recallRun) assemble(act []float64, order []int) (RecallAnswer, error)
 	if err != nil {
 		return RecallAnswer{}, err
 	}
-	related, used, err := run.relatedPages(act, order, shown, passagesOf, used)
+	related, used, err := run.relatedPages(order, shown, used)
 	if err != nil {
 		return RecallAnswer{}, err
 	}
@@ -2203,9 +2199,13 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 	pages := []RecallPage{}
 	shown := map[int]bool{}
 	tr := run.opts.Trace
+	most := w.FullMax
+	if run.q == "" {
+		most = coreFull
+	}
 	for _, i := range order {
-		if len(pages) >= w.FullMax {
-			tr.add("full", g.nodes[i], "stopped", "FullMax (%d) pages are in full already", w.FullMax)
+		if len(pages) >= most {
+			tr.add("full", g.nodes[i], "stopped", "FullMax (%d) pages are in full already", most)
 			break
 		}
 		// a document answers better than the pages: a page the search held under docPageShare of the document's score
@@ -2226,16 +2226,17 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		room := int(math.Floor(float64(run.budget)*w.FullShare)) - used
 		body := frontmatter.Text(d.Body)
 		// over the share, what held before goes first, unless the question looks back
-		if Tokens(body) > room && !run.isPast {
+		if sentTokens(body) > min(room, run.pageRoom()/4) && !run.isPast {
 			body, _ = withoutHistory(body)
 		}
+		size := min(sentTokens(body), run.pageRoom()/4)
 		// a page that does not fit ends the pages in full: `order` is relevance, and a smaller page after it (often a task)
-		// must not take the place of the one that did not fit. It leads the related lines, with the rest.
-		if len(pages) > 0 && Tokens(body) > room {
-			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", Tokens(body), room)
+		// must not take the place of the one that did not fit. It leads the passages and the related lines, with the rest.
+		if len(pages) > 0 && size > room {
+			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", size, room)
 			break
 		}
-		cutBody, wasCut := cutTo(body, max(room, 200))
+		cutBody, wasCut := excerpt(body, run.cited[g.nodes[i]], run.terms, min(run.pageRoom(), max(room, 200)*4))
 		passages, err := passagesOf(d.Path)
 		if err != nil {
 			return nil, nil, 0, err
@@ -2244,7 +2245,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 		facts.Origin = cutRunes(facts.Origin, maxOriginRecall)
 		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: cutBody, Cut: wasCut, Passages: passages,
 			Origin: facts.Origin, Checked: facts.Checked, Expired: facts.ExpiredOn(run.today)})
-		used += Tokens(cutBody) + 20
+		used += sentTokens(cutBody) + pageOverhead
 		used += Tokens(facts.Origin) + Tokens(facts.Checked) + Tokens(facts.ExpiredOn(run.today))
 		for _, p := range passages {
 			used += p.cost()
@@ -2254,20 +2255,88 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
 		}
 	}
+	return run.nearPages(order, pages, shown, used)
+}
+
+// pageRoom is how long a page in full may be as sent: never over what the connector would cut again.
+func (run *recallRun) pageRoom() int { return min(cmp.Or(run.w.PageChars, pageChars), pageChars) }
+
+// nearPages adds to the pages in full the next ones, each with what answers in it: the passage the search found there or,
+// for a page only a link brought, its opening. The found ones go first. The right page is often among them, and its title
+// alone does not answer. Marked cut, as any page that goes on.
+func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]bool, used int) ([]RecallPage, map[int]bool, int, error) {
+	if run.q == "" {
+		return pages, shown, used, nil
+	}
+	queue := append(append([]int(nil), run.inWindow...), order...)
+	found := func(i int) bool { _, ok := run.cited[run.g.nodes[i]]; return ok }
+	slices.SortStableFunc(queue, func(a, b int) int {
+		switch {
+		case found(a) == found(b):
+			return 0
+		case found(a):
+			return -1
+		}
+		return 1
+	})
+	near := 0
+	for _, i := range queue {
+		if near >= run.w.PassageMax {
+			break
+		}
+		if shown[i] {
+			continue
+		}
+		path := run.g.nodes[i]
+		d, err := run.rc.get(path)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if d == nil {
+			continue
+		}
+		body := LedeOf(d.Body)
+		if c, ok := run.cited[path]; ok {
+			body = underHeading(c, window(c.Text, run.terms, run.w.PassageChars))
+		}
+		cost := sentTokens(body) + pageOverhead
+		if used+cost > run.budget-linesRoom {
+			run.opts.Trace.add("near", path, "stopped", "the passage costs %d tokens, %d left of the budget", cost, run.budget-linesRoom-used)
+			break
+		}
+		if d.Kind == KindEpisode && !run.anotherEpisode() {
+			run.opts.Trace.add("near", path, "skipped", "more diary days than the pack takes")
+			continue
+		}
+		pages = append(pages, RecallPage{Path: d.Path, Title: d.Title, Kind: d.Kind, By: d.By, Body: body, Cut: true, Near: true,
+			Expired: FactsOf(d.Body).ExpiredOn(run.today)})
+		run.opts.Trace.add("near", path, "near", "its passage, page %d of %d", near+1, run.w.PassageMax)
+		shown[i] = true
+		used += cost
+		near++
+	}
 	return pages, shown, used, nil
+}
+
+// anotherEpisode takes one of the pack's places for diary days past the pages in full, while there are any: a subject is
+// named on many days, and they say little of it each. A question about the last days is about the diary, and has more.
+func (run *recallRun) anotherEpisode() bool {
+	most := run.w.EpisodesMax
+	if run.window != nil {
+		most = max(most, run.w.RecentEpisodes)
+	}
+	if run.episodes >= most {
+		return false
+	}
+	run.episodes++
+	return true
 }
 
 // relatedPages are the one-line pages that follow the ones in full, while they fit what is left of the budget: the
 // window's episodes first, then the ranking, at most RelatedMax of them and a few diary days.
-func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]bool, passagesOf func(string) ([]Passage, error), used int) ([]RecallRelated, int, error) {
+func (run *recallRun) relatedPages(order []int, shown map[int]bool, used int) ([]RecallRelated, int, error) {
 	w, g := run.w, run.g
 	related := []RecallRelated{}
-	episodes := 0
-	// a question about the last days is about the diary: the window's days are not held to the usual two
-	episodesMax := w.EpisodesMax
-	if run.window != nil {
-		episodesMax = max(w.EpisodesMax, w.RecentEpisodes)
-	}
 	for _, i := range append(append([]int(nil), run.inWindow...), order...) {
 		if len(related) >= w.RelatedMax {
 			run.opts.Trace.add("related", g.nodes[i], "stopped", "RelatedMax (%d) lines are listed already", w.RelatedMax)
@@ -2283,39 +2352,12 @@ func (run *recallRun) relatedPages(act []float64, order []int, shown map[int]boo
 		if d == nil {
 			continue
 		}
-		if d.Kind == KindEpisode {
-			episodes++
-			if episodes > episodesMax {
-				run.opts.Trace.add("related", d.Path, "skipped", "more than %d diary days", episodesMax)
-				continue
-			}
+		if d.Kind == KindEpisode && !run.anotherEpisode() {
+			run.opts.Trace.add("related", d.Path, "skipped", "more diary days than the pack takes")
+			continue
 		}
-		// the page it came through; else what the search found it by; else its strongest neighbour, shown or not
-		var via *Via
-		if v := viaOf(g, i, shown, act); v != nil {
-			via = v
-		} else if run.seeds.has(i) {
-			found := "words"
-			if run.byMeaning[i] {
-				found = "meaning"
-			}
-			via = &Via{Found: found}
-		} else if v := viaOf(g, i, nil, act); v != nil {
-			via = v
-		} else {
-			via = &Via{Found: "words"}
-		}
-		passages, err := passagesOf(d.Path)
-		if err != nil {
-			return nil, 0, err
-		}
-		lede := LedeOf(d.Body)
-		// the first chunk is the page's opening, which the lede already is
-		if c, ok := run.cited[d.Path]; ok && c.Position > 0 {
-			lede = passageLede(c)
-		}
-		item := RecallRelated{Path: d.Path, Title: d.Title, Kind: d.Kind, Lede: lede, Via: *via, Passages: passages}
-		sent, err := wireTokens(item.wire())
+		item := RecallRelated{Path: d.Path, Title: d.Title, Kind: d.Kind}
+		sent, err := wireTokens(item)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -2352,13 +2394,105 @@ func isSuperseded(body string) bool {
 	return false
 }
 
-// passageLede is a cited passage as a related page shows it: its heading path, then its text on one line, cut.
-func passageLede(c search.Citation) string {
-	text := strings.Join(strings.Fields(cutPassage(c.Text, ledeTokens)), " ")
-	if c.Context != "" {
-		return c.Context + ": " + text
+// sentLen is the length of s as the connector sends it, inside a JSON string: a newline or a quote takes two characters.
+func sentLen(s string) int {
+	b, _ := json.Marshal(s) // a string always encodes
+	return len(b) - 2
+}
+
+// sentTokens is what s costs the budget as sent.
+func sentTokens(s string) int { return (sentLen(s) + 3) / 4 }
+
+// excerpt is a page's text as the pack shows it within max characters as sent, and whether it is a part of it: whole when
+// it fits, else its opening and, after a gap, the best passage the search found past the opening. The passage has a fifth
+// of the room: with more, as many answers were lost at the end of a shorter opening as were won.
+func excerpt(body string, best search.Citation, terms []string, max int) (string, bool) {
+	if sentLen(body) <= max {
+		return body, false
 	}
-	return text
+	head := opening(body, max)
+	text := window(best.Text, terms, max/5)
+	if text == "" || strings.Contains(oneLine(head), oneLine(text)) {
+		return head, true
+	}
+	tail := "\n\n" + gap + "\n\n" + underHeading(best, text)
+	return opening(body, max-sentLen(tail)) + tail, true
+}
+
+// opening is the start of a page, whole lines, within max characters as sent; a first line longer than that is cut.
+func opening(body string, max int) string {
+	end := 0
+	for left := max; end < len(body); {
+		line, _, more := strings.Cut(body[end:], "\n")
+		n := sentLen(line)
+		if n > left {
+			break
+		}
+		end += len(line)
+		if more {
+			end++
+			n += 2
+		}
+		left -= n
+	}
+	head := body[:end]
+	if strings.TrimSpace(head) == "" {
+		for head = strings.TrimLeft(body, "\n"); sentLen(head) > max; {
+			head = prefixUnits(head, utf16Len(head)*9/10)
+		}
+	}
+	return strings.TrimRightFunc(head, unicode.IsSpace)
+}
+
+// underHeading is a passage's text under the heading it sits under on its page, unless it opens with it.
+func underHeading(c search.Citation, text string) string {
+	if c.Heading == "" || strings.HasPrefix(text, "#") {
+		return text
+	}
+	return "## " + c.Heading + "\n\n" + text
+}
+
+// partEnd is where a passage may be cut: after a line, or after the end of a sentence.
+var partEnd = regexp.MustCompile(`\n+|[.!?;]["')\]*_]*\s+`)
+
+// window is the part of a passage, at most max characters, that holds most of the question's words: whole lines and
+// sentences, the first such part when several hold as many (so a passage only the meaning found opens at its start).
+func window(text string, terms []string, max int) string {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) <= max {
+		return text
+	}
+	var parts []string
+	at := 0
+	for _, m := range partEnd.FindAllStringIndex(text, -1) {
+		parts = append(parts, text[at:m[1]])
+		at = m[1]
+	}
+	parts = append(parts, text[at:])
+	lens, says := make([]int, len(parts)), make([]map[string]bool, len(parts))
+	for i, p := range parts {
+		lens[i], says[i] = utf8.RuneCountInString(p), coveredTerms(p, terms)
+	}
+	from, to, bestHeld := 0, 0, -1
+	for i := range parts {
+		n, end, held := 0, i, map[string]bool{}
+		for ; end < len(parts) && n+lens[end] <= max; end++ {
+			n += lens[end]
+			maps.Copy(held, says[end])
+		}
+		if end == i { // one sentence longer than the room: it is cut below
+			end++
+			maps.Copy(held, says[i])
+		}
+		if len(held) > bestHeld {
+			from, to, bestHeld = i, end, len(held)
+		}
+	}
+	best := strings.TrimSpace(strings.Join(parts[from:to], ""))
+	if utf8.RuneCountInString(best) > max {
+		best = cutPassage(best, max/4)
+	}
+	return best
 }
 
 // cutTo is a body cut at a line so it fits max tokens, and whether it was. Lines, not paragraphs: a page's sections
@@ -2382,26 +2516,6 @@ func cutTo(body string, max int) (string, bool) {
 		out = prefixUnits(body, max*4)
 	}
 	return strings.TrimRightFunc(out, unicode.IsSpace), true
-}
-
-// viaOf is the page already in the pack (any page when shown is nil) that most likely brought i up, and the name of
-// the edge between them; nil when there is none.
-func viaOf(g *graph, i int, shown map[int]bool, r []float64) *Via {
-	var best *edge
-	bestScore := 0.0
-	for k := range g.adj[i] {
-		e := &g.adj[i][k]
-		if shown != nil && !shown[e.to] {
-			continue
-		}
-		if s := r[e.to] * e.w; best == nil || s > bestScore {
-			best, bestScore = e, s
-		}
-	}
-	if best == nil {
-		return nil
-	}
-	return &Via{From: g.nodes[best.to], Rel: best.rel, Meaning: best.meaning}
 }
 
 var errNoIndex = errors.New("recall: a query needs the search index")

@@ -1,0 +1,151 @@
+package memory
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"kedalio/core/memory/search"
+)
+
+// The pack shows the words that answer, not only the page that holds them.
+
+func pageIn(a RecallAnswer, path string) *RecallPage {
+	i := slices.IndexFunc(a.Pages, func(p RecallPage) bool { return p.Path == path })
+	if i < 0 {
+		return nil
+	}
+	return &a.Pages[i]
+}
+
+func filler(word string, lines int) string {
+	var b strings.Builder
+	for i := range lines {
+		fmt.Fprintf(&b, "- %s: riga numero %d che riempie la pagina di cose di ogni giorno.\n", word, i)
+	}
+	return b.String()
+}
+
+func TestRecallALongPageShowsThePassageThatAnswersNotOnlyItsOpening(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "progetti/serra.md", pageOf("Serra",
+		"La serra di Alice.\n\n## Lavori\n\n"+filler("lavori", 60)+"\n## Irrigazione\n\nLa pompa parte alle 6:40 con il timer blu.\n\n## Altro\n\n"+filler("altro", 60)))
+	a := recall(t, s, ix, "a che ora parte la pompa della serra", RecallOptions{})
+	p := pageIn(a, "progetti/serra.md")
+	if p == nil {
+		t.Fatalf("the page did not come back: %v", shown(a))
+	}
+	if !strings.Contains(p.Body, "alle 6:40 con il timer blu") {
+		t.Errorf("the answer is not in the text:\n%s", p.Body)
+	}
+	if !strings.HasPrefix(p.Body, "# Serra") || !strings.Contains(p.Body, gap) || !p.Cut {
+		t.Errorf("want the opening, the gap mark and cut (%v):\n%s", p.Cut, p.Body)
+	}
+	if sent, _ := json.Marshal(p.Body); len(sent)-2 > pageChars {
+		t.Errorf("%d characters as sent, the connector cuts at %d", len(sent)-2, pageChars)
+	}
+}
+
+func TestRecallAPagePastTheOnesInFullBringsThePassageTheSearchFound(t *testing.T) {
+	s, ix := recallStore(t)
+	for i := range 3 {
+		write(t, s, fmt.Sprintf("progetti/vivaio-%d.md", i), pageOf(fmt.Sprintf("Vivaio consegne %d", i),
+			"Vivaio, consegne e furgone.\n\n"+filler("vivaio consegne furgone", 25)))
+	}
+	write(t, s, "note/targhe.md", pageOf("Targhe", "Appunti sparsi.\n\n## Mezzi\n\nIl furgone delle consegne del vivaio ha la targa EX123MP."))
+	a := recall(t, s, ix, "vivaio consegne furgone", RecallOptions{})
+	p := pageIn(a, "note/targhe.md")
+	if p == nil {
+		t.Fatalf("the page came without its text: %v", shown(a))
+	}
+	if !strings.Contains(p.Body, "targa EX123MP") {
+		t.Errorf("the passage found is not in the text:\n%s", p.Body)
+	}
+	if a.Tokens > 2000 {
+		t.Errorf("%d tokens over a budget of 2000", a.Tokens)
+	}
+	off := DefaultRecallWeights
+	off.PassageMax = 0
+	if got := pageIn(recall(t, s, ix, "vivaio consegne furgone", RecallOptions{Weights: &off}), "note/targhe.md"); got != nil {
+		t.Errorf("PassageMax 0 still shows a passage: %q", got.Body)
+	}
+}
+
+func TestExcerptIsTheWholePageWhenItFitsAndRepeatsNothingOfItsOpening(t *testing.T) {
+	short := pageOf("Orto", "Le rose vanno potate a febbraio.")
+	if got, cut := excerpt(short, search.Citation{}, nil, 1500); got != short || cut {
+		t.Errorf("a page that fits: %q, cut %v", got, cut)
+	}
+	long := pageOf("Orto", "Le rose vanno potate a febbraio.\n\n"+filler("orto", 80))
+	got, cut := excerpt(long, search.Citation{Text: "Le rose vanno potate a febbraio."}, []string{"rose"}, 1500)
+	if !cut || strings.Count(got, "potate a febbraio") != 1 || strings.Contains(got, gap) {
+		t.Errorf("a passage the opening already holds is said once, with no gap: cut %v\n%s", cut, got)
+	}
+}
+
+func TestExcerptHoldsItsLengthAsSentWhateverTheTextIsMadeOf(t *testing.T) {
+	// a quote, a newline and an accent take more room as sent than they do on the page
+	noisy := pageOf("Tabella", strings.Repeat("| \"è\" | <b> |\n", 400)+"\n## Prezzi\n\nIl vaso grande costa 14 euro.")
+	got, _ := excerpt(noisy, search.Citation{Heading: "Prezzi", Text: "## Prezzi\n\nIl vaso grande costa 14 euro."}, []string{"vaso"}, 1500)
+	if sent, _ := json.Marshal(got); len(sent)-2 > 1500 {
+		t.Errorf("%d characters as sent, want at most 1500", len(sent)-2)
+	}
+	if !strings.Contains(got, "costa 14 euro") {
+		t.Errorf("the passage was cut away:\n%s", got[max(0, len(got)-200):])
+	}
+}
+
+func TestWindowIsThePartOfAPassageThatHoldsMostOfTheQuestionsWords(t *testing.T) {
+	text := "Prima frase che parla del tempo. " + strings.Repeat("Una frase qualunque sul giardino. ", 20) +
+		"La chiave della serra sta sotto il vaso rosso. " + strings.Repeat("Altra frase di contorno. ", 20)
+	got := window(text, []string{"chiave", "serra"}, 200)
+	if !strings.Contains(got, "sotto il vaso rosso") || len([]rune(got)) > 200 {
+		t.Errorf("window = %q (%d characters)", got, len([]rune(got)))
+	}
+	if got := window(text, nil, 100); !strings.HasPrefix(got, "Prima frase") {
+		t.Errorf("with no word to look for it opens at the start, got %q", got)
+	}
+	if got := window(strings.Repeat("parola ", 100), []string{"parola"}, 50); len([]rune(got)) > 50 || got == "" {
+		t.Errorf("one long sentence is cut at a word: %q", got)
+	}
+}
+
+func TestRecallTheBudgetCountsTheRelatedLinesAsTheyAreSent(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "progetti/bottega.md", pageOf("Bottega", "La bottega di Bob.\n\n[[note/n0]] [[note/n1]] [[note/n2]] [[note/n3]] [[note/n4]] [[note/n5]]"))
+	for i := range 6 {
+		write(t, s, fmt.Sprintf("note/n%d.md", i), pageOf(fmt.Sprintf("Nota %d", i), strings.Repeat("testo lungo di apertura ", 40)))
+	}
+	// a line is a path and a title: six of them cost well under what is left of 300 tokens
+	if a := recall(t, s, ix, "bottega", RecallOptions{Budget: 300}); len(a.Related) != 6 {
+		t.Errorf("%d related lines, want 6: %+v", len(a.Related), shown(a))
+	}
+}
+
+func TestRecallAPageOnlyALinkBroughtOpensWithItsFirstLineWhenThereIsRoom(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "progetti/bottega.md", pageOf("Bottega", "La bottega di Bob, con [[persone/carla]]."))
+	write(t, s, "persone/carla.md", pageOf("Carla", "Tiene i conti il giovedì."))
+	p := pageIn(recall(t, s, ix, "bottega", RecallOptions{}), "persone/carla.md")
+	if p == nil || !p.Near || !p.Cut || p.Body != "Tiene i conti il giovedì." {
+		t.Errorf("the page next door = %+v", p)
+	}
+}
+
+func TestRecallTheCoreStillGivesItsPagesInFull(t *testing.T) {
+	s, ix := recallStore(t)
+	for i := range 3 {
+		write(t, s, fmt.Sprintf("io/profilo-%d.md", i), pageOf(fmt.Sprintf("Profilo %d", i), "Alice preferisce le risposte brevi."))
+	}
+	full := 0
+	for _, p := range recall(t, s, ix, "", RecallOptions{}).Pages {
+		if !p.Near {
+			full++
+		}
+	}
+	if full != 3 {
+		t.Errorf("%d pages in full in the core, want 3", full)
+	}
+}
