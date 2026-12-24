@@ -674,7 +674,7 @@ func (e *onlineEnv) passkey(ctx context.Context, data string, set online.Setting
 		return err
 	}
 	e.say("\nNow your passkey: the fingerprint, face or PIN that opens your memory from the web. Nobody can guess it.\n"+
-		"  Open   %s/setup\n  Type   %s\n  (10 minutes, one use. Give it to nobody, not even an assistant.\n  The page also names a command to run: skip it, this is the code it gives.)\n\nWaiting for your passkey", set.Address, code.Code)
+		"  Open   %s/setup\n  Type   %s\n  (10 minutes, one use. Give it to nobody, not even an assistant.)\n\nWaiting for your passkey", set.Address, code.Code)
 	keys := identity.NewPasskeys(d, identity.Site{})
 	err = e.until(ctx, func() (bool, error) {
 		n, err := keys.Count(ctx)
