@@ -88,6 +88,7 @@ a `memory_recall` says who wrote the page and where it comes from.
 - To keep something for good, tell an assistant at home to move it to your page.
 - To take something back, say so in the chat: `edit` corrects a line, `restore` brings an earlier version back.
 - To throw it all away, ask an assistant at home to remove the pages under `web/`. They can be brought back.
+- On a page you opened to the web (below), ask for the version before: every version is kept, with who wrote it.
 
 A client makes at most 200 changes a day.
 
