@@ -118,7 +118,8 @@ type Conflict struct {
 }
 
 // CheckConflicts looks at up to `pages` pages written since they were last checked and queues the pairs of lines that
-// conflict. Tasks, episodes, diary days and the inbox are left out: they record what happened or is not settled. A page
+// conflict. Tasks, episodes, sources, diary days and the inbox are left out: they record what happened, what somebody
+// said (a web chat's pages) or what is not settled. A page
 // is marked checked once compared; when the embedder fails on it it is not, the pages after it are still compared, and
 // the first error comes back for the next round. A page that has failed conflictTries rounds is passed over (marked
 // checked, nothing queued) if the embedder answers a short text: it is the page, not the embedder. It returns how many
@@ -132,7 +133,7 @@ func (s *Store) CheckConflicts(ctx context.Context, e search.Embedder, pages int
 	rows, err := s.db.QueryContext(ctx, `select d.path, d.rev, d.updated, d.body, f.rev from docs d
      left join fact_checked f on f.path = d.path
      where d.deleted = 0 and (f.path is null or f.rev < d.rev)
-       and d.path not like 'tasks/%' and coalesce(d.kind, '') not in ('episode', 'task')
+       and d.path not like 'tasks/%' and coalesce(d.kind, '') not in ('episode', 'source', 'task')
        and d.path not like ? escape '\' and d.path not like ? escape '\'
      order by d.updated, d.path limit ?`,
 		folderLike(s.Areas.Diary), folderLike(s.Areas.Inbox), pages)

@@ -649,3 +649,22 @@ func TestTheWebSpeaksTheLanguageOfTheMemory(t *testing.T) {
 		}
 	}
 }
+
+// With the changes outside cloud.go: no job offers a line of the web, no list shows one to the upkeep, health does not
+// call the pages lost.
+func TestTheUpkeepFindsNothingOfTheWebAnywhere(t *testing.T) {
+	r, cloud, local, up := webRig(t, false)
+	remember(t, cloud, "The shop opens at nine, zanzibar", "a shop")
+	for tool, args := range map[string]map[string]any{"memory_recall": {"query": "zanzibar shop", "mode": "search"}, "memory_list": {"what": "pages", "limit": 1000}} {
+		if text := toJSON(mustCall(t, up, tool, args)); strings.Contains(text, "a-shop") || strings.Contains(text, "zanzibar") {
+			t.Errorf("%s shows it to the upkeep: %s", tool, text)
+		}
+		if text := toJSON(mustCall(t, local, tool, args)); !strings.Contains(text, "a-shop") {
+			t.Errorf("%s hides it at home: %s", tool, text)
+		}
+	}
+	if text := toJSON(mustCall(t, local, "memory_list", map[string]any{"what": "health"})); strings.Contains(text, "a-shop") {
+		t.Errorf("health: %s", text)
+	}
+	_ = r
+}

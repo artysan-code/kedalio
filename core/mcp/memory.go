@@ -470,6 +470,9 @@ func (s *Server) searchPages(ctx context.Context, v view, query string, limit in
 	// one query for the whole answer; an author that cannot be read is left unsaid, the page itself is still shown
 	authors, _ := v.mem.AuthorsOf(ctx, paths)
 	for _, r := range ans.Results {
+		if r.Document == nil && s.by(ctx) == upkeepAuthor && isWebPage(r.Path) {
+			continue // kept from the upkeep, as in a recall (webInRecall)
+		}
 		o := foundOut{Path: r.Path, Title: r.Title, Citations: []citationOut{}}
 		if d := r.Document; d != nil {
 			v := d.Version
@@ -846,6 +849,9 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 	}
 	docs := []docOut{}
 	for _, i := range infos {
+		if s.by(ctx) == upkeepAuthor && isWebPage(i.Path) {
+			continue
+		}
 		docs = append(docs, docOut{i.Path, i.Title, kindp(i.Kind), i.Rev, i.Updated})
 	}
 	folder := prefix

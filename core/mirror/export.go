@@ -20,7 +20,8 @@ import (
 // read transaction, so the files are one moment of the instance even while the core runs.
 //
 // Left out on purpose: the documents of source collections (they are in the search index, not pages) and their hub
-// pages (kind `source`, which would point at documents the copy does not hold), and revisions (history is the backups'
+// pages (kind `source`, which would point at documents the copy does not hold; what a web chat said, under web/, is a
+// source too and does leave, or who uses only the web would take away an empty folder), and revisions (history is the backups'
 // business). Page paths that differ only in case abort the export. The tables projects.Migrate makes must exist.
 //
 // If it fails after it began, it removes what it wrote; a folder that was there before is left as it was found.
@@ -85,7 +86,7 @@ func Export(ctx context.Context, d *sql.DB, dir, kedalioVersion string, now time
 		return err
 	}
 
-	rows, err := tx.QueryContext(ctx, "select path, body, created, updated, by from docs where deleted = 0 and coalesce(kind, '') != 'source' order by path")
+	rows, err := tx.QueryContext(ctx, "select path, body, created, updated, by from docs where deleted = 0 and (coalesce(kind, '') != 'source' or path like 'web/%.web%.md') order by path")
 	if err != nil {
 		return err
 	}

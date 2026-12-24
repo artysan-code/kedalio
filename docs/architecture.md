@@ -115,16 +115,20 @@ struct as the upkeep's (`core/mcp/policy.go`):
 - it may call the reading tools, `tasks_save` and `memory_write`, and its `tools/list` shows only those (a second SDK
   server, `getServer` picks it); the others are refused all the same if called by name;
 - `tasks_save`: everything but `repeat` and `worked_by`;
-- `memory_write`: only `append` to the inbox and `remember`, which always lands in the inbox, whatever page it names.
-  Each entry carries the line `why: cloud: from <client>, waits for the owner`; a line of the client's own starting
-  `why:` is refused, so the mark cannot be pushed out;
-- the nightly upkeep's inbox worklist skips those entries and `inbox_placed` refuses them to the upkeep token: they wait
-  for the owner, and `session_start` counts them apart (`inbox.from_cloud`).
+- `memory_write` writes for real on the web's own pages only (`web/people/bob.web` beside `people/bob`): `remember` puts a
+  line there, `edit`, `write` and `restore` work there; on a person's pages the owner opened (`web:` on who-is-speaking,
+  while `people` is on) they work as from home. Everything else is refused, whatever the spelling of the path. Why and what
+  it closes: [0015](adr/0015-the-web-writes-beside.md);
+- the upkeep is kept from those pages: they are of kind `source`, it recalls none, and a call that names one is refused;
+- `append` to the inbox, and every fact of a client narrowed to `inbox`, waits for the owner as before: the entry carries
+  the line `why: cloud: from <client>, waits for the owner`, the upkeep's worklist skips it, and `session_start` counts it
+  apart (`inbox.from_cloud`).
 
 A headless agent that cannot do OAuth gets a named token instead: `kedalio-core tokens create <name> -policy cloud`
 makes a `kdl_` bearer token, shown once, kept as its hash (`core/identity/tokens.go`, table `named_tokens`) and
-revocable by name. It works with or without `-public-url`, takes the same cloud policy (`tokenPolicies` in
-`core/mcp/policy.go`) and writes as author `token:<name>`, which is never `upkeep`. A `kdl_` bearer is judged by that
+revocable by name. It works with or without `-public-url`, takes the cloud policy (`tokenPolicies` in
+`core/mcp/policy.go`) but for the web's own pages, since nobody is talking there: its facts wait in the inbox. It writes
+as author `token:<name>`, which is never `upkeep`. A `kdl_` bearer is judged by that
 store only, never by the OAuth checks.
 
 There is no cap on how many cloud clients register: adding the connector takes the owner's passkey or, with none, a code from the server that the owner types.
