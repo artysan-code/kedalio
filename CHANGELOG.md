@@ -11,7 +11,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
-- If you share the account, one line in `me/who-is-speaking` (`web: [people/bob]`) lets a person write on their own pages from the web.
+- `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
+- When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
 
 ### Upgrading
 

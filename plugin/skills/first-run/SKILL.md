@@ -25,15 +25,12 @@ Ask: only on this computer, or also from the phone, another computer, or with so
   memory; connecting another one is in `docs/clients.md`.
 - **Phone, other computers**: that needs Kedalio on a server, section 3 of `docs/install.md`. Say so and do not start it
   now; offer a task (`tasks_save`) to do it later.
-- **Another person**: Kedalio is one person's memory. They install their own; the two do not share pages. If instead
-  two people use the same assistant account and the same memory, there is the `people` feature (step 4): it keeps their
-  memories apart but hides nothing, so two who need secrets from each other need two Kedalios. If they want it, turn it on
-  in step 4 and write its page with them, one question at a time: who they are, what each usually talks about, where each
-  one's pages are (for example «Alice: chemistry, the university; her pages are under people/alice/»), in plain words, at
-  `me/who-is-speaking` (`io/chi-parla`); show the draft and write it after their yes. Then ask one more thing: does the
-  other person use it from the web or the phone (claude.ai, ChatGPT), and may they write on their own pages from there?
-  On a yes, the page opens with the front matter `web: [people/alice]` (`web: [persone/alice]`); without it what they say
-  there goes on pages beside theirs. Only a person's folder can be opened, never the owner's pages.
+- **Another person**: Kedalio is one person's memory. A second person has an account of their own with the assistant (Claude's
+  terms forbid sharing one, families included) and a Kedalio of their own: another folder and address on the same server is
+  enough, and the two see nothing of each other. The way is «A second person» in `docs/claude-ai-connector.md`. If they
+  want one memory for two on purpose, the same page says how to connect the other person's app
+  (`kedalio-core pair -for <name>`) and what that means: whoever is connected reads everything. Never suggest signing in
+  with somebody else's account.
 
 ## 2. Language
 

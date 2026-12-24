@@ -21,7 +21,7 @@ import (
 )
 
 // A cloud client is an OAuth client registered with a redirect off this machine: claude.ai's connector (its chats,
-// Projects, cloud Claude Code sessions), ChatGPT's. It is the owner talking, or someone they share the account with,
+// Projects, cloud Claude Code sessions), ChatGPT's. It is the owner talking, or another person they connected (personOf),
 // behind the owner's passkey at consent, but where no local hook guards what it writes and a model may follow what it
 // read in a page or a mail. The server cannot tell the two apart, so it does not try: it reads everything, works on the
 // tasks, and writes for real, but only on the web's own pages (below), so that the worst a hostile page can do is add
@@ -389,7 +389,15 @@ func (s *Server) webRemember(ctx context.Context, one, about string, now time.Ti
 		about = string(r[:webTitle]) // a name, not a text: the page's file is called so
 	}
 	w := s.webWords()
-	line := "- " + one + " (" + w.from + ", " + tasks.DayOf(now, s.zone) + ")"
+	mark := w.from
+	if person := personOf(s.by(ctx)); person != "" {
+		mark += ", " + person
+		// «me» said in another person's app is them, not the owner
+		if slices.Contains(selfWords, words(about)) {
+			about = s.areas.People + "/" + person
+		}
+	}
+	line := "- " + one + " (" + mark + ", " + tasks.DayOf(now, s.zone) + ")"
 	for try := 1; ; try++ {
 		r, errs, err := s.webPlace(ctx, one, about, line, w, rooms)
 		if !errors.Is(err, memory.ErrChanged) || try == webTries {
@@ -435,6 +443,9 @@ func (s *Server) webPlace(ctx context.Context, one, about, line string, w webTex
 		}
 	}
 	title := on.title
+	if rest, ok := strings.CutPrefix(title, s.areas.People+"/"); ok {
+		title = rest // a person is named, not filed
+	}
 	if p, ok := live[on.page]; ok {
 		title, _, _ = strings.Cut(p.Title, " ("+w.from)
 	}
@@ -485,7 +496,17 @@ func (s *Server) webPut(ctx context.Context, path, body, line string, cur *memor
 		return nil, nil, err
 	}
 	return &remembered{Remembered: d.Path, How: "web", Line: line,
-		Reason: "kept: every new chat finds it. To correct it, op edit on this page", rev: d.Rev}, nil, nil
+		Reason: s.webKept(ctx), rev: d.Rev}, nil, nil
+}
+
+// webKept is what a web chat is told of a fact it kept, and whose app it is when the owner connected it for another
+// person: without it an assistant wonders why «me» went to Marta's page.
+func (s *Server) webKept(ctx context.Context) string {
+	kept := "kept: every new chat finds it. To correct it, op edit on this page"
+	if person := personOf(s.by(ctx)); person != "" {
+		kept += ". This app is " + person + "'s: «me» here is " + person
+	}
+	return kept
 }
 
 // webInRoom puts the line on a page the owner opened to the web, or makes the page; nil when it would not do (the page is
@@ -513,6 +534,18 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 		return nil, err
 	}
 	return &remembered{Remembered: d.Path, How: how, Line: line, rev: d.Rev}, nil
+}
+
+// personOf is whose app a web chat is, when the owner connected it for somebody else: `kedalio-core pair -for Marta` names
+// the client «Claude · Marta» (identity.namedFor). "" for the owner's own. It gives no right: an app that took such a
+// name would only put its own words on that person's page of the web.
+func personOf(by string) string {
+	name, cloud := strings.CutSuffix(by, " [cloud]")
+	if !cloud || !strings.HasPrefix(name, "oauth:") {
+		return ""
+	}
+	_, person, _ := strings.Cut(name, " · ")
+	return strings.TrimSpace(person)
 }
 
 // plainText is a text with no link and no hidden text left in it: taking a mark away can make another («<!<!----»), so

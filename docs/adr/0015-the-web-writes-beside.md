@@ -10,8 +10,8 @@
 A web chat (claude.ai, ChatGPT) could only leave facts in the inbox, for the owner to place from a client at home. That
 quarantine has a reason: a model may follow what it read in a page or a mail, and the server cannot tell those words
 from the person's. It also has a cost nobody had measured. For who uses only the web there is no client at home, so
-nothing is ever placed: the inbox takes 37 short facts and then refuses every other one, for good. And for who shares the
-account, the assistant answers with the old page and calls what they said «not confirmed yet» by somebody else.
+nothing is ever placed: the inbox takes 37 short facts and then refuses every other one, for good. And where two people
+keep one memory, the assistant answers with the old page and calls what they said «not confirmed yet» by somebody else.
 
 The quarantine also protected less than it seemed: since 1.13 a recall returns what waits, to every client.
 

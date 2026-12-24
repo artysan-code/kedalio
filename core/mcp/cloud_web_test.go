@@ -638,6 +638,80 @@ func TestANarrowedWebClientStillLeavesNotesOnly(t *testing.T) {
 	}
 }
 
+// Two people, each with an account of their own, on one memory: the app the owner connected for Marta («Claude · Marta»,
+// kedalio-core pair -for) writes as hers, and «me» said there is Marta, not the owner.
+func TestAnotherPersonsAppWritesAsTheirs(t *testing.T) {
+	const martaToken = "marta-oauth-token-not-a-secret"
+	r, alice, _, _ := cloudRigWith(t, func(c *Config) {
+		verify, client := c.Verify, c.Client
+		c.Verify = func(ctx context.Context, tok string) bool { return tok == martaToken || verify(ctx, tok) }
+		c.Client = func(ctx context.Context, tok string) (string, bool) {
+			if tok == martaToken {
+				return "Claude · Marta", true
+			}
+			return client(ctx, tok)
+		}
+		c.Owner = "Alice Bianchi"
+	})
+	seedPage(t, r, "me/about-me.md", ownerPages["me/about-me.md"])
+	marta, err := r.connect(t, martaToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { marta.Close() })
+
+	for _, me := range []string{"me", "io", "myself"} {
+		if got := remember(t, marta, "I am allergic to nuts, said about "+me, me); got["remembered"] != "web/people/marta.web.md" || !strings.Contains(got["line"].(string), "(from the web, Marta, ") || !strings.Contains(got["reason"].(string), "«me» here is Marta") {
+			t.Errorf("Marta says %s: %v", me, got)
+		}
+	}
+	if got := pageText(t, r, "web/people/marta.web.md"); !strings.Contains(got, "# Marta (from the web)") {
+		t.Errorf("her page:\n%s", got)
+	}
+	if got := remember(t, alice, "I moved to Lund", "me"); got["remembered"] != "web/me/about-me.web.md" || strings.Contains(got["line"].(string), "Marta") {
+		t.Errorf("Alice says me: %v", got)
+	}
+	// on a page they both speak of, each line has its author
+	remember(t, alice, "The boiler is checked in October", "the boiler")
+	path := remember(t, marta, "The boiler is loud at night", "the boiler")["remembered"].(string)
+	by := map[string]string{}
+	lines, err := r.store.LineAuthors(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lines.Lines {
+		by[l.Text[:min(len(l.Text), 14)]] = l.By
+	}
+	if by["- The boiler i"] == "" || !strings.Contains(pageText(t, r, path), "at night (from the web, Marta, ") {
+		t.Errorf("authors %v", by)
+	}
+	authors := map[string]bool{}
+	for _, l := range lines.Lines {
+		authors[l.By] = true
+	}
+	if !authors["oauth:Claude [cloud]"] || !authors["oauth:Claude · Marta [cloud]"] {
+		t.Errorf("authors %v", authors)
+	}
+	// her home page, once the owner writes one, is the one hers goes with
+	seedPage(t, r, "people/marta.md", "# Marta\n\nA friend of Alice.\n")
+	if got := remember(t, marta, "I study chemistry", "me"); got["remembered"] != "web/people/marta.web.md" {
+		t.Errorf("after her page: %v", got)
+	}
+	// the name gives no right: the owner's pages stay the owner's, and so does her own page until it is opened
+	for _, p := range []string{"me/about-me.md", "people/marta.md"} {
+		for _, args := range everyWrite(p, pageText(t, r, p))[:3] {
+			if out, failed := call(t, marta, "memory_write", args); !denied(out, failed) {
+				t.Errorf("Marta changed %s: %v", p, args)
+			}
+		}
+	}
+	for by, want := range map[string]string{"oauth:Claude [cloud]": "", "oauth:Claude · Marta [cloud]": "Marta", "oauth:Claude · Marta": "", "token:Claude · Marta [cloud]": "", "oauth:Claude Code (kedalio) [cloud]": "", "owner": ""} {
+		if got := personOf(by); got != want {
+			t.Errorf("personOf(%q) = %q, want %q", by, got, want)
+		}
+	}
+}
+
 func TestTheWebSpeaksTheLanguageOfTheMemory(t *testing.T) {
 	for _, l := range memory.Languages() {
 		w, ok := webWords[l.Code]

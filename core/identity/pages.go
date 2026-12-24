@@ -40,7 +40,7 @@ var texts = map[string]map[string]string{
 		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
 		"mayCloud":       "It will read everything, keep what you tell it on pages of its own beside yours, and work on your tasks. It changes none of your pages, unless you open one to it from home, and deletes nothing for good.",
 		"mayLocal":       "It will read and change everything, as you do.",
-		"pairNotYours":   "Did somebody else install this Kedalio? Close this page and ask them to connect the app once, from this same account: then it works for everyone who uses it.",
+		"pairNotYours":   "Did somebody else install this Kedalio? Ask them for a code, then go straight to step 2. They make it on the server, and it lives ten minutes.",
 		"canCloudFull":   "reads everything, writes on its own pages",
 		"canLocalFull":   "reads and changes everything",
 		"canInbox":       "reads, leaves notes",
@@ -118,7 +118,7 @@ var texts = map[string]map[string]string{
 		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
 		"mayCloud":       "Potrà leggere tutto, tenere quello che gli dici su pagine sue accanto alle tue e lavorare sui tuoi task. Non cambia le tue pagine, se non gliene apri tu una da casa, e non cancella niente per sempre.",
 		"mayLocal":       "Potrà leggere e cambiare tutto, come te.",
-		"pairNotYours":   "Questo Kedalio l'ha installato un altro? Chiudi la pagina e chiedigli di collegare l'app una volta, da questo stesso account: poi funziona per chiunque lo usi.",
+		"pairNotYours":   "Questo Kedalio l'ha installato un altro? Chiedigli un codice, poi vai al punto 2. Lo crea sul server e vale dieci minuti.",
 		"canCloudFull":   "legge tutto, scrive su pagine sue",
 		"canLocalFull":   "legge e cambia tutto",
 		"canInbox":       "legge, lascia note",
@@ -407,9 +407,9 @@ func pairPage(lang, client string, params map[string][]string, denied string, co
 	cancel := `<a class="ghost" href="` + html.EscapeString(denied) + `">` + t(lang, "deny", nil) + `</a>`
 	command := pairCommand(container)
 	body := `<p class="lead">` + t(lang, asks, vars) + `</p>` + mayDo(lang, params["redirect_uri"]) + `<p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
-		`<form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +
+		`<p>` + t(lang, "pairNotYours", nil) + `</p><form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +
 		`<div id="granted" class="hidden"><p id="notice" class="note" role="status"></p><a id="go" class="pri">` + t(lang, "pairGo", nil) + `</a></div>` +
-		`<p class="hint">` + t(lang, "pairNotYours", nil) + `</p>` + commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
+		commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
 	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", map[string]string{"client": client})+`</h1>`, `<section id="main">`+body+`</section>`, nil)
 }
 
