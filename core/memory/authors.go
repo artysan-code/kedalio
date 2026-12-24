@@ -66,6 +66,7 @@ type authorStep struct {
 var (
 	listMarkRe = regexp.MustCompile(`^(?:[-*+]|\d+[.)])\s+`)
 	spacesRe   = regexp.MustCompile(`\s+`)
+	linkToRe   = regexp.MustCompile(`\[\[[^\]|#]*`)
 )
 
 // lineKey is what a line is compared by: its text without the list mark, the «(inferred)» mark and the spacing.
@@ -137,7 +138,8 @@ func matchLines(prev, next []tagged) []int {
 
 // advance is the lines of the page after one more revision: a line that is still there (in order, or moved) keeps its
 // origin, a new one gets the revision's, or "unknown before" when the revision cannot say (a gap before it, or a line
-// that was redacted and may be this one in another form).
+// that was redacted and may be this one in another form). A line whose links alone point elsewhere, as after a page they
+// name was moved, is not new either, unless an outsider changed them: the words are still those of who wrote it.
 func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 	next := splitLines(body)
 	m := matchLines(prev, next)
@@ -148,11 +150,14 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 		}
 	}
 	// lines that left in this step, by key: a line that came back elsewhere in the page is a move
-	pool := map[string][]int{}
+	pool, relinked := map[string][]int{}, map[string]origin{}
 	redacted := 0
 	for i, p := range prev {
 		if !used[i] {
 			pool[p.key] = append(pool[p.key], i)
+			if strings.Contains(p.key, "[[") {
+				relinked[linkToRe.ReplaceAllString(p.key, "[[")] = p.from
+			}
 			if strings.Contains(p.text, HiddenMark) {
 				redacted++
 			}
@@ -160,6 +165,7 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 	}
 	unknown := origin{at: fresh.at, path: fresh.path, unknown: true}
 	for j := range next {
+		was, sameWords := relinked[linkToRe.ReplaceAllString(next[j].key, "[[")]
 		switch {
 		case m[j] >= 0:
 			next[j].from = prev[m[j]].from
@@ -170,6 +176,8 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 				redacted--
 			}
 			pool[next[j].key] = q[1:]
+		case sameWords && !strings.HasSuffix(fresh.by, "]"):
+			next[j].from = was
 		case gap:
 			next[j].from = unknown
 		case redacted > 0:

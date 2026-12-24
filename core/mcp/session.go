@@ -150,7 +150,16 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 			return nil, err
 		}
 		if d != nil {
-			card = map[string]any{"text": strings.TrimSpace(withoutFront(d.Body)), "rev": d.Rev, "updated": d.Updated}
+			full := strings.TrimSpace(withoutFront(d.Body))
+			text, err := s.withoutOthers(ctx, d.Path, full)
+			if err != nil {
+				return nil, err
+			}
+			c := map[string]any{"text": text, "rev": d.Rev, "updated": d.Updated}
+			if text != full {
+				c["left_out"] = "lines the owner did not write: memory_read shows them"
+			}
+			card = c
 			if v := memory.FrontMatter(d.Body)["memory_stale"]; v != "" {
 				stale = v
 			}
