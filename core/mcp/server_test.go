@@ -14,6 +14,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"kedalio/core/db"
+	"kedalio/core/features"
 	"kedalio/core/memory"
 	"kedalio/core/memory/search"
 	"kedalio/core/tasks"
@@ -154,29 +155,61 @@ func TestToolsListNamesAndRequiredArguments(t *testing.T) {
 func TestInitializeTellsTheInstructions(t *testing.T) {
 	s := newRig(t, nil).session(t)
 	ins := s.InitializeResult().Instructions
-	if !strings.Contains(ins, "Alice's memory") || !strings.Contains(ins, "Answer in English") || len(ins) > 700 {
+	if !strings.Contains(ins, "for Alice") || !strings.Contains(ins, "Answer in English") || len(ins) > 1150 {
 		t.Errorf("instructions = %q", ins)
 	}
 }
 
 func TestInitializeSaysWhichKedalioItIs(t *testing.T) {
 	plain := newRig(t, nil).session(t).InitializeResult()
-	if !strings.HasPrefix(plain.Instructions, dataRule+" This is the Go core of Kedalio. ") || len(plain.Instructions) > 512 {
+	if at := strings.Index(plain.Instructions, "\n"+howToSave); at < 0 || at > 512 || !strings.Contains(plain.Instructions[:at], "This is the Go core of Kedalio, for Alice. ") {
 		t.Errorf("instructions = %q (%d)", plain.Instructions, len(plain.Instructions))
 	}
-	if !strings.Contains(plain.Instructions, "Call memory_recall first when") || !strings.Contains(plain.Instructions, "What Alice states (task, decision, preference, fact)") {
-		t.Errorf("nothing says when to look, or whose word is saved: %q", plain.Instructions)
-	}
-	if !strings.Contains(plain.Instructions, "not in your built-in memory") {
+	if !strings.Contains(plain.Instructions, "Never in your built-in memory") {
 		t.Errorf("nothing says to save here rather than in the client's own memory: %q", plain.Instructions)
 	}
 	named := newRigWith(t, nil, func(c *Config) { c.PublicURL = "https://go.example.com/"; c.Label = "trial" }).session(t).InitializeResult()
 	want := "the Go core of Kedalio at go.example.com (trial)"
-	if !strings.HasPrefix(named.Instructions, dataRule+" This is "+want+". ") || !strings.Contains(named.ServerInfo.Title, want) {
+	if !strings.Contains(named.Instructions, " This is "+want+", for Alice. ") || !strings.Contains(named.ServerInfo.Title, want) {
 		t.Errorf("instructions = %q, title = %q", named.Instructions, named.ServerInfo.Title)
 	}
 	if named.ServerInfo.Name == "kedalio" {
 		t.Errorf("the server's name is the Deno connector's: %q", named.ServerInfo.Name)
+	}
+}
+
+// Codex shows a model the first line of a server's instructions, 250 characters of it, until one of its tools is looked
+// for: when to look and when to save must be in there, for every client that may do both.
+func TestTheFirstLineOfTheInstructionsStandsAlone(t *testing.T) {
+	r := newRigWith(t, nil, func(c *Config) { c.Owner = "" })
+	for name, got := range map[string]string{"full": r.srv.instructionsFor(nil), "read": r.srv.instructionsFor(&policy{level: levelRead}), "inbox": r.srv.instructionsFor(&policy{level: levelInbox})} {
+		line, _, _ := strings.Cut(got, "\n")
+		for _, want := range []string{"memory and tasks", "memory_recall", "tasks_brief"} {
+			if !strings.Contains(line, want) {
+				t.Errorf("%s: %q is not in the first line %q", name, want, line)
+			}
+		}
+		if n := len(strings.TrimSuffix(got, "\n"+howToSave)); n > 512 {
+			t.Errorf("%s: %d characters before howToSave, with no owner's name set", name, n)
+		}
+	}
+	line, _, _ := strings.Cut(r.srv.instructionsFor(nil), "\n")
+	if len(line) > 250 || !strings.Contains(line, "memory_write") || !strings.Contains(line, "tasks_save") {
+		t.Errorf("the first line is %d characters: %q", len(line), line)
+	}
+}
+
+// Claude Code reads 4096 characters of a server's instructions: they fit with every feature's sentence and a long name.
+func TestTheInstructionsFitWithEveryFeatureOn(t *testing.T) {
+	r := newRigWith(t, nil, func(c *Config) {
+		c.Owner, c.PublicURL = "Alexandria Bartholomew", "https://kedalio.a-rather-long-host.example.com"
+	})
+	n := len(r.srv.instructionsFor(nil))
+	for _, f := range features.Registry {
+		n += len(" " + f.Instruction)
+	}
+	if n > 4096 {
+		t.Errorf("the instructions are %d characters with every feature on", n)
 	}
 }
 
@@ -209,7 +242,7 @@ func TestMemoryWriteThenReadAndRecall(t *testing.T) {
 		!strings.Contains(out["errors"].([]any)[0].(map[string]any)["problem"].(string), "changed meanwhile") {
 		t.Errorf("stale write = %v, %v", out, failed)
 	}
-	ref := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/bad.md", "body": "no title here"})
+	ref := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/bad.md", "body": "- a list, no sentence"})
 	if ref["refused"] != true || len(ref["errors"].([]any)) == 0 {
 		t.Errorf("rules = %v", ref)
 	}
@@ -285,10 +318,7 @@ func TestMemoryAppendRememberMoveAndCard(t *testing.T) {
 		t.Errorf("link not followed: %v", r["body"])
 	}
 
-	// a project's card: created with base_rev 0, replaced with the rev read
-	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "card": "work/site", "body": "# Site\n\nCard.\n"}); !failed {
-		t.Errorf("a card without base_rev = %v", out)
-	}
+	// a project's card: created with base_rev 0 (or none, TestACardNeedsItsRevOnlyWhenItIsReplaced), replaced with the rev read
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/site", "body": "# Site\n\nWhere we were.\n", "base_rev": 0})
 	if c := mustCall(t, s, "memory_read", map[string]any{"card": "work/site"}); c["path"] != "projects/work/site/card.md" ||
 		!strings.Contains(c["body"].(string), "is: card") {

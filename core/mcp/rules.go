@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"kedalio/core/frontmatter"
 	"kedalio/core/memory"
@@ -120,6 +122,39 @@ func (s *Server) pagePath(ctx context.Context, p string) (string, error) {
 }
 
 func withoutFront(body string) string { return frontmatter.Text(body) }
+
+// titled is a page's text under its title: one that comes without gets this one, since the page or its path already says
+// it. What the page is, the sentence under the title, only its writer knows.
+func titled(body, title string) string {
+	text := strings.TrimSpace(withoutFront(body))
+	if first, _, _ := strings.Cut(text, "\n"); text == "" || title == "" || h1Re.MatchString(first) {
+		return body
+	}
+	return body[:frontmatter.End(body)] + "# " + title + "\n\n" + text + "\n"
+}
+
+// pathTitle is the title a page's path says: `people/carol-rossi.md`, «Carol rossi».
+func pathTitle(path string) string {
+	name := nameOf(path)
+	r, n := utf8.DecodeRuneInString(name)
+	if n == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(r)) + name[n:]
+}
+
+// over is whether a text is past its limit by more than a tenth. A model cannot count words: of a month's cards refused
+// for their length four in five were at most a tenth too long, and each was written whole a second time to lose a few
+// words. A little over is taken, and the answer says so (longNote).
+func over(n, max int) bool { return n > max && n-max > max/10 }
+
+// longNote is what a write that passed the page's limit by little is told, "" for one that did not.
+func (s *Server) longNote(path, body string) string {
+	if n := pageWords(body); s.maxWords(areaOf(path)) == hardWords && !strings.HasSuffix(path, "/card.md") && n > hardWords {
+		return fmt.Sprintf("%d words: a page stays under %d, trim it at the next change", n, hardWords)
+	}
+	return ""
+}
 
 // pageWords is the words of a page, its front matter left out.
 func pageWords(s string) int { return len(wordRe.FindAllString(withoutFront(s), -1)) }
@@ -344,7 +379,7 @@ func (s *Server) shapeErrors(path, was, body string) []string {
 	if first == "" || notPlain.MatchString(first) {
 		errs = append(errs, "under the title, one plain sentence saying what the page is")
 	}
-	if n, max := pageWords(body), s.maxWords(area); n > max {
+	if n, max := pageWords(body), s.maxWords(area); over(n, max) {
 		if max == hardWords {
 			errs = append(errs, fmt.Sprintf("%d words: at most %d. Keep here what matters and move the details into pages of their own, each with "+
 				"`- part_of [[this page]]` in its relations", n, max))
@@ -421,6 +456,9 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 	if names := newSecretPairs(was, body); len(names) > 0 {
 		v.errors = append(v.errors, "it contains what looks like a credential ("+strings.Join(names, ", ")+
 			" with a value): never in the memory; say where it is kept instead (the service's panel, the secrets file)")
+	}
+	if newSpokenSecret(was, body) {
+		v.errors = append(v.errors, spokenWhy)
 	}
 	if !creating || distinct || s.isLog(areaOf(path)) {
 		return v, nil

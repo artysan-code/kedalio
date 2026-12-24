@@ -26,7 +26,7 @@ func (s *Server) taskTools() []*tool {
 		{
 			name: protocol.ToolTasksBrief, kind: read, upFront: true,
 			scope: flat(levelRead), cloud: true,
-			description: "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled.",
+			description: "What the user has to do: overdue, today, tomorrow, waiting, agents' work, stalled.",
 			schema: object(nil,
 				str("project", "it and below"),
 				str("day", "YYYY-MM-DD; stalled: now")),
@@ -39,9 +39,12 @@ func (s *Server) taskTools() []*tool {
 					if a.Project, err = projectPath("project", a.Project); err != nil {
 						return nil, err
 					}
+					if a.Project, _, err = s.fullProject(ctx, a.Project); err != nil {
+						return nil, err
+					}
 				}
 				if a.Day != "" && !tasks.ValidDay(a.Day) {
-					return nil, refusal("day", "not a day", "give YYYY-MM-DD")
+					return nil, refusal("day", "not a day", s.countDays())
 				}
 				return s.cfg.Tasks.BriefFor(ctx, a.Project, a.Day)
 			},
@@ -51,8 +54,8 @@ func (s *Server) taskTools() []*tool {
 			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
 			schema: object(nil,
-				choice("status", append([]string{"all"}, statuses...)),
-				choice("group", groups),
+				choice("status", append([]string{"open", "all"}, statuses...)),
+				choice("group", append([]string{"all"}, groups...)),
 				str("project"),
 				str("text"),
 				str("from", "due from, YYYY-MM-DD"),
@@ -84,7 +87,31 @@ func (s *Server) taskTools() []*tool {
 				if q.Views {
 					return s.cfg.Tasks.Views(ctx)
 				}
-				return s.cfg.Tasks.ListOf(ctx, q)
+				// «open» and «all» are said of the status and of the group alike: a third of a month's refusals were
+				// one word in the other argument
+				if q.Group == "all" {
+					q.Group = ""
+					if q.Status == "" || q.Status == "open" {
+						q.Status = "all"
+					}
+				}
+				if q.Status == "open" {
+					q.Status = ""
+				}
+				var fits []string
+				if q.Project != "" {
+					if q.Project, fits, err = s.fullProject(ctx, q.Project); err != nil {
+						return nil, err
+					}
+				}
+				out, err := s.cfg.Tasks.ListOf(ctx, q)
+				if err != nil {
+					return nil, err
+				}
+				if l, ok := out.(*tasks.ListAnswer); ok && l.Count == 0 && q.Project != "" && len(fits) != 1 {
+					return noProject(l, q.Project, fits), nil
+				}
+				return s.withOpen(ctx, q, out)
 			},
 		},
 		{
@@ -109,16 +136,16 @@ func (s *Server) taskTools() []*tool {
 		{
 			name: protocol.ToolTasksSave, kind: write,
 			scope: flat(levelFull), cloud: true,
-			description: "Add a task (needs title) or change one (id); log, decision, notes edit, steps, attach together; null clears a field. done is refused while steps are open (steps_check or drop).",
+			description: "The user has something to do: add it (title, due), after a look in tasks_list, where it may be already. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
 			schema: object(nil,
 				str("id", "id (t-…) or ref"),
 				str("title", "max 80 chars"),
 				choice("status", statuses),
-				nullable(str("project", "folder under $HOME, else a short name; with a t-… id it moves the task, with a ref it only says where the ref is")),
+				nullable(str("project", "path a/b or short name; with a t-… id it moves the task")),
 				nullable(str("ref", "project's own name (TASK-495)")),
 				nullable(str("parent", "id or ref")),
-				nullable(str("notes", "whole body (`## Steps`, `## Decisions`, `## Attachments`), replacing it; steps stay if it has none. For a part: find/replace, log, steps_*, attach")),
-				nullable(str("due", "YYYY-MM-DD; relative days count from `today` in session_start or tasks_brief")),
+				nullable(str("notes", "whole body, replacing it; for a part: find/replace, log, steps_*, attach")),
+				nullable(str("due", "YYYY-MM-DD")),
 				nullable(str("time", "HH:MM")),
 				nullable(integer("priority", 1, 3, "1 high, 2 normal, 3 low")),
 				nullable(str("stage", "flow step, max 40 chars")),
@@ -126,11 +153,11 @@ func (s *Server) taskTools() []*tool {
 				nullable(strings_("about", "page names, whole list")),
 				nullable(strings_("related")),
 				nullable(strings_("blocked_by", "ids or refs, whole list")),
-				nullable(str("assigned_to", "a person, default the owner")),
+				nullable(str("assigned_to", "another person who does it")),
 				nullable(str("worked_by", "engine:claude, agent:NAME, run:ID")),
 				nullable(str("waiting_on", "name, run:ID, YYYY-MM-DD or task id")),
-				nullable(str("for", "person it is for, default the owner")),
-				nullable(str("repeat", "iCal subset: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY (MO,1MO), BYMONTHDAY (-1 last), UNTIL; no COUNT. Needs `due`. done unticks steps, clears blocked_by, moves to the next day; closes after UNTIL")),
+				nullable(str("for", "another person it is for")),
+				nullable(str("repeat", "iCal rule, FREQ=WEEKLY;BYDAY=MO (no COUNT); needs due")),
 				nullable(str("snooze", "YYYY-MM-DD: not stalled until then")),
 				str("log"),
 				str("decision"),
@@ -169,7 +196,10 @@ func (s *Server) taskTools() []*tool {
 				if a == nil {
 					return nil, refusal("(arguments)", "nothing to do", "give a title to add a task, or an id with what to change")
 				}
-				return a, nil
+				if n := noteOf(ctx); n != nil {
+					n.about = "tasks/" + a.ID + ".md"
+				}
+				return s.withSimilar(ctx, a), nil
 			},
 		},
 	}
@@ -253,7 +283,7 @@ func (s *Server) taskSecrets(ctx context.Context, q protocol.TasksSave) error {
 		fields["labels"] = strings.Join(*q.Labels, "\n")
 	}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		if s.looksSecret(fields[name]) {
+		if s.looksSecret(fields[name]) || spokenSecret(fields[name]) {
 			return secretIn(name)
 		}
 	}
@@ -274,7 +304,7 @@ func (s *Server) taskSecrets(ctx context.Context, q protocol.TasksSave) error {
 	if q.Find != "" {
 		notes = strings.Replace(notes, q.Find, q.Replace, 1)
 	}
-	if s.newSecret(was, notes) || len(newSecretPairs(was, notes)) > 0 {
+	if s.newSecret(was, notes) || len(newSecretPairs(was, notes)) > 0 || newSpokenSecret(was, notes) {
 		return secretIn(field)
 	}
 	return nil

@@ -114,7 +114,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "What the memory holds about a subject; recall before assuming. mode search (limit, include_tasks, version: as of that version): matching pages and passages.",
+    "description": "Look here before you answer about a person, a plan, a project, a past decision or what the user likes, also when the question sounds everyday: what the memory holds about it. The open tasks it is about come by title. mode search (limit, version: as of that version): matching pages and passages, with include_tasks the tasks' notes too.",
     "inputSchema": {
       "properties": {
         "budget": {
@@ -157,11 +157,11 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Change the memory. write: create or replace a page whole (read first). edit: a passage occurring once. append: timed line to diary or inbox. move: links follow. restore: a version. remember: keep a fact, the server places it.",
+    "description": "Save what the user tells you, at once and unasked. remember: a fact, preference or decision they state, even in passing while asking for something else; the server places it. edit: replace a passage occurring once, for a line that no longer holds. write: a page whole (read first). append: timed line to diary or inbox. move: links follow. restore: a version. Never a password or a code.",
     "inputSchema": {
       "properties": {
         "about": {
-          "description": "remember: always give it, a page or name; «me»: the owner",
+          "description": "remember: always give it: a page or a name, me for the owner",
           "type": "string"
         },
         "base_rev": {
@@ -198,12 +198,12 @@
         },
         "op": {
           "enum": [
-            "write",
+            "remember",
             "edit",
+            "write",
             "append",
             "move",
-            "restore",
-            "remember"
+            "restore"
           ],
           "type": "string"
         },
@@ -253,7 +253,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due, urgent ones, unread inbox.",
+    "description": "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due and in progress, urgent ones, unread inbox.",
     "inputSchema": {
       "properties": {
         "dir": {
@@ -299,7 +299,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Debrief: overdue, today, tomorrow, waiting, agents' work, stalled.",
+    "description": "What the user has to do: overdue, today, tomorrow, waiting, agents' work, stalled.",
     "inputSchema": {
       "properties": {
         "day": {
@@ -398,6 +398,7 @@
         },
         "group": {
           "enum": [
+            "all",
             "open",
             "active",
             "paused",
@@ -441,6 +442,7 @@
         },
         "status": {
           "enum": [
+            "open",
             "all",
             "todo",
             "doing",
@@ -483,7 +485,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Add a task (needs title) or change one (id); log, decision, notes edit, steps, attach together; null clears a field. done is refused while steps are open (steps_check or drop).",
+    "description": "The user has something to do: add it (title, due), after a look in tasks_list, where it may be already. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -491,17 +493,11 @@
           "items": {
             "type": "string"
           },
-          "type": [
-            "array",
-            "null"
-          ]
+          "type": "array"
         },
         "assigned_to": {
-          "description": "a person, default the owner",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "another person who does it",
+          "type": "string"
         },
         "attach": {
           "description": "link, project path or [[page]]",
@@ -515,31 +511,22 @@
           "items": {
             "type": "string"
           },
-          "type": [
-            "array",
-            "null"
-          ]
+          "type": "array"
         },
         "decision": {
           "type": "string"
         },
         "due": {
-          "description": "YYYY-MM-DD; relative days count from `today` in session_start or tasks_brief",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "YYYY-MM-DD",
+          "type": "string"
         },
         "find": {
           "description": "notes: passage occurring once",
           "type": "string"
         },
         "for": {
-          "description": "person it is for, default the owner",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "another person it is for",
+          "type": "string"
         },
         "id": {
           "description": "id (t-…) or ref",
@@ -549,66 +536,42 @@
           "items": {
             "type": "string"
           },
-          "type": [
-            "array",
-            "null"
-          ]
+          "type": "array"
         },
         "log": {
           "type": "string"
         },
         "notes": {
-          "description": "whole body (`## Steps`, `## Decisions`, `## Attachments`), replacing it; steps stay if it has none. For a part: find/replace, log, steps_*, attach",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "whole body, replacing it; for a part: find/replace, log, steps_*, attach",
+          "type": "string"
         },
         "parent": {
           "description": "id or ref",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "priority": {
           "description": "1 high, 2 normal, 3 low",
           "maximum": 3,
           "minimum": 1,
-          "type": [
-            "integer",
-            "null"
-          ]
+          "type": "integer"
         },
         "project": {
-          "description": "folder under $HOME, else a short name; with a t-… id it moves the task, with a ref it only says where the ref is",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "path a/b or short name; with a t-… id it moves the task",
+          "type": "string"
         },
         "ref": {
           "description": "project's own name (TASK-495)",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "related": {
           "items": {
             "type": "string"
           },
-          "type": [
-            "array",
-            "null"
-          ]
+          "type": "array"
         },
         "repeat": {
-          "description": "iCal subset: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY, INTERVAL, BYDAY (MO,1MO), BYMONTHDAY (-1 last), UNTIL; no COUNT. Needs `due`. done unticks steps, clears blocked_by, moves to the next day; closes after UNTIL",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "iCal rule, FREQ=WEEKLY;BYDAY=MO (no COUNT); needs due",
+          "type": "string"
         },
         "replace": {
           "description": "notes: replacement",
@@ -616,17 +579,11 @@
         },
         "snooze": {
           "description": "YYYY-MM-DD: not stalled until then",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "stage": {
           "description": "flow step, max 40 chars",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "status": {
           "enum": [
@@ -669,10 +626,7 @@
         },
         "time": {
           "description": "HH:MM",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "title": {
           "description": "max 80 chars",
@@ -680,17 +634,11 @@
         },
         "waiting_on": {
           "description": "name, run:ID, YYYY-MM-DD or task id",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "worked_by": {
           "description": "engine:claude, agent:NAME, run:ID",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         }
       },
       "type": "object"

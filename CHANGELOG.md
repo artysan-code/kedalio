@@ -15,12 +15,23 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
 - If you share the account, one line in `me/who-is-speaking` (`web: [people/bob]`) lets a person write on their own pages from the web.
 - `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
+- Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
+- `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
+- [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 
 ### Improved
 
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
 - Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
 - The check for secrets in old versions (`memory_list` `health`) takes one second instead of ten.
+- Assistants, small models above all, save more of what you say in passing: the instructions now say when, and with what.
+- Saving a fact shows what the page already said about it, so the line that no longer holds can be taken out.
+- A search that finds no page says in which language the memory is written, so an assistant asks again before giving up.
+- A page, a card or a task call that is nearly right is taken: a tenth over the limit, a missing title, `status: open`.
+- What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.
+- `memory_upkeep` is listed only on a server that has the nightly upkeep.
+- The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
 
 ### Fixed
 
@@ -30,6 +41,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
 - A command run on a folder where Kedalio never started says so, instead of asking for a recovery code.
 - A wrong date in a task, like 30 February, is refused, and one already on a page no longer gets in the way of the day's brief.
+- Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
+- The help for a task that is not there named a call that cannot be made.
+- `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
 
 ### Upgrading
 

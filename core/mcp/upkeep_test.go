@@ -758,15 +758,15 @@ func TestKeptInIsCappedOnWriteEditAndDeleteToo(t *testing.T) {
 func TestInboxPlacedNeedsTheShortFactOfAnEntryToo(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	s := r.session(t)
-	mustCall(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "Alice keeps the spare key under the blue flowerpot. Her pin: 4821."})
+	mustCall(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "Alice keeps the spare key under the blue flowerpot. Her room: 4821."})
 	key := mustCall(t, s, "memory_upkeep", map[string]any{"op": "worklist", "job": "inbox"})["items"].([]any)[0].(map[string]any)["key"].(string)
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/key.md", "base_rev": 0,
 		"body": "# Key\n\nAlice keeps the spare key under the blue flowerpot.\n"})
 	if out, failed := call(t, s, "memory_upkeep", map[string]any{"op": "inbox_placed", "items": []string{key}, "kept_in": []string{"notes/key.md"}}); !failed || !strings.Contains(problemOf(out), "4821") {
-		t.Fatalf("placed without the pin: %v", out)
+		t.Fatalf("placed without the room: %v", out)
 	}
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/key.md", "base_rev": 1,
-		"body": "# Key\n\nAlice keeps the spare key under the blue flowerpot. Her pin: 4821.\n"})
+		"body": "# Key\n\nAlice keeps the spare key under the blue flowerpot. Her room: 4821.\n"})
 	if got := mustCall(t, s, "memory_upkeep", map[string]any{"op": "inbox_placed", "items": []string{key}, "kept_in": []string{"notes/key.md"}}); got["removed"] != float64(1) {
 		t.Errorf("inbox_placed = %v", got)
 	}

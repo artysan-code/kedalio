@@ -26,8 +26,9 @@ func (s *Server) cardPath(ctx context.Context, project string) (string, error) {
 	return s.pagePath(ctx, s.rawCardPath(project))
 }
 
-// saveCard creates the card (base 0) or replaces it whole. A replace without the rev read, a stale rev and a card over
-// the size are refused with what to do. The near-duplicate title check is skipped: every card is titled alike.
+// saveCard creates the card (base 0, or none when there is no card) or replaces it whole. A replace without the rev read,
+// a stale rev and a card over the size are refused with what to do. The near-duplicate title check is skipped: every card
+// is titled alike.
 func (s *Server) saveCard(ctx context.Context, project, body string, base *int, keptIn []string) (any, error) {
 	path, err := s.cardPath(ctx, project)
 	if err != nil {
@@ -41,22 +42,30 @@ func (s *Server) saveCard(ctx context.Context, project, body string, base *int, 
 	if cur != nil {
 		have = cur.Rev
 	}
-	if base == nil {
-		problem := "a new card is created with base_rev 0"
-		if cur != nil {
-			problem = fmt.Sprintf("the card is at rev %d", have)
-		}
-		return nil, refusal("base_rev", problem, "read the card (memory_read card) and pass its rev as base_rev")
+	if base == nil && cur == nil {
+		base = &have // nothing is there to lose
 	}
-	if have != *base {
+	if base == nil || have != *base {
+		problem := fmt.Sprintf("the card changed meanwhile (now rev %d)", have)
+		if base == nil {
+			problem = fmt.Sprintf("the card is at rev %d, and a replace that did not read it would drop what it says", have)
+		}
 		// the current text rides along so the retry needs no read; it is the card itself, nothing else
 		fix := fmt.Sprintf("the card does not exist yet: write it with base_rev %d", have)
 		if cur != nil {
 			fix = fmt.Sprintf("fold your change into the current card below and write again with base_rev %d. Current card:\n%s", have, cur.Body)
 		}
-		return nil, refusal("base_rev", fmt.Sprintf("the card changed meanwhile (now rev %d)", have), fix)
+		return nil, refusal("base_rev", problem, fix)
 	}
-	if n := pageWords(body); n > cardWords {
+	title := ""
+	if cur != nil {
+		title = cur.Title
+	} else if title, err = s.projectPageTitle(ctx, project); err != nil {
+		return nil, err
+	}
+	body = titled(body, title)
+	n := pageWords(body)
+	if over(n, cardWords) {
 		return nil, refusal("body", fmt.Sprintf("the card is %d words, the limit is %d: cut at least %d", n, cardWords, n-cardWords),
 			"words per section: "+cardSectionWords(body)+". Keep Last time, Next (refs only), Urgent and Memory; drop detail that lives in the repository or the tasks")
 	}
@@ -67,6 +76,9 @@ func (s *Server) saveCard(ctx context.Context, project, body string, base *int, 
 	r, v, err := s.writePage(ctx, path, body, base, true, keptIn)
 	if err != nil {
 		return nil, err
+	}
+	if r != nil && n > cardWords {
+		r.Note = fmt.Sprintf("%d words: keep the card under %d, every session starts by reading it", n, cardWords)
 	}
 	if len(v.errors) > 0 {
 		var issues []issue

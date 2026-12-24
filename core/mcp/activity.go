@@ -29,6 +29,9 @@ const activityShape = "{log?: bool, questions?: bool, days?: 1 to 365}: the core
 
 // callNote is what a tool tells the handler about its call.
 type callNote struct {
+	// about is what the call was about when its arguments do not say it as a path: the project of a session_start, the
+	// page of the task a tasks_save added or changed. Ids and paths, never text.
+	about    string
 	nothing  bool
 	question string
 	refused  bool
@@ -110,6 +113,10 @@ func (s *Server) recordCall(ctx context.Context, t *tool, raw json.RawMessage, n
 	}
 	var paths []string
 	switch {
+	case t.name == protocol.ToolSessionStart, t.name == protocol.ToolTasksSave:
+		// Every conversation of a client signs with the same name, and the protocol has no session id any more
+		// (2026-07-28): the project it opened and the tasks it touched are what tells them apart.
+		paths = []string{n.about}
 	case t.name == protocol.ToolMemoryWrite && op == "move":
 		paths = []string{a.From, a.To}
 	case t.name == protocol.ToolMemoryWrite, t.name == protocol.ToolMemoryRead, t.name == protocol.ToolMemoryDelete && op == "page":
@@ -143,7 +150,7 @@ func (s *Server) listActivity(ctx context.Context, a protocol.MemoryList) (any, 
 	if a.Day != "" {
 		day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(a.Day), s.zone)
 		if err != nil {
-			return nil, refusal("day", "not a day", "give it as YYYY-MM-DD")
+			return nil, refusal("day", "not a day", s.countDays())
 		}
 		f.From, f.To = day, day.AddDate(0, 0, 1)
 	}

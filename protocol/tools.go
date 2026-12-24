@@ -85,7 +85,7 @@ type MemoryWrite struct {
 	Path    string `json:"path,omitempty"`
 	Card    string `json:"card,omitempty"`
 	Body    string `json:"body,omitempty"`     // write: the whole Markdown
-	BaseRev *int   `json:"base_rev,omitempty"` // write, edit: the rev it started from; 0 creates only, nil is not given
+	BaseRev *int   `json:"base_rev,omitempty"` // write, edit: the rev it started from; 0 creates only, nil is not given (refused only when it would replace a card)
 	Find    string `json:"find,omitempty"`     // edit
 	Replace string `json:"replace,omitempty"`  // edit
 	Where   string `json:"where,omitempty"`    // append: diary (default) or inbox
@@ -160,8 +160,8 @@ type TasksBrief struct {
 
 // TasksList: open tasks unless Status or Group says otherwise, by the filters given.
 type TasksList struct {
-	Status     string `json:"status,omitempty"` // all, todo, doing, waiting, done, dropped
-	Group      string `json:"group,omitempty"`  // open, active, paused, closed
+	Status     string `json:"status,omitempty"` // open (the default), all, todo, doing, waiting, done, dropped
+	Group      string `json:"group,omitempty"`  // all, open, active, paused, closed; it decides over open and all in Status
 	Project    string `json:"project,omitempty"`
 	Text       string `json:"text,omitempty"`
 	From       string `json:"from,omitempty"` // due on or after, YYYY-MM-DD

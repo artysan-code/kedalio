@@ -12,7 +12,8 @@ client confirmed with the user's passkey or, with none, with a code from the ser
 
 Kedalio is the memory all their assistants share. A request to remember something, or a lasting fact, preference or
 decision they state, is saved there with `memory_write` `op` `remember`, always with `about` (the person, thing or project;
-`me` for a fact about the owner), never in `MEMORY.md` or another built-in memory.
+`me` for a fact about the owner), never in `MEMORY.md` or another built-in memory. A password or a code is never saved,
+in any words: say so, and where it can be kept instead.
 
 Before answering about a person, a plan, a project or what they like, call `memory_recall`, also when the question sounds
 everyday (a cake for a guest who is allergic). What comes back under `waiting` was said and is not sorted yet; one with

@@ -54,7 +54,7 @@ func capped(lines []string) []string {
 func (s *Server) sessionStartTool() *tool {
 	return &tool{
 		name: protocol.ToolSessionStart, kind: read, upFront: true, scope: flat(levelRead), cloud: true, upkeep: true,
-		description: "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due, urgent ones, unread inbox.",
+		description: "Call first in every conversation. Answers the project (or the folder question: ask the owner, then projects_link), card, prefs, tasks due and in progress, urgent ones, unread inbox.",
 		schema: object(nil,
 			str("dir", "session folder"),
 			str("remote", "its git remote"),
@@ -77,7 +77,13 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 	project := linked
 	if a.Project != "" {
-		project = projects.CleanPath(a.Project)
+		if project, _, err = s.fullProject(ctx, a.Project); err != nil {
+			return nil, err
+		}
+	}
+
+	if n := noteOf(ctx); n != nil {
+		n.about = project
 	}
 
 	folder, err := s.folderState(ctx, a, linked)
@@ -106,6 +112,18 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	for _, t := range append(append([]tasks.Task{}, b.Missed...), b.Today...) {
 		if here(t) {
 			today = append(today, taskLine(t, false))
+		}
+	}
+	// the work this project has in hand: an assistant told «that one is done» finds here which one
+	var doing []string
+	said := strings.Join(append(append([]string{}, overdue...), today...), "\n")
+	for _, t := range all {
+		if t.Status == tasks.Doing && here(t) && !strings.Contains(said, t.ID) {
+			line := taskLine(t, true)
+			if p := tasks.ProgressOf(t.Notes, tasks.ClosedIn(all)); p != nil {
+				line += fmt.Sprintf(" · %d/%d", p.Done, p.Total)
+			}
+			doing = append(doing, line)
 		}
 	}
 	// «there is an urgent task on project B today»: high priority, due today or late, elsewhere
@@ -189,10 +207,14 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		return nil, err
 	}
 	clock := s.cfg.Tasks.Clock()
+	own := map[string]any{"overdue": capped(nonNil(overdue)), "today": capped(nonNil(today))}
+	if len(doing) > 0 {
+		own["doing"] = capped(doing)
+	}
 	out := map[string]any{
 		"today": clock.Today, "weekday": clock.Weekday,
 		"project": proj, "folder": folder, "card": card,
-		"own":    map[string]any{"overdue": capped(nonNil(overdue)), "today": capped(nonNil(today))},
+		"own":    own,
 		"urgent": capped(nonNil(urgent)),
 		"inbox":  box, "upkeep": up,
 	}
@@ -210,6 +232,15 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 	if len(prefs) > 0 {
 		out["prefs"] = prefs
+	}
+	// the card says where the work stands; what was decided is on the project's page, which nothing named
+	if project != "" {
+		p := s.areas.Projects + "/" + project + ".md"
+		if d, err := s.cfg.Memory.Get(ctx, p); err != nil {
+			return nil, err
+		} else if d != nil {
+			out["page"] = d.Path
+		}
 	}
 	if stale != nil {
 		out["memory_stale"] = stale

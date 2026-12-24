@@ -23,7 +23,7 @@ func TestClosuresRoundTripInEveryLanguage(t *testing.T) {
 		body = addClosure(body, "10:05", closing("t-b", false), l, titles)
 		body = addClosure(body, "10:06", closing("t-c", true), l, titles)
 		want := "- 10:00–10:06 " + strings.Replace(l.Closed, "{n}", "3", 1) + "2 " + l.DonePl + ", 1 " + l.DroppedPl +
-			" — [[t-a]], [[t-b]], [[t-c]]\n"
+			" — [[t-a|Title of t-a]], [[t-b|Title of t-b]], [[t-c|Title of t-c]]\n"
 		if !strings.HasSuffix(body, want) {
 			t.Errorf("%s: %q does not end with %q", l.Code, body, want)
 		}
@@ -40,8 +40,8 @@ func TestGroupedClosureOfOneTaskIsReadInSingularAndPlural(t *testing.T) {
 		line string
 		l    *memory.Language
 	}{
-		{"closed 1 task: 1 done — [[t-a]]", enLang},
-		{"chiuse 1 task: 1 completate — [[t-a]]", itLang},
+		{"closed 1 task: 1 done — [[t-a|Title of t-a]]", enLang},
+		{"chiuse 1 task: 1 completate — [[t-a|Title of t-a]]", itLang},
 	} {
 		if done, dropped, links, ok := closureOf(c.line, titles); !ok || done != 1 || dropped != 0 || len(links) != 1 {
 			t.Errorf("%q: %d %d %v %v", c.line, done, dropped, links, ok)

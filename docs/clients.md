@@ -29,6 +29,33 @@ In every snippet put **the full path the installer printed** where it says `keda
 `PATH`, and a bare name then does not start. `https://core.example.com/mcp` is your instance's address. Keep the token in an environment variable, never in a file
 you commit.
 
+## When an assistant does not look or save by itself
+
+Kedalio tells every client, on connecting, when to look in the memory and when to save (the server's instructions). Not
+every client passes that text to its model. What each one does, read in its documentation or source on 2026-12-24 (none
+was run):
+
+| Client                    | The server's instructions                                                        | The tools' descriptions               |
+| ------------------------- | -------------------------------------------------------------------------------- | ------------------------------------- |
+| Claude Code               | read, up to 4,096 characters                                                     | on demand, but the reading tools      |
+| Codex CLI                 | the first line, 250 characters of it, until a tool is looked for; then the whole | on demand, with the models that can   |
+| VS Code (Copilot)         | read                                                                             | all, up to 128 tools                  |
+| Gemini CLI                | read                                                                             | all                                   |
+| ChatGPT                   | read                                                                             | not documented                        |
+| Claude Desktop, claude.ai | not documented                                                                   | on demand or at the start, you choose |
+| Cursor                    | not documented                                                                   | on demand                             |
+
+If yours answers about your people and projects without looking, or lets what you say in passing go by, put these lines
+where it keeps your own rules: Cursor's rules, `AGENTS.md` (Codex, and most coding agents), `GEMINI.md`, the custom
+instructions of ChatGPT, your preferences in Claude.
+
+```text
+Kedalio (the MCP server `kedalio`) is my memory and my tasks, shared by all my assistants. Before you answer about people, plans, projects or my day, look there: memory_recall, tasks_brief. When I state a fact, a preference, a decision or something to do, even in passing while I ask for something else, save it there in the same turn, unasked: memory_write (op remember, with about), tasks_save. When I say that something is done or has changed, update it there. Never save a password or a code.
+```
+
+They matter most with a small model. In `scripts/situations.ts`, with the instructions left out, Claude Haiku saved what
+was said in passing, and closed the task that was done, 1 time in 20; with these lines, 20 in 20.
+
 ## Seeing and narrowing what is connected
 
 Open `/access` on your Kedalio (sign in with your passkey first). It lists each client you connected: its name, whether it

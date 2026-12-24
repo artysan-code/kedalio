@@ -25,8 +25,8 @@ unrelated to a folder.
    count: use it to find the exact path before a move, detach or rename. `tasks_brief` takes `project` (only that
    project and below) and `day` (YYYY-MM-DD, seen from that day) when the user asks for one project's or another
    day's plan.
-4. Report in at most five lines: when the project was last worked on, what is next, the tasks due or overdue. Nothing
-   else; no tool output pasted. An `upkeep_changed` field says how many pages the nightly upkeep changed and names a few: say it in one line, and read those pages if something looks off. A `due_pages` field counts the project's pages past their `until` (last 30 days) and those to check: say it in one line and offer `memory_list` `what` `due` for the project's folder; the user decides, nothing is deleted.
+4. Report in at most five lines: when the project was last worked on, what is next, the tasks due, overdue or in progress
+   (`own.doing`: when the user says one of them is done, close it by its id). Nothing else; no tool output pasted. An `upkeep_changed` field says how many pages the nightly upkeep changed and names a few: say it in one line, and read those pages if something looks off. A `due_pages` field counts the project's pages past their `until` (last 30 days) and those to check: say it in one line and offer `memory_list` `what` `due` for the project's folder; the user decides, nothing is deleted.
 5. What the memory learned comes with the answer, each part only when it exists. `keep` is the owner's rules on what not to
    keep (`rules`, in their words, and `blocked`, the exact words the server refuses): before you save anything, judge by
    the meaning whether it falls under a rule, since the server compares only the listed words; if it does, do not save it

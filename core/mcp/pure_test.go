@@ -91,7 +91,7 @@ func TestKnownFixNamesTheNextStepWhereTheErrorIsKnown(t *testing.T) {
 		{memory.ErrChanged, "base_rev"},
 		{fmt.Errorf("wrapped: %w", memory.ErrChanged), "base_rev"},
 		{context.DeadlineExceeded, "call it again"},
-		{errors.New("no task t-1"), "tasks_get"},
+		{errors.New("no task t-1"), "tasks_list"},
 		{errors.New("no collection x"), "memory_list"},
 		{errors.New("no document a.md"), "memory_recall"},
 		{errors.New("no version 3"), "history"},

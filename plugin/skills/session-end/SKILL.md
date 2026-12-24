@@ -9,9 +9,11 @@ Run this when the work ends. Be short; save what a future session needs, not a d
 
 1. Tasks: for each task finished, started, blocked or newly agreed, call `tasks_save` (no `id` adds; with `id` it
    changes; put the reason in `log`, a choice in `decision`). Do not duplicate a task that exists: check with
-   `tasks_list` or `tasks_brief` first.
+   `tasks_list` or `tasks_brief` first. When the answer carries `similar_open`, the open tasks that look like the one you
+   added or closed, settle them now: one task for one piece of work.
 2. Decisions and facts worth keeping: call `memory_write`. Use `op` = `remember` for a single fact (with `about`),
-   `append` for a note, `edit` or `write` to change a page (read it first with `memory_read` and pass `base_rev`).
+   `append` for a note, `edit` or `write` to change a page (read it first with `memory_read` and pass `base_rev`). When a
+   `remember` answers with `page_says`, lines the page already had on the same thing, take out the ones that no longer hold.
    When a page is known by another name (another language, a nickname), add it to the page's front matter as
    `aka: [Other name]` so recall and search find the page by it, and a `[[Other name]]` link reaches it.
    When a page rests on a source, say so in its front matter: `origin:` (an https address, a `[[page]]` or a few words),

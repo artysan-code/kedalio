@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -276,4 +278,28 @@ func TestAPanickingCallLeavesAnErrorRow(t *testing.T) {
 func toJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// All the conversations of one client sign with its name: the project one opened and the tasks it touched tell them apart.
+func TestTheLogSaysTheProjectAndTheTask(t *testing.T) {
+	r := newOpsRig(t)
+	logRig(t, r, nil)
+	s := r.session(t)
+	mustCall(t, s, "session_start", map[string]any{"project": "work/bakery"})
+	mustCall(t, s, "session_start", map[string]any{})
+	id := mustCall(t, s, "tasks_save", map[string]any{"title": "Buy the flour nobody must read about here"})["id"].(string)
+	mustCall(t, s, "tasks_save", map[string]any{"id": id, "log": "two sacks"})
+	if _, failed := call(t, s, "tasks_save", map[string]any{"id": "a ref with words", "log": "x"}); !failed {
+		t.Fatal("a task that is not there was changed")
+	}
+	got := []string{}
+	for _, x := range mustCall(t, s, "memory_list", map[string]any{"what": "activity"})["activity"].([]any) {
+		row := x.(map[string]any)
+		got = append(got, fmt.Sprint(row["tool"], row["paths"]))
+	}
+	page := "tasks/" + id + ".md"
+	want := []string{"tasks_save<nil>", "tasks_save[" + page + "]", "tasks_save[" + page + "]", "session_start<nil>", "session_start[work/bakery]"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the log says %v, want %v", got, want)
+	}
 }
