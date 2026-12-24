@@ -1,4 +1,5 @@
 import {
+  atMost,
   blind,
   type Condition,
   type Done,
@@ -33,12 +34,20 @@ Deno.test("parseOptions reads the core, the counts and the lists, and refuses wh
   equal([o.core, o.times, o.conditions, o.jobs, o.model], ["c", 3, ["B", "D"], ["vat", "port"], "sonnet"]);
   equal(parseOptions(["--report", "f"]).report, "f");
   for (
-    const bad of [[], ["--core"], ["--core", "c", "--times", "0"], ["--core", "c", "--jobs", "nope"], [
-      "--core",
-      "c",
-      "--conditions",
-      "X",
-    ], ["--what", "x"]]
+    const bad of [
+      [],
+      ["--core"],
+      ["--core", "c", "--times", "0"],
+      ["--core", "c", "--jobs", "nope"],
+      [
+        "--core",
+        "c",
+        "--conditions",
+        "X",
+      ],
+      ["--core", "c", "--together", "0"],
+      ["--what", "x"],
+    ]
   ) {
     let failed = false;
     try {
@@ -353,6 +362,28 @@ Deno.test("report counts a story told again once, and compares only what is ther
   equal(text.includes("| the whole story: dollars | - | 2.00 |"), true);
   equal(text.includes("| B than A | 100 (100 to 100)"), true);
   equal(text.includes("than C"), false);
+});
+
+Deno.test("at most so many at a time, in turns, and a failure gives its place back", async () => {
+  const [turn, order]: [ReturnType<typeof atMost>, string[]] = [atMost(2), []];
+  let [now, most] = [0, 0];
+  // three conditions, each asking again as soon as it is done, as the conversations of a story do
+  const live = async (name: string) => {
+    for (let i = 0; i < 3; i++) {
+      await turn(async () => {
+        most = Math.max(most, ++now);
+        order.push(name);
+        await new Promise((r) => setTimeout(r, 5));
+        now--;
+        if (name === "C" && i === 0) throw new Error("cut");
+      }).catch(() => {});
+    }
+  };
+  await Promise.all(["A", "B", "C"].map(live));
+  equal([most, now, order.length], [2, 0, 9]);
+  // nobody goes twice before the others have gone once
+  equal([...order.slice(0, 3)].sort(), ["A", "B", "C"]);
+  equal([...order.slice(3, 6)].sort(), ["A", "B", "C"]);
 });
 
 Deno.test("shuffled keeps every job and gives the same order for the same time", () => {

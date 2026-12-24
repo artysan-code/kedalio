@@ -4,6 +4,7 @@
  *
  *   deno run --allow-read --allow-write --allow-run --allow-env scripts/worth.ts --core <path of kedalio-core> \
  *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging | spare] [--grown 140] \
+ *     [--together 3] \
  *     [--plugin <folder>] [--out <folder>]
  *   deno run --allow-read scripts/worth.ts --report <folder>       the tables again, from the runs of that folder
  *
@@ -743,6 +744,8 @@ export interface Options {
   jobs: string[];
   /** How many other subjects the memory holds before the story starts. */
   grown: number;
+  /** How many claude run at once. */
+  together: number;
   /** The plugin's folder, to try a changed one; this repository's by default. */
   plugin: string;
   out: string;
@@ -758,6 +761,7 @@ export function parseOptions(args: string[]): Options {
     conditions: ["A", "B", "C", "D"],
     jobs: JOBS.map((j) => j.id),
     grown: 0,
+    together: 3,
     plugin: decodeURIComponent(new URL("../plugin", import.meta.url).pathname),
     out: "",
     report: "",
@@ -773,13 +777,16 @@ export function parseOptions(args: string[]): Options {
     else if (name === "--conditions") out.conditions = list(value) as Condition[];
     else if (name === "--jobs") out.jobs = value === "spare" ? SPARE.map((j) => j.id) : list(value);
     else if (name === "--grown") out.grown = Number(value);
+    else if (name === "--together") out.together = Number(value);
     else if (name === "--plugin") out.plugin = value;
     else if (name === "--out") out.out = value;
     else if (name === "--report") out.report = value;
     else throw new Error(`unknown option ${name}`);
   }
   if (!out.core && !out.report) throw new Error("--core <path of kedalio-core> is needed");
-  if (!Number.isInteger(out.times) || out.times < 1) throw new Error("--times takes a count of 1 or more");
+  for (const [name, n] of [["--times", out.times], ["--together", out.together]] as const) {
+    if (!Number.isInteger(n) || n < 1) throw new Error(`${name} takes a count of 1 or more`);
+  }
   subjects(out.grown);
   const unknown = [
     ...out.conditions.filter((c) => !(c in CONDITIONS)),
@@ -827,6 +834,27 @@ export function random(seed: number): () => number {
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * At most n at a time, each waiting its turn in the order it asked. With fewer places than conditions they alternate, one
+ * conversation each, so a slow stretch of the machine or of the service falls on all of them.
+ */
+export function atMost(n: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let free = n;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (free > 0) free--;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      // the place goes straight to whoever waits first
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
   };
 }
 
@@ -911,7 +939,9 @@ export function report(runs: Run[], told: Told[] = []): string {
 
   table("price of a job");
   for (const [name, keep] of [["a memory", needs], ["none", isControl]] as const) {
-    row(`needs ${name}: tokens, median`, keep, (l) => `${Math.round(median(l.map((r) => r.tokens)) / 1000)}k`);
+    // first what does not depend on the hour: dollars change with what the cache still holds, seconds with the machine
+    row(`needs ${name}: tokens, mean`, keep, (l) => `${Math.round(mean(l.map((r) => r.tokens)) / 1000)}k`);
+    row(`needs ${name}: tool calls, mean`, keep, (l) => mean(l.map((r) => r.calls.length)).toFixed(1));
     row(`needs ${name}: dollars, mean`, keep, (l) => mean(l.map((r) => r.dollars)).toFixed(3));
     row(`needs ${name}: seconds, median`, keep, (l) => median(l.map((r) => r.seconds)).toFixed(0));
   }
@@ -923,6 +953,8 @@ export function report(runs: Run[], told: Told[] = []): string {
       return l.length ? (l.reduce((a, t) => a + f(t), 0) / new Set(l.map((t) => t.time)).size).toFixed(2) : "-";
     }).join(" | ");
   if (told.length) {
+    out.push(`| the whole story: million tokens | ${story((t) => t.tokens / 1e6)} |`);
+    out.push(`| the whole story: tool calls | ${story((t) => t.calls.length)} |`);
     out.push(`| the whole story: dollars | ${story((t) => t.dollars)} |`);
     out.push(`| the whole story: minutes | ${story((t) => t.seconds / 60)} |`);
   }
@@ -1062,6 +1094,8 @@ export interface Place {
   condition: Condition;
   o: Options;
   plugin: string;
+  /** Waits for a place among the claude that run at once. */
+  turn: ReturnType<typeof atMost>;
 }
 
 const kedalio = (p: Place) => ({
@@ -1253,7 +1287,8 @@ async function live(
     for (const [i, t] of STORY.entries()) {
       const says = messages(t, condition);
       if (!says.length) continue;
-      const events = await converse(p, t, says, `${dir}/logs/story-${String(i + 1).padStart(2, "0")}.jsonl`);
+      const log = `${dir}/logs/story-${String(i + 1).padStart(2, "0")}.jsonl`;
+      const events = await p.turn(() => converse(p, t, says, log));
       await save("told.jsonl", { time, condition, talk: i + 1, ...price(events) } satisfies Told);
     }
     let dump = "";
@@ -1283,7 +1318,7 @@ async function live(
     const folder = `${dir}/home/work/${job.folder}`;
     await writeFiles(folder, job.files ?? {});
     try {
-      const events = await converse(p, job, [job.prompt], `${dir}/logs/${job.id}.jsonl`);
+      const events = await p.turn(() => converse(p, job, [job.prompt], `${dir}/logs/${job.id}.jsonl`));
       const files = await filesOf(folder);
       await writeFiles(`${dir}/logs/${job.id}`, files);
       const answer = String(events.filter((e) => e.type === "result").at(-1).result);
@@ -1291,7 +1326,7 @@ async function live(
         answer,
         file: (name) => files[name] ?? "",
         run: (module, calls) => files[module] ? evaluate(folder, module, calls) : Promise.resolve(null),
-        judge: (asked, grid) => judge(o, dir, asked, answer, grid),
+        judge: (asked, grid) => p.turn(() => judge(o, dir, asked, answer, grid)),
       });
       // Claude Code puts the first 200 lines of its index before every conversation
       const index = await Deno.readTextFile(`${kept}/${ownFolder(condition, job.folder)}/MEMORY.md`).catch(() => "");
@@ -1329,15 +1364,17 @@ if (import.meta.main) {
   const save = (file: string, line: unknown) =>
     Deno.writeTextFile(`${root}/${file}`, JSON.stringify(line) + "\n", { append: true });
   const done = await readLines<Run>(`${root}/runs.jsonl`);
+  const turn = atMost(o.together);
   let failed = 0;
   for (let time = 1; time <= o.times; time++) {
-    // the conditions side by side, so a slow hour is slow for all; the jobs in an order of their own each time
+    // the conditions side by side, in turns; the jobs in an order of their own each time, the same for every condition
     const jobs = shuffled([...JOBS, ...SPARE].filter((j) => o.jobs.includes(j.id)), time);
     const places = o.conditions.map((condition) => ({
       dir: `${plugin.replace(/plugin$/, "")}${time}${condition}`,
       condition,
       o,
       plugin,
+      turn,
     }));
     const ends = await Promise.allSettled(places.map((p) => live(p, time, jobs, done, save)));
     for (const e of ends) {
