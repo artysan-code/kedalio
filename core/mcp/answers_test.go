@@ -138,6 +138,11 @@ func TestAPasswordSaidInWordsIsNeverKept(t *testing.T) {
 		"Das Passwort ist Sommer!26",
 		"A senha do cofre é 9921",
 		"The safe's combination is 12-34-56",
+		"the password is password123",
+		"the password is now Tr0ub4dor",
+		"The wifi password is still hunter2.",
+		"la password è sempre Fido2019",
+		"the alarm code is now 4471",
 	}
 	fine := []string{
 		"The wifi password is in the company vault",
@@ -157,6 +162,12 @@ func TestAPasswordSaidInWordsIsNeverKept(t *testing.T) {
 		"pin: exact versions only",
 		"Password dimenticata: aggiungere il flusso con la mail di conferma",
 		"The password is checked against the list of the leaked ones",
+		"the password is now in 1Password",
+		"la password è sempre nel gestore",
+		"the password is still the same",
+		"the password is now 14 characters long",
+		"the pin is now 4 digits",
+		"the password is now much stronger than before",
 	}
 	for _, x := range secrets {
 		if !spokenSecret(x) {

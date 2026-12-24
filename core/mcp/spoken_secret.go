@@ -29,7 +29,9 @@ var (
 	aboutIt = regexp.MustCompile(`(?i)^\s+(manager|rules?|polic(y|ies)|reset|pages?|fields?|forms?|length|hints?|change|check|hash\p{L}*|strength|generator)([^\p{L}]|$)`)
 	ofIt    = regexp.MustCompile(`(?i)(gestor[ei]?|gestionnaire|manager|regol[ae]|règles?|reglas?|regras?|lunghezza|campo|pagina|cambio)\s+(\p{L}+['’]?\s*){0,2}$`)
 	// a value that names where or how a secret is: a variable, a password manager, a length, a hash, a day, a size
-	namesIt = regexp.MustCompile("(?i)^[$<(/~`{\\[]|password|keepass|^\\d+[- ]?\\p{L}+$|^(sha|utf|aes|md|base)\\W?\\d|^\\d{4}-\\d{2}-\\d{2}$|^\\d{1,2}[/.]\\d{1,2}([/.]\\d{2,4})?$|^\\d+x\\d+$")
+	namesIt = regexp.MustCompile("(?i)^[$<(/~`{\\[]|password$|^keepass|^\\d+[- ]?\\p{L}+$|^(sha|utf|aes|md|base)\\W?\\d|^\\d{4}-\\d{2}-\\d{2}$|^\\d{1,2}[/.]\\d{1,2}([/.]\\d{2,4})?$|^\\d+x\\d+$")
+	// a word that says since when and not what: the value, if there is one, comes after it
+	sinceWhen = regexp.MustCompile(`(?i)^(now|still|always|again|currently|just|only|ora|adesso|sempre|ancora|attualmente|solo|ahora|siempre|todavía|toujours|maintenant|encore|jetzt|immer|noch|agora|sempre|ainda)$`)
 	// a word that begins where a secret is kept, who has it or how it is, not the secret
 	notTheValue = regexp.MustCompile(`(?i)^(in|on|at|inside|under|with|from|by|see|ask|kept|stored|saved|held|written|shared|managed|set|changed|rotated|expired|required|needed|missing|wrong|weak|strong|old|new|safe|secret|the|an?|not|never|always|still|now|only|too|very|valid|different|same|long|short|made|` +
 		`nel(l[aeo]?|l['’].*)?|nei|negli|sul(l[aeo]?|l['’].*)?|su|dentro|presso|da(l|lla)?|vedi|chied\p{L}*|salvat[ao]|custodit[ao]|conservat[ao]|scritt[ao]|cambiat[ao]|scadut[ao]|sbagliat[ao]|debole|forte|vecchi[ao]|nuov[ao]|obbligatori[ao]|sempre|mai|non|ancora|lung[ao]|cort[ao]|compost[ao]|ugual[ei]|stess[ao]|solo|troppo|il|l[aeo]|un[ao]?|l['’].*|` +
@@ -47,6 +49,12 @@ func spokenSecret(text string) bool {
 				return clause[at[2*i]:at[2*i+1]]
 			}
 			before, between, link, quote, value, more := clause[:at[3]], part(4), part(5), part(6), strings.Trim(part(7), `.,;:!?)'’`), strings.TrimSpace(part(8))
+			// «is now Tr0ub4dor»: past the word that says since when, only a value with figures counts, since plain words there
+			// are mostly about the secret («is now much stronger»)
+			later := false
+			if ws := strings.Fields(clause[at[14]:]); len(ws) > 1 && sinceWhen.MatchString(ws[0]) {
+				later, value = true, strings.Trim(ws[1], `"“«‘”»'.,;:!?)`)
+			}
 			// a code opens something, or is a PIN and nothing else is said of it («the project's pin» is not one)
 			lone := pinNoun.MatchString(part(3)) && strings.TrimSpace(between) == ""
 			if part(3) != "" && !lone && !opens.MatchString(before+" "+between) || namesIt.MatchString(part(7)) || namesIt.MatchString(value) || aboutIt.MatchString(between) || ofIt.MatchString(before) || notTheValue.MatchString(value) {
@@ -69,7 +77,7 @@ func spokenSecret(text string) bool {
 				}
 			case digits > 0 && utf8.RuneCountInString(value) >= 4:
 				return true
-			case sentence || !plain:
+			case sentence || !plain || later:
 			case digits == 0 && value != "" && (strings.Contains(link, ":") || quote != ""):
 				return true
 			case digits == 0 && more != "" && !notTheValue.MatchString(strings.Trim(more, `.,;:!?)`)):
