@@ -208,8 +208,8 @@ itself. [Run it locally (Claude Code / Claude Desktop, no server)](docs/local.md
 #### Claude Code, with the plugin
 
 The plugin gives Claude Code the connection and the skills that teach it when to recall, save and close tasks. It also
-installs a `SessionStart` hook: a short shell script that adds one line to Claude's context ("follow the
-`session-start` skill at your first reply in a folder"), with no network and no secrets. Turn it off with
+installs a `SessionStart` hook: a short shell script that puts what the memory holds for the folder before
+Claude from the first word, asked of the core on this computer, with no network and no secrets. Turn it off with
 `"disableAllHooks": true` in your Claude Code settings, or disable the plugin (`claude plugin disable`). It is
 in the marketplace `kedalio` of this repository, in two flavours; install one.
 

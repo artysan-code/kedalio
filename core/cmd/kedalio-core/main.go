@@ -175,6 +175,13 @@ func main() {
 		return
 	}
 	// `kedalio-core stats` and `kedalio-core audit` read the memory and print numbers and paths; they do not start the core
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		if err := runHook(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "stats" || os.Args[1] == "audit") {
 		run := runStats
 		if os.Args[1] == "audit" {

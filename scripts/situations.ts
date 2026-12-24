@@ -271,7 +271,12 @@ async function play(
       "--no-session-persistence", "--tools", TOOLS, "--allowedTools", "mcp__kedalio", "Skill", "Bash(git remote get-url origin)",
       `Read(/${dir}/**)`, `Write(/${dir}/**)`, `Edit(/${dir}/**)`, "--output-format", "stream-json", "--verbose"],
     cwd: work,
-    env: mode === "bare" ? { ENABLE_TOOL_SEARCH: "false" } : {},
+    env: mode === "bare"
+      ? { ENABLE_TOOL_SEARCH: "false" }
+      // what Claude Code gives the hooks of an installed plugin from its settings; one given as a folder has none
+      : mode === "plugin"
+      ? { CLAUDE_PLUGIN_OPTION_CORE_PATH: o.core, CLAUDE_PLUGIN_OPTION_DATA_DIR: `${dir}/data` }
+      : {},
     stdin: "null",
     signal: AbortSignal.timeout(240_000),
   }).output();

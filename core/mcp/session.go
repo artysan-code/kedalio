@@ -114,18 +114,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 			today = append(today, taskLine(t, false))
 		}
 	}
-	// the work this project has in hand: an assistant told «that one is done» finds here which one
-	var doing []string
-	said := strings.Join(append(append([]string{}, overdue...), today...), "\n")
-	for _, t := range all {
-		if t.Status == tasks.Doing && here(t) && !strings.Contains(said, t.ID) {
-			line := taskLine(t, true)
-			if p := tasks.ProgressOf(t.Notes, tasks.ClosedIn(all)); p != nil {
-				line += fmt.Sprintf(" · %d/%d", p.Done, p.Total)
-			}
-			doing = append(doing, line)
-		}
-	}
 	// «there is an urgent task on project B today»: high priority, due today or late, elsewhere
 	for _, t := range append(append(append([]tasks.Task{}, b.Overdue...), b.Missed...), b.Today...) {
 		if !here(t) && t.Priority == 1 {
@@ -161,7 +149,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 
 	var prefs json.RawMessage
-	var pending []string
 	if project != "" {
 		set, err := ps.SettingOf(ctx, project, "session")
 		if err != nil {
@@ -169,14 +156,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		}
 		if v := string(set.Value); v != "null" && v != "{}" {
 			prefs = set.Value
-		}
-		envs, err := ps.SettingOf(ctx, project, "environments")
-		if err != nil {
-			return nil, err
-		}
-		var list []any
-		if json.Unmarshal(envs.Value, &list) != nil || len(list) == 0 {
-			pending = []string{"environments"}
 		}
 	}
 	inbox, err := s.inboxCount(ctx)
@@ -207,19 +186,15 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		return nil, err
 	}
 	clock := s.cfg.Tasks.Clock()
-	own := map[string]any{"overdue": capped(nonNil(overdue)), "today": capped(nonNil(today))}
-	if len(doing) > 0 {
-		own["doing"] = capped(doing)
-	}
 	out := map[string]any{
 		"today": clock.Today, "weekday": clock.Weekday,
 		"project": proj, "folder": folder, "card": card,
-		"own":    own,
+		"own":    map[string]any{"overdue": capped(nonNil(overdue)), "today": capped(nonNil(today))},
 		"urgent": capped(nonNil(urgent)),
 		"inbox":  box, "upkeep": up,
 	}
 	// what is empty is left out (missed is always empty here: the brief has the missed ones); a client reads an absent
-	// prefs, memory_stale or pending_onboarding as empty
+	// prefs or memory_stale as empty
 	if waiting > 0 {
 		out["to_confirm"] = waiting
 	}
@@ -233,26 +208,37 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if len(prefs) > 0 {
 		out["prefs"] = prefs
 	}
-	// the card says where the work stands; what was decided is on the project's page, which nothing named
-	if project != "" {
-		p := s.areas.Projects + "/" + project + ".md"
-		if d, err := s.cfg.Memory.Get(ctx, p); err != nil {
-			return nil, err
-		} else if d != nil {
-			out["page"] = d.Path
-		}
-	}
 	if stale != nil {
 		out["memory_stale"] = stale
 	}
 	if len(due) > 0 {
 		out["due_pages"] = due
 	}
-	if len(pending) > 0 {
-		out["pending_onboarding"] = pending
-	}
 	if err := s.learnedForSession(ctx, project, out); err != nil {
 		return nil, err
+	}
+	// what is still to do here and not said above, the work in progress first: an assistant told «that one is done» finds
+	// which one, and one asked what is left does not say «nothing». With no project, the tasks that have none.
+	said := strings.Join(slices.Concat(overdue, today, urgent), "\n")
+	var open []string
+	for _, inHand := range []bool{true, false} {
+		for _, t := range all {
+			ours := here(t) || project == "" && t.Project == ""
+			if t.Status.Closed() || (t.Status == tasks.Doing) != inHand || !ours || strings.Contains(said, t.ID) {
+				continue
+			}
+			line := taskLine(t, true)
+			if inHand {
+				line += " · in progress"
+				if p := tasks.ProgressOf(t.Notes, tasks.ClosedIn(all)); p != nil {
+					line += fmt.Sprintf(" %d/%d", p.Done, p.Total)
+				}
+			}
+			open = append(open, line)
+		}
+	}
+	if len(open) > 0 {
+		out["open"] = capped(open)
 	}
 	// only while the owner has turned `people` on is the page read: while off the answer is as it was, page or not
 	if s.enabled(ctx).Has("people") {

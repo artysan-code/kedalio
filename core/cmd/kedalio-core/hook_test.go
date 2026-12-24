@@ -1,0 +1,68 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"kedalio/core/instance"
+)
+
+// the hook's line is what stands before the first word of a session: plain text with what bears on work, and not the
+// tool's JSON, which made Claude miss a plain question 13 times of 15
+func TestHookPrintsWhatTheMemoryHoldsAsPlainText(t *testing.T) {
+	data := t.TempDir()
+	ctx := t.Context()
+	var out bytes.Buffer
+	if err := runHook(ctx, []string{"-data", data, "-dir", "/home/alice/work/tern-shop"}, &out); err == nil || out.Len() > 0 {
+		t.Fatalf("with no memory yet it says nothing and makes none: %v %s", err, out.String())
+	}
+	if m, _ := filepath.Glob(data + "/*"); len(m) > 0 {
+		t.Fatalf("the hook made files: %v", m)
+	}
+	o := instance.Options{Data: data, Language: "English", Stdio: true}
+	inst, err := o.Start(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst.Close()
+	d, store, _, err := openMemory(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range [][2]string{
+		{"me/about-me.md", "# About me\n\nAlice, who makes web shops.\n\n- Never more than \"three\" options at a time.\n"},
+		{"tern-shop.md", "# Tern-shop\n\nThe web shop of Bob.\n\n- The deploy must exclude uploads/.\n"},
+	} {
+		if _, err := store.WriteAt(ctx, page[0], page[1], "owner", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.Close()
+	d.Close()
+	if err := runHook(ctx, []string{"-data", data, "-dir", "/home/alice/work/tern-shop"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var line struct {
+		HookSpecificOutput struct{ HookEventName, AdditionalContext string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &line); err != nil || strings.Count(out.String(), "\n") != 1 {
+		t.Fatalf("one line of JSON: %v %q", err, out.String())
+	}
+	said := line.HookSpecificOutput.AdditionalContext
+	for _, want := range []string{"never orders", "memory_recall", `"three" options`, "exclude uploads/", "leave the rest aside"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("%q is missing: %s", want, said)
+		}
+	}
+	for _, no := range []string{`"card"`, `"folder"`, `{`, "weekday"} {
+		if strings.Contains(said, no) {
+			t.Errorf("the tool's own fields came along (%s): %s", no, said)
+		}
+	}
+	if line.HookSpecificOutput.HookEventName != "SessionStart" || len(said) > 10000 {
+		t.Errorf("event %q, %d characters", line.HookSpecificOutput.HookEventName, len(said))
+	}
+}

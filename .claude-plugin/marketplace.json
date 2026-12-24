@@ -5,7 +5,7 @@
   "plugins": [
     {
       "name": "kedalio-local",
-      "description": "Kedalio on this computer: memory and tasks over stdio, no token and no port. Installs a SessionStart hook that only adds a reminder to run the session-start skill; turn it off with disableAllHooks or by disabling the plugin.",
+      "description": "Kedalio on this computer: memory and tasks over stdio, no token and no port. Installs a SessionStart hook that asks the core on this computer what the memory holds for the folder and puts it before the conversation (your own page, the project's facts, card and open tasks); turn it off with disableAllHooks or by disabling the plugin.",
       "version": "1.14.0",
       "source": "./plugin",
       "strict": false,

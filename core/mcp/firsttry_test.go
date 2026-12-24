@@ -203,3 +203,21 @@ func TestAnArgumentInAnotherCaseIsTheSameArgument(t *testing.T) {
 		t.Errorf("two titles = %v", out)
 	}
 }
+
+func TestACardThatGoesStraightToItsSectionsIsTaken(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	for i, body := range []string{"## Last time\n\nThe form works.\n\n## Next\n\nThe photos.\n", "# Bakery\n\n## Next\n\nThe photos.\n", "# Bakery\n\n- the photos\n"} {
+		out := mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/bakery", "base_rev": i, "body": body})
+		if out["written"] == nil {
+			t.Fatalf("card %d = %v", i, out)
+		}
+		if got := mustCall(t, s, "memory_read", map[string]any{"card": "work/bakery"}); !strings.Contains(got["body"].(string), "# Bakery\n\nwork/bakery\n\n") {
+			t.Errorf("card %d: %q", i, got["body"])
+		}
+	}
+	// a sentence of its own is kept
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/bakery", "base_rev": 3, "body": "# Bakery\n\nThe site of the bakery.\n\n## Next\n\nThe photos.\n"})
+	if got := mustCall(t, s, "memory_read", map[string]any{"card": "work/bakery"}); !strings.Contains(got["body"].(string), "# Bakery\n\nThe site of the bakery.\n\n## Next") {
+		t.Errorf("body = %q", got["body"])
+	}
+}

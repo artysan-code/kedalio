@@ -93,7 +93,7 @@ func TestSessionStartAsksThenKnowsTheFolder(t *testing.T) {
 	link := mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": dir, "name": "work/acme/site",
 		"repo": "git@git.example.com:acme/site.git", "branch": "main"})
 	if link["project"] != "work/acme/site" || link["created"] != true || link["repo"] != "added" ||
-		link["needs"].([]any)[0] != "environments" {
+		link["needs"] != nil {
 		t.Fatalf("link %v", link)
 	}
 	// the same answer again is a no-op that still answers
@@ -128,7 +128,8 @@ func TestSessionStartAsksThenKnowsTheFolder(t *testing.T) {
 		if p := got["prefs"].(map[string]any); p["mode"] != "work" {
 			t.Errorf("prefs %v", p)
 		}
-		if got["pending_onboarding"].([]any)[0] != "environments" {
+		// a project's environments are a setting for who wants it, never a question to the owner
+		if got["pending_onboarding"] != nil {
 			t.Errorf("pending %v", got["pending_onboarding"])
 		}
 	}

@@ -434,7 +434,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Answer session_start's folder question once the owner chose, or fix a wrong link. Returns {project, path, needs?}; needs [environments]: agree them with the owner, then settings_set project.PATH.environments. list: all projects.",
+    "description": "Answer session_start's folder question once the owner chose, or fix a wrong link. Returns {project, path}. list: all projects.",
     "inputSchema": {
       "properties": {
         "branch": {

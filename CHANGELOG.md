@@ -19,6 +19,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
+- With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
+- `session_start` brings your own page, the project's page and what is open, the work in progress first; only lines you wrote come by themselves.
 
 ### Improved
 
@@ -32,6 +34,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
+- A new project no longer makes the assistant ask you about its environments; they stay a setting for who wants them.
 
 ### Fixed
 
@@ -44,6 +47,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
 - The help for a task that is not there named a call that cannot be made.
 - `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
+- A search showed the start of the page it found and not the line that matched.
 
 ### Upgrading
 

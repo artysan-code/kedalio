@@ -146,7 +146,7 @@ func TestResponseSizes(t *testing.T) {
 		args map[string]any
 		max  int // the measured size plus 10%
 	}{
-		{"session_start (project)", "session_start", map[string]any{"project": "work/acme/site"}, 661},
+		{"session_start (project)", "session_start", map[string]any{"project": "work/acme/site"}, 720},
 		{"tasks_brief", "tasks_brief", nil, 2844},
 		{"tasks_list (project)", "tasks_list", map[string]any{"project": "work/acme/site"}, 2036},
 		{"tasks_list (project, notes=true)", "tasks_list", map[string]any{"project": "work/acme/site", "notes": true}, 3243},
