@@ -169,7 +169,9 @@ with its own 48 chats, a chat a page, user turns only; 419 questions scored as i
 96.4, recall_all@5 85.9 to 89.3, the evidence itself in the text 86.9% to 91.9%, 4% shorter; a reader that sees only that
 text answered 58 of 84 questions instead of 53 (ten up, five down: not enough to call). And 60 real queries of assistants, where
 a judge that did not know which answer was which liked the new one 29 times, the old one 22, neither 9: not enough to call
-either. With `PageChars` 1500 and `NearChars` 1800, where more short pages come whole, it was 29 to 14.
+either. With `PageChars` 1500 and `NearChars` 1800, where more short pages come whole, it was 29 to 14. On 160 other real queries
+(2026-12-25) the same judge liked the final code 85 times and 1.14.0 40 (33 neither, 2 answers the same); and the final code with
+those two weights 67 times against 5 without them (53 neither, 35 the same), for 303 characters more in the middle answer.
 
 What moved it, each step on the working half:
 
@@ -198,6 +200,11 @@ Pages cut in pieces by the nightly upkeep: with 214 of the 291 pieces put back i
 questions, the right page came first 61% of the times instead of 55%. With the recall of before, the pieces showed the answer
 more often (55% to 41%), because a long page was cut at its opening; with this one it is 73% to 71%, and the reason to cut a
 page is gone.
+
+A page too long to come whole is cut at its opening, and what replaced a fact is often at its end: on five invented pages of 40
+notes, asked with the queries a model wrote, 1.14.0 handed over the old fact alone 5 times. A line past the cut that says as much
+of the question as any line shown now comes too, when what leaves the opening for it says nothing of the question: the new fact is
+there 3 times in 5, and no real question loses its answer (without that condition one did).
 
 ## Another form of a word (2026-12-24)
 
