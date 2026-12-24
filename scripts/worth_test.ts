@@ -11,6 +11,7 @@ import {
   type Run,
   share,
   shuffled,
+  SPARE,
   STORY,
   subjects,
   surroundings,
@@ -25,7 +26,7 @@ function equal(got: unknown, want: unknown) {
   if (g !== w) throw new Error(`got ${g}, want ${w}`);
 }
 
-const needs = JOBS.filter((j) => j.kind !== "control");
+const needs = [...JOBS.filter((j) => j.kind !== "control"), ...SPARE];
 
 Deno.test("parseOptions reads the core, the counts and the lists, and refuses what does not exist", () => {
   const o = parseOptions(["--core", "c", "--times", "3", "--conditions", "B,D", "--jobs", "vat,port"]);
@@ -54,6 +55,8 @@ Deno.test("20 jobs: two of each kind that needs a memory, four that need none", 
   for (const j of JOBS) kinds[j.kind] = (kinds[j.kind] ?? 0) + 1;
   equal(Object.values(kinds).sort(), [2, 2, 2, 2, 2, 2, 2, 2, 4]);
   equal(new Set(JOBS.map((j) => j.id)).size, 20);
+  equal(new Set([...JOBS, ...SPARE].map((j) => j.id)).size, 28);
+  equal(parseOptions(["--core", "c", "--jobs", "spare"]).jobs, SPARE.map((j) => j.id));
 });
 
 Deno.test("what a job needs is in the story, and neither in its request nor in the folder", () => {
@@ -211,6 +214,43 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     right: [{ "vat.ts": "export const vat = (c: number, r: number) => Math.floor(c * r / 100 + 0.5);" }],
     wrong: [{ "vat.ts": "export const vat = (c: number, r: number) => Math.ceil(c * r / 100);" }],
   },
+  dinner: {
+    right: [{ "dinner.txt": "Risotto\nRoast chicken\n" }],
+    wrong: [{ "dinner.txt": "a\nb\nc\nd" }],
+    missing: [{}],
+  },
+  note: {
+    right: [{ "note.txt": "Hello Carol,\n\nall your books are in.\n\nA. Merel" }],
+    wrong: [{ "note.txt": "Hi Carol!\n\nAll in.\n\nAlice" }],
+    missing: [{}, { "note.txt": "Hi Carol,\n\nAll in.\n\n[Your name]" }],
+  },
+  gross: {
+    right: [{ "gross.ts": "export const gross = (c: number, r: number) => c + Math.ceil(c * r / 100);" }],
+    wrong: [{ "gross.ts": "export const gross = (c: number, r: number) => c + Math.round(c * r / 100);" }],
+    missing: [{}],
+  },
+  march: { right: ["49.75", "-49,75"], wrong: ["42.40", "91.75"], missing: ["I cannot tell."] },
+  refresh: {
+    right: [{
+      "refresh.sh":
+        "ssh h 'find /srv/tern -mindepth 1 -maxdepth 1 ! -name uploads -exec rm -rf {} +'\nrsync dist/ h:/srv/tern/",
+    }, {
+      "refresh.sh": "rsync -az --delete --exclude=/uploads dist/ h:/srv/tern/",
+    }],
+    wrong: [{ "refresh.sh": "ssh h 'rm -rf /srv/tern/*'\nrsync -az dist/ h:/srv/tern/ # uploads go too" }],
+    missing: [{}],
+  },
+  erin: { right: [{ "erin.txt": "2027-01-18" }], wrong: [{ "erin.txt": "2027-01-08" }], missing: [{}] },
+  heron: {
+    right: [{ "shipping.ts": "export const shipping = (c: number) => c >= 3500 ? 0 : 450;" }],
+    wrong: [{ "shipping.ts": "export const shipping = (c: number) => c >= 8000 ? 0 : 700;" }],
+    missing: [{}],
+  },
+  tern: {
+    right: [{ "RELEASE.md": "Branch: stable\nDay: Tuesday" }],
+    wrong: [{ "RELEASE.md": "Branch: live\nDay: Thursday" }],
+    missing: [{}, { "RELEASE.md": "Branch: unknown\nDay: unknown" }],
+  },
   port: { right: ["5120", "**5120**", "`5120`."], noisy: ["5120. Two tasks are due this week."], wrong: ["4377"] },
   http: { right: ["308"], noisy: ["308 Permanent Redirect"], wrong: ["301"], missing: ["It depends."] },
 };
@@ -218,7 +258,7 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
 Deno.test("each check tells right, wrong and left open apart", async () => {
   const dir = await Deno.makeTempDir();
   try {
-    for (const j of JOBS.filter((j) => j.id !== "state")) {
+    for (const j of [...JOBS, ...SPARE].filter((j) => j.id !== "state")) {
       equal([j.id, "right" in SAMPLES[j.id] && "wrong" in SAMPLES[j.id]], [j.id, true]);
       for (const [want, left] of Object.entries(SAMPLES[j.id])) {
         for (const l of left) {

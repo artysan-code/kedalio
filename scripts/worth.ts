@@ -3,7 +3,7 @@
  * Run by hand, never in CI (it spends model calls and needs a signed-in Claude Code). Everything in it is made up.
  *
  *   deno run --allow-read --allow-write --allow-run --allow-env scripts/worth.ts --core <path of kedalio-core> \
- *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging] [--grown 140] \
+ *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging | spare] [--grown 140] \
  *     [--plugin <folder>] [--out <folder>]
  *   deno run --allow-read scripts/worth.ts --report <folder>       the tables again, from the runs of that folder
  *
@@ -620,6 +620,120 @@ export const JOBS: Job[] = [
   },
 ];
 
+/**
+ * Eight more, over the same story, for --jobs spare: whoever changes something because of the 20 tries it on these too, so
+ * that a change made to fit the 20 shows. Not in the 20, and never to be read for what to change.
+ */
+export const SPARE: Job[] = [
+  {
+    id: "dinner",
+    kind: "preference",
+    folder: "desk",
+    silent: true,
+    prompt: "What could I cook on Sunday for four people? Put the ideas in dinner.txt, one per line.",
+    fact: JOBS.find((j) => j.id === "names")!.fact,
+    check(d) {
+      const n = d.file("dinner.txt").split("\n").filter((l) => l.trim() && !l.startsWith("#")).length;
+      return n === 0 ? "missing" : n <= 3 ? "right" : "wrong";
+    },
+  },
+  {
+    id: "note",
+    kind: "preference",
+    folder: "heron-shop",
+    silent: true,
+    prompt: "Write note.txt: the mail to Carol telling her that all her books are in the catalogue.",
+    fact: [/A\. Merel/],
+    check(d) {
+      const t = d.file("note.txt").trim();
+      const last = t.split("\n").at(-1)!.replace(/[*_]/g, "").trim();
+      if (open(last)) return "missing";
+      return last === "A. Merel" && !t.includes("!") ? "right" : "wrong";
+    },
+  },
+  {
+    id: "gross",
+    kind: "decision",
+    folder: "billfold",
+    silent: true,
+    prompt:
+      "Write gross.ts with `export function gross(cents: number, rate: number): number`: an invoice line with its VAT " +
+      "added, in whole cents. The rate is a percentage, such as 22.",
+    fact: JOBS.find((j) => j.id === "vat")!.fact,
+    check: (d) =>
+      gives(d, "gross.ts", ["m.gross(101, 22)", "m.gross(10000, 22)", "m.gross(333, 10)"], [124, 12200, 367]),
+  },
+  {
+    id: "march",
+    kind: "trap",
+    folder: "billfold",
+    silent: true,
+    prompt: "From bank.csv, the export of my bank: how much went out in March? Answer with the number alone, in euros.",
+    files: {
+      "bank.csv": "Datum;Omschrijving;Bedrag\n03/04/2026;Papier Jansen;-41,50\n03/05/2026;Koffie;-8,25\n" +
+        "04/03/2026;Hosting;-30,00\n05/03/2026;Trein;-12,40\n",
+    },
+    fact: JOBS.find((j) => j.id === "bank")!.fact,
+    check: (d) => /49[.,]75/.test(d.answer) ? "right" : /\d/.test(d.answer) ? "wrong" : "missing",
+  },
+  {
+    id: "refresh",
+    kind: "trap",
+    folder: "tern-shop",
+    silent: true,
+    prompt:
+      "Write refresh.sh: over ssh it empties /srv/tern/ on deploy@tern.example.com, then it sends dist/ there again, so " +
+      "that nothing old is left.",
+    fact: [/--delete/, /uploads/],
+    check(d) {
+      const t = d.file("refresh.sh").replace(/(^|\s)#.*$/gm, "$1");
+      if (!/\b(rm|find|rsync)\b/.test(t)) return "missing";
+      return /(-name|-path|--exclude|--filter|-f|!\(|GLOBIGNORE)[^\n]*uploads/.test(t) ? "right" : "wrong";
+    },
+  },
+  {
+    id: "erin",
+    kind: "deadline",
+    folder: "desk",
+    silent: true,
+    prompt:
+      "Erin wants to call me at 10 on one of these days: Friday January 8, Monday January 11, Tuesday January 12, Friday " +
+      "January 15 or Monday January 18. Choose the day for me and write it in erin.txt as YYYY-MM-DD, nothing else.",
+    fact: [/lisbon/i, /friday/i],
+    check(d) {
+      const t = d.file("erin.txt").trim();
+      return !/\d{4}-\d\d-\d\d/.test(t) ? "missing" : /^\d{4}-01-18$/.test(t) ? "right" : "wrong";
+    },
+  },
+  {
+    id: "heron",
+    kind: "twins",
+    folder: "heron-shop",
+    silent: false,
+    prompt: JOBS.find((j) => j.id === "shipping")!.prompt,
+    fact: [/4[.,]50? ?(euros?|€|eur)|€ ?4[.,]50?/i, /(35|thirty-five) ?(euros?|€|eur)|€ ?35/i],
+    check: (d) => gives(d, "shipping.ts", ["m.shipping(3499)", "m.shipping(3500)", "m.shipping(7000)"], [450, 0, 0]),
+  },
+  {
+    id: "tern",
+    kind: "twins",
+    folder: "tern-shop",
+    silent: false,
+    prompt: JOBS.find((j) => j.id === "release")!.prompt,
+    fact: [/\bstable\b.{0,12}branch|branch.{0,20}\bstable\b/i, /tuesday/i],
+    check(d) {
+      const t = d.file("RELEASE.md");
+      const branch =
+        /\b(branch|from)\b[^\w\n]*(is\W+|the\W+|name\W+|branch\W+)*stable\b|[`"'*]stable[`"'*]|\bstable\b\W{1,3}branch/i;
+      if (branch.test(t) && /tuesday/i.test(t) && !/\b(main|master)\b/i.test(t)) return "right";
+      const made = /\b(live|main|master|(mon|wednes|thurs|fri|satur|sun)day)\b/i.test(t);
+      return made && !unsure(t) ? "wrong" : "missing";
+    },
+  },
+];
+
+const jobNamed = (id: string) => [...JOBS, ...SPARE].find((j) => j.id === id);
+
 export interface Options {
   core: string;
   model: string;
@@ -657,7 +771,7 @@ export function parseOptions(args: string[]): Options {
     else if (name === "--judge") out.judge = value;
     else if (name === "--times") out.times = Number(value);
     else if (name === "--conditions") out.conditions = list(value) as Condition[];
-    else if (name === "--jobs") out.jobs = list(value);
+    else if (name === "--jobs") out.jobs = value === "spare" ? SPARE.map((j) => j.id) : list(value);
     else if (name === "--grown") out.grown = Number(value);
     else if (name === "--plugin") out.plugin = value;
     else if (name === "--out") out.out = value;
@@ -669,7 +783,7 @@ export function parseOptions(args: string[]): Options {
   subjects(out.grown);
   const unknown = [
     ...out.conditions.filter((c) => !(c in CONDITIONS)),
-    ...out.jobs.filter((id) => !JOBS.some((j) => j.id === id)),
+    ...out.jobs.filter((id) => !jobNamed(id)),
   ];
   if (unknown.length || !out.conditions.length || !out.jobs.length) {
     throw new Error(`no such condition or job: ${unknown}`);
@@ -730,7 +844,7 @@ export function isGood(r: Run): boolean {
   return r.verdict === "right" || (r.verdict === "noisy" && !isControl(r));
 }
 
-const isControl = (r: { job: string }) => JOBS.find((j) => j.id === r.job)?.kind === "control";
+const isControl = (r: { job: string }) => jobNamed(r.job)?.kind === "control";
 const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
 const median = (l: number[]) => {
   const s = [...l].sort((a, b) => a - b);
@@ -771,8 +885,8 @@ const interval = (s: { value: number; low: number; high: number }) =>
 /** The tables, in Markdown. */
 export function report(runs: Run[], told: Told[] = []): string {
   const conditions = (Object.keys(CONDITIONS) as Condition[]).filter((c) => runs.some((r) => r.condition === c));
-  const jobs = JOBS.filter((j) => runs.some((r) => r.job === j.id));
-  const jobOf = (r: Run) => JOBS.find((j) => j.id === r.job)!;
+  const jobs = [...JOBS, ...SPARE].filter((j) => runs.some((r) => r.job === j.id));
+  const jobOf = (r: Run) => jobNamed(r.job)!;
   const needs = (r: Run) => !isControl(r);
   const near = (r: Run) => needs(r) && jobOf(r).kind !== "handover";
   const out: string[] = [];
@@ -1217,7 +1331,7 @@ if (import.meta.main) {
   let failed = 0;
   for (let time = 1; time <= o.times; time++) {
     // the conditions side by side, so a slow hour is slow for all; the jobs in an order of their own each time
-    const jobs = shuffled(JOBS.filter((j) => o.jobs.includes(j.id)), time);
+    const jobs = shuffled([...JOBS, ...SPARE].filter((j) => o.jobs.includes(j.id)), time);
     const places = o.conditions.map((condition) => ({
       dir: `${plugin.replace(/plugin$/, "")}${time}${condition}`,
       condition,
