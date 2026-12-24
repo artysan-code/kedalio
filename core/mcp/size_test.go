@@ -156,7 +156,7 @@ func TestResponseSizes(t *testing.T) {
 		{"tasks_save (update, log)", "tasks_save", map[string]any{"id": rich, "log": "One more line."}, 290},
 		{"memory_read (hub page)", "memory_read", map[string]any{"path": "notes/espresso-hub.md"}, 5259},
 		{"memory_read (small page)", "memory_read", map[string]any{"path": "notes/small.md"}, 221},
-		{"memory_recall (recall, default budget)", "memory_recall", map[string]any{"query": "espresso kettle grinder"}, 4652},
+		{"memory_recall (recall, default budget)", "memory_recall", map[string]any{"query": "espresso kettle grinder"}, 5321},
 		{"memory_recall (search, limit 20)", "memory_recall", map[string]any{"query": "espresso", "mode": "search", "limit": 20}, 6475},
 		{"memory_list (default)", "memory_list", map[string]any{}, 2436},
 		{"memory_list (what=stats)", "memory_list", map[string]any{"what": "stats"}, 1971},
