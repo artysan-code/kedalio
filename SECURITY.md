@@ -40,6 +40,13 @@ created by a newer Kedalio`), so it never runs with a narrowed client widened to
 copy the core takes before it migrates (in `-backup-dir`, else the `before-migration` folder beside the data) with the 1.2.x binary;
 what was written after the upgrade is lost, and the clients are as they were before it.
 
+## Removing a text for good
+
+`kedalio-core forget` takes a text given on standard input out of the pages, all their old versions, the documents of
+collections and the activity log, then rewrites the database file. It does not reach copies made before (backup folder,
+S3 store, exports), what a client or an assistant already read, page paths, files that are not text, or settings and
+keys; it tells the counts, so delete or rename those yourself.
+
 ## Telemetry and outgoing calls
 
 Kedalio has no telemetry: no usage data or crash reports leave the core. Its only outgoing calls are

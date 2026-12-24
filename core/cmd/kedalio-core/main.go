@@ -16,6 +16,10 @@
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.
 //
+// `kedalio-core forget [-data dir] [-any-case] [-yes]` removes for good a text read from standard input (never an
+// argument) from the pages, all their old versions and the other places that keep text, after telling how often it is
+// there; then it rewrites the database file. It may run while the core does. The copies made before are not touched.
+//
 // `kedalio-core stats [-data dir] [-json]` prints the memory in numbers (pages per area and kind, size, longest pages,
 // weekly growth) and `kedalio-core audit [-data dir] [-cap n] [-json]` the deterministic audits with their paths; both
 // write nothing of the memory (they open the database and migrate it like the core, so a first run after an upgrade may
@@ -148,6 +152,14 @@ func main() {
 	// `kedalio-core revisions redact …` takes secrets out of stored revisions in place and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "revisions" {
 		if err := runRevisions(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// `kedalio-core forget` removes a text given on standard input, old versions included, and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "forget" {
+		if err := runForget(context.Background(), os.Args[2:], os.Stdin, os.Stdout, isTerminal(os.Stdin)); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
