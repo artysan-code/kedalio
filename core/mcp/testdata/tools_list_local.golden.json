@@ -6,7 +6,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Remove a page (restorable with memory_write restore), a document or a collection (final, ask the owner).",
+    "description": "Remove a page (restorable with memory_write restore: its old versions stay), a document or a collection (final, ask the owner).",
     "inputSchema": {
       "properties": {
         "collection": {

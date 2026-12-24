@@ -312,6 +312,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		Updates: update.NewNotice(sqldb, o.Version, o.Stdio, update.Source{}),
 		// told to every client at initialize: without it the server says 0.0.0, whatever build it is
 		Version: o.Version,
+		Forget:  forgetCommand(o),
 	}
 	// background work starts only once nothing below can fail: a failed start closes the database, and a loop already
 	// running would go on against it until the context ends
@@ -519,4 +520,13 @@ func EmbedInBackground(ctx context.Context, index *search.Index, store *memory.S
 			}
 		}
 	}
+}
+
+// forgetCommand is `kedalio-core forget` as the owner types it for this memory: one on their computer is named by its folder.
+func forgetCommand(o Options) string {
+	line := identity.Command(update.Contained(), "forget")
+	if dir, err := filepath.Abs(o.Data); err == nil && !update.Contained() {
+		line += ` -data "` + dir + `"`
+	}
+	return line
 }

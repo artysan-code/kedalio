@@ -104,7 +104,7 @@ func (s *Server) memoryTools() []*tool {
 			name: protocol.ToolMemoryDelete, kind: destroy, upkeep: true,
 			scope: by("what", map[string]level{"page": levelFull, "document": levelFull, "collection": levelFull},
 				func(a protocol.MemoryDelete) string { return a.What }),
-			description: "Remove a page (restorable with memory_write restore), a document or a collection (final, ask the owner).",
+			description: "Remove a page (restorable with memory_write restore: its old versions stay), a document or a collection (final, ask the owner).",
 			schema: object([]string{"what"},
 				choice("what", []string{"page", "document", "collection"}),
 				str("path", "page"),
@@ -1256,7 +1256,20 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if note := s.longNote(w.Path, next); note != "" {
 		out["note"] = note
 	}
+	if strings.TrimSpace(a.Replace) == "" {
+		s.sayItStays(ctx, out)
+	}
 	return out, nil
+}
+
+// sayItStays tells, where something was taken out, that the old versions still have it, and how the owner ends that: «delete
+// it everywhere» was answered with «done» while anyone could read it back. Only the owner's own clients take things out.
+func (s *Server) sayItStays(ctx context.Context, out map[string]any) {
+	if s.cfg.Forget == "" || s.policyOf(ctx) != nil || s.by(ctx) == upkeepAuthor {
+		return
+	}
+	out["still_there"] = "the old versions keep it and can be read. If the owner wanted it gone for good, do not say that it is: tell them this, and give them " +
+		"the command to run themselves in a terminal, which asks for the text, says how often it is there and asks for their yes: " + s.cfg.Forget
 }
 
 func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, error) {
@@ -1428,7 +1441,9 @@ func (s *Server) deletePage(ctx context.Context, raw []byte) (any, error) {
 		if err := s.cfg.Memory.Remove(ctx, path, s.by(ctx)); err != nil {
 			return nil, err
 		}
-		return map[string]any{"removed": path}, nil
+		out := map[string]any{"removed": path}
+		s.sayItStays(ctx, out)
+		return out, nil
 	default:
 		return s.deleteSource(ctx, a)
 	}
