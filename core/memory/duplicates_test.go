@@ -315,3 +315,48 @@ func TestDuplicateCandidatesRealDoublesStay(t *testing.T) {
 		t.Errorf("got %v", keys(got))
 	}
 }
+
+// The nightly upkeep folds B into A: on 2026-12-22 and 23 two live pages became a line pointing at their archived copy,
+// because only one archive folder was left out and A was the first path of the two, and «archivio» comes before most names.
+
+func TestDuplicateCandidatesNeverOfferAnArchivedPageWhereverItsArchiveIs(t *testing.T) {
+	s, _ := recallStore(t)
+	for i, archivedPath := range []string{
+		"progetti/personal/negozio/archivio/fasi.md",
+		"progetti/archivio/negozio-fasi.md",
+		"projects/shop/archive/2025/phases.md",
+	} {
+		live := fmt.Sprintf("progetti/personal/negozio/storia/regole-%d.md", i)
+		write(t, s, live, kinded("concept", "Regole delle fasi"))
+		write(t, s, archivedPath, kinded("entity", "Regole delle fasi"))
+		setEdge(t, s, live, archivedPath, 0.99)
+	}
+	got, err := s.DuplicateCandidates(ctx, AreasIT, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range got {
+		if isArchived(d.A) || isArchived(d.B) {
+			t.Errorf("an archived page is offered: %+v", d)
+		}
+	}
+}
+
+func TestDuplicateCandidatesAIsThePageOthersLinkToMost(t *testing.T) {
+	s, _ := recallStore(t)
+	write(t, s, "note/a-copia.md", kinded("concept", "Consegne"))
+	write(t, s, "note/z-consegne.md", kinded("entity", "Consegne"))
+	setEdge(t, s, "note/a-copia.md", "note/z-consegne.md", 0.99)
+	write(t, s, "persone/bob.md", "# Bob\n\nCura le [[note/z-consegne]].")
+	write(t, s, "persone/alice.md", "# Alice\n\nVede le [[note/z-consegne]] il lunedì.")
+	got, err := s.DuplicateCandidates(ctx, AreasIT, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].A != "note/z-consegne.md" || got[0].B != "note/a-copia.md" {
+		t.Fatalf("got %+v, want A the page two others link to", got)
+	}
+	if got[0].Key != "note/a-copia.md|note/z-consegne.md" {
+		t.Errorf("key %q: a rejection is remembered by the sorted paths, whoever is A", got[0].Key)
+	}
+}

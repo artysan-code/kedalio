@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +30,8 @@ type Options struct {
 	// Version, when set, reads the documents of the collections as they were at that version, the superseded ones too,
 	// and leaves the wiki out. By default the superseded documents are left out.
 	Version string
+	// Forms are the other forms of the query's words, when the caller has them from Index.Forms; nil looks for them.
+	Forms map[string][]string
 }
 
 // ScopeKind says where a search looks.
@@ -210,20 +213,63 @@ func fuse[T comparable](lists [][]T, k float64) []scored[T] {
 var terms = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 // matchExpression is a query's words as an FTS5 expression, the long ones as prefixes, any of them matching.
-func matchExpression(q string) string {
-	var parts []string
-	for _, w := range terms.FindAllString(strings.ToLower(q), -1) {
-		if utf8.RuneCountInString(w) >= prefixMin {
-			parts = append(parts, `"`+w+`"*`)
-		} else {
-			parts = append(parts, `"`+w+`"`)
-		}
-	}
-	return strings.Join(parts, " OR ")
+func matchExpression(q string, forms map[string][]string) string {
+	return strings.Join(matchParts(q, forms, wordAgain), " OR ")
 }
 
-func (ix *Index) byWords(ctx context.Context, q string, o Options) ([]int64, error) {
-	match := matchExpression(q)
+// wordAgain is how many times a word said again counts: each is one more to weigh in every text that holds it.
+const wordAgain = 3
+
+// matchParts are the query's words, each as itself or any other form of it the index holds. A word said again counts again, up
+// to again times, its forms do not: a text that repeats one would ask for all of them each time.
+func matchParts(q string, forms map[string][]string, again int) []string {
+	var parts []string
+	seen := map[string]int{}
+	for _, w := range wordsOf(q) {
+		if seen[w]++; seen[w] > again {
+			continue
+		}
+		part := `"` + w + `"`
+		if utf8.RuneCountInString(w) >= prefixMin {
+			part += "*"
+		}
+		if others := forms[w]; len(others) > 0 && seen[w] == 1 {
+			part = `(` + part + ` OR "` + strings.Join(others, `" OR "`) + `")`
+		}
+		parts = append(parts, part)
+	}
+	return parts
+}
+
+// Rarity is how much each word tells what a question is about, by word: the log of the odds of a piece without it, as
+// BM25 weighs words. A word no piece holds weighs as one a single piece holds: the page may say it another way. A long
+// word is looked for by its stem, the word less its last letter; forms are the words' other forms (Forms).
+func (ix *Index) Rarity(ctx context.Context, words []string, forms map[string][]string) (map[string]float64, error) {
+	var all float64
+	if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks").Scan(&all); err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, w := range words {
+		match := `"` + w + `"`
+		if r := []rune(w); len(r) >= prefixMin {
+			match = `"` + string(r[:len(r)-1]) + `"*`
+		}
+		if others := forms[w]; len(others) > 0 {
+			match += ` OR "` + strings.Join(others, `" OR "`) + `"`
+		}
+		var n float64
+		if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks_fts where search_chunks_fts match ?", match).Scan(&n); err != nil {
+			return nil, err
+		}
+		n = max(1, n)
+		out[w] = math.Log(1 + (max(all, n)-n+0.5)/(n+0.5))
+	}
+	return out, nil
+}
+
+func (ix *Index) byWords(ctx context.Context, q string, forms map[string][]string, o Options) ([]int64, error) {
+	match := matchExpression(q, forms)
 	if match == "" {
 		return nil, nil
 	}
@@ -234,12 +280,12 @@ func (ix *Index) byWords(ctx context.Context, q string, o Options) ([]int64, err
 // leads the pages that only mention it. Any one word would do for the other lanes, but here it would lift a page for
 // one word of a long question over the page that covers more of them. It filters the FTS column, so it needs no table
 // of its own.
-func (ix *Index) byTitle(ctx context.Context, q string, o Options) ([]int64, error) {
-	match := matchExpression(q)
-	if match == "" {
+func (ix *Index) byTitle(ctx context.Context, q string, forms map[string][]string, o Options) ([]int64, error) {
+	parts := matchParts(q, forms, 1) // all of them must be there: a word said again without its forms would not
+	if len(parts) == 0 {
 		return nil, nil
 	}
-	return ix.byMatch(ctx, "title : ("+strings.ReplaceAll(match, " OR ", " AND ")+")", o)
+	return ix.byMatch(ctx, "title : ("+strings.Join(parts, " AND ")+")", o)
 }
 
 func (ix *Index) byMatch(ctx context.Context, match string, o Options) ([]int64, error) {
@@ -491,11 +537,18 @@ func (ix *Index) Search(ctx context.Context, query string, opts Options) (Answer
 		timeout = 4 * time.Second
 	}
 	var ans Answer
-	words, err := ix.byWords(ctx, query, opts)
+	forms := opts.Forms
+	if forms == nil {
+		var err error
+		if forms, err = ix.Forms(ctx, wordsOf(query)); err != nil {
+			return ans, err
+		}
+	}
+	words, err := ix.byWords(ctx, query, forms, opts)
 	if err != nil {
 		return ans, err
 	}
-	titled, err := ix.byTitle(ctx, query, opts)
+	titled, err := ix.byTitle(ctx, query, forms, opts)
 	if err != nil {
 		return ans, err
 	}

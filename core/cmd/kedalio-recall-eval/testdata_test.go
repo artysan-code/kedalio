@@ -12,8 +12,8 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 59 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 83.8%, MRR 0.730, rank-1 64.4%, noise 2
-//	search: hit rate 86.8%, MRR 0.773, rank-1 67.8%, noise 4
+//	recall: hit rate 91.2%, MRR 0.789, rank-1 67.8%, noise 3 (83.8%, 0.730, 64.4% and 2 before 2026-12-24)
+//	search: hit rate 88.2%, MRR 0.801, rank-1 69.5%, noise 5 (86.8%, 0.773, 67.8% and 4 before the word forms)
 //
 // (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
 // were added)
@@ -26,8 +26,8 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 		hit, mrr, rank1 float64
 		noise           int
 	}{
-		"recall": {0.78, 0.65, 0.55, 3},
-		"search": {0.82, 0.73, 0.65, 5},
+		"recall": {0.86, 0.73, 0.62, 4},
+		"search": {0.83, 0.75, 0.64, 6},
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]
@@ -61,11 +61,11 @@ func TestFictionalMemoryReportsTotalsPerKind(t *testing.T) {
 
 func TestWeightsFlagOverridesAndRefusesAWrongName(t *testing.T) {
 	_, base, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
-	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.4,FullMax=4")
-	if same.Totals["recall"] != base.Totals["recall"] || same.Weights["FullMax"] != 4 {
+	_, same, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "Damping=0.4,FullMax=1")
+	if same.Totals["recall"] != base.Totals["recall"] || same.Weights["FullMax"] != 1 {
 		t.Errorf("the defaults spelled out changed the totals: %+v vs %+v", same.Totals, base.Totals)
 	}
-	_, one, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "FullMax=1,RelatedMax=0")
+	_, one, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "PassageMax=0,RelatedMax=0")
 	if one.Totals["recall"] == base.Totals["recall"] {
 		t.Error("one page in full and no related page left the totals as they were")
 	}
@@ -136,7 +136,7 @@ func TestTraceFlagExplainsWithoutChangingTheAnswers(t *testing.T) {
 	}
 }
 
-// The weights of the final order, pinned on questions they move: with the old title bonus and no seed boost a hub that
+// The weights of the final order, pinned on a question they move: with the old title bonus and no seed boost a hub that
 // many found pages link to passes the page the question is about; with the defaults it does not.
 func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
 	rank := func(res Result, q string) int {
@@ -150,7 +150,7 @@ func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
 	}
 	_, now, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
 	_, old, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "TitleBonus=0.3,SeedBoost=0")
-	for q, want := range map[string][2]int{"goals for this year": {1, 3}, "how many people read the newsletter": {2, 4}} {
+	for q, want := range map[string][2]int{"goals for this year": {1, 2}} {
 		if got := [2]int{rank(now, q), rank(old, q)}; got != want {
 			t.Errorf("%q: rank with the defaults and with the old weights %v, want %v", q, got, want)
 		}

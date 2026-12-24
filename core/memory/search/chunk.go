@@ -187,11 +187,11 @@ func chunkSections(sections []Section, size int, title string) []piece {
 		}
 		flush := func() {
 			if strings.TrimSpace(cur) != "" {
-				own := heading != "" && strings.HasPrefix(cur, heading)
+				own := heading != "" && strings.HasPrefix(strings.TrimSpace(cur), heading)
 				emit(cutPiece(strings.TrimSpace(cur), own))
 				// what the next piece borrows from is the text, not the heading line it began with
 				if own {
-					prev = strings.TrimSpace(prev[len(heading):])
+					prev = strings.TrimSpace(strings.TrimPrefix(prev, heading))
 				}
 			}
 			cur = ""
@@ -205,7 +205,8 @@ func chunkSections(sections []Section, size int, title string) []piece {
 			}
 			if h := headingLine.FindStringSubmatch(para); h != nil && !inCode && strings.HasPrefix(strings.TrimSpace(para), "#") {
 				flush()
-				heading = h[0]
+				// trimmed as the pieces are: a space after the heading made it longer than the piece that held it alone
+				heading = strings.TrimSpace(h[0])
 				prev = ""
 				level := len(hashes.FindString(strings.TrimSpace(para)))
 				kept := crumbs[:0]

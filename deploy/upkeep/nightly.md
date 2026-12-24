@@ -28,9 +28,14 @@ write project cards, the owner's page (`me/`) or saved views (`views/`); it make
   job: conflicts, items: [key]`. If you cannot tell, leave it.
 - **duplicates**: each item is two pages that may be the same subject. If they are, keep the page with more links (A):
   add B's sentences to A where they fit, word for word, then rewrite B as one line `See [[A]].` with `kept_in: [A]`. If
-  they are not the same subject, dismiss the pair.
-- **hubs**: each item is a page over 500 words with at least two sections. Split it: move whole sections, word for word, to child pages named after
-  them, and leave on the hub a short paragraph and a list of links to the children, with `kept_in` naming the children.
+  they are not the same subject, or A tells how things were and B how they are now, dismiss the pair: a live page never
+  becomes a line that points at an old one.
+- **hubs**: each item is a page over 700 words, near the 800 a page may hold. Make room, do not take it apart: move whole
+  sections, word for word, to child pages until the page is under 600 words, and leave a link to each where its section
+  was, with `kept_in` naming the children. Move first what is a subject of its own (a list, a reference, a finished
+  part). The page's state, its decisions and its next steps stay on it, with what they are about. Title a child `<the
+  page's title>: <the section>`, and open it with one line that says what it is part of, linked: it must be understood by
+  someone who finds it alone.
 - **logs**: each item is a long task log (`tasks/t-…/log.md`). Add a `## Summary` section above `## Log` with five
   lines at most: what was decided, what was done, what is open. Keep every entry of the log as it is.
 - **weeks**: each item is a past week with its days. Write the week page it names: a list of at least three items, one

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // The two ways memory_recall answers.
@@ -28,6 +29,9 @@ type Question struct {
 	// Kind says what the question is about, so a change can be judged on the questions it is meant for: KindUpdate,
 	// KindTime, KindNone or empty. A KindNone question has an empty Expect.
 	Kind string `json:"kind,omitempty"`
+	// Answer are words copied from the pages, any one of which answers the question: the run then says whether the text
+	// the client was handed holds one (Outcome.Shown), not only whether the page came back.
+	Answer []string `json:"answer,omitempty"`
 }
 
 // The kinds of question.
@@ -89,6 +93,10 @@ type Answer struct {
 	Pages   []string `json:"pages"`
 	Related []string `json:"related,omitempty"`
 	Nearest []string `json:"nearest,omitempty"`
+	// Text is every text the client was handed (bodies, passages, citations), joined.
+	Text string `json:"-"`
+	// Chars is how long the answer was as sent, in characters: what it cost the client's context.
+	Chars int `json:"-"`
 }
 
 // Found says where one expected page sits: In is "pages", "related", "nearest" or "" when absent, Rank its 1-based place over
@@ -110,6 +118,10 @@ type Outcome struct {
 	Returned []string `json:"returned,omitempty"`
 	// Noise are the `not` pages that came back.
 	Noise []string `json:"noise,omitempty"`
+	// Shown says whether the text the client was handed holds the words of the answer; nil when the question gives none.
+	Shown *bool `json:"shown,omitempty"`
+	// Chars is the length of the answer as sent.
+	Chars int `json:"chars,omitempty"`
 	// Err is why the question could not be asked; an errored question is left out of the totals' rates.
 	Err string `json:"error,omitempty"`
 }
@@ -131,7 +143,7 @@ func Score(q Question, mode string, a Answer) Outcome {
 	at := func(path string) int {
 		return slices.IndexFunc(order, func(s slot) bool { return s.path == path })
 	}
-	out := Outcome{Q: q.Q, Mode: mode, Kind: q.Kind, Found: []Found{}}
+	out := Outcome{Q: q.Q, Mode: mode, Kind: q.Kind, Found: []Found{}, Chars: a.Chars}
 	if q.Kind == KindNone {
 		out.Returned = append(append(out.Returned, a.Pages...), a.Related...)
 	}
@@ -147,8 +159,16 @@ func Score(q Question, mode string, a Answer) Outcome {
 			out.Noise = append(out.Noise, path)
 		}
 	}
+	if len(q.Answer) > 0 {
+		text := oneLine(a.Text)
+		shown := slices.ContainsFunc(q.Answer, func(w string) bool { return strings.Contains(text, oneLine(w)) })
+		out.Shown = &shown
+	}
 	return out
 }
+
+// oneLine is s with every run of white space as one space: an answer may be broken over two lines on its page.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // Totals are what the eval reports for one mode.
 type Totals struct {
@@ -163,11 +183,17 @@ type Totals struct {
 	Rank1Share float64 `json:"rank1_share"`
 	// Noise counts the returned pages that a question lists in `not`.
 	Noise int `json:"noise"`
+	// Answers is how many questions give the words of their answer, Shown the share of them whose text held one: a page
+	// cut before its answer is a hit and is not shown.
+	Answers int     `json:"answers,omitempty"`
+	Shown   float64 `json:"shown,omitempty"`
+	// Chars is the mean length of the answers as sent: a change that shows more is weighed against what it costs.
+	Chars int `json:"chars,omitempty"`
 }
 
 // TotalsOf sums the outcomes of one mode.
 func TotalsOf(outcomes []Outcome) Totals {
-	var expected, hit, noise, first1, ok int
+	var expected, hit, noise, first1, ok, answers, shown, chars int
 	var rr float64
 	outcomes = slices.DeleteFunc(slices.Clone(outcomes), func(o Outcome) bool { return o.Kind == KindNone })
 	for _, o := range outcomes {
@@ -192,12 +218,23 @@ func TotalsOf(outcomes []Outcome) Totals {
 			first1++
 		}
 		noise += len(o.Noise)
+		chars += o.Chars
+		if o.Shown != nil {
+			answers++
+			if *o.Shown {
+				shown++
+			}
+		}
 	}
-	t := Totals{Count: len(outcomes), Errors: len(outcomes) - ok, Noise: noise}
+	t := Totals{Count: len(outcomes), Errors: len(outcomes) - ok, Noise: noise, Answers: answers}
+	if answers > 0 {
+		t.Shown = float64(shown) / float64(answers)
+	}
 	if expected > 0 {
 		t.HitRate = float64(hit) / float64(expected)
 	}
 	if ok > 0 {
+		t.Chars = chars / ok
 		t.MRR = rr / float64(ok)
 		t.Rank1Share = float64(first1) / float64(ok)
 	}

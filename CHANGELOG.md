@@ -42,6 +42,12 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
 - A new project no longer makes the assistant ask you about its environments; they stay a setting for who wants them.
+- `memory_recall` finds a fact asked in another form of its words, also with no embedding model: "allergies" finds "allergic", in all six languages.
+- `memory_recall` shows the words that match the question, a short page whole and a longer one by its passage: the answer is there far more often, in the same length.
+- `memory_recall` shows, of a page it has to cut, also a later line that says as much of the question: what replaced a fact is often there.
+- `memory_recall` puts the live page of the project you name before its archived copy and the general know-how; what only an archive holds is still found.
+- `memory_recall` also shows a page that matches the question only in meaning, when no link ties it to a stronger one.
+- `memory_recall` says "nothing relevant" when the memory holds nothing about a question, also when a page's title shares a common word with it.
 
 ### Fixed
 
@@ -57,6 +63,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A search showed the start of the page it found and not the line that matched.
 - Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
 - A task closed from the web says so in the diary.
+- A page with an empty heading that ends in a space no longer stops the whole core.
+- A long text pasted as the question no longer keeps `memory_recall` busy for minutes.
+- The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
+- The nightly upkeep no longer splits a page just because it passed 500 words: it makes room only near the 800 a page may hold.
+- `memory_recall` no longer says "nothing relevant" about something it holds: with no embedding model this hid nearly half of the answers to long questions.
 
 ### Upgrading
 

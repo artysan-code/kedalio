@@ -21,12 +21,19 @@ func TestRecallTraceSaysWhichPagesCameInInFullAndInTheRanking(t *testing.T) {
 	s, ix := brain(t)
 	tr := &RecallTrace{}
 	a := recall(t, s, ix, "tabletop", RecallOptions{Trace: tr})
-	var full []string
+	var full, near []string
 	for _, p := range a.Pages {
-		full = append(full, p.Path)
+		if p.Near {
+			near = append(near, p.Path)
+		} else {
+			full = append(full, p.Path)
+		}
 	}
 	if got := tracedPaths(tr, "full", "full"); !slices.Equal(got, full) {
 		t.Errorf("traced in full %v, the answer has %v", got, full)
+	}
+	if got := tracedPaths(tr, "near", "near"); !slices.Equal(got, near) || len(near) == 0 {
+		t.Errorf("traced with a passage %v, the answer has %v", got, near)
 	}
 	if got := tracedPaths(tr, "rank", "ranked"); len(got) == 0 || got[0] != full[0] {
 		t.Errorf("traced ranking %v does not start with the first page %s", got, full[0])

@@ -66,10 +66,16 @@ func TestRecallTakesItsWeightsFromTheOptionsAndDefaultsWithoutThem(t *testing.T)
 	if !reflect.DeepEqual(shown(same), shown(def)) {
 		t.Errorf("explicit defaults changed the pack: %v vs %v", shown(same), shown(def))
 	}
-	one := DefaultRecallWeights
-	one.FullMax = 1
-	if a := recall(t, s, ix, "espresso beans", RecallOptions{Budget: 6000, Weights: &one}); len(a.Pages) != 1 {
-		t.Errorf("FullMax 1 gave %d pages in full", len(a.Pages))
+	two := DefaultRecallWeights
+	two.FullMax = 2
+	full := 0
+	for _, p := range recall(t, s, ix, "espresso beans", RecallOptions{Budget: 6000, Weights: &two}).Pages {
+		if !p.Near {
+			full++
+		}
+	}
+	if full != 2 {
+		t.Errorf("FullMax 2 gave %d pages in full", full)
 	}
 }
 
