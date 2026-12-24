@@ -4,6 +4,7 @@ package main
 var removed = map[string]string{
 	"ui":     "`ui` was removed after 1.9.0; " + readInstead,
 	"browse": "`browse` was removed after 1.14.0; " + readInstead,
+	"skills": "`skills export` was removed after 1.14.0; the skills are pages like the others: `kedalio-core export -out <folder>` writes them too",
 }
 
 const readInstead = "read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`"

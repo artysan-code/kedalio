@@ -26,6 +26,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Upgrading
 
 - `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
+- `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
 
 ## 1.14.0 (2026-12-22)
 
