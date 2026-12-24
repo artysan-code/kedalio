@@ -34,6 +34,15 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 	if err := s.knownForSession(ctx, project, out); err != nil {
 		return err
 	}
+	if project == "" { // a project has its card and its page
+		pages, err := s.pagesForSession(ctx, out)
+		if err != nil {
+			return err
+		}
+		if len(pages) > 0 {
+			out["pages"] = pages
+		}
+	}
 	all, err := s.cfg.Memory.List(ctx, s.areas.Skills+"/", memoryListAll)
 	if err != nil || len(all) == 0 {
 		return err
@@ -50,6 +59,55 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 	}
 	out["skills"] = skills
 	return nil
+}
+
+// maxPagesListed is up to how many pages a session start with no project says what the memory holds, a line each.
+const maxPagesListed = 40
+
+// pagesForSession is what a small memory holds, one line a page: its path and the sentence under its title. A request
+// often does not name what it depends on («what do I cook for the children?» and an allergy), so nobody searches for it;
+// an assistant that has read the list does. A larger memory is not listed: it is searched. A page the web wrote on is not
+// among them, name included: a session reads no word of the web by itself. Nor is one that is already in out.
+func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]string, error) {
+	all, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	said := []string{s.profilePath(), s.keepPath(), memory.PeoplePage(s.areas) + ".md"}
+	for _, key := range []string{"owner", "facts"} {
+		if m, ok := out[key].(map[string]any); ok {
+			said = append(said, m["page"].(string))
+		}
+	}
+	var paths []string
+	for _, p := range all {
+		area := areaOf(p.Path)
+		if s.isLog(area) || area == "views" || area == s.areas.Skills || isTask(p.Path) || isWebPage(p.Path) ||
+			strings.HasSuffix(p.Path, "/card.md") || slices.Contains(said, p.Path) {
+			continue
+		}
+		if paths = append(paths, p.Path); len(paths) > maxPagesListed {
+			return nil, nil
+		}
+	}
+	var lines []string
+	for _, p := range paths {
+		by, err := s.cfg.Memory.WrittenBy(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(by, func(by string) bool { return !memory.OwnerAuthor(by, s.cfg.By) && by != upkeepAuthor }) {
+			continue
+		}
+		d, err := s.cfg.Memory.Get(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if d != nil {
+			lines = append(lines, strings.TrimSuffix(d.Path, ".md")+": "+ledeOf(d.Body))
+		}
+	}
+	return lines, nil
 }
 
 // skillsLinkedTo are the skills the project's card links to or that link to it, at most maxSkillsShown, each as its
@@ -274,6 +332,9 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 	page("owner", "text", "About them:")
 	page("facts", "text", "About this project:")
 	page("card", "text", "Where this project stands:")
+	if l, _ := start["pages"].([]string); len(l) > 0 {
+		parts = append(parts, "The other pages of the memory, by their first line; memory_read has the rest:\n- "+strings.Join(l, "\n- "))
+	}
 	list := func(key, head string) {
 		if l, _ := start[key].([]string); len(l) > 0 {
 			parts = append(parts, head+"\n- "+strings.Join(l, "\n- "))
