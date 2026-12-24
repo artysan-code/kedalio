@@ -45,7 +45,8 @@ var specialPurpose = func() []netip.Prefix {
 // IsPrivateIP says whether an address is loopback, private, link-local, shared, unspecified, multicast or reserved,
 // or an IPv4 address mapped into IPv6 that is one of those: the addresses a fetch for a collection never reaches.
 func IsPrivateIP(a netip.Addr) bool {
-	a = a.Unmap()
+	// a zone names an interface, and no range contains an address that carries one
+	a = a.Unmap().WithZone("")
 	if !a.IsValid() {
 		return true
 	}
@@ -109,6 +110,9 @@ func (f *Fetcher) clean(raw string) (string, error) {
 	return strings.TrimSpace(raw), nil
 }
 
+// errPrivateAddress does not say which address a name resolved to: that is the inside of the network.
+var errPrivateAddress = errors.New("the address points to a private address")
+
 // guarded is the client that checks every connection.
 func guarded() *http.Client {
 	d := &net.Dialer{
@@ -121,7 +125,7 @@ func guarded() *http.Client {
 			}
 			a, err := netip.ParseAddr(host)
 			if err != nil || IsPrivateIP(a) {
-				return fmt.Errorf("%s points to a private address", host)
+				return errPrivateAddress
 			}
 			return nil
 		},
@@ -166,6 +170,10 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, max int) (Body, error)
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
+		}
+		// the dialer's own wrapping names the address it was about to reach
+		if errors.Is(err, errPrivateAddress) {
+			err = errPrivateAddress
 		}
 		return Body{}, fmt.Errorf("%s: %w", plainURL(rawURL), err)
 	}
