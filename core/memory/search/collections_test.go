@@ -2,6 +2,8 @@ package search
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -226,4 +228,19 @@ func TestCollectionNamesAreUniqueAndUpdatesNeedACollection(t *testing.T) {
 	if _, err := ix.AddDocument(ctx, NewDocument{Collection: "nope", Origin: "a", Title: "a"}); err != ErrNoCollection {
 		t.Fatalf("got %v", err)
 	}
+}
+
+// ReadOriginal is the file a document was made from; nil when none is kept.
+func (ix *Index) ReadOriginal(ctx context.Context, document string) (*Original, error) {
+	var o Original
+	err := ix.db.QueryRowContext(ctx,
+		"select name, type, size, bytes from search_document_originals where document = ?", document).
+		Scan(&o.Name, &o.Type, &o.Size, &o.Bytes)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
 }

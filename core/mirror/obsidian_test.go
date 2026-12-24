@@ -130,7 +130,7 @@ func TestExportOpensAsAGraphInObsidian(t *testing.T) {
 			t.Logf("file name Obsidian would not take: %s (%s)", f, why)
 		}
 	}
-	know := memory.MakeResolver(pages)
+	know := memory.MakeAkaResolver(pages, nil)
 	resolved, unresolved := 0, 0
 	for _, f := range files {
 		body, err := os.ReadFile(filepath.Join(dir, f))

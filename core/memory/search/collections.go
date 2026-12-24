@@ -446,18 +446,3 @@ func (ix *Index) RemoveDocument(ctx context.Context, id string) error {
 	}
 	return tx.Commit()
 }
-
-// ReadOriginal is the file a document was made from; nil when none is kept.
-func (ix *Index) ReadOriginal(ctx context.Context, document string) (*Original, error) {
-	var o Original
-	err := ix.db.QueryRowContext(ctx,
-		"select name, type, size, bytes from search_document_originals where document = ?", document).
-		Scan(&o.Name, &o.Type, &o.Size, &o.Bytes)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &o, nil
-}

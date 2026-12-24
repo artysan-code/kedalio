@@ -160,12 +160,9 @@ func isLogPath(p string) bool { return logPathRe.MatchString(p) }
 // isTaskPage reports whether the task book owns the page.
 func isTaskPage(p string) bool { return strings.HasPrefix(p, "tasks/") && !isLogPath(p) }
 
-// MakeResolver returns a resolver over a set of live paths: the exact path, else the shallowest page with that name
-// (ties by path order). Built once, it answers each target without touching the database.
-func MakeResolver(paths []string) Resolver { return MakeAkaResolver(paths, nil) }
-
-// MakeAkaResolver is MakeResolver that also resolves a plain name (no "/") to the page that has it in its aka, last,
-// so a page's own file name beats another page's aka. The match folds case with Unicode rules. A name that two pages
+// MakeAkaResolver returns a resolver over a set of live paths: the exact path, else the shallowest page with that name.
+// It also resolves a plain name (no "/") to the page that has it in its aka, last, so
+// a page's own file name beats another page's aka. The match folds case with Unicode rules. A name that two pages
 // share as aka resolves to none: guessing would send the link to the wrong page, and the audit reports it as broken.
 func MakeAkaResolver(paths []string, akas map[string][]string) Resolver {
 	byAka := map[string]string{}

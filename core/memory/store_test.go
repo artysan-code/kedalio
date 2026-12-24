@@ -94,7 +94,7 @@ func TestLedeOf(t *testing.T) {
 }
 
 func TestMakeResolver(t *testing.T) {
-	r := MakeResolver([]string{"a/deep/x.md", "b/x.md", "c/Y.md", "z.md"})
+	r := MakeAkaResolver([]string{"a/deep/x.md", "b/x.md", "c/Y.md", "z.md"}, nil)
 	for in, want := range map[string]string{
 		"b/x": "b/x.md", "x": "b/x.md", "nowhere/x.md": "b/x.md", "y": "c/Y.md", "missing": "",
 	} {
@@ -102,7 +102,7 @@ func TestMakeResolver(t *testing.T) {
 			t.Errorf("resolve(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if got := MakeResolver([]string{"m/same.md", "k/same.md"})("same"); got != "k/same.md" {
+	if got := MakeAkaResolver([]string{"m/same.md", "k/same.md"}, nil)("same"); got != "k/same.md" {
 		t.Errorf("ties by path order: %q", got)
 	}
 }
