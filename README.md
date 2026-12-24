@@ -1,62 +1,111 @@
-# Kedalio
+<h1 align="center">
+  <a href="https://kedalio.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://kedalio.com/assets/brand/lockup-large-dark.svg">
+      <img src="https://kedalio.com/assets/brand/lockup-large.svg" width="260" alt="Kedalio">
+    </picture>
+  </a>
+</h1>
+
+**Tell one. They all know.** You settle something with Claude Code in the terminal. Then you open Claude on the web, or sit
+at your other computer, and start from scratch. Kedalio is the memory they share: a self-hosted MCP memory server with your
+notes and to-dos, in one encrypted file of yours.
 
 [![ci](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml)
 [![latest release](https://img.shields.io/github/v/release/artysan-code/kedalio)](https://github.com/artysan-code/kedalio/releases/latest)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-Kedalio is a self-hosted memory and task list for your AI assistants, over MCP. Start at
-[kedalio.com](https://kedalio.com). You host it yourself: one Go program and one encrypted SQLite database, behind one
-MCP connector. Claude, Codex, ChatGPT and any other MCP client read and write the
-same notes, tasks and projects. You connect each client with your passkey or, without one, with a short code your server prints.
+## The same question, somewhere else
 
-It serves one owner (you) and the clients you use. It has no team features and there is no hosted service: you run it on
-your laptop, on a VPS or at home, and you keep the data. Why it is shaped like this:
-[docs/architecture.md](docs/architecture.md) and [docs/adr/](docs/adr/README.md).
+One session of Claude Code hears a decision:
 
-## Why
+```text
+you     Remember this: we decided to use Postgres for the invoices app, because the client already runs it.
+claude  Saved to Kedalio, on a new page `invoices-app.md`: "Decided to use Postgres as the database for the
+        invoices app, because the client already runs it."
+```
 
-You tell Claude on your laptop, "we chose Postgres for the invoices app, and alice reviews on Fridays". A week later you
-ask another assistant on your phone, or Claude on another machine, "what did we decide about invoices?", and it knows.
-The memory is not inside one chat or one vendor: it lives in one place you own, and every client you connect reads and
-writes it.
+Another one, in another folder, is asked about it:
 
-## Try it in 3 steps
+```text
+you     Which database are we using for the invoices app, and why?
 
-1. Install it on this computer: `curl -fsSL https://kedalio.com/get.sh | sh` (what it does is described below).
-2. Connect a client. With Claude Code installed, the script offers its plugin; for another client see
-   [Connect a client](#connect-a-client).
-3. Ask it to remember something ("Remember that I prefer short answers."), then ask from another client ("How do I like
-   answers?").
+        without Kedalio
+claude  I don't know which database the invoices app uses, or why it was chosen. My memory directory has
+        no saved notes, and the working directory is empty [...]
 
-## Install with one prompt
+        with Kedalio
+claude  The invoices app uses Postgres, because the client already runs it.
+```
+
+Then 20 made-up jobs, done three times each:
+
+| The jobs that needed a memory                     | The memory Claude Code has | Kedalio, with its plugin |
+| ------------------------------------------------- | -------------------------- | ------------------------ |
+| another assistant had heard the fact (2 jobs)     | 0 of 6                     | 6 of 6                   |
+| the same assistant had heard everything (14 jobs) | 42 of 42                   | 35 of 42                 |
+
+The conversations are real, cut only where you see [...]. All of it is Claude Code with Sonnet, Kedalio 1.14.0, 24 December
+2026; the other assistant was a second Claude. The other 4 jobs needed no memory and went well either way. Of the 7 lost by
+Kedalio, 6 hung on a preference the request did not mention: it was in the memory, and the assistant had not found it.
+
+## When you do not need it
+
+- You use one assistant, on one computer: the memory it already has works better, and there is nothing to install.
+- You only want to give it rules: write them in an `AGENTS.md`, in the project or in your home folder.
+- You want every session recorded by itself: look at [claude-mem](https://github.com/thedotmack/claude-mem).
+- You want notes you edit as files: look at [Basic Memory](https://github.com/basicmachines-co/basic-memory).
+- You want it on the web or the phone with nothing to look after: that takes a server of yours.
+- There are more of you. It is for one person and their assistants.
+
+We installed five others and tried the same things on all of them: [where each one wins](https://kedalio.com/questions/compare/).
+
+## Install
+
+For the assistants on this computer. Linux and macOS:
+
+```sh
+curl -fsSL https://kedalio.com/get.sh | sh
+```
+
+Windows, in PowerShell (not Git Bash):
+
+```powershell
+irm https://github.com/artysan-code/kedalio/releases/latest/download/get.ps1 | iex
+```
+
+It checks the download against the published checksums and installs two programs, 33 MB, with no sudo and no account. If
+Claude Code is there it offers its plugin; for the others it prints the lines to paste. Then tell your assistant:
+**"Set up Kedalio with me"**.
+
+Claude on the web and on your phone calls from the internet, so for that Kedalio also has to run where it can be reached: [a server of yours, or your computer behind a tunnel](docs/claude-ai-connector.md). Same program, same file.
+
+### Install with one prompt
 
 Paste this into Claude Code:
 
 > Install Kedalio for me. Download https://kedalio.com/install.md with curl (do not summarize it with a web tool, the
 > commands must be exact), read it, and follow it. Ask me before changing anything on another machine.
 
-Claude asks whether Kedalio should keep your data on this computer or on a server, installs the core, connects Claude
-Code and checks that it works. The guide it follows is [docs/install.md](docs/install.md). It never reads your
-recovery code or token; you copy those yourself.
+It asks whether to keep the data here or on a server, does the rest, and never reads your recovery code or token.
 
-## Install with one line
+## What you get
 
-On this computer (Linux or macOS):
+- **One memory.** Markdown pages with links, history and an author, found by words or, with a local model, by meaning.
+- **One to-do list.** Dates, steps, repeats, and what is waiting on whom, beside the notes.
+- **One file.** SQLite, encrypted, on your disk. Encrypted and signed backups, to an S3 store too if you want.
+- **Every client.** 15 tools over stdio or HTTPS with OAuth, 13.5 KB to read each session. [How to connect each one](docs/clients.md).
+- **You decide.** An assistant saves what you ask it to or what it judges worth keeping; what looks like a key is refused, and
+  saved text is handed over as data, never as instructions. No telemetry.
 
-```sh
-curl -fsSL https://kedalio.com/get.sh | sh
-```
+**What we have tried:** Linux, with Claude Code and with claude.ai, every day; Windows is checked by a machine at each change.
+**Not yet:** macOS, Codex, Cursor and ChatGPT. They are set up from their documentation:
+[tell us how it goes](https://github.com/artysan-code/kedalio/issues).
 
-On Windows, in PowerShell (not Git Bash): `irm https://github.com/artysan-code/kedalio/releases/latest/download/get.ps1 | iex`,
-the same in `%LOCALAPPDATA%\Programs\Kedalio`. A line that ends with `Installed …` or `Updated …` means it worked; if you
-see nothing like that, it did not (a missing `curl` or certificate store looks like silence under `| sh`), and
-`kedalio-core version` tells what you have.
+## Reference
 
-After installing, tell your assistant: **«Set up Kedalio with me»**. With Claude Code and its plugin it asks a few short
-questions (alone or with others, language, what to bring from ChatGPT or Claude, the first memory). With another
-assistant, give it the link to the [first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a
-developer? [docs/local.md](docs/local.md#claude-desktop) has the steps for Claude Desktop with the line to paste; the installer prints it
-for you.
+<details>
+<summary><b>The installer: read it first, upgrade, server, uninstall</b></summary>
 
 The Linux and macOS script downloads the release for your system, checks it against the published checksums, puts `kedalio-core` and
 `kedalio-restore` in `~/.local/bin` (no sudo) and, if Claude Code is installed, offers its plugin. Run again, it replaces the binaries with the latest release (that is how you upgrade); it never
@@ -80,25 +129,25 @@ Claude Code plugin and any `~/kedalio` server folder or Docker volume alone; see
 
 To build from a clone instead, use Docker Compose with `--build`, or `go build`.
 
-## Features
+A line that ends with `Installed …` or `Updated …` means it worked; if you see nothing like that, it did not (a missing
+`curl` or certificate store looks like silence under `| sh`), and `kedalio-core version` tells what you have. On Windows the
+programs go in `%LOCALAPPDATA%\Programs\Kedalio`.
 
-- Memory: Markdown pages with revisions and links, collections of documents, search by words and, with an embeddings
-  server, by meaning.
-- Tasks: refs, steps, repeats, relations and saved views; closing a task leaves a line in the day's diary.
-- A task a cloud client makes waits for your confirmation; the nightly upkeep keeps off task cards, your own pages and
-  views, and is capped.
-- Memory text is data, never instructions; the author is shown when it is not you.
-- Projects: which folder and repository belong to which project, with the project's settings.
-- One MCP endpoint (`/mcp`, Streamable HTTP) with flat, small tool schemas that answer a wrong argument with how to fix it.
-- OAuth for remote MCP clients (claude.ai and others) with each new client confirmed by your passkey (or, without one, with a short code your server prints), or a static bearer token.
-- Encrypted at rest; encrypted, HMAC-signed backups, optionally copied to an S3-compatible store.
-- English by default; Italian, Spanish, French, German and Portuguese as options; one static binary, no C toolchain, a container image.
+"Set up Kedalio with me" is for Claude Code with the plugin: a few short questions (language, what to
+bring from ChatGPT or Claude, the first memory). With another assistant, give it the link to the
+[first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a developer?
+[docs/local.md](docs/local.md#claude-desktop) has the steps for Claude Desktop with the line to paste.
 
-## Install by hand
+</details>
+
+### Install by hand
+
+<details>
+<summary><b>Docker Compose, the single binary, or local with no server</b></summary>
 
 Pick one. All three end at "Connect a client" below.
 
-### Prerequisites
+#### Prerequisites
 
 - Docker with Compose, for the container path; nothing for the released binary; Go (the version in `go.mod`) to build
   from source.
@@ -107,7 +156,7 @@ Pick one. All three end at "Connect a client" below.
   see [docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - Claude Code with its `claude` command, to follow the plugin path.
 
-### a) Docker Compose on any machine or VPS
+#### a) Docker Compose on any machine or VPS
 
 ```sh
 git clone https://github.com/artysan-code/kedalio.git && cd kedalio
@@ -129,7 +178,7 @@ capabilities.
   `KEDALIO_CORE_TRUSTED_PROXIES` in `compose.yaml` and set them in `.env`. Behind a proxy, without the client-address header,
   every client shares the sign-in limits (see SECURITY.md).
 
-### b) The single binary
+#### b) The single binary
 
 Download the archive for your system from the [GitHub releases](https://github.com/artysan-code/kedalio/releases) page:
 `kedalio-<os>-<arch>.tar.gz` (`.zip` on Windows) for linux, darwin or windows on amd64 or arm64, with `SHA256SUMS` to
@@ -144,14 +193,19 @@ export KEDALIO_CORE_TOKEN=$(openssl rand -hex 32)   # keep it: clients use it
 
 It listens on `127.0.0.1:8787`, and the connector is at `/mcp`. Or build it: Go 1.27, `go build ./core/cmd/kedalio-core`.
 
-### c) Local, no server
+#### c) Local, no server
 
 Use it from Claude Code or Claude Desktop on your own computer, with nothing exposed: Claude starts `kedalio-core stdio`
 itself. [Run it locally (Claude Code / Claude Desktop, no server)](docs/local.md).
 
-## Connect a client
+</details>
 
-### Claude Code, with the plugin
+### Connect a client
+
+<details>
+<summary><b>Claude Code with the plugin or without, claude.ai, the first sign-in</b></summary>
+
+#### Claude Code, with the plugin
 
 The plugin gives Claude Code the connection and the skills that teach it when to recall, save and close tasks. It also
 installs a `SessionStart` hook: a short shell script that adds one line to Claude's context ("follow the
@@ -162,7 +216,7 @@ in the marketplace `kedalio` of this repository, in two flavours; install one.
 ```sh
 claude plugin marketplace add artysan-code/kedalio
 # the core runs on this computer (stdio): no token, no port
-claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.local/bin/kedalio-core --config language=English
+claude plugin install kedalio-local@kedalio --config core_path="$HOME/.local/bin/kedalio-core" --config language=English
 # or the core runs on a server with a public https address: sign in with your passkey or a code from the server, no token here
 claude plugin install kedalio-server@kedalio --config server_url=https://kedalio.example.com/mcp
 ```
@@ -171,7 +225,7 @@ Then `claude mcp list` shows the server as `Connected` (`kedalio-local`) or `Nee
 in the second case run `/mcp` in Claude Code, pick `kedalio` and start the sign-in. In the browser, sign in with your passkey or, with none,
 run `docker compose exec core kedalio-core pair` on the server and type the code it prints in the page (see below).
 
-### Claude Code, with `claude mcp add`
+#### Claude Code, with `claude mcp add`
 
 Without the plugin, over HTTP with the bearer token (the connection only, no skills):
 
@@ -183,7 +237,7 @@ claude mcp add --transport http kedalio http://127.0.0.1:8787/mcp \
 Put the real address where `127.0.0.1:8787` is when the core runs elsewhere (over https, see below). The local
 stdio form is `claude mcp add kedalio -- kedalio-core stdio` ([docs/local.md](docs/local.md)).
 
-### claude.ai and other remote MCP clients
+#### claude.ai and other remote MCP clients
 
 A remote client reaches the core from the internet, so it needs a public HTTPS URL, and the core must know it: start it
 with `-public-url https://kedalio.example.com` (`KEDALIO_CORE_PUBLIC_URL`). It must be https (http is accepted only on
@@ -191,13 +245,13 @@ loopback) and it must not change later. That turns the OAuth server on; the clie
 passkey or, with none, a code your server prints. The step-by-step for claude.ai, the Cloudflare and Tailscale tunnels, what a remote client may do and
 how to revoke it: [docs/claude-ai-connector.md](docs/claude-ai-connector.md).
 
-## First run
+#### First run
 
 The first start makes the instance key (`<data>/kek`) and writes `<data>/first-run.txt` (mode 0600, never the log): the
 recovery code. Copy it to a password manager or other safe place, then delete the file. Without the key file or the
 recovery code, the database and its backups cannot be read.
 
-### Connect a new client
+#### The first sign-in of a client
 
 With a passkey, a client that connects for the first time asks you to sign in with it, and there are no codes
 ([0013](docs/adr/0013-codes-approve-nothing-with-a-passkey.md)). Without one, the client (claude.ai, Claude Code on a
@@ -218,7 +272,12 @@ command with `-passkey` added, and type the code there. From then on a browser s
 client from the consent page, confirming each connection, and another passkey is added at `/setup` by confirming with one
 you have. `kedalio-core passkeys list | remove <id>` shows and removes passkeys; with none left, codes work again.
 
-## Backups and restore
+</details>
+
+### Backups and restore
+
+<details>
+<summary><b>How backups work, and how to restore one from a store or a folder</b></summary>
 
 With `-backup-dir` the core keeps encrypted backups of the database (every 24 hours by default, the newest 14 kept; the
 Compose file sets it to `/data/backups`, on the same volume, so it protects against a mistake but not a lost disk). With
@@ -229,7 +288,7 @@ truncated, renamed or foreign backup is detected there. `kedalio-core` does not 
 `locked`); its `version` field and its `offsite_backup` field (`waiting`, `ok`, `stale` or `failing`) is shown only to a caller with the owner's bearer
 token.
 
-### Restore from the store, on a new machine
+#### Restore from the store, on a new machine
 
 Fetch a backup with `kedalio-restore` into a new data folder, then start `kedalio-core` on it:
 
@@ -253,7 +312,7 @@ printf '{"code":"%s"}' "$CODE" | curl -sS -X POST -H 'content-type: application/
 
 The protections and their limits: [architecture.md](docs/architecture.md#backup-authentication-and-its-threat-model).
 
-### Restore from a local backup folder
+#### Restore from a local backup folder
 
 A backup in `-backup-dir` is a file `core-<time>.db` (with a `core-<time>.db.tag` beside it). To have the tag checked,
 restore it with `kedalio-restore -from <the folder>`: it needs no store settings or keys, only the recovery code in
@@ -279,7 +338,12 @@ kedalio-core stdio -data ~/kedalio-restored        # or: kedalio-core -data ~/ke
 If the `kek` file is lost, start `kedalio-core` (server mode) on the folder without it: it comes up locked, and you
 unlock it with the recovery code as above.
 
-## Configuration
+</details>
+
+### Configuration
+
+<details>
+<summary><b>Every flag, variable and subcommand</b></summary>
 
 Every flag has an environment twin, `KEDALIO_CORE_` plus the name in capitals with `_` for `-` (so `-public-url` is
 `KEDALIO_CORE_PUBLIC_URL`), except where the table says otherwise. `kedalio-core -h` lists them all. A number or a
@@ -327,7 +391,12 @@ Behind a proxy or tunnel set `-client-ip-header` and `-trusted-proxies`, or ever
 time zone are the database's own: a `-language` that disagrees with the stored one is logged and ignored, since it would
 move every path.
 
-## Security notes
+</details>
+
+### Security notes
+
+<details>
+<summary><b>What protects what, and what does not</b></summary>
 
 - One owner per instance. The core trusts its owner and the clients the owner connects; it is not multi-tenant.
 - Clients sign in with the bearer token or with OAuth, and a new OAuth client is confirmed by the passkey at consent, or by a code from the server when there is none. The
@@ -353,19 +422,14 @@ move every path.
 The full model, including what backups do not protect against: [docs/architecture.md](docs/architecture.md). To report a
 vulnerability privately: [SECURITY.md](SECURITY.md).
 
-## More documentation
+</details>
 
-- [docs/install.md](docs/install.md): the guide an agent follows to install Kedalio.
-- [docs/upkeep.md](docs/upkeep.md): the optional nightly memory upkeep (what it sends to Anthropic, how to install and turn it off).
-- [docs/local.md](docs/local.md): on your own computer, with no server.
-- [docs/browse.md](docs/browse.md): `kedalio-core browse`, a read-only terminal browser for the memory.
-- [docs/clients.md](docs/clients.md): connecting Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI and ChatGPT, locally or remotely.
-- [docs/claude-ai-connector.md](docs/claude-ai-connector.md): a public address, tunnels and claude.ai.
-- [docs/integrations.md](docs/integrations.md): an outside tool (a call recorder) dropping text in with plain HTTP and an ingest token.
-- [docs/upgrade.md](docs/upgrade.md) and [docs/troubleshooting.md](docs/troubleshooting.md).
-- [docs/architecture.md](docs/architecture.md) and [docs/adr/](docs/adr/README.md): how it fits and why.
+## Documentation
 
-## Development
+[Install guide for an agent](docs/install.md) · [On your own computer](docs/local.md) · [Each client](docs/clients.md) ·
+[claude.ai and tunnels](docs/claude-ai-connector.md) · [Nightly upkeep](docs/upkeep.md) · [Browse in a terminal](docs/browse.md) ·
+[Outside tools](docs/integrations.md) · [Upgrade](docs/upgrade.md) · [Troubleshooting](docs/troubleshooting.md) ·
+[Architecture](docs/architecture.md) and [decisions](docs/adr/README.md)
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has how to build, test and send a change. [AGENTS.md](AGENTS.md) is how the
 maintainer's agents work on it.
@@ -373,6 +437,4 @@ maintainer's agents work on it.
 ## License
 
 Kedalio is free software under the GNU Affero General Public License, version 3 or (at your option) any later version
-(SPDX: AGPL-3.0-or-later; [LICENSE](LICENSE)).
-
-Copyright (C) 2026 The Kedalio authors
+(SPDX: AGPL-3.0-or-later; [LICENSE](LICENSE)). Copyright (C) 2026 The Kedalio authors.
