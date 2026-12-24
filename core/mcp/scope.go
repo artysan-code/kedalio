@@ -192,8 +192,14 @@ func compose(l level, remote bool) *policy {
 	return p
 }
 
-// needsLevel is the refusal of a call whose operation is above the caller's scope, or that nobody classified.
+// needsLevel is the refusal of a call whose operation is above the caller's scope, or that nobody classified; for the
+// upkeep, also of one that names a page of the web.
 func (p *policy) needsLevel(t *tool, raw []byte) []issue {
+	if p == upkeepPolicy {
+		if no := webKeptFrom(raw); no != nil {
+			return no
+		}
+	}
 	op, l, ok := t.scope.levelOf(raw)
 	what := t.name
 	if op != "" {

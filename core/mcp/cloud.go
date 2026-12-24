@@ -3,9 +3,9 @@ package mcp
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -147,7 +147,7 @@ const (
 var (
 	webPageRe = regexp.MustCompile(`^` + webArea + `/.+\` + webSuffix + `(-\d+)?\.md$`)
 	webMoreRe = regexp.MustCompile(`\` + webSuffix + `-\d+$`)
-	hidden    = strings.NewReplacer("<!--", "", "-->", "")
+	marks     = strings.NewReplacer("<!--", "", "-->", "", "[[", "", "]]", "")
 	unmarked  = strings.NewReplacer("[", "", "]", "", "#", "", "|", "", "<", "", ">", "", "*", "", "`", "")
 )
 
@@ -233,6 +233,19 @@ func (s *Server) webWithinCap(ctx context.Context) error {
 	return nil
 }
 
+// nameTaken is the page outside the rooms that a new page in one would take a name from, "" when there is none: a [[link]]
+// and a fact told at home go by file name, and the page nearest the root wins.
+func (s *Server) nameTaken(ctx context.Context, path string, rooms []string) (string, error) {
+	resolve, err := s.cfg.Memory.Resolver(ctx)
+	if err != nil {
+		return "", err
+	}
+	if p := resolve(strings.TrimSuffix(path1(path), ".md")); p != "" && !inRoom(p, rooms) {
+		return p, nil
+	}
+	return "", nil
+}
+
 // webJudge is what an edit, a write or a restore of a cloud client must keep. The page is judged under every reading of
 // its path the executor could take (as written, as a slug, as the page found), and all must be the web's or opened to it.
 func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
@@ -285,6 +298,13 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 		}
 		next = old.Body
 	}
+	if !own && cur == nil {
+		if other, err := s.nameTaken(ctx, read, rooms); err != nil {
+			return err
+		} else if other != "" {
+			return refusal("path", other+" already answers to «"+nameOf(read)+"»", "give the page a name of its own")
+		}
+	}
 	if own && cur == nil {
 		return refusal("op", "a page of the web is begun with a fact", "use op remember with about; then op write on the path it answers replaces the page")
 	}
@@ -295,7 +315,7 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 // on the web's own pages, the title the server gave and every line a client at home wrote.
 func (s *Server) webKeeps(ctx context.Context, cur *memory.Doc, next string, own bool, rooms []string) error {
 	was := bodyOf(cur)
-	if !maps.Equal(frontRest(was), frontRest(next)) {
+	if !frontKept(was, next, own) {
 		return refusal("body", "a web chat does not change a page's front matter", "give it back as memory_read has it, or change the text with op edit")
 	}
 	if strings.Count(next, "<!--") > strings.Count(was, "<!--") {
@@ -326,25 +346,38 @@ func (s *Server) webKeeps(ctx context.Context, cur *memory.Doc, next string, own
 		return err
 	}
 	for _, l := range lines.Lines {
-		if home := !l.Unknown && memory.OwnerAuthor(l.By, s.cfg.By); home && strings.TrimSpace(l.Text) != "" && !slices.Contains(strings.Split(next, "\n"), l.Text) {
+		// a line older than the versions compared may be the owner's: it stays too
+		if home := l.Unknown || memory.OwnerAuthor(l.By, s.cfg.By); home && strings.TrimSpace(l.Text) != "" && !slices.Contains(strings.Split(next, "\n"), l.Text) {
 			return refusal("body", "a line written at home would go: «"+firstWords(l.Text)+"»", "leave that line as it is")
 		}
 	}
 	return nil
 }
 
-// frontRest is a page's front matter but for the kind, which the memory writes itself.
-func frontRest(body string) map[string]string {
-	fm := maps.Clone(memory.FrontMatter(body))
-	delete(fm, "kind")
-	delete(fm, "is")
-	return fm
+// frontKept is whether a page's front matter stays as it is written, line by line: read as fields, a second `aka` or a
+// line added to a list would not show. Where it only says the kind, which the memory writes itself, it may be left out.
+func frontKept(was, next string, own bool) bool {
+	old, _, had := frontmatter.Split(was)
+	now, _, has := frontmatter.Split(next)
+	if !has {
+		return !own && onlyKind(old)
+	}
+	return had && strings.TrimSpace(now) == strings.TrimSpace(old) || !had && !own && onlyKind(now)
+}
+
+func onlyKind(front string) bool {
+	for _, l := range strings.Split(front, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "kind:") && !strings.HasPrefix(l, "is:") {
+			return false
+		}
+	}
+	return true
 }
 
 // webRemember keeps what a web chat was told, at once: on the page `about` names when the owner opened it to the web,
 // else on the web's own page beside it (or beside the page the text names or is near, or the web's page of notes).
 func (s *Server) webRemember(ctx context.Context, one, about string, now time.Time) (*remembered, []string, error) {
-	one = strings.TrimSpace(spaceRe.ReplaceAllString(hidden.Replace(plainLinks(one)), " "))
+	one = strings.TrimSpace(spaceRe.ReplaceAllString(plainText(one), " "))
 	if one == "" {
 		return nil, []string{"nothing to remember"}, nil
 	}
@@ -396,7 +429,7 @@ func (s *Server) webPlace(ctx context.Context, one, about, line string, w webTex
 		on.path, on.title = s.areas.Notes+".md", s.areas.Notes
 	}
 	if at := cmp.Or(on.page, on.path); inRoom(at, rooms) {
-		r, err := s.webInRoom(ctx, at, on, line)
+		r, err := s.webInRoom(ctx, at, on, line, rooms)
 		if err != nil || r != nil {
 			return r, nil, err
 		}
@@ -455,12 +488,17 @@ func (s *Server) webPut(ctx context.Context, path, body, line string, cur *memor
 		Reason: "kept: every new chat finds it. To correct it, op edit on this page", rev: d.Rev}, nil, nil
 }
 
-// webInRoom puts the line on a page the owner opened to the web, or makes the page; nil when the page would not take it
-// (it is full): the line then goes beside it like any other.
-func (s *Server) webInRoom(ctx context.Context, path string, on target, line string) (*remembered, error) {
+// webInRoom puts the line on a page the owner opened to the web, or makes the page; nil when it would not do (the page is
+// full, the name is another page's): the line then goes beside it like any other.
+func (s *Server) webInRoom(ctx context.Context, path string, on target, line string, rooms []string) (*remembered, error) {
 	cur, err := s.cfg.Memory.Get(ctx, path)
 	if err != nil {
 		return nil, err
+	}
+	if cur == nil {
+		if other, err := s.nameTaken(ctx, path, rooms); err != nil || other != "" {
+			return nil, err
+		}
 	}
 	next, how, rev := "# "+capital(on.title)+"\n\n"+strings.TrimPrefix(line, "- ")+"\n", "new", 0
 	if cur != nil {
@@ -475,6 +513,16 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 		return nil, err
 	}
 	return &remembered{Remembered: d.Path, How: how, Line: line, rev: d.Rev}, nil
+}
+
+// plainText is a text with no link and no hidden text left in it: taking a mark away can make another («<!<!----»), so
+// it goes on until there is none.
+func plainText(t string) string {
+	t = plainLinks(t)
+	for next := marks.Replace(t); next != t; next = marks.Replace(t) {
+		t = next
+	}
+	return t
 }
 
 // webTitled is the title of a page of the web: the subject's, on one short plain line, and where it came from.
@@ -501,12 +549,16 @@ func capital(t string) string {
 // path1 is the last part of a path.
 func path1(p string) string { return p[strings.LastIndex(p, "/")+1:] }
 
-// webKeptFrom refuses the upkeep a write on a page of the web: it is a model nobody watches, and what a stranger's page
-// got written there must not pass through it into the owner's.
-func webKeptFrom(a protocol.MemoryWrite) error {
-	for _, p := range []string{a.Path, a.From, a.To, a.About} {
-		if p != "" && (isWebPage(p) || isWebPage(slugPath(p))) {
-			return refusal("path", "the upkeep does not write the web's own pages", "leave it to the owner; it is not part of a nightly job")
+// webKeptFrom refuses the upkeep any call that names a page of the web, to read it, write it or throw it away: it is a
+// model nobody watches, and what a stranger's page got written there must not pass through it into the owner's.
+func webKeptFrom(raw []byte) []issue {
+	var a struct{ Path, From, To, About, Folder string }
+	if json.Unmarshal(raw, &a) != nil {
+		return nil // the executor's to refuse
+	}
+	for _, p := range []string{a.Path, a.From, a.To, a.About, a.Folder + "/x" + webSuffix} {
+		if isWebPage(p) || isWebPage(slugPath(p)) {
+			return []issue{{"path", "the web's own pages are not for the upkeep", "leave them to the owner; they are not part of a nightly job"}}
 		}
 	}
 	return nil

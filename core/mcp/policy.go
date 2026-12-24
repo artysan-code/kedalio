@@ -96,11 +96,6 @@ func (p *policy) allowed(tool string) []issue {
 
 // checkWrite and checkTask are the policy's judgement of a memory_write or a tasks_save, nil when it lets it through.
 func (s *Server) checkWrite(ctx context.Context, a protocol.MemoryWrite) error {
-	if s.by(ctx) == upkeepAuthor {
-		if err := webKeptFrom(a); err != nil {
-			return err
-		}
-	}
 	if p := s.policyOf(ctx); p != nil && p.write != nil {
 		return p.write(s, ctx, a)
 	}
