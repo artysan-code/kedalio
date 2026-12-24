@@ -8,6 +8,7 @@
 package words
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -97,7 +98,9 @@ var table = sync.OnceValue(func() (t struct {
 			}
 		}
 	}
-	for code, l := range Languages {
+	// in the codes' order, so that the lists are the same from one start to the next
+	for _, code := range slices.Sorted(maps.Keys(Languages)) {
+		l := Languages[code]
 		for _, f := range l.Families {
 			loose := f.Loose
 			if loose == 0 {

@@ -2,6 +2,7 @@ package memory
 
 import (
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,5 +38,27 @@ func TestAnyTextCanBeWrittenAndRecalled(t *testing.T) {
 				}
 			})
 		}()
+	}
+}
+
+// A whole text pasted as the question is answered in a moment: every run of its words was tried as a page's name, which for
+// two thousand words is two million names of a thousand words each.
+func TestRecallATextPastedAsTheQuestionIsAnsweredInAMoment(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "persone/marta-rossi.md", pageOf("Marta Rossi", "Marta è allergica alle noci."))
+	var b strings.Builder
+	b.WriteString("riassumi per Marta Rossi: ")
+	for i := range 6000 {
+		b.WriteString("parola" + strconv.Itoa(i) + " ")
+	}
+	began := time.Now()
+	inTime(t, "recall of 6,000 words", func() {
+		a := recall(t, s, ix, b.String(), RecallOptions{})
+		if len(a.Pages) == 0 || a.Pages[0].Path != "persone/marta-rossi.md" {
+			t.Errorf("the page it names is not first: %v", shown(a))
+		}
+	})
+	if d := time.Since(began); d > 3*time.Second {
+		t.Errorf("it took %v", d)
 	}
 }

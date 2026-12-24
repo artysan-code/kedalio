@@ -1,6 +1,7 @@
 package search
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -83,7 +84,7 @@ func (ix *Index) Forms(ctx context.Context, query []string) (map[string][]string
 				return nil, err
 			}
 		}
-		slices.SortStableFunc(found, func(a, b form) int { return b.n - a.n })
+		slices.SortFunc(found, func(a, b form) int { return cmp.Or(b.n-a.n, strings.Compare(a.term, b.term)) })
 		terms := []string{}
 		for _, x := range found[:min(formsMax, len(found))] {
 			terms = append(terms, x.term)
@@ -93,5 +94,9 @@ func (ix *Index) Forms(ctx context.Context, query []string) (map[string][]string
 	return out, nil
 }
 
+// queryWords is the most words of a query the index is asked for: past them it is a text, and an expression of thousands of
+// words is one the index refuses.
+const queryWords = 400
+
 // wordsOf are a query's words as the index is asked for them.
-func wordsOf(q string) []string { return terms.FindAllString(strings.ToLower(q), -1) }
+func wordsOf(q string) []string { return terms.FindAllString(strings.ToLower(q), queryWords) }

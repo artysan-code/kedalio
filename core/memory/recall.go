@@ -558,6 +558,9 @@ func contentTerms(q string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, w := range wordsOf(q) {
+		if len(out) == questionTerms {
+			break
+		}
 		if utf16Len(w) > 1 && !stopwords[w] && !seen[w] {
 			seen[w] = true
 			out = append(out, w)
@@ -1448,6 +1451,10 @@ type RecallOptions struct {
 	Trace *RecallTrace
 }
 
+// nameWords is the most words of a page's name looked for inside a longer question, questionTerms the most content words of
+// one: a text pasted whole says what it is about well before its end.
+const nameWords, questionTerms = 12, 120
+
 // nameCandidates are the page names a query may be: the whole of it when it reads like a name, then the runs of two or
 // more of its words, longest first (one word of a longer question names a page too often by chance).
 func nameCandidates(q string) []string {
@@ -1456,7 +1463,7 @@ func nameCandidates(q string) []string {
 		out = append(out, strings.ToLower(spaces.ReplaceAllString(q, "-")))
 	}
 	words := wordsOf(q)
-	for n := len(words) - 1; n >= 2; n-- {
+	for n := min(nameWords, len(words)-1); n >= 2; n-- {
 		for i := 0; i+n <= len(words); i++ {
 			out = append(out, strings.Join(words[i:i+n], "-"))
 		}

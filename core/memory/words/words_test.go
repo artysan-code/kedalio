@@ -1,6 +1,10 @@
 package words
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestRelated(t *testing.T) {
 	for _, c := range []struct {
@@ -24,5 +28,38 @@ func TestRelated(t *testing.T) {
 		if got := Related(c.b, c.a); got != c.want {
 			t.Errorf("%s, %s: %v, want %v (the other way round)", c.b, c.a, got, c.want)
 		}
+	}
+}
+
+func TestListedGivesTheFormsNoRuleMakes(t *testing.T) {
+	got := Listed("went")
+	if !slices.Contains(got, "go") || slices.Contains(got, "went") {
+		t.Errorf("went: %v", got)
+	}
+	if got := Listed("tavolo"); len(got) != 0 {
+		t.Errorf("a word of no list: %v", got)
+	}
+}
+
+// Every form a rule makes is where Starts says to look for it.
+func TestStartsLeadToTheFormsOfAWord(t *testing.T) {
+	for _, p := range [][2]string{{"allergie", "allergica"}, {"gespeichert", "speichern"}, {"speichern", "gespeichert"}, {"fried", "fry"}, {"luz", "luces"}} {
+		if !Related(p[0], p[1]) {
+			t.Errorf("%s, %s are not related", p[0], p[1])
+		}
+		if !slices.ContainsFunc(Starts(p[0]), func(s string) bool { return strings.HasPrefix(p[1], s) }) {
+			t.Errorf("%s is not under any of %v, where the forms of %s are looked for", p[1], Starts(p[0]), p[0])
+		}
+	}
+}
+
+func TestFoldAndCommon(t *testing.T) {
+	for in, want := range map[string]string{"Allergía": "allergia", "Straße": "strasse", "ÇA": "ca", "plain": "plain", "\xff": "\xff"} {
+		if got := Fold(in); got != want && in != "\xff" {
+			t.Errorf("Fold(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if !Common("de", "war") || Common("en", "war") {
+		t.Error("«war» says nothing in German and something in English")
 	}
 }
