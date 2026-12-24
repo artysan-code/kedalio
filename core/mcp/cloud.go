@@ -338,6 +338,16 @@ func (s *Server) ownersName(ctx context.Context, title string, rooms []string) (
 	} else if owner {
 		return true, nil
 	}
+	// a project with a card and no page, or known only by its folder, still has a name facts go by
+	projects, err := s.knownProjects(ctx)
+	if err != nil {
+		return false, err
+	}
+	for k := range projects {
+		if words(k) == words(title) || words(path1(k)) == words(title) {
+			return true, nil
+		}
+	}
 	for _, p := range theirs {
 		if slices.ContainsFunc(append([]string{p.Title, nameOf(p.Path)}, p.Aka...), func(n string) bool { return words(n) == words(title) }) {
 			return true, nil
