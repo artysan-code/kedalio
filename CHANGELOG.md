@@ -11,9 +11,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 
 ### Improved
 
+- Assistants, small models above all, save more of what you say in passing: the instructions now say when, and with what.
 - Saving a fact shows what the page already said about it, so the line that no longer holds can be taken out.
 - A page, a card or a task call that is nearly right is taken: a tenth over the limit, a missing title, `status: open`.
 - What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.

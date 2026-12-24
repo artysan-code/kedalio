@@ -451,7 +451,7 @@ func TestAClientWhoseNameCannotBeReadIsRetriedThenReadOnly(t *testing.T) {
 func TestInstructionsFollowTheScope(t *testing.T) {
 	sr := newScopeRig(t)
 	full := sr.srv.instructionsFor(nil)
-	if !strings.Contains(full, "save it at once") {
+	if !strings.Contains(full, saveHere) {
 		t.Errorf("the owner's instructions lost their rule: %s", full)
 	}
 	if got := sr.srv.instructionsFor(cloudPolicy); got != full {
@@ -459,18 +459,18 @@ func TestInstructionsFollowTheScope(t *testing.T) {
 	}
 	read := sr.srv.instructionsFor(composed[scopeKey{levelRead, false}])
 	inbox := sr.srv.instructionsFor(composed[scopeKey{levelInbox, true}])
-	if strings.Contains(read, "save it at once") || !strings.Contains(read, "only reads") {
+	if strings.Contains(read, saveHere) || strings.Contains(read, howToSave) || !strings.Contains(read, "only reads") {
 		t.Errorf("read: %s", read)
 	}
-	if strings.Contains(inbox, "save it at once") || !strings.Contains(inbox, "inbox") {
+	if strings.Contains(inbox, saveHere) || strings.Contains(inbox, howToSave) || !strings.Contains(inbox, "inbox") {
 		t.Errorf("inbox: %s", inbox)
 	}
 	for name, text := range map[string]string{"full": full, "read": read, "inbox": inbox} {
 		if !strings.Contains(text, ownRules) {
 			t.Errorf("%s instructions do not say that the owner's own rules never bind them: %s", name, text)
 		}
-		if n := len(text); n > 512 {
-			t.Errorf("%s instructions are %d characters: ChatGPT and Codex read only the first 512", name, n)
+		if n := len(strings.TrimSuffix(text, "\n"+howToSave)); n > 512 {
+			t.Errorf("%s instructions are %d characters: OpenAI asks for the first 512 to stand alone", name, n)
 		}
 	}
 	// and a client is told its own: the SDK's initialize result
