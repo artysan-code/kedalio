@@ -86,9 +86,6 @@ type remembered struct {
 	Line       string  `json:"line"`
 	Score      float64 `json:"score,omitempty"`
 	Reason     string  `json:"reason,omitempty"`
-	// PageSays is what the page said already about the same thing, Hint what to do when it no longer holds
-	PageSays []string `json:"page_says,omitempty"`
-	Hint     string   `json:"hint,omitempty"`
 	// SaidBefore is the feature otherwise's (otherwise.go); rev is the page's revision this wrote
 	SaidBefore []saidLine `json:"said_before,omitempty"`
 	rev        int
@@ -105,10 +102,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		return nil, []string{strconv.Itoa(n) + " characters: at most " + strconv.Itoa(maxRemember) + "; write a page instead"}, nil
 	}
 	if s.secret(said) {
-		return nil, []string{"it looks like a secret (a password, a token): never in the memory; say where it is kept instead"}, nil
-	}
-	if spokenSecret(said) {
-		return nil, []string{spokenWhy}, nil
+		return nil, []string{"it looks like a secret (a password, a token): never in the memory"}, nil
 	}
 	now := time.Now()
 	if s.waitsForOwner(ctx) {
@@ -277,11 +271,7 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 				if err != nil {
 					return nil, nil, err
 				}
-				r := &remembered{Remembered: w.Path, How: tgt.how, Line: line, Score: tgt.score, rev: w.Rev}
-				if r.PageSays = beside(cur.Body, cur.Title, one); len(r.PageSays) > 0 {
-					r.Hint = "the page says this too: if the new line replaces it, take the old one out (memory_write op edit, find the old line)"
-				}
-				return r, nil, nil
+				return &remembered{Remembered: w.Path, How: tgt.how, Line: line, Score: tgt.score, rev: w.Rev}, nil, nil
 			}
 			// the reason is for the owner, in plain words: the rules' own message names «this page» in a link
 			reason = cur.Path + " would not take it (" + whyTail.ReplaceAllString(v.errors[0], "") + ")"

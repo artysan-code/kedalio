@@ -86,8 +86,8 @@ Until then the other assistants still find them: a `memory_recall` whose questio
 
 ## Cost
 
-The cloud `tools/list` is about 9.5 KB for 10 tools (budget 9990 bytes, pinned by `TestCloudToolsListStaysLight` in
-`core/mcp/weight_test.go`), against about 12.4 KB for the 14 tools of a local client (15 and 13.5 KB on a server with the nightly upkeep). Every session pays it.
+The cloud `tools/list` is about 9.6 KB for 10 tools (budget 9990 bytes, pinned by `TestCloudToolsListStaysLight` in
+`core/mcp/weight_test.go`), against about 13.4 KB for the 15 tools of a local client. Every session pays it.
 
 ## Removing access
 
