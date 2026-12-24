@@ -308,7 +308,25 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 	if own && cur == nil {
 		return refusal("op", "a page of the web is begun with a fact", "use op remember with about; then op write on the path it answers replaces the page")
 	}
+	if t := memory.TitleOf(read, next); !own && (cur == nil || t != memory.TitleOf(cur.Path, cur.Body)) {
+		if err := s.titleFree(ctx, t, rooms); err != nil {
+			return err
+		}
+	}
 	return s.webKeeps(ctx, cur, next, own, rooms)
+}
+
+// titleFree refuses a title a page of the owner's answers to, or the owner: links and facts told at home go by title too.
+func (s *Server) titleFree(ctx context.Context, title string, rooms []string) error {
+	resolve, err := s.cfg.Memory.Resolver(ctx)
+	if err != nil {
+		return err
+	}
+	_, owner := s.ownerNames()[words(title)]
+	if p := resolve(title); owner || p != "" && !inRoom(p, rooms) {
+		return refusal("body", "«"+title+"» is already the name of something of the owner's", "give the page a title of its own")
+	}
+	return nil
 }
 
 // webKeeps is what a page the web changes keeps: its front matter, no link out of the web's pages, no hidden text; and,
@@ -338,7 +356,7 @@ func (s *Server) webKeeps(ctx context.Context, cur *memory.Doc, next string, own
 	if !own || cur == nil {
 		return nil
 	}
-	if t := titleOf(cur.Path, was); t != titleOf(cur.Path, next) {
+	if t := memory.TitleOf(cur.Path, was); t != memory.TitleOf(cur.Path, next) || titleOf(cur.Path, was) != titleOf(cur.Path, next) {
 		return refusal("body", "the title of a page of the web is the server's", "keep it as it is: «"+t+"»")
 	}
 	lines, err := s.cfg.Memory.LineAuthors(ctx, cur.Path)

@@ -497,6 +497,9 @@ func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%s: no such page", p)
 	}
+	if fromTheWeb(p) {
+		by = "" // its lines have more than one author, which the export does not hold: they stay the importer's
+	}
 	if _, err := tx.ExecContext(ctx, `update revisions set at = coalesce(nullif(?, ''), at), by = coalesce(nullif(?, ''), by)
 		where path = ? and rev = (select rev from docs where path = ?)`, u, by, p, p); err != nil {
 		return err
@@ -810,7 +813,8 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 			return nil, err
 		}
 		paths = append(paths, p)
-		if !strings.HasPrefix(p, "tasks/") { // a task is linked by its id
+		// a task is linked by its id; a web chat's page answers to its file name only, never to a title of the owner's
+		if !strings.HasPrefix(p, "tasks/") && !fromTheWeb(p) {
 			titles[p] = title
 		}
 	}
@@ -822,6 +826,11 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 		return nil, err
 	}
 	return orByTitle(MakeAkaResolver(paths, akas), titles), nil
+}
+
+// fromTheWeb is whether a page is one a web chat writes on (web/people/bob.web.md), not one of a folder web/ of the owner's.
+func fromTheWeb(p string) bool {
+	return strings.HasPrefix(p, "web/") && strings.Contains(p, ".web")
 }
 
 // orByTitle is a resolver that, where r finds nothing, takes a plain name (no "/") as a page's title, whatever its case.

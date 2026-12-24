@@ -129,7 +129,7 @@ func (s *Store) Graph(ctx context.Context, areas Areas) (pages []string, orphans
 		case "views", areas.Self, areas.Diary, areas.Inbox:
 		default:
 			// what a web chat said stands by itself, with at most a link to the page it goes with
-			if !linked[p] && !(area == "web" && strings.Contains(p, ".web")) {
+			if !linked[p] && !fromTheWeb(p) {
 				orphans = append(orphans, p)
 			}
 		}

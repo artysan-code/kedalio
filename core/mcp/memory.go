@@ -594,6 +594,9 @@ func (s *Server) find(ctx context.Context, path string) (*memory.Doc, error) {
 		return nil, err
 	}
 	if p := resolve(strings.TrimSuffix(path, ".md")); p != "" {
+		if s.by(ctx) == upkeepAuthor && isWebPage(p) {
+			return nil, nil // webKeptFrom saw the name in the call, not the page it stands for
+		}
 		return s.cfg.Memory.Get(ctx, p)
 	}
 	// a title, as the write of it would path it

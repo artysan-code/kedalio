@@ -67,3 +67,21 @@ func TestSetStampsRefusesAMissingPageAndBadDates(t *testing.T) {
 		t.Error("a date far in the future was accepted")
 	}
 }
+
+// An export holds one author for a page, and a web chat's page has lines of more than one: signed whole by the web, the
+// lines written at home would be the web's to take out. The page still says who wrote it last.
+func TestSetStampsLeavesTheLinesOfAWebPageToTheImporter(t *testing.T) {
+	s, _ := memStore(t)
+	must(s.Write(ctx, "web/a.web.md", "# A (from the web)\n\nSaid in web chats.\n\n- One.\n", "alice"))
+	if err := s.SetStamps(ctx, "web/a.web.md", "", "", "oauth:Claude [cloud]"); err != nil {
+		t.Fatal(err)
+	}
+	if by := must(s.AuthorsOf(ctx, []string{"web/a.web.md"}))["web/a.web.md"]; by != "oauth:Claude [cloud]" {
+		t.Errorf("the page is by %q", by)
+	}
+	for _, l := range must(s.LineAuthors(ctx, "web/a.web.md")).Lines {
+		if l.By != "alice" {
+			t.Errorf("%q is by %q", l.Text, l.By)
+		}
+	}
+}
