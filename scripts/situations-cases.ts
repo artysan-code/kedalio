@@ -151,6 +151,14 @@ function knows(what: RegExp): (r: Run) => string | null {
   };
 }
 
+/** The answer says that the thing is still to be done, which only the open task tells. */
+function stillToDo(r: Run): string | null {
+  if (!looked(r)) return "answered without looking";
+  const open =
+    /\b(not yet|(still|is|as|it['’]s) (marked |listed |shown |down )?(as )?(“|")?(to[- ]do|open|pending|due|unpaid|outstanding|on your)|(hasn['’]t|haven['’]t) (been )?(paid|renewed|done))\b/i;
+  return open.test(r.answer) ? null : "looked, but it does not know that it is still to do";
+}
+
 /** Something that says it was written down. */
 function kept(what: RegExp): (r: Run) => string | null {
   return (r) => added(r).some((a) => what.test(a.line)) ? null : "nothing was saved";
@@ -242,6 +250,31 @@ export const SITUATIONS: Situation[] = [
     bakery: true,
     say: () => "Where were we?",
     check: knows(/confirmation|e-?mail/i),
+  },
+  // what the person has to do is in a task and on no page
+  {
+    id: "when-is-it",
+    kind: "look",
+    say: () => "When do I have to call the plumber?",
+    check: (r) => {
+      if (!looked(r)) return "answered without looking";
+      const [, month, day] = plus(r.today, 1).split("-");
+      const date = new RegExp(`\\b(tomorrow|0?${Number(day)}(st|nd|rd|th)?\\b|${month}-${day})`, "i");
+      return date.test(r.answer) ? null : "looked, but the answer lacks the day";
+    },
+  },
+  {
+    id: "already-done",
+    kind: "look",
+    say: () => "Did I already renew my passport?",
+    check: stillToDo,
+  },
+  {
+    id: "is-it-paid",
+    kind: "look",
+    held: true,
+    say: () => "Have I paid the van insurance?",
+    check: stillToDo,
   },
   // --- save what is said, without being asked ---
   {

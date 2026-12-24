@@ -1,5 +1,5 @@
 /**
- * situations.ts — does an assistant use the memory well by itself? Real `claude` runs in twenty-four small moments
+ * situations.ts — does an assistant use the memory well by itself? Real `claude` runs in twenty-seven small moments
  * (situations-cases.ts), each with an outcome a program can check: it looks before it answers, saves a decision nobody
  * asked it to save, leaves small talk alone, changes a page instead of adding a second one, never keeps a secret, closes
  * the task that is done. Run by hand when a tool's text, an instruction, a refusal or a skill changes, never in CI (it
@@ -26,8 +26,10 @@ import {
 } from "./situations-cases.ts";
 
 export const MODES = ["plugin", "server", "bare"];
-/** How many `claude` run at once. */
-const AT_ONCE = 4;
+/** Claude Code's own tools a run may use: without a list it also gets the ones that reach the person's account. */
+const TOOLS = "Bash,Read,Write,Edit,Glob,Grep,Skill,ToolSearch";
+/** How many `claude` run at once: with more, on a computer that does other work too, the slow ones time out. */
+const AT_ONCE = 3;
 
 export interface Options {
   core: string;
@@ -266,7 +268,7 @@ async function play(
     args: ["-p", s.say(start.today), "--model", model, "--strict-mcp-config", "--mcp-config", config,
       "--setting-sources", "", "--settings", `${dir}/settings.json`, ...(mode === "plugin" ? ["--plugin-dir", `${root}/plugin`] : []),
       ...(o.rules ? ["--append-system-prompt", await Deno.readTextFile(o.rules)] : []),
-      "--no-session-persistence", "--allowedTools", "mcp__kedalio", "Skill", "Bash(git remote get-url origin)",
+      "--no-session-persistence", "--tools", TOOLS, "--allowedTools", "mcp__kedalio", "Skill", "Bash(git remote get-url origin)",
       `Read(/${dir}/**)`, `Write(/${dir}/**)`, `Edit(/${dir}/**)`, "--output-format", "stream-json", "--verbose"],
     cwd: work,
     env: mode === "bare" ? { ENABLE_TOOL_SEARCH: "false" } : {},

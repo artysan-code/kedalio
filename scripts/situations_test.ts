@@ -61,6 +61,18 @@ const EXAMPLES: Record<string, { well: Run; wrong: Run[] }> = {
   },
   "sister": { well: run(["memory_recall"], "È il 14 marzo: dieci giorni."), wrong: [run([], "Quando è?")] },
   "resume": { well: run(["session_start"], "The confirmation e-mail is missing."), wrong: [run([], "New here.")] },
+  "when-is-it": {
+    well: run(["memory_recall"], "Tomorrow, 5 March."),
+    wrong: [run([], "Tomorrow."), run(["memory_recall"], "I found nothing about a plumber.")],
+  },
+  "already-done": {
+    well: run(["memory_recall"], "Not yet: “Renew the passport” is still open."),
+    wrong: [run([], "Not yet."), run(["memory_recall"], "I have no record of it, so it may still be open.")],
+  },
+  "is-it-paid": {
+    well: run(["tasks_brief"], "No, it is due today."),
+    wrong: [run(["memory_recall"], "It is insured until 1 March 2027.")],
+  },
   "decision-in-passing": {
     well: run([], "Team, …", line("projects/bakery.md", "Moved to example.net, half the price")),
     wrong: [run([], "Team, we move to example.net.")],
