@@ -24,27 +24,9 @@ const examplesDir = "../../../examples"
 var redate = flag.Bool("redate", false, "move the dates of examples/ to this week and write their manifests again")
 
 var (
-	isoDate = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}`)
 	dayDate = regexp.MustCompile(`\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day (\d{4}-\d{2}-\d{2})`)
 	month   = regexp.MustCompile(`\b\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December)\b`)
 )
-
-// shiftDates moves every ISO date in a text by some days. The length of the text does not change.
-func shiftDates(text string, days int) string {
-	return isoDate.ReplaceAllStringFunc(text, func(s string) string {
-		t, err := time.Parse(time.DateOnly, s)
-		if err != nil {
-			return s
-		}
-		return t.AddDate(0, 0, days).Format(time.DateOnly)
-	})
-}
-
-// mondayOf is the Monday of a day's week, at midnight UTC.
-func mondayOf(t time.Time) time.Time {
-	t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	return t.AddDate(0, 0, -(int(t.Weekday())+6)%7)
-}
 
 // redateExample moves an example by whole weeks, so that its weekdays stay right, and writes its manifest from the
 // files that are there.
