@@ -97,11 +97,22 @@ type RecallWeights struct {
 	// more, by its seed weight. Nothing links to it, while the pages of the project it was learned in link to one
 	// another and pass each other their activation, so a general question put it behind them (0: off).
 	SkillBoost float64
+	// ArchiveShare: a page kept in an archive folder counts for this share of its score in the final order when a live page
+	// says as much of the question (outOfDate): it says the same words, about how things were. A project's history gets no such share: «why did we decide» is
+	// answered there, and at 0.7 two right answers of 84 went down and none up.
+	ArchiveShare float64
+	// ProjectBoost: a live page of a project the question names counts this much more, and the skills area loses its
+	// SkillBoost: the question is about that project, not about the know-how.
+	ProjectBoost float64
 	// PassageMax: this many pages past the ones in full come with the passage the search found in them, at most
 	// PassageChars characters of it, while the budget lasts; the others are a line with their title (0: all of them, as
 	// until 2026-12-24, with FullMax 4). On the real memory's natural questions the right page came back and its words did
 	// not one time in four; one page in full and four passages take the room of the two to three pages in full there were.
 	PassageMax, PassageChars int
+	// NearSearch is how much the search's own order counts, beside recall's, in choosing those pages: recall's follows the
+	// links and drops a page only the meaning found when no link joins it to a stronger one, which is where a question said
+	// in other words than the page's has its answer.
+	NearSearch float64
 	// PageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, its opening and
 	// the passage the search found past it.
 	PageChars                  int
@@ -136,9 +147,12 @@ var DefaultRecallWeights = RecallWeights{
 	TitleBonus:     0.8,
 	SeedBoost:      0.3,
 	SkillBoost:     0.5,
+	ArchiveShare:   0.4,
+	ProjectBoost:   0.5,
 	PageChars:      1500,
 	PassageMax:     4,
 	PassageChars:   420,
+	NearSearch:     0.5,
 	Seeds:          15,
 	FullMax:        1,
 	RelatedMax:     6,
@@ -167,6 +181,8 @@ const (
 	// pageChars is how much of a page the connector sends, in characters as sent (recallPageChars in core/mcp): a longer
 	// page is an excerpt, and the budget counts the excerpt, not the page.
 	pageChars = 1500
+	// nearRank is the constant of the reciprocal rank that joins the two orders of the pages past the ones in full.
+	nearRank = 5
 	// coreFull is the pages in full of the core (an empty query): nothing was searched, so no passage stands for a page.
 	coreFull = 4
 	// pageOverhead is what a page of the pack costs besides its body (its path, its title, the marks around them), and
@@ -1480,6 +1496,10 @@ type recallRun struct {
 	pageScore map[string]float64
 	// the seeds the meaning also found; the others only the words did
 	byMeaning map[int]bool
+	// the seeds in the order the search found them, and the ones dropped for want of a link though the meaning found them:
+	// too weak to spread to their neighbours, they may still be what answers
+	foundOrder []int
+	strays     map[int]bool
 	// the cosine of the nearest page the search found, 0 when no model answered
 	nearest float64
 	// the best passage the search found in each page: what answers the question, where the page's opening only says what the
@@ -1527,7 +1547,7 @@ func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptio
 	run.terms = contentTerms(run.asked)
 	run.lift = map[int][]int{}
 	run.pageScore = map[string]float64{}
-	run.byMeaning = map[int]bool{}
+	run.byMeaning, run.strays = map[int]bool{}, map[int]bool{}
 	run.cited = map[string]search.Citation{}
 	run.held = map[int]int{}
 	run.saidCache = map[int]map[string]bool{}
@@ -1750,6 +1770,7 @@ func (run *recallRun) searchSeeds() error {
 		if r.Meaning {
 			by = "meaning"
 		}
+		run.foundOrder = append(run.foundOrder, i)
 		tr.add("search", r.Path, "seed", "weight %.2f, found by %s", scores[k]/top, by)
 		run.seeds.set(i, scores[k]/top)
 		if r.Meaning {
@@ -1799,13 +1820,39 @@ func (run *recallRun) pruneSeeds() error {
 			return err
 		}
 	}
+	// an archived page repeats what the live one says, often with more of the question's words: it is no reason to drop it
+	if !run.looksBack() {
+		for i, c := range cover {
+			if c >= len(terms) && isArchived(g.nodes[i]) {
+				cover[i] = len(terms) - 1
+			}
+		}
+	}
 	before := run.seedWeights()
 	if len(terms) > 1 {
 		run.seeds = dropPartial(g, run.seeds, cover, len(terms), run.byMeaning, run.pinned)
 	}
 	run.traceSeeds("prune:partial", before)
 	before = run.seedWeights()
-	run.seeds = dropStranded(g, run.seeds, run.pinned, w.Strong, cover)
+	// strong is measured on the live pages: an archived one the words like best would make them all look weak
+	all, strong := run.seeds, w.Strong
+	if !run.looksBack() {
+		best := 0.0
+		for _, i := range all.keys {
+			if !isArchived(g.nodes[i]) {
+				best = math.Max(best, all.w[i])
+			}
+		}
+		if best > 0 {
+			strong *= math.Min(1, best)
+		}
+	}
+	run.seeds = dropStranded(g, run.seeds, run.pinned, strong, cover)
+	for _, i := range all.keys {
+		if run.byMeaning[i] && !run.seeds.has(i) {
+			run.strays[i] = true
+		}
+	}
 	run.traceSeeds("prune:stranded", before)
 	// a question the memory has nothing about: the best weak hit is still not an answer. Not for a question of
 	// time (its words are «cambiato», «settimana»: the episodes answer)
@@ -1919,6 +1966,10 @@ func (run *recallRun) liftChildren() error {
 		// the words a folder child holds through the hub's aka, for the children the search missed
 		viaAka := map[int]int{}
 		for _, k := range all[:min(childrenMax, len(all))] {
+			// an archived child says the question's words of how things were: it does not stand for the live ones
+			if isArchived(g.nodes[k]) && !run.looksBack() {
+				continue
+			}
 			// only a child the search found itself: a word the hub lacks in a child nothing else pointed to is
 			// no evidence that the question is about that child. The exception is a folder child of a hub whose
 			// aka the question holds: the child never says the hub's other name, so the question's other words
@@ -2120,6 +2171,11 @@ func (run *recallRun) rank() ([]int, error) {
 		return nil, err
 	}
 	queryTerms := run.terms
+	named := run.namedProjects()
+	outOfDate, err := run.outOfDate()
+	if err != nil {
+		return nil, err
+	}
 	score := func(i int) float64 {
 		path := g.nodes[i]
 		f := 1.0
@@ -2131,8 +2187,14 @@ func (run *recallRun) rank() ([]int, error) {
 		if w.SeedBoost > 0 && run.seeds.has(i) {
 			f *= 1 + w.SeedBoost*math.Min(1, run.seeds.w[i])
 		}
-		if w.SkillBoost > 0 && run.seeds.has(i) && strings.HasPrefix(path, run.s.Areas.Skills+"/") {
+		if w.SkillBoost > 0 && len(named) == 0 && run.seeds.has(i) && strings.HasPrefix(path, run.s.Areas.Skills+"/") {
 			f *= 1 + w.SkillBoost*math.Min(1, run.seeds.w[i])
+		}
+		switch {
+		case outOfDate[i]:
+			f *= w.ArchiveShare
+		case inOne(named, path):
+			f *= 1 + w.ProjectBoost
 		}
 		if _, ok := records[path]; ok {
 			f = recordShare
@@ -2170,6 +2232,87 @@ func (run *recallRun) rank() ([]int, error) {
 	order = preferChildren(order, run.lift)
 	run.traceRanking(order, r)
 	return order, nil
+}
+
+// archiveNames are the folders the pages of the past are put away in, in the languages of the areas. A page named like an
+// archive is a page about it.
+var archiveNames = []string{"archivio", "archive", "archives", "archived", "archivo", "archiv", "arquivo"}
+
+// isArchived is whether a page sits in an archive folder, at any depth: a project keeps its own beside its live pages.
+func isArchived(path string) bool {
+	segs := strings.Split(path, "/")
+	return slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return slices.Contains(archiveNames, s) })
+}
+
+// outOfDate are the archived pages that give way to the live ones: all of them when a live page the search found holds
+// half the question's words the archived one holds, none when the question looks back. What only the archive holds keeps its place.
+func (run *recallRun) outOfDate() (map[int]bool, error) {
+	out := map[int]bool{}
+	if run.looksBack() {
+		return out, nil
+	}
+	live := 0
+	for _, i := range run.foundOrder {
+		if !isArchived(run.g.nodes[i]) {
+			c, err := run.coverOf(i)
+			if err != nil {
+				return nil, err
+			}
+			live = max(live, c)
+		}
+	}
+	for i, path := range run.g.nodes {
+		if !isArchived(path) {
+			continue
+		}
+		c, err := run.coverOf(i)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = 2*live >= c
+	}
+	return out, nil
+}
+
+// looksBack is whether the question asks how things were, or for the archive itself.
+func (run *recallRun) looksBack() bool {
+	return run.isPast || slices.ContainsFunc(wordsOf(run.asked), func(w string) bool { return slices.Contains(archiveNames, w) })
+}
+
+// namedProjects are the projects the question names, as folders: a project page with pages of its own, whose title, other
+// name or file name the question holds as whole words. One word is enough here, unlike a page's (nameCandidates): only
+// the pages the question already reached change place.
+func (run *recallRun) namedProjects() []string {
+	if run.q == "" || run.w.ProjectBoost == 0 {
+		return nil
+	}
+	says, root := MentionsIn(run.asked), run.s.Areas.Projects+"/"
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range run.g.nodes {
+		if !strings.HasPrefix(p, root) || !strings.Contains(p, "/") {
+			continue
+		}
+		dir := p[:strings.LastIndex(p, "/")]
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if _, ok := run.g.index[dir+".md"]; !ok {
+			continue
+		}
+		names := strings.FieldsFunc(run.titleOf[dir+".md"], func(r rune) bool { return strings.ContainsRune("(),:;", r) })
+		names = append(names, dir[strings.LastIndex(dir, "/")+1:])
+		if slices.ContainsFunc(names, func(n string) bool { return len(contentTerms(n)) > 0 && says(n) }) {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// inOne is whether the page is one of the projects or sits in it.
+func inOne(projects []string, path string) bool {
+	return slices.ContainsFunc(projects, func(p string) bool { return path == p+".md" || strings.HasPrefix(path, p+"/") })
 }
 
 // assemble fills the budget: the documents first, then the pages in full, then the related lines.
@@ -2325,23 +2468,35 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 func (run *recallRun) pageRoom() int { return min(cmp.Or(run.w.PageChars, pageChars), pageChars) }
 
 // nearPages adds to the pages in full the next ones, each with what answers in it: the passage the search found there or,
-// for a page only a link brought, its opening. The found ones go first. The right page is often among them, and its title
-// alone does not answer. Marked cut, as any page that goes on.
+// for a page only a link brought (these come last), its opening. The right page is often among them, and its title alone
+// does not answer. Marked cut, as any page that goes on.
 func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]bool, used int) ([]RecallPage, map[int]bool, int, error) {
 	if run.q == "" {
 		return pages, shown, used, nil
 	}
-	queue := append(append([]int(nil), run.inWindow...), order...)
-	found := func(i int) bool { _, ok := run.cited[run.g.nodes[i]]; return ok }
-	slices.SortStableFunc(queue, func(a, b int) int {
-		switch {
-		case found(a) == found(b):
-			return 0
-		case found(a):
-			return -1
+	// two orders make the queue, by reciprocal rank: recall's, over the pages the search found, and the search's own
+	queue, key := append([]int(nil), order...), map[int]float64{}
+	ranked := map[int]bool{}
+	for k, i := range order {
+		ranked[i] = true
+		if _, ok := run.cited[run.g.nodes[i]]; ok {
+			key[i] = (1 - run.w.NearSearch) / float64(nearRank+k)
 		}
-		return 1
-	})
+	}
+	for k, i := range run.foundOrder {
+		if !ranked[i] {
+			if !run.strays[i] {
+				continue
+			}
+			queue = append(queue, i)
+		}
+		key[i] += run.w.NearSearch / float64(nearRank+k)
+	}
+	// the days a question of time asks about come before both
+	for _, i := range run.inWindow {
+		key[i]++
+	}
+	slices.SortStableFunc(queue, func(a, b int) int { return cmp.Compare(key[b], key[a]) })
 	near := 0
 	for _, i := range queue {
 		if near >= run.w.PassageMax {

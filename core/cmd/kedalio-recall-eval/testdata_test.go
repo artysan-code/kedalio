@@ -12,7 +12,7 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 59 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 83.8%, MRR 0.730, rank-1 64.4%, noise 2
+//	recall: hit rate 89.7%, MRR 0.766, rank-1 66.1%, noise 2 (83.8%, 0.730 and 64.4% before 2026-12-24)
 //	search: hit rate 86.8%, MRR 0.773, rank-1 67.8%, noise 4
 //
 // (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
@@ -26,7 +26,7 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 		hit, mrr, rank1 float64
 		noise           int
 	}{
-		"recall": {0.78, 0.65, 0.55, 3},
+		"recall": {0.84, 0.71, 0.60, 3},
 		"search": {0.82, 0.73, 0.65, 5},
 	}
 	for mode, f := range floors {
@@ -136,7 +136,7 @@ func TestTraceFlagExplainsWithoutChangingTheAnswers(t *testing.T) {
 	}
 }
 
-// The weights of the final order, pinned on questions they move: with the old title bonus and no seed boost a hub that
+// The weights of the final order, pinned on a question they move: with the old title bonus and no seed boost a hub that
 // many found pages link to passes the page the question is about; with the defaults it does not.
 func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
 	rank := func(res Result, q string) int {
@@ -150,7 +150,7 @@ func TestFinalOrderWeightsPutTheAskedPageAheadOfItsHub(t *testing.T) {
 	}
 	_, now, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall")
 	_, old, _ := evalRun(t, "-testdata", fictionalMemory, "-mode", "recall", "-weights", "TitleBonus=0.3,SeedBoost=0")
-	for q, want := range map[string][2]int{"goals for this year": {1, 3}, "how many people read the newsletter": {2, 4}} {
+	for q, want := range map[string][2]int{"goals for this year": {1, 2}} {
 		if got := [2]int{rank(now, q), rank(old, q)}; got != want {
 			t.Errorf("%q: rank with the defaults and with the old weights %v, want %v", q, got, want)
 		}
