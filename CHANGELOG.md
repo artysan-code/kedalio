@@ -16,6 +16,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### Fixed
 
+- A page with an empty heading that ends in a space no longer stops the whole core.
 - The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
 - The nightly upkeep no longer splits a page just because it passed 500 words: it makes room only near the 800 a page may hold.
 - `memory_recall` no longer says "nothing relevant" about something it holds: with no embedding model this hid nearly half of the answers to long questions.
