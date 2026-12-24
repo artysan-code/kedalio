@@ -160,17 +160,15 @@ func (b *Book) briefLines(ts []Task) []string {
 // briefCap is how many lines a long list of the debrief shows.
 const briefCap = 10
 
-// BriefOf is the debrief: overdue, today by time, tomorrow, what waits, what agents do, the stalled ones.
-func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) { return b.BriefFor(ctx, "", "") }
-
 // InProject reports whether a task's project is project or below it.
 func InProject(project, of string) bool {
 	return of == project || strings.HasPrefix(of, project+"/")
 }
 
-// BriefFor is BriefOf narrowed to a project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or
-// today for now): another day is read from its start, so nothing of it counts as missed. The stalled ones stay the
-// present's: they are a state of the book now, not of a day.
+// BriefFor is the debrief (overdue, today by time, tomorrow, what waits, what agents do, the stalled ones) narrowed to a
+// project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or today for now): another day is read
+// from its start, so nothing of it counts as missed. The stalled ones stay the present's: they are a state of the book
+// now, not of a day.
 func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer, error) {
 	all, err := b.List(ctx)
 	if err != nil {

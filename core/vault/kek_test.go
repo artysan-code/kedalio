@@ -2,6 +2,7 @@ package vault
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"os"
 	"path/filepath"
@@ -90,4 +91,32 @@ func TestKEKIsMadeOnceOwnerOnlyTheCodeShownOnceALostFileLocksItsCodeUnlocks(t *t
 	if _, err := Open(ctx, d, dir); err == nil || !strings.Contains(err.Error(), "not this instance's key") {
 		t.Fatalf("a file that is not this instance's key is refused: %v", err)
 	}
+}
+
+// KeyID is the id of the instance key, empty while the vault is locked.
+func (v *Vault) KeyID() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.kek == nil {
+		return ""
+	}
+	return v.kek.id
+}
+
+// TakeRecoveryCode is the recovery code, the one time it is shown; empty when it was shown already.
+func (v *Vault) TakeRecoveryCode(ctx context.Context) (string, error) {
+	v.mu.Lock()
+	k := v.kek
+	v.mu.Unlock()
+	if k == nil {
+		return "", ErrLocked
+	}
+	r, err := v.db.ExecContext(ctx, "update vault_settings set v = '1' where k = 'kek_recovery_shown' and v = '0'")
+	if err != nil {
+		return "", err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return "", nil
+	}
+	return RecoveryCode(k.raw), nil
 }

@@ -125,18 +125,6 @@ func VerifyCopy(path, name string, t *Tag, dbKey []byte) error {
 	return nil
 }
 
-// ReadTag is the sidecar of the copy at path; nil, nil when there is none.
-func ReadTag(path string) (*Tag, error) {
-	b, err := os.ReadFile(TagPath(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
-	}
-	t, err := ParseTag(b)
-	return &t, err
-}
-
 func digest(path string) (int64, string, error) {
 	f, err := os.Open(path)
 	if err != nil {

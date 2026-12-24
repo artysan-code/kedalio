@@ -439,12 +439,6 @@ func (a *Auth) CheckAuthorize(ctx context.Context, p url.Values) (c *Client, mes
 	return c, "", nil
 }
 
-// IssueCode is a code for the owner who agreed: the tokens it turns into are the owner's. It returns where to send
-// the browser back.
-func (a *Auth) IssueCode(ctx context.Context, p url.Values) (string, error) {
-	return a.issueCode(ctx, a.db, p)
-}
-
 // execer is a database or a transaction.
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
