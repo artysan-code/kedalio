@@ -721,14 +721,13 @@ func (r *recaller) childrenOf(g *graph, kindOf map[string]Kind) (map[int][]int, 
 		}
 	}
 	// …and a page that names another as its parent page («pagina madre → [[x]]»)
-	bodies, err := r.pairs(`select path, body from docs where deleted = 0
-		and (body like '%madre%' or body like '%padre%' or body like '%parent%') order by path`)
+	pages, paths, err := r.s.sayings(r.ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range bodies {
-		for _, m := range parentRe.FindAllStringSubmatch(row[1], -1) {
-			add(resolveIdx(mdExt.ReplaceAllString(strings.TrimSpace(m[1]), "")), idx(row[0]))
+	for _, p := range paths {
+		for _, parent := range pages[p].parents {
+			add(resolveIdx(mdExt.ReplaceAllString(strings.TrimSpace(parent), "")), idx(p))
 		}
 	}
 	for kid, path := range g.nodes {
@@ -764,14 +763,17 @@ func (r *recaller) episodeDays() ([]episodeDay, error) {
 // day already folded into its week page (front matter `summarised:`, the value being that page). The value is the page
 // they stand for, "" when they have none.
 func (r *recaller) recordPages() (map[string]string, error) {
-	rows, err := r.pairs(`select path, body from docs where deleted = 0 and kind = 'episode' and
-       (path like '%handoff%' or path like 'tasks/%/log.md' or body like '%summarised:%') order by path`)
+	rows, err := r.pairs("select path, '' from docs where deleted = 0 and kind = 'episode' order by path")
+	if err != nil {
+		return nil, err
+	}
+	pages, _, err := r.s.sayings(r.ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for _, row := range rows {
-		if week := FrontMatter(row[1])["summarised"]; week != "" {
+		if week := pages[row[0]].week; week != "" {
 			out[row[0]] = mdExt.ReplaceAllString(week, "") + ".md"
 		} else if handoffRe.MatchString(row[0]) || isLogPath(row[0]) {
 			out[row[0]] = ""
@@ -951,7 +953,7 @@ func (r *recaller) nodeKinds() (map[string]Kind, map[string]string, error) {
 		return nil, nil, err
 	}
 	// a page's other names weigh as its title does; the titles here only match, they are never shown
-	akas, err := akasOf(r.ctx, r.s.db)
+	akas, err := r.s.akas(r.ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1157,15 +1159,14 @@ func (r *recaller) loadGraph(w8 RecallWeights, today string) (*graph, error) {
 	bests := map[[2]int]best{}
 	// a relation that ended (`(fino al 2026-09)`) keeps its line on the page but stops spreading activation
 	ended := map[string]bool{}
-	bodies, err := r.pairs(`select path, body from docs where deleted = 0 and (body like '%fino al%' or body like '%until%')
-		order by path`)
+	pages, _, err := r.s.sayings(r.ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range bodies {
-		for _, e := range EdgesOf(row[1]) {
-			if e.Rel != "" && EndedBefore(e.Note, today) {
-				ended[row[0]+"\n"+e.Rel+"\n"+e.Target] = true
+	for p, x := range pages {
+		for _, e := range x.noted {
+			if EndedBefore(e.Note, today) {
+				ended[p+"\n"+e.Rel+"\n"+e.Target] = true
 			}
 		}
 	}

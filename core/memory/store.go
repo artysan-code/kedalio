@@ -60,6 +60,9 @@ func Migrate(ctx context.Context, sqldb *sql.DB) error {
 	if err := migrateMoves(ctx, sqldb); err != nil {
 		return err
 	}
+	if err := migrateHeads(ctx, sqldb); err != nil {
+		return err
+	}
 	return migrateAsOf(ctx, sqldb)
 }
 
@@ -332,6 +335,7 @@ type Store struct {
 		ver   dbState
 		pages []Info
 	}
+	kept sayings
 }
 
 // New returns a Store; idx may be nil, then nothing is indexed for search.
@@ -663,7 +667,8 @@ func (s *Store) RevisionsBy(ctx context.Context, by string, since time.Time) (in
 
 // PathsBy lists the pages an author changed at or after since, each once, the latest change first.
 func (s *Store) PathsBy(ctx context.Context, by string, since time.Time) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, "select path from revisions where by = ? and at >= ? group by path order by max(at) desc", by,
+	rows, err := s.db.QueryContext(ctx, // the index is named: to group by path SQLite would take the path's, and read every revision there is
+		"select path from revisions indexed by revisions_at where by = ? and at >= ? group by path order by max(at) desc", by,
 		since.UTC().Format("2006-01-02T15:04:05.000Z"))
 	if err != nil {
 		return nil, err
@@ -766,7 +771,7 @@ func (s *Store) LivePages(ctx context.Context) ([]Info, error) {
 	if pages == nil {
 		pages = []Info{}
 	}
-	akas, err := akasOf(ctx, s.db)
+	akas, err := s.akas(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -779,26 +784,19 @@ func (s *Store) LivePages(ctx context.Context) ([]Info, error) {
 	return pages, nil
 }
 
-// akasOf is the aka of every live page that declares one. Only a body with a front matter line `aka:` is read.
-func akasOf(ctx context.Context, q interface {
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}) (map[string][]string, error) {
-	rows, err := q.QueryContext(ctx, "select path, body from docs where deleted = 0 and body like '---%' and instr(body, char(10) || 'aka:') > 0")
+// akas is the aka of every live page that declares one.
+func (s *Store) akas(ctx context.Context) (map[string][]string, error) {
+	pages, _, err := s.sayings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := map[string][]string{}
-	for rows.Next() {
-		var p, b string
-		if err := rows.Scan(&p, &b); err != nil {
-			return nil, err
-		}
-		if a := Aka(b); len(a) > 0 {
-			out[p] = a
+	for p, x := range pages {
+		if len(x.aka) > 0 {
+			out[p] = x.aka
 		}
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) resolver(ctx context.Context) (Resolver, error) {
@@ -818,7 +816,7 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	akas, err := akasOf(ctx, s.db)
+	akas, err := s.akas(ctx)
 	if err != nil {
 		return nil, err
 	}
