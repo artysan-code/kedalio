@@ -59,3 +59,38 @@ func TestNothingHereWeighsTheNearnessWithTheRareWordsAPageHolds(t *testing.T) {
 		t.Error("a margin as wide as the threshold is no floor")
 	}
 }
+
+// A fact is asked for in other forms than it was written in: with whole words alone, a dessert with nuts was proposed to
+// somebody whose allergy was in the memory (2026-12-24).
+func TestRecallFindsAFactByAnotherFormOfItsWords(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "persone/marta.md", pageOf("Marta", "Marta è allergica alle noci."))
+	write(t, s, "note/alice.md", pageOf("Hazelnut allergy", "Alice gets hives from hazelnuts."))
+	write(t, s, "note/posta.md", pageOf("Clients", "Preference: in mails to clients, no exclamation marks."))
+	write(t, s, "note/orto.md", pageOf("Orto", "I pomodori vanno legati a giugno."))
+	for q, want := range map[string]string{
+		"allergie": "persone/marta.md", "allergia": "persone/marta.md", "noce": "persone/marta.md", "cena sabato: allergie degli ospiti": "persone/marta.md",
+		"allergies": "note/alice.md", "dessert, baking, food preferences, allergies, diet": "note/alice.md", "mail preferences": "note/posta.md",
+	} {
+		a := recall(t, s, ix, q, RecallOptions{})
+		if pageIn(a, want) == nil || silent(a) {
+			t.Errorf("%q: %v %v, want %s", q, shown(a), a.Notes, want)
+		}
+	}
+	for _, q := range []string{"nocivo", "corsi di vela"} {
+		if a := recall(t, s, ix, q, RecallOptions{}); len(a.Pages) != 0 {
+			t.Errorf("%q: %v, want nothing", q, shown(a))
+		}
+	}
+}
+
+// Function words of the memory's own language say nothing of a question: counted, they hid the answer in four languages.
+func TestRecallDoesNotCountTheCommonWordsOfItsLanguage(t *testing.T) {
+	s, ix := recallStore(t)
+	s.Areas = LanguageNamed("Portuguese").Areas
+	write(t, s, "x/marta.md", pageOf("1", "A Marta é alérgica a nozes."))
+	write(t, s, "x/bob.md", pageOf("2", "O Bob paga a renda no dia dois."))
+	if a := recall(t, s, ix, "jantar de sábado: alergias dos convidados", RecallOptions{}); pageIn(a, "x/marta.md") == nil {
+		t.Errorf("%v %v", shown(a), a.Notes)
+	}
+}

@@ -199,6 +199,31 @@ questions, the right page came first 61% of the times instead of 55%. With the r
 more often (55% to 41%), because a long page was cut at its opening; with this one it is 73% to 71%, and the reason to cut a
 page is gone.
 
+## Another form of a word (2026-12-24)
+
+With words alone, «Marta è allergica alle noci» was not found by «allergie», «allergia» or «noce», nor «allergic» by
+«allergies»: asked to propose a dessert, an assistant searched exactly so and proposed one with nuts. A word the memory does
+not hold as it is written is now looked for in the other forms it does hold (`core/memory/words`: the endings one root takes in
+turn, by language, with the length its root must have). A word the memory does hold is searched as before, so a question made of
+such words gets the answer it got. Nothing changes in the database: the forms are read from the index's own words.
+
+The data is invented, written by agents that did not see the rules: for each of the six languages 130 pairs of words, 30 facts
+and 80 questions that reach their fact only by another form, or are about none. Half was put aside.
+
+| words only, the half put aside                   | before 2026-12-24 | after the floor | with the forms |
+| ------------------------------------------------ | ----------------- | --------------- | -------------- |
+| the fact is found (180 questions, 30 a language) | 7                 | 26              | 135            |
+| nothing said of what is not there (60 questions) | 60                | 58              | 57             |
+
+By language: Italian 27 of 30, Portuguese 25, Spanish 22, English 21, German and French 20 (compounds, as in «Pilzgericht», and
+other derived words are not joined). Of the pairs, 200 of 240 forms of one word are joined and 13 of 150 look-alikes
+(«porto» and «porta» are not, «mobile» and «mobilità» are). Synonyms («intolleranze») still need a model.
+
+On the real memory's 84 questions one answer is lost (its words were on the third page, now cut to another passage) and with words alone two
+are, one is won; on the made-up memory search moves three answers up and none down, recall one more page is found. Tried and
+taken out: every word widened (14 of 84 answers lost or lowered), the forms as a list of their own beside the words (131 found
+of the working half instead of 150), the forms weighed less than the word in the floor, the most common forms left out.
+
 ## The fictional memory, and the weights
 
 `core/recalleval/testdata` is a made-up memory for alice (72 pages, one markdown file per page whose path under

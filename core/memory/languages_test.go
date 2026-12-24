@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"kedalio/core/memory/words"
 	"time"
 )
 
@@ -84,5 +86,14 @@ func TestFindLanguage(t *testing.T) {
 	}
 	if LanguageNamed("whatever").Code != "en" || LanguageOf(Areas{}).Code != "en" {
 		t.Error("an unknown name or areas read as English")
+	}
+}
+
+func TestEveryLanguageHasItsWordForms(t *testing.T) {
+	for _, l := range Languages() {
+		w, ok := words.Languages[l.Code]
+		if !ok || len(w.Families) == 0 || w.Common == "" && l.Code != "it" && l.Code != "en" {
+			t.Errorf("%s: a search with no model finds a fact only in the words it was written in: add its forms to core/memory/words", l.Name)
+		}
 	}
 }

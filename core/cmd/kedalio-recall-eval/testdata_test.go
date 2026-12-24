@@ -12,8 +12,8 @@ const fictionalMemory = "../../recalleval/testdata"
 // alice (core/recalleval/testdata) asked 59 questions (and 4 that have no answer, totalled apart) with words only, so the result is the same on every machine.
 // Measured when it was written (clock pinned by -testdata):
 //
-//	recall: hit rate 89.7%, MRR 0.766, rank-1 66.1%, noise 2 (83.8%, 0.730 and 64.4% before 2026-12-24)
-//	search: hit rate 86.8%, MRR 0.773, rank-1 67.8%, noise 4
+//	recall: hit rate 91.2%, MRR 0.789, rank-1 67.8%, noise 3 (83.8%, 0.730, 64.4% and 2 before 2026-12-24)
+//	search: hit rate 88.2%, MRR 0.801, rank-1 69.5%, noise 5 (86.8%, 0.773, 67.8% and 4 before the word forms)
 //
 // (the 44 questions without a kind alone gave 84.6% / 0.693 and 88.5% / 0.791 before the eight of kind update and time
 // were added)
@@ -26,8 +26,8 @@ func TestFictionalMemoryRecallStaysAboveItsFloor(t *testing.T) {
 		hit, mrr, rank1 float64
 		noise           int
 	}{
-		"recall": {0.84, 0.71, 0.60, 3},
-		"search": {0.82, 0.73, 0.65, 5},
+		"recall": {0.86, 0.73, 0.62, 4},
+		"search": {0.83, 0.75, 0.64, 6},
 	}
 	for mode, f := range floors {
 		got := res.Totals[mode]

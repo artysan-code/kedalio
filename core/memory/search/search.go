@@ -211,22 +211,34 @@ func fuse[T comparable](lists [][]T, k float64) []scored[T] {
 var terms = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 // matchExpression is a query's words as an FTS5 expression, the long ones as prefixes, any of them matching.
-func matchExpression(q string) string {
+func matchExpression(q string, forms map[string][]string) string {
+	return strings.Join(matchParts(q, forms), " OR ")
+}
+
+// matchParts are the query's words, each as itself or any other form of it the index holds.
+func matchParts(q string, forms map[string][]string) []string {
 	var parts []string
-	for _, w := range terms.FindAllString(strings.ToLower(q), -1) {
+	for _, w := range wordsOf(q) {
+		part := `"` + w + `"`
 		if utf8.RuneCountInString(w) >= prefixMin {
-			parts = append(parts, `"`+w+`"*`)
-		} else {
-			parts = append(parts, `"`+w+`"`)
+			part += "*"
 		}
+		if others := forms[w]; len(others) > 0 {
+			part = `(` + part + ` OR "` + strings.Join(others, `" OR "`) + `")`
+		}
+		parts = append(parts, part)
 	}
-	return strings.Join(parts, " OR ")
+	return parts
 }
 
 // Rarity is how much each word tells what a question is about, by word: the log of the odds of a piece without it, as
 // BM25 weighs words. A word no piece holds weighs as one a single piece holds: the page may say it another way. A long
 // word is looked for by its stem, the word less its last letter.
 func (ix *Index) Rarity(ctx context.Context, words []string) (map[string]float64, error) {
+	forms, err := ix.Forms(ctx, words)
+	if err != nil {
+		return nil, err
+	}
 	var all float64
 	if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks").Scan(&all); err != nil {
 		return nil, err
@@ -236,6 +248,9 @@ func (ix *Index) Rarity(ctx context.Context, words []string) (map[string]float64
 		match := `"` + w + `"`
 		if r := []rune(w); len(r) >= prefixMin {
 			match = `"` + string(r[:len(r)-1]) + `"*`
+		}
+		if others := forms[w]; len(others) > 0 {
+			match += ` OR "` + strings.Join(others, `" OR "`) + `"`
 		}
 		var n float64
 		if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks_fts where search_chunks_fts match ?", match).Scan(&n); err != nil {
@@ -247,8 +262,8 @@ func (ix *Index) Rarity(ctx context.Context, words []string) (map[string]float64
 	return out, nil
 }
 
-func (ix *Index) byWords(ctx context.Context, q string, o Options) ([]int64, error) {
-	match := matchExpression(q)
+func (ix *Index) byWords(ctx context.Context, q string, forms map[string][]string, o Options) ([]int64, error) {
+	match := matchExpression(q, forms)
 	if match == "" {
 		return nil, nil
 	}
@@ -259,12 +274,12 @@ func (ix *Index) byWords(ctx context.Context, q string, o Options) ([]int64, err
 // leads the pages that only mention it. Any one word would do for the other lanes, but here it would lift a page for
 // one word of a long question over the page that covers more of them. It filters the FTS column, so it needs no table
 // of its own.
-func (ix *Index) byTitle(ctx context.Context, q string, o Options) ([]int64, error) {
-	match := matchExpression(q)
-	if match == "" {
+func (ix *Index) byTitle(ctx context.Context, q string, forms map[string][]string, o Options) ([]int64, error) {
+	parts := matchParts(q, forms)
+	if len(parts) == 0 {
 		return nil, nil
 	}
-	return ix.byMatch(ctx, "title : ("+strings.ReplaceAll(match, " OR ", " AND ")+")", o)
+	return ix.byMatch(ctx, "title : ("+strings.Join(parts, " AND ")+")", o)
 }
 
 func (ix *Index) byMatch(ctx context.Context, match string, o Options) ([]int64, error) {
@@ -498,11 +513,15 @@ func (ix *Index) Search(ctx context.Context, query string, opts Options) (Answer
 		timeout = 4 * time.Second
 	}
 	var ans Answer
-	words, err := ix.byWords(ctx, query, opts)
+	forms, err := ix.Forms(ctx, wordsOf(query))
 	if err != nil {
 		return ans, err
 	}
-	titled, err := ix.byTitle(ctx, query, opts)
+	words, err := ix.byWords(ctx, query, forms, opts)
+	if err != nil {
+		return ans, err
+	}
+	titled, err := ix.byTitle(ctx, query, forms, opts)
 	if err != nil {
 		return ans, err
 	}

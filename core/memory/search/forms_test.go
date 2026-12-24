@@ -1,0 +1,74 @@
+package search
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"testing"
+)
+
+func TestFormsAreTheOnesTheIndexHoldsOfAWordItDoesNot(t *testing.T) {
+	ix := newTestIndex(t)
+	ix.page(t, "p/marta.md", "Marta", "Marta è allergica alle noci.")
+	ix.page(t, "p/dario.md", "Dario", "Dario prenota il treno. Il nocivo resta fuori.")
+	got, err := ix.Forms(context.Background(), []string{"allergie", "noce", "treni", "treno", "zebra"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for w, want := range map[string][]string{"allergie": {"allergica"}, "noce": {"noci"}, "treni": {"treno"}, "zebra": {}} {
+		if !slices.Equal(got[w], want) {
+			t.Errorf("%s: %v, want %v", w, got[w], want)
+		}
+	}
+	if f, ok := got["treno"]; ok {
+		t.Errorf("a word the memory holds is found by itself, got its forms %v", f)
+	}
+}
+
+func TestSearchFindsAPageByAnotherFormOfItsWords(t *testing.T) {
+	ix := newTestIndex(t)
+	ix.page(t, "p/marta.md", "Marta", "Marta è allergica alle noci.")
+	ix.page(t, "p/mail.md", "Mail", "Preference: in mails to clients, no exclamation marks.")
+	ix.page(t, "p/other.md", "Other", "Nothing to see here.")
+	for q, want := range map[string]string{"allergie": "p/marta.md", "noce": "p/marta.md", "mail preferences": "p/mail.md", "allergie degli ospiti": "p/marta.md"} {
+		ans, err := ix.Search(context.Background(), q, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ans.Results) == 0 || ans.Results[0].Path != want {
+			t.Errorf("%q: %+v, want %s first", q, ans.Results, want)
+		}
+	}
+}
+
+// The owner's database starts under every version: the list of its words is a table of the connection, never of the file.
+func TestFormsLeaveNothingInTheDatabase(t *testing.T) {
+	ix := newTestIndex(t)
+	ix.page(t, "p/marta.md", "Marta", "Marta è allergica alle noci.")
+	if _, err := ix.Forms(context.Background(), []string{"allergie"}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := ix.db.QueryRow("select count(*) from main.sqlite_schema where name like '%vocab%'").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("%d tables of the vocabulary in the database", n)
+	}
+}
+
+func TestFormsOfATextPastedWholeAreNotSoughtWordByWord(t *testing.T) {
+	ix := newTestIndex(t)
+	ix.page(t, "p/marta.md", "Marta", "Marta è allergica alle noci.")
+	var q []string
+	for i := range 400 {
+		q = append(q, "parola"+strconv.Itoa(i))
+	}
+	got, err := ix.Forms(context.Background(), append(q, "allergie"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) > formWords || len(got["allergie"]) != 0 {
+		t.Errorf("%d words looked at, at most %d", len(got), formWords)
+	}
+}
