@@ -76,7 +76,8 @@ func similarOpen(open []tasks.Titled, t tasks.Titled) []similarTask {
 	}
 	var hits []hit
 	for i, o := range open {
-		if o.ID == t.ID || t.Parent != "" && (o.Parent == t.Parent || o.ID == t.Parent) || o.Parent == t.ID {
+		// one made on the web and not confirmed is not named: putting something on it would confirm it
+		if o.Unconfirmed || o.ID == t.ID || t.Parent != "" && (o.Parent == t.Parent || o.ID == t.Parent) || o.Parent == t.ID {
 			continue
 		}
 		if theirs := numbersIn(o.Title); !contains(theirs, numbers) && !contains(numbers, theirs) {
@@ -135,10 +136,22 @@ func (s *Server) withOpen(ctx context.Context, q protocol.TasksList, out any) (a
 	if err != nil || open.Count == 0 {
 		return out, err
 	}
+	titles, err := s.cfg.Tasks.OpenTitles(ctx)
+	if err != nil {
+		return out, err
+	}
+	waits := map[string]bool{}
+	for _, t := range titles {
+		waits[t.ID] = t.Unconfirmed
+	}
 	var names []string
 	for _, x := range open.Tasks[:min(len(open.Tasks), openShown)] {
 		if t, ok := x.(tasks.ShortTask); ok {
-			names = append(names, strings.TrimSpace(t.ID+" "+t.Title+" "+t.Due))
+			line := strings.TrimSpace(t.ID + " " + t.Title + " " + t.Due)
+			if waits[t.ID] {
+				line += unconfirmedMark
+			}
+			names = append(names, line)
 		}
 	}
 	if open.Count > len(names) {

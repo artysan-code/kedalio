@@ -13,6 +13,9 @@ import (
 	"kedalio/protocol"
 )
 
+// unconfirmedMark ends the line of a task made on the web that the owner has not confirmed.
+const unconfirmedMark = " · not confirmed by the owner"
+
 // What a person has to do is kept as a task, not on a page: asked of another assistant («the passport?»), a recall that
 // looks in the pages alone answered that nothing was known. So a recall names the open tasks its question is about. It
 // names them, by title and in three lines at most: whoever looks for a page must not find it under a list of errands.
@@ -55,7 +58,7 @@ func (s *Server) tasksFor(ctx context.Context, query string, wide bool) []string
 	for _, t := range named {
 		line := taskLine(tasks.Task{ID: t.ID, Title: t.Title, Due: t.Due, Time: t.Time}, true)
 		if t.Unconfirmed {
-			line += " · not confirmed by the owner"
+			line += unconfirmedMark
 		}
 		out = append(out, line)
 	}
