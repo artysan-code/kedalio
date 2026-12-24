@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,21 @@ type Instance struct {
 // Serve answers the MCP client on t (Options.Stdio) until it hangs up (stdin EOF) or ctx ends.
 func (i *Instance) Serve(ctx context.Context, t sdk.Transport) error {
 	return i.srv.Run(ctx, t)
+}
+
+// background runs work beside the calls until it ends. A panic in it ends that work alone, told in the log: what it goes
+// over is stored, so without this one text it cannot take would stop the core again at every start.
+func (i *Instance) background(name string, work func()) {
+	i.wg.Add(1)
+	go func() {
+		defer i.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("background work stopped until the next start", "work", name, "stack", string(debug.Stack()))
+			}
+		}()
+		work()
+	}()
 }
 
 // Close waits for the background work (it ends with the context) and closes the database.
@@ -294,11 +310,11 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	}
 	// background work starts only once nothing below can fail: a failed start closes the database, and a loop already
 	// running would go on against it until the context ends
-	var later []func()
+	later := map[string]func(){}
 	if o.EmbedURL != "" && o.EmbedModel != "" {
 		query, background := search.Lanes(search.NewOpenAIEmbedder(search.EmbedConfig{URL: o.EmbedURL, Model: o.EmbedModel, APIKey: o.EmbedAPIKey}))
 		cfg.Embedder = query
-		later = append(later, func() { EmbedInBackground(ctx, index, store, background) })
+		later["embeddings"] = func() { EmbedInBackground(ctx, index, store, background) }
 	}
 	if !o.Stdio {
 		// named tokens need only their table, not the public URL the rest of the identity is built on
@@ -317,7 +333,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		cfg.Client = idn.Client
 		cfg.Scope = idn.ClientScope
 		cfg.ResourceMetadata = idn.ResourceMetadataURL()
-		later = append(later, func() { idn.PurgeEvery(ctx, time.Hour) })
+		later["old sign-ins"] = func() { idn.PurgeEvery(ctx, time.Hour) }
 	}
 	srv, err := mcp.New(cfg)
 	if err != nil {
@@ -343,21 +359,13 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		} else if !o.Stdio { // a client's own process has no offsite flags to set
 			slog.Warn("no -backup-s3-endpoint: the copies stay on this server's disk, which a lost disk takes with them")
 		}
-		inst.wg.Add(1)
-		go func() {
-			defer inst.wg.Done()
-			backUpEvery(ctx, sqldb, dbKey, o.BackupDir, o.BackupEvery, o.BackupKeep, off)
-		}()
+		inst.background("backups", func() { backUpEvery(ctx, sqldb, dbKey, o.BackupDir, o.BackupEvery, o.BackupKeep, off) })
 	} else {
 		slog.Warn("no -backup-dir: nothing copies the database off this disk")
 	}
 	inst.Handler = withOwnerHealth(inst.Handler, off, o.BackupEvery, o.Token, o.Version)
-	for _, f := range later {
-		inst.wg.Add(1)
-		go func() {
-			defer inst.wg.Done()
-			f()
-		}()
+	for name, f := range later {
+		inst.background(name, f)
 	}
 	return inst, nil
 }
