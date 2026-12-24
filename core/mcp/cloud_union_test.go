@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,32 @@ func TestAnOpenedPageTakesNoTitleOfTheOwners(t *testing.T) {
 			}
 		}
 	}
+	// nor one that home would read as such a title
+	seedPage(t, r, "notes/atlas.md", "# Atlas Plan\n\nOne.\n")
+	seedPage(t, r, "projects/work/atlas-2.md", "# Atlas Plan\n\nTwo.\n")
+	seedPage(t, r, "me/about-carla.md", "# Carla Verdi\n\nCarla keeps the books.\n")
+	for i, title := range []string{"Me", "Myself", "Io", "Carla", "Two Moons", "Two Moons Brewery.", "Two\u00a0Moons Brewery", "Two Moons Brewery ##", "Atlas Plan", "two-moons", "boss"} {
+		args := map[string]any{"op": "write", "path": fmt.Sprintf("people/bob/new-%d.md", i), "base_rev": 0, "distinct": true, "body": "# " + title + "\n\nWhat Bob wrote down.\n"}
+		if out, failed := call(t, cloud, "memory_write", args); !denied(out, failed) {
+			t.Errorf("%q went in: %v", title, out)
+		}
+	}
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "edit", "path": "people/bob/plan.md", "find": "# Plan of Bob", "replace": "# Bob's plan"})
+	for _, file := range []string{"me", "two-moons-brewery", "carla", "atlas-plan"} {
+		args := map[string]any{"op": "write", "path": "people/bob/" + file + ".md", "base_rev": 0, "distinct": true, "body": "# Lab hours\n\nWhat Bob wrote down.\n"}
+		if out, failed := call(t, cloud, "memory_write", args); !denied(out, failed) {
+			t.Errorf("a file called %s went in: %v", file, out)
+		}
+	}
+	for _, about := range []string{"people/bob/Two Moons Brewery", "people/bob/Atlas Plan", "people/bob/me"} {
+		if got := remember(t, cloud, "It slips a week", about)["remembered"].(string); !isWebPage(got) {
+			t.Errorf("a fact about %s made %s", about, got)
+		}
+	}
+	if got := remember(t, cloud, "Opens at nine", "people/bob/library")["remembered"]; got != "people/bob/library.md" {
+		t.Errorf("a page of Bob's own: %v", got)
+	}
+	mustCall(t, cloud, "memory_write", map[string]any{"op": "write", "path": "people/bob/lab.md", "base_rev": 0, "body": "# Lab hours\n\nWhen the lab is open.\n"})
 }
 
 func TestTheUpkeepReadsNoWebPageByAnotherNameOfIt(t *testing.T) {

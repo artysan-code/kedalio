@@ -145,7 +145,6 @@ const (
 )
 
 var (
-	webPageRe = regexp.MustCompile(`^` + webArea + `/.+\` + webSuffix + `(-\d+)?\.md$`)
 	webMoreRe = regexp.MustCompile(`\` + webSuffix + `-\d+$`)
 	marks     = strings.NewReplacer("<!--", "", "-->", "", "[[", "", "]]", "")
 	unmarked  = strings.NewReplacer("[", "", "]", "", "#", "", "|", "", "<", "", ">", "", "*", "", "`", "")
@@ -173,7 +172,7 @@ func (s *Server) webWords() webText {
 
 // isWebPage is whether a path is one of the web's own pages. A folder web/ the owner made before is not theirs to lose:
 // its pages do not end in .web.
-func isWebPage(path string) bool { return webPageRe.MatchString(path) }
+func isWebPage(path string) bool { return memory.FromTheWeb(path) }
 
 // webSide is the web's page that goes with a page: itself when it is one, the first when a subject has several.
 func webSide(path string) string {
@@ -308,25 +307,58 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 	if own && cur == nil {
 		return refusal("op", "a page of the web is begun with a fact", "use op remember with about; then op write on the path it answers replaces the page")
 	}
-	if t := memory.TitleOf(read, next); !own && (cur == nil || t != memory.TitleOf(cur.Path, cur.Body)) {
-		if err := s.titleFree(ctx, t, rooms); err != nil {
-			return err
+	if !own {
+		var names []string
+		if cur == nil {
+			names = append(names, nameOf(read))
+		}
+		if t := memory.TitleOf(read, next); cur == nil || t != memory.TitleOf(cur.Path, cur.Body) {
+			names = append(names, t)
+		}
+		for _, n := range names {
+			if taken, err := s.ownersName(ctx, n, rooms); err != nil {
+				return err
+			} else if taken {
+				return refusal("body", "«"+n+"» is already the name of something of the owner's", "give the page a name and a title of its own")
+			}
 		}
 	}
 	return s.webKeeps(ctx, cur, next, own, rooms)
 }
 
-// titleFree refuses a title a page of the owner's answers to, or the owner: links and facts told at home go by title too.
-func (s *Server) titleFree(ctx context.Context, title string, rooms []string) error {
+// ownersName is whether a title or a file name at home stands for something of the owner's: links, facts and readings go by title too.
+// It asks as each of them reads a name: as a link, as the path of a page, and folded to words, where «Two Moons.» is
+// «two moons» and «me» is the owner.
+func (s *Server) ownersName(ctx context.Context, title string, rooms []string) (bool, error) {
+	all, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil {
+		return false, err
+	}
+	theirs := slices.DeleteFunc(placeable(all), func(p memory.Info) bool { return inRoom(p.Path, rooms) })
+	if owner, _, err := s.aboutOwner(ctx, title, theirs); err != nil {
+		return false, err
+	} else if owner {
+		return true, nil
+	}
+	for _, p := range theirs {
+		if slices.ContainsFunc(append([]string{p.Title, nameOf(p.Path)}, p.Aka...), func(n string) bool { return words(n) == words(title) }) {
+			return true, nil
+		}
+	}
 	resolve, err := s.cfg.Memory.Resolver(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
-	_, owner := s.ownerNames()[words(title)]
-	if p := resolve(title); owner || p != "" && !inRoom(p, rooms) {
-		return refusal("body", "«"+title+"» is already the name of something of the owner's", "give the page a title of its own")
+	path, err := s.pagePath(ctx, title)
+	if err != nil {
+		return true, nil // what is no name of a page is none a page needs
 	}
-	return nil
+	for _, name := range []string{title, strings.TrimSuffix(path, ".md")} {
+		if p := resolve(name); p != "" && !inRoom(p, rooms) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // webKeeps is what a page the web changes keeps: its front matter, no link out of the web's pages, no hidden text; and,
@@ -516,6 +548,11 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 	if cur == nil {
 		if other, err := s.nameTaken(ctx, path, rooms); err != nil || other != "" {
 			return nil, err
+		}
+		for _, n := range []string{nameOf(path), on.title} {
+			if taken, err := s.ownersName(ctx, n, rooms); err != nil || taken {
+				return nil, err
+			}
 		}
 	}
 	next, how, rev := "# "+capital(on.title)+"\n\n"+strings.TrimPrefix(line, "- ")+"\n", "new", 0

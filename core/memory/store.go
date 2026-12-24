@@ -497,7 +497,7 @@ func (s *Store) SetStamps(ctx context.Context, path, created, updated, by string
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%s: no such page", p)
 	}
-	if fromTheWeb(p) {
+	if FromTheWeb(p) {
 		by = "" // its lines have more than one author, which the export does not hold: they stay the importer's
 	}
 	if _, err := tx.ExecContext(ctx, `update revisions set at = coalesce(nullif(?, ''), at), by = coalesce(nullif(?, ''), by)
@@ -814,7 +814,7 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 		}
 		paths = append(paths, p)
 		// a task is linked by its id; a web chat's page answers to its file name only, never to a title of the owner's
-		if !strings.HasPrefix(p, "tasks/") && !fromTheWeb(p) {
+		if !strings.HasPrefix(p, "tasks/") && !FromTheWeb(p) {
 			titles[p] = title
 		}
 	}
@@ -828,10 +828,10 @@ func (s *Store) resolver(ctx context.Context) (Resolver, error) {
 	return orByTitle(MakeAkaResolver(paths, akas), titles), nil
 }
 
-// fromTheWeb is whether a page is one a web chat writes on (web/people/bob.web.md), not one of a folder web/ of the owner's.
-func fromTheWeb(p string) bool {
-	return strings.HasPrefix(p, "web/") && strings.Contains(p, ".web")
-}
+var webPage = regexp.MustCompile(`^web/.+\.web(-\d+)?\.md$`)
+
+// FromTheWeb is whether a page is one a web chat writes on (web/people/bob.web.md), not one of a folder web/ of the owner's.
+func FromTheWeb(p string) bool { return webPage.MatchString(p) }
 
 // orByTitle is a resolver that, where r finds nothing, takes a plain name (no "/") as a page's title, whatever its case.
 // People, clients and places have names with spaces and accents, their files have not: without it, what an assistant
