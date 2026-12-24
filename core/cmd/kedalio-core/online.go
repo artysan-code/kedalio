@@ -52,6 +52,8 @@ type onlineEnv struct {
 	exists  func(string) bool
 	service online.Service
 	checker online.Checker
+	// at is what a suggested `online` command needs to find the same memory: empty, or « -data FOLDER».
+	at string
 	// rehearsal is set when the check does not go through the internet (see rehearse).
 	rehearsal bool
 	// poll is the pause between two looks at something the owner or the internet is doing; patience, for how long.
@@ -88,6 +90,19 @@ func realOnlineEnv() *onlineEnv {
 // rehearse is set only in a program built for the rehearsal (online_rehearsal.go): what people install always checks
 // from the internet.
 var rehearse func(*onlineEnv)
+
+// shellQuote is a path as a terminal takes it.
+func shellQuote(p string) string {
+	if strings.IndexFunc(p, func(c rune) bool {
+		return !(c == '/' || c == '.' || c == '_' || c == '-' || c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z')
+	}) < 0 {
+		return p
+	}
+	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+}
+
+// cmd is an `online` command as the owner can paste it: with the folder, when it is not the usual one.
+func (e *onlineEnv) cmd(rest string) string { return "kedalio-core online" + rest + e.at }
 
 func (e *onlineEnv) say(format string, a ...any) { fmt.Fprintf(e.out, format+"\n", a...) }
 
@@ -137,6 +152,7 @@ func runOnline(ctx context.Context, args []string, e *onlineEnv) error {
 	if geteuid() == 0 && cmd != "pack" && cmd != "unpack" {
 		return errors.New("do not run this as root: what the internet reaches should run as a normal user, the one who owns the memory")
 	}
+	given := *data != "" && *data != os.Getenv("KEDALIO_CORE_DATA")
 	if *data == "" {
 		home, _ := os.UserHomeDir()
 		cfg, _ := os.UserConfigDir()
@@ -149,6 +165,9 @@ func runOnline(ctx context.Context, args []string, e *onlineEnv) error {
 	abs, err := filepath.Abs(*data)
 	if err != nil {
 		return err
+	}
+	if given {
+		e.at = " -data " + shellQuote(abs)
 	}
 	want := 0
 	if cmd == "pack" || cmd == "unpack" {
@@ -261,7 +280,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		defer func() { e.expiry(node) }()
 	}
 	if set.Address != "" && set.Address != next.Address && who.passkeys > 0 {
-		return e.moved(set, next)
+		return e.moved(data, set, next)
 	}
 	e.step(3, "Your address", next.Address)
 
@@ -291,7 +310,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		if err := e.closeWay(cctx, data, next); err != nil {
-			e.say("\nIt may still be open: %v\nRun `kedalio-core online off`.", err)
+			e.say("\nIt may still be open: %v\nRun `%s`.", err, e.cmd(" off"))
 		} else {
 			e.say("\nClosed again: nothing of this computer is reachable from the internet.")
 		}
@@ -352,7 +371,7 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 		closeAll()
 		return err
 	}
-	e.say("\nOpen: %s\nOnly who signs in as you gets in, and only while this computer is on and awake: after a sleep it comes back by itself.\nClose it whenever you like: kedalio-core online off", next.Address)
+	e.say("\nOpen: %s\nOnly who signs in as you gets in, and only while this computer is on and awake: after a sleep it comes back by itself.\nClose it whenever you like: %s", next.Address, e.cmd(" off"))
 	if err := e.welcome(ctx, data, next); err != nil && ctx.Err() == nil {
 		return err
 	}
@@ -490,13 +509,13 @@ func (e *onlineEnv) operator() error {
 }
 
 // moved explains an address that is no longer the one the passkeys belong to.
-func (e *onlineEnv) moved(was, now online.Settings) error {
+func (e *onlineEnv) moved(data string, was, now online.Settings) error {
 	how := "give this computer its old name back:\n  tailscale set --hostname=" + strings.Split(was.Host(), ".")[0]
 	if was.Way == online.WayOwn {
-		how = "use it again:\n  kedalio-core online -url " + was.Address
+		how = "use it again:\n  " + e.cmd(" -url "+was.Address)
 	}
 	return fmt.Errorf("your address was %s and would now be %s.\nYour passkey works only at the old one, so nothing was opened. To keep it, %s\n"+
-		"To start over at the new one, take the passkeys away first (`kedalio-core passkeys list`), then run this again", was.Address, now.Address, how)
+		"To start over at the new one, take the passkeys away first (`kedalio-core passkeys -data %s list`), then run this again", was.Address, now.Address, how, shellQuote(data))
 }
 
 // asks shows what Tailscale says while it waits for the owner (a sentence and a page to open), and not its report once
@@ -593,7 +612,7 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 	}
 	if who.passkeys == 0 {
 		if !e.tty {
-			e.say("\nNext, in your own terminal (not through an assistant): kedalio-core online\nIt gives you the code that makes your passkey, then tells you what to paste in Claude.")
+			e.say("\nNext, in your own terminal (not through an assistant): %s\nIt gives you the code that makes your passkey, then tells you what to paste in Claude.", e.cmd(""))
 			return nil
 		}
 		if err := e.passkey(ctx, data, set); err != nil {
@@ -643,7 +662,7 @@ func (e *onlineEnv) passkey(ctx context.Context, data string, set online.Setting
 		return n > 0, err
 	})
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errors.New("the code expired. Run `kedalio-core online` again for a new code")
+		return fmt.Errorf("the code expired. Run `%s` again for a new code", e.cmd(""))
 	}
 	if err == nil {
 		e.say("Your passkey is made.")
@@ -668,7 +687,7 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 	if !set.Open {
 		e.say("Closed: the memory in %s is reachable from this computer only.", data)
 		if set.Address != "" {
-			e.say("`kedalio-core online` opens it again at %s.", set.Address)
+			e.say("`%s` opens it again at %s.", e.cmd(""), set.Address)
 		}
 		return nil
 	}
@@ -677,7 +696,7 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 		return err
 	}
 	e.say("Open since %s: %s\nPasskeys: %d. Connected apps: %d (`kedalio-core clients -data %s list`).",
-		set.Since.Local().Format("2 January 2006 15:04"), set.Address, who.passkeys, len(who.clients), data)
+		set.Since.Local().Format("2 January 2006 15:04"), set.Address, who.passkeys, len(who.clients), shellQuote(data))
 	if set.Way == online.WayTailscale {
 		if ts := (online.Tailscale{Run: e.run, Bin: online.FindTailscale(e.goos, e.look, e.exists)}); ts.Bin != "" {
 			if n, err := ts.Node(ctx); err == nil {
@@ -694,7 +713,7 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 		return errors.Join(fmt.Errorf("it was open in a way that is not safe, so it is being closed: %w", err), e.closeWay(ctx, data, set))
 	}
 	if err != nil {
-		return fmt.Errorf("it should be open, but %w.\n`kedalio-core online` puts it right, `%s` says more", err, e.service.Logs(data))
+		return fmt.Errorf("it should be open, but %w.\n`%s` puts it right, `%s` says more", err, e.cmd(""), e.service.Logs(data))
 	}
 	return nil
 }
@@ -746,7 +765,7 @@ func (e *onlineEnv) off(ctx context.Context, data string) error {
 		}
 	}
 	e.say("Closed: %s no longer leads here. The memory stays in %s and Claude on this computer goes on as before.\n"+
-		"Your passkey and connected apps are kept: `kedalio-core online` opens it again at the same address.", set.Address, data)
+		"Your passkey and connected apps are kept: `%s` opens it again at the same address.", set.Address, data, e.cmd(""))
 	if set.Way == online.WayTailscale {
 		e.say("Tailscale is still installed and signed in, with nothing of Kedalio in it.")
 	}

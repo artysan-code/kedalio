@@ -295,6 +295,10 @@ func TestOnlineStatusAndOff(t *testing.T) {
 	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err != nil || p.port != "" {
 		t.Fatal(err, p.port)
 	}
+	// every command it names can be pasted: this memory is not in the usual folder
+	if !strings.Contains(out.String(), "kedalio-core online off -data "+data) {
+		t.Fatal(out)
+	}
 	if !strings.Contains(out.String(), "no longer leads here") {
 		t.Fatal(out)
 	}
@@ -381,6 +385,14 @@ func TestOnlineHereClosesWhenTheWalkFails(t *testing.T) {
 	err := runOnline(t.Context(), []string{"-here", "-data", data}, e)
 	if err == nil || !strings.Contains(err.Error(), "the code expired") || p.port != "" || !strings.Contains(out.String(), "Closed again") {
 		t.Fatalf("%v %q\n%s", err, p.port, out)
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{"/home/alice/.local": "/home/alice/.local", "/a b": "'/a b'", "/it's": `'/it'\''s'`, "/$x": "'/$x'"} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
 	}
 }
 
