@@ -363,7 +363,13 @@ func EditRels(base []Rel, in Input, me, self string) ([]Rel, error) {
 			}
 			return "agent:" + s, nil
 		})
-	one("waiting_on", in.WaitingOn, []RelKind{KindPage, KindRun, KindDate, KindTask}, "a person, a run, a day or a task", nil)
+	one("waiting_on", in.WaitingOn, []RelKind{KindPage, KindRun, KindDate, KindTask}, "a person, a run, a day or a task",
+		func(s string) (string, error) {
+			if kind, day := classify(s); kind == KindDate && !ValidDay(day) {
+				return "", refusef("waiting_on: %s is no day of the calendar", day)
+			}
+			return s, nil
+		})
 	one("for", in.For, []RelKind{KindPage}, "a person", nil)
 	rels = slices.DeleteFunc(rels, func(r Rel) bool { return r.Rel == "for" && isMe(r.Target, me) })
 	if failure != nil {

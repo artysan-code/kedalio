@@ -24,6 +24,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
 - Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
 - A command run on a folder where Kedalio never started says so, instead of asking for a recovery code.
+- A wrong date in a task, like 30 February, is refused, and one already on a page no longer gets in the way of the day's brief.
 
 ### Upgrading
 

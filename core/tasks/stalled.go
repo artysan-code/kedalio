@@ -140,17 +140,17 @@ func Stalled(rows []StallRow, now time.Time, th Thresholds, loc *time.Location) 
 		}
 		if r.Status == Waiting {
 			day := r.Due
-			if dayRe.MatchString(r.WaitingOn) {
+			if ValidDay(r.WaitingOn) {
 				day = r.WaitingOn
 			}
-			if day != "" && day < today {
+			if ValidDay(day) && day < today {
 				why = append(why, Stall{Code: WaitingPast, On: day, Days: dayDiff(day, today)})
 			}
 			if r.WaitingOn == "" {
 				why = append(why, Stall{Code: WaitingNobody})
 			}
 		}
-		if r.Status == Todo && r.Due != "" && dayDiff(r.Due, today) > th.TodoDays {
+		if r.Status == Todo && ValidDay(r.Due) && dayDiff(r.Due, today) > th.TodoDays {
 			why = append(why, Stall{Code: Overdue, On: r.Due, Days: dayDiff(r.Due, today)})
 		}
 		for _, b := range r.BlockedBy {
