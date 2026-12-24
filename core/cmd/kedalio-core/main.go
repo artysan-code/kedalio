@@ -21,9 +21,6 @@
 // write nothing of the memory (they open the database and migrate it like the core, so a first run after an upgrade may
 // migrate) and print no page text.
 //
-// `kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` browses the memory in a terminal (search, open a page,
-// follow its links and backlinks, stats, audits); it reads only, and also runs inside the container (docs/browse.md).
-//
 // `kedalio-core export [-data dir] -out <folder>` writes every page as a Markdown file with projects.json and a manifest
 // (sha256 per file) into a new or empty folder; it may run while the core does.
 //
@@ -168,20 +165,12 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core browse` reads the memory in a terminal and writes nothing; it does not start the core
 	// a command that existed in a release and was taken out says so, instead of falling through to the core's start
 	if len(os.Args) > 1 {
 		if msg, ok := removedCommand(os.Args[1]); ok {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", msg)
 			os.Exit(2)
 		}
-	}
-	if len(os.Args) > 1 && os.Args[1] == "browse" {
-		if err := runBrowse(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
 	}
 	// `kedalio-core export -out <folder>` writes every page as a Markdown file and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "export" {

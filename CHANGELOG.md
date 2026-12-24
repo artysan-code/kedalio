@@ -23,6 +23,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
 - Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
 
+### Upgrading
+
+- `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.
