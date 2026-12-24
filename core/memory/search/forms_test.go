@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +71,30 @@ func TestFormsOfATextPastedWholeAreNotSoughtWordByWord(t *testing.T) {
 	}
 	if len(got) > formWords || len(got["allergie"]) != 0 {
 		t.Errorf("%d words looked at, at most %d", len(got), formWords)
+	}
+}
+
+// A word said again weighs as it always did, and its forms are asked for once: a hundred times the word was a hundred times
+// all of its forms.
+func TestAWordSaidAgainBringsItsFormsOnce(t *testing.T) {
+	got := matchExpression("allergie e allergie", map[string][]string{"allergie": {"allergica", "allergico"}})
+	if want := `("allergie"* OR "allergica" OR "allergico") OR "e" OR "allergie"*`; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+	if got := matchExpression(strings.Repeat("noce ", 5000), nil); strings.Count(got, "noce") != queryWords {
+		t.Errorf("%d words asked for", strings.Count(got, "noce"))
+	}
+}
+
+// «dove» says nothing of what is asked: a memory that lacks it is not searched for «dovere».
+func TestAWordThatSaysNothingHasNoFormsToLookFor(t *testing.T) {
+	ix := newTestIndex(t)
+	ix.page(t, "p/regole.md", "Regole", "Il dovere di chi arriva.")
+	got, err := ix.Forms(context.Background(), []string{"dove", "doveri"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["dove"]; ok || !slices.Equal(got["doveri"], []string{"dovere"}) {
+		t.Errorf("%v", got)
 	}
 }

@@ -220,10 +220,7 @@ const (
 // stopwords say nothing about the subject of a question, Italian and English.
 var stopwords = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Split("il lo la i gli le un uno una di a da in con su per tra fra e ed o ma che chi cosa come dove quando quale quali "+
-		"mi ti ci si me te mio mia miei mie suo sua del dello della dei degli delle al allo alla ai agli alle dal dalla "+
-		"nel nella nei nelle sul sulla non ho ha è sono the an of to on for and or with my is are what who "+
-		"how where when which about dell all nell sull dall quell", " ") {
+	for _, w := range strings.Fields(words.Languages["it"].Common + " " + words.Languages["en"].Common) {
 		m[w] = true
 	}
 	return m
@@ -1024,11 +1021,8 @@ func (w RecallWeights) farFrom(cosine, share, near float64) bool {
 // (a common word that a page holds by chance says little), and whether a page is named by one of the question's rare words.
 func (run *recallRun) rareShare() (share float64, named bool, err error) {
 	terms := run.s.content(QuestionTerms(run.asked))
-	rarity, err := run.opts.Index.Rarity(run.ctx, terms)
-	if err != nil {
-		return 0, false, err
-	}
-	forms, err := run.opts.Index.Forms(run.ctx, terms)
+	forms := run.forms
+	rarity, err := run.opts.Index.Rarity(run.ctx, terms, forms)
 	if err != nil {
 		return 0, false, err
 	}
@@ -1516,7 +1510,8 @@ type recallRun struct {
 	// today is the day a page's until is compared with: one that ended before it weighs as a superseded page does
 	today string
 	terms []string
-	// forms are, for a term the memory does not hold as it is written, the other forms of it that it does
+	// forms are, for a term the memory does not hold as it is written, the other forms of it that it does; looked for once,
+	// since each word reads a part of the memory's vocabulary
 	forms map[string][]string
 
 	kindOf    map[string]Kind
@@ -1627,6 +1622,11 @@ func (run *recallRun) seedsFromQuestion() error {
 	if run.forms, err = run.opts.Index.Forms(run.ctx, run.terms); err != nil {
 		return err
 	}
+	for _, t := range run.terms {
+		if f, ok := run.forms[t]; ok {
+			run.forms[Fold(t)] = f // rareShare asks for its words without accents
+		}
+	}
 	if err := run.searchSeeds(); err != nil {
 		return err
 	}
@@ -1731,7 +1731,7 @@ func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return 
 func (run *recallRun) searchSeeds() error {
 	w, g := run.w, run.g
 	found, err := run.opts.Index.Search(run.ctx, run.asked, search.Options{
-		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout,
+		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout, Forms: run.forms,
 	})
 	if err != nil {
 		return err
@@ -2470,7 +2470,7 @@ func (run *recallRun) passageLookup(hubs map[string]string) func(path string) ([
 			return nil, nil
 		}
 		found, err := run.opts.Index.Search(run.ctx, run.q, search.Options{
-			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2,
+			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2, Forms: run.forms,
 			Scope: search.Scope{Kind: search.ScopeCollections, IDs: []string{id}},
 		})
 		if err != nil {

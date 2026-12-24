@@ -30,6 +30,8 @@ type Options struct {
 	// Version, when set, reads the documents of the collections as they were at that version, the superseded ones too,
 	// and leaves the wiki out. By default the superseded documents are left out.
 	Version string
+	// Forms are the other forms of the query's words, when the caller has them from Index.Forms; nil looks for them.
+	Forms map[string][]string
 }
 
 // ScopeKind says where a search looks.
@@ -215,17 +217,20 @@ func matchExpression(q string, forms map[string][]string) string {
 	return strings.Join(matchParts(q, forms), " OR ")
 }
 
-// matchParts are the query's words, each as itself or any other form of it the index holds.
+// matchParts are the query's words, each as itself or any other form of it the index holds. A word said again counts again,
+// its forms do not: a text that repeats one would ask for all of them each time.
 func matchParts(q string, forms map[string][]string) []string {
 	var parts []string
+	seen := map[string]bool{}
 	for _, w := range wordsOf(q) {
 		part := `"` + w + `"`
 		if utf8.RuneCountInString(w) >= prefixMin {
 			part += "*"
 		}
-		if others := forms[w]; len(others) > 0 {
+		if others := forms[w]; len(others) > 0 && !seen[w] {
 			part = `(` + part + ` OR "` + strings.Join(others, `" OR "`) + `")`
 		}
+		seen[w] = true
 		parts = append(parts, part)
 	}
 	return parts
@@ -233,12 +238,8 @@ func matchParts(q string, forms map[string][]string) []string {
 
 // Rarity is how much each word tells what a question is about, by word: the log of the odds of a piece without it, as
 // BM25 weighs words. A word no piece holds weighs as one a single piece holds: the page may say it another way. A long
-// word is looked for by its stem, the word less its last letter.
-func (ix *Index) Rarity(ctx context.Context, words []string) (map[string]float64, error) {
-	forms, err := ix.Forms(ctx, words)
-	if err != nil {
-		return nil, err
-	}
+// word is looked for by its stem, the word less its last letter; forms are the words' other forms (Forms).
+func (ix *Index) Rarity(ctx context.Context, words []string, forms map[string][]string) (map[string]float64, error) {
 	var all float64
 	if err := ix.db.QueryRowContext(ctx, "select count(*) from search_chunks").Scan(&all); err != nil {
 		return nil, err
@@ -513,9 +514,12 @@ func (ix *Index) Search(ctx context.Context, query string, opts Options) (Answer
 		timeout = 4 * time.Second
 	}
 	var ans Answer
-	forms, err := ix.Forms(ctx, wordsOf(query))
-	if err != nil {
-		return ans, err
+	forms := opts.Forms
+	if forms == nil {
+		var err error
+		if forms, err = ix.Forms(ctx, wordsOf(query)); err != nil {
+			return ans, err
+		}
 	}
 	words, err := ix.byWords(ctx, query, forms, opts)
 	if err != nil {

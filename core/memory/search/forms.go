@@ -21,7 +21,8 @@ const (
 // fact written «è allergica alle noci» is found by «allergie» and by «noce». Only for those: a word the memory uses finds its
 // pages by itself, and a question made of such words is answered as if there were no forms (with every word widened, 14 of
 // 84 real questions lost their answer or their place). The words are read from the index itself through a temporary table of
-// the connection: the database stays as every version knows it.
+// the connection: the database stays as every version knows it. A word that says nothing («dove») has no forms to look for:
+// «dovere» is another subject.
 func (ix *Index) Forms(ctx context.Context, query []string) (map[string][]string, error) {
 	conn, err := ix.db.Conn(ctx)
 	if err != nil {
@@ -39,7 +40,7 @@ func (ix *Index) Forms(ctx context.Context, query []string) (map[string][]string
 	seen := map[string]bool{}
 	for _, w := range query {
 		f := words.Fold(w)
-		if seen[w] || len(f) < 2 {
+		if seen[w] || len(f) < 2 || words.Common("it", f) || words.Common("en", f) {
 			continue
 		}
 		if seen[w] = true; len(seen) > formWords {
