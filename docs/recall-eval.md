@@ -152,28 +152,30 @@ pages past the first ones came as a title, and the budget was spent on text that
 page's opening and how it was reached): 3,800 characters of the 8,000 allowed.
 
 The questions: 84 with an answer and 30 without, written by agents that read the pages and never saw recall, each in a
-person's words and as the query an assistant would send. Half of them were put aside and asked once, when the code was final:
+person's words and as the query an assistant would send. Half of them were put aside and asked when the code was final, then
+once more after a review found bugs in it (an excerpt that could loop, among others); no weight was chosen on them:
 
-| the half put aside, 42 with an answer, 15 without | before        | after           |
-| ------------------------------------------------- | ------------- | --------------- |
-| the words that answer were in the text, person    | 45.2%         | 78.6% (+14, -0) |
-| the same, assistant's query                       | 54.8%         | 73.8% (+8, -0)  |
-| MRR, person / assistant                           | 0.663 / 0.681 | 0.694 / 0.701   |
-| «nothing relevant» about things it does not hold  | 1 and 2 of 7  | 6 and 6 of 7    |
-| «nothing relevant» about something it holds       | 3 and 1 of 42 | 1 and 0 of 42   |
-| characters an answer                              | 3,339 / 3,540 | 3,902 / 3,754   |
+| the half put aside, 42 with an answer, 15 without   | before        | after           |
+| --------------------------------------------------- | ------------- | --------------- |
+| the words that answer were in the text, person      | 45.2%         | 76.2% (+13, -0) |
+| the same, assistant's query                         | 54.8%         | 73.8% (+8, -0)  |
+| MRR, person / assistant                             | 0.663 / 0.681 | 0.694 / 0.701   |
+| «nothing relevant» about a subject it does not hold | 1 and 2 of 7  | 6 and 6 of 7    |
+| «nothing relevant» about something it holds         | 3 and 1 of 42 | 1 and 0 of 42   |
+| characters an answer                                | 3,339 / 3,540 | 3,606 / 3,446   |
 
 Two judges the weights were not chosen on (the floor's were, on the first). LongMemEval (S, cleaned, MIT; 500 questions, each
 with its own 48 chats, a chat a page, user turns only; 419 questions scored as its own script does): recall_any@5 94.7 to
-96.4, recall_all@5 85.9 to 89.3, the evidence itself in the text 86.9% to 92.4%, at the same length; a reader that sees only
-that text answered 58 of 84 questions instead of 53 (ten up, five down: not enough to call). And 60 real queries of assistants,
-where a judge that did not know which answer was which liked the new one 31 times, the old one 13, neither 16.
+96.4, recall_all@5 85.9 to 89.3, the evidence itself in the text 86.9% to 91.9%, 4% shorter; a reader that sees only that
+text answered 58 of 84 questions instead of 53 (ten up, five down: not enough to call). And 60 real queries of assistants, where
+a judge that did not know which answer was which liked the new one 29 times, the old one 22, neither 9: not enough to call
+either. With `PageChars` 1500 and `NearChars` 1800, where more short pages come whole, it was 29 to 14.
 
 What moved it, each step on the working half:
 
-- One page in full, then three with their words (`PassageMax`): a short page whole (`WholeChars`), a longer one by the
-  passage the search found. The words shown go from 60.7% to 73.8% (both forms), 15 up and 4 down, at the same 3,800 characters. A
-  passage for the short pages too was liked less by the blind judge (29 to 16). Four pages show 76%, at 4,360 characters.
+- One page in full, then three with their words (`PassageMax`): a short page whole, a longer one by the passage the search
+  found. With the steps below, the words shown go from 60.7% to 71.4% (both forms), 13 up and 4 down, in 3,540 characters instead
+  of 3,800. The larger pack shows 73.8% in 3,810; it goes over the length this memory of tests allows (`size_test.go`).
 - The floor on rare words and nearness together (`FloorMeaning`, `FloorRare`, `FloorShare`). The floor before said «nothing
   relevant» only when no page held 60% of the words, or one of them in its title: common words let everything through,
   and a long question said in other words than the page's was refused. On LongMemEval it hid 46 answers of 470, now 4; with words
@@ -187,13 +189,14 @@ What moved it, each step on the working half:
   on its subject: when any live page of the project was enough, 20 answers that live only in an archive fell from the first
   place 11 to 14 times to 1 to 3; now 10 to 13.
 
-Tried and taken out: a lower share for a project's history (a right answer lost the first place in both its forms: «why did we decide» is answered there); a longer list of function words (one answer lost in both its forms, words-only LongMemEval down); the passage chosen by
-nearness alone (six answers lost); a page's folders counted among its words (nothing moved); two or three passages inside the
-page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers down, five up).
+Tried and taken out: a lower share for a project's history (a right answer lost the first place in both its forms: «why did we
+decide» is answered there); a longer list of function words (one answer lost in both its forms, words-only LongMemEval down); the
+passage chosen by nearness alone (six answers lost); a page's folders counted among its words (nothing moved); two or three
+passages inside the page in full (nothing moved); no pruning of unlinked pages (`Strong` 0: ten answers down, five up).
 
 Pages cut in pieces by the nightly upkeep: with 214 of the 291 pieces put back into the 102 pages they came from and the same 84
-questions, the right page came first 61% of the times instead of 55%. With the recall of before the pieces showed the answer
-more often (55% to 41%), because a long page was cut at its opening; with this one it is 75% to 72%, and the reason to cut a
+questions, the right page came first 61% of the times instead of 55%. With the recall of before, the pieces showed the answer
+more often (55% to 41%), because a long page was cut at its opening; with this one it is 73% to 71%, and the reason to cut a
 page is gone.
 
 ## The fictional memory, and the weights
