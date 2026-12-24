@@ -93,3 +93,15 @@ func TestAListOfACallHasALimit(t *testing.T) {
 	}
 	must(b.Save(ctx, protocol.TasksSave{Title: "x", StepsAdd: names(maxItems)}))
 }
+
+// A title is a line of every list: whatever breaks a line is a space in it.
+func TestATitleIsOneLine(t *testing.T) {
+	b := newBook(t)
+	x := mustAdd(t, b, Input{Title: "one\u2028two\u0085three\vfour\r\nfive"})
+	if x.Title != "one two three four five" {
+		t.Errorf("%q", x.Title)
+	}
+	if _, err := b.Add(ctx, Input{Title: "x", Ref: S("one\u2028two")}); err == nil {
+		t.Error("a ref of two lines was taken")
+	}
+}
