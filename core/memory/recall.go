@@ -191,9 +191,13 @@ const (
 	// page that replaced it comes first while it stays findable as history. Read from the page, not the index: no
 	// chunk carries the flag.
 	supersededShare = 0.3
-	// pageChars is how much of a page the connector sends, in characters as sent (recallPageChars in core/mcp): a longer
-	// page is an excerpt, and the budget counts the excerpt, not the page.
+	// usualBudget is the tokens of a recall whose caller asks for no other number.
+	usualBudget = 2000
+	// pageChars is how much of a page comes in full, in characters as sent: a longer page is an excerpt, and the budget
+	// counts the excerpt, not the page. The page that leads may have more (roomLeft).
 	pageChars = 1500
+	// PageCharsMost is the most of a page a recall hands over, which the connector sends as it is.
+	PageCharsMost = 3300
 	// nearRank is the constant of the reciprocal rank that joins the two orders of the pages past the ones in full.
 	nearRank = 5
 	// coreFull is the pages in full of the core (an empty query): nothing was searched, so no passage stands for a page.
@@ -1567,7 +1571,7 @@ func (s *Store) newRecallRun(ctx context.Context, query string, opts RecallOptio
 	if opts.Weights != nil {
 		run.w = *opts.Weights
 	}
-	run.budget = max(300, min(cmp.Or(opts.Budget, 2000), 12000))
+	run.budget = max(300, min(cmp.Or(opts.Budget, usualBudget), 12000))
 	run.q = strings.TrimSpace(query)
 	now := opts.Now
 	if now.IsZero() {
@@ -2558,7 +2562,43 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			tr.add("full", d.Path, "full", "page %d of %d in full, %d tokens", len(pages), w.FullMax, Tokens(cutBody))
 		}
 	}
-	return run.nearPages(order, pages, shown, used)
+	pages, shown, used, err := run.nearPages(order, pages, shown, used)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	used, err = run.roomLeft(pages, used)
+	return pages, shown, used, err
+}
+
+// roomLeft gives the page that leads, when it is cut, the room the pages after it were allowed and did not take (NearChars): a
+// long page alone on its subject was cut at a fifth of what an answer may be, and what it says last was what it lost. Who asks
+// for less than the usual budget wants a short answer, and keeps the lines of the related pages instead.
+func (run *recallRun) roomLeft(pages []RecallPage, used int) (int, error) {
+	if run.q == "" || run.budget < usualBudget || len(pages) == 0 || !pages[0].Cut || pages[0].Near {
+		return used, nil
+	}
+	left := run.w.NearChars
+	for _, p := range pages[1:] {
+		left -= sentLen(p.Body)
+	}
+	had := sentLen(pages[0].Body)
+	room := min(run.pageRoom()+left, had+(run.budget-linesRoom-used)*4, PageCharsMost)
+	if room <= had {
+		return used, nil
+	}
+	d, err := run.rc.get(pages[0].Path)
+	if err != nil || d == nil {
+		return used, err
+	}
+	body, history := frontmatter.Text(d.Body), false
+	if sentLen(body) > room && !run.isPast {
+		body, history = withoutHistory(body)
+	}
+	was := sentTokens(pages[0].Body)
+	pages[0].Body, pages[0].Cut = excerpt(body, run.cited[d.Path], run.terms, run.forms, room)
+	pages[0].Cut = pages[0].Cut || history // what held before is on the page and not here
+	run.opts.Trace.add("full", d.Path, "full", "%d characters, with the room the other pages left", sentLen(pages[0].Body))
+	return used + sentTokens(pages[0].Body) - was, nil
 }
 
 // pageRoom is how long a page in full may be as sent: never over what the connector would cut again.

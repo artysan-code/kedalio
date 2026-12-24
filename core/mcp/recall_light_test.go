@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"kedalio/core/memory"
 )
 
 func TestRecallDocumentsCarryOnlyTitleOriginSectionAndAShortText(t *testing.T) {
@@ -31,10 +33,10 @@ func TestRecallDocumentsCarryOnlyTitleOriginSectionAndAShortText(t *testing.T) {
 	}
 }
 
-func TestRecallCutsAPageBodyAt1500CharactersAndSaysWhereTheRestIs(t *testing.T) {
+func TestRecallCutsALongPageBodyAndSaysWhereTheRestIs(t *testing.T) {
 	r := newRig(t, nil)
 	s := r.session(t)
-	if _, err := r.store.Write(ctx, "notes/long.md", "# Long kettle\n\nKettle "+strings.Repeat("and the long body goes on with more words. ", 100), "owner"); err != nil {
+	if _, err := r.store.Write(ctx, "notes/long.md", "# Long kettle\n\nKettle "+strings.Repeat("and the long body goes on with more words. ", 200), "owner"); err != nil {
 		t.Fatal(err)
 	}
 	recall := mustCall(t, s, "memory_recall", map[string]any{"query": "kettle", "budget": 4000})
@@ -43,7 +45,7 @@ func TestRecallCutsAPageBodyAt1500CharactersAndSaysWhereTheRestIs(t *testing.T) 
 		t.Fatalf("no page: %v", recall)
 	}
 	p := pages[0].(map[string]any)
-	if n := len(p["body"].(string)); n > 1500 || p["cut"] != true {
+	if n := len(p["body"].(string)); n > memory.PageCharsMost || n < 2000 || p["cut"] != true {
 		t.Errorf("body is %d characters, cut = %v", n, p["cut"])
 	}
 	if !strings.Contains(strings.Join(anyStrings(recall["notes"]), " "), "memory_read") {

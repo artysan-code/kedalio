@@ -44,8 +44,8 @@ func TestRecallALongPageShowsThePassageThatAnswersNotOnlyItsOpening(t *testing.T
 	if !strings.HasPrefix(p.Body, "# Serra") || !strings.Contains(p.Body, gap) || !p.Cut {
 		t.Errorf("want the opening, the gap mark and cut (%v):\n%s", p.Cut, p.Body)
 	}
-	if sent, _ := json.Marshal(p.Body); len(sent)-2 > pageChars {
-		t.Errorf("%d characters as sent, the connector cuts at %d", len(sent)-2, pageChars)
+	if sent, _ := json.Marshal(p.Body); len(sent)-2 > PageCharsMost {
+		t.Errorf("%d characters as sent, the connector cuts at %d", len(sent)-2, PageCharsMost)
 	}
 }
 
@@ -268,5 +268,45 @@ func TestAWordIsContentAsItIsWritten(t *testing.T) {
 	}
 	if n := len(contentTerms(b.String())); n != questionTerms {
 		t.Errorf("%d words of a long text", n)
+	}
+}
+
+// The room the pages after it leave goes to the page that leads: alone on its subject, it was cut with most of the pack empty.
+func TestRecallThePageThatLeadsTakesTheRoomTheOthersLeave(t *testing.T) {
+	s, ix := recallStore(t)
+	page := pageOf("Serra", "La serra di Alice.\n\n- La pompa della serra parte alle 6.\n"+filler("lavori", 25)+"- Da maggio parte alle 9, il vecchio orario non vale.\n")
+	write(t, s, "progetti/serra.md", page)
+	ask := func() (*RecallPage, int) {
+		a := recall(t, s, ix, "a che ora parte la pompa della serra", RecallOptions{})
+		n := 0
+		for _, p := range a.Pages {
+			n += sentLen(p.Body)
+		}
+		return pageIn(a, "progetti/serra.md"), n
+	}
+	p, _ := ask()
+	if p == nil || p.Cut || !strings.Contains(p.Body, "Da maggio parte alle 9") {
+		t.Fatalf("alone, the page is not whole: %+v", p)
+	}
+	for i := range 3 {
+		write(t, s, fmt.Sprintf("note/pompa-%d.md", i), pageOf(fmt.Sprintf("Pompa %d", i), "La pompa della serra parte da sola. "+strings.Repeat("Altro sulla pompa. ", 22)))
+	}
+	p, all := ask()
+	if p == nil || all > DefaultRecallWeights.PageChars+DefaultRecallWeights.NearChars {
+		t.Errorf("with other pages on it the pack is %d characters: %+v", all, p)
+	}
+}
+
+func TestRecallTheRoomLeftKeepsTheSmallAnswerSmallAndSaysWhatIsMissing(t *testing.T) {
+	s, ix := recallStore(t)
+	write(t, s, "progetti/serra.md", pageOf("Serra", "La serra di Alice.\n\n- La pompa della serra parte alle 6.\n"+filler("lavori", 25)+
+		"\n## Storia\n\n"+filler("storia", 40)))
+	p := pageIn(recall(t, s, ix, "a che ora parte la pompa della serra", RecallOptions{}), "progetti/serra.md")
+	if p == nil || !p.Cut || strings.Contains(p.Body, "storia: riga") || sentLen(p.Body) <= pageChars {
+		t.Errorf("a page without its history is not said to go on: %+v", p)
+	}
+	p = pageIn(recall(t, s, ix, "a che ora parte la pompa della serra", RecallOptions{Budget: 700}), "progetti/serra.md")
+	if p == nil || sentLen(p.Body) > pageChars {
+		t.Errorf("a small budget got a long page: %+v", p)
 	}
 }

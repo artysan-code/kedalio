@@ -206,6 +206,13 @@ notes, asked with the queries a model wrote, 1.14.0 handed over the old fact alo
 of the question as any line shown now comes too, when what leaves the opening for it says nothing of the question: the new fact is
 there 3 times in 5, and no real question loses its answer (without that condition one did).
 
+That was too kind a test. On 40 cases written blind (24 where a later line replaces the first, 16 where the first still holds;
+two queries each, a page of 32 notes) 1.14.0 handed over the new fact 5 times in 48 and the later line only 9: who writes that a
+thing changed seldom says its words again. But those packs were 1,700 characters of 8,000, so the page that leads now takes the
+room the pages after it leave (`roomLeft`, never past `PageChars` + `NearChars`): 43 in 48, 41 with pages of 62 notes, and the facts
+that still hold 29 in 32 (26). On the working half of the real questions two answers more, none lost, for 293 characters more in
+the mean answer. With that room, a rule that knows the later line by the words of the old one added nothing, and was taken out.
+
 ## Another form of a word (2026-12-24)
 
 With words alone, «Marta è allergica alle noci» was not found by «allergie», «allergia» or «noce», nor «allergic» by
