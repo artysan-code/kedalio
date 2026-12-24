@@ -22,7 +22,7 @@ type folded struct {
 }
 
 func fold(s string) folded {
-	return folded{lower: strings.ToLower(s), all: strings.ContainsAny(s, "\u017f\u212a")}
+	return folded{lower: strings.ToLower(s), all: strings.Contains(s, "\u017f") || strings.Contains(s, "\u212a")}
 }
 
 // may reports whether p can match the folded text.

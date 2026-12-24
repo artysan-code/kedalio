@@ -21,6 +21,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
+- Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
 
 ## 1.14.0 (2026-12-22)
 

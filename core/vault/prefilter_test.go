@@ -28,7 +28,7 @@ func BenchmarkScanOrdinaryProse(b *testing.B) {
 
 // allPatterns is every pattern that is skipped on a text without its words.
 func allPatterns() []pattern {
-	return slices.Concat([]pattern{secretValue, credentialsInURL}, shapeRes, kvShapes)
+	return slices.Concat([]pattern{secretValue, credentialsInURL, slashPassword, tokenUser, queryKey}, shapeRes, pairShapes)
 }
 
 // plain is the reference: a regexp that matches a text the words would have skipped changes what is found.
@@ -49,9 +49,25 @@ func plain(t *testing.T, s string) {
 	if got := MaskValues(s); got != want {
 		t.Fatalf("MaskValues(%q) = %q, plain %q", s, got, want)
 	}
-	want = credentialsInURL.ReplaceAllLiteralString(s, urlCredentialsHidden)
-	if got := hideCredentials(s); got != want {
-		t.Fatalf("hideCredentials(%q) = %q, plain %q", s, got, want)
+	for _, rule := range addressRules {
+		want = rule.ReplaceAllStringFunc(s, func(m string) string {
+			if m == urlCredentialsHidden {
+				return m
+			}
+			return rule.hide(m)
+		})
+		got := s
+		if f.may(rule.pattern) {
+			got = rule.ReplaceAllStringFunc(s, func(m string) string {
+				if m == urlCredentialsHidden {
+					return m
+				}
+				return rule.hide(m)
+			})
+		}
+		if got != want {
+			t.Fatalf("%s on %q = %q, plain %q", rule.kind, s, got, want)
+		}
 	}
 }
 

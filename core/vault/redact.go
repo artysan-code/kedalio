@@ -14,7 +14,7 @@ func Redact(s string) (string, int) {
 		secret[p.value] = true
 	}
 	if len(secret) > 0 {
-		for _, re := range kvShapes {
+		for _, re := range pairShapes {
 			if !fold(s).may(re) {
 				continue
 			}
@@ -46,15 +46,6 @@ func Redact(s string) (string, int) {
 			return Hidden + m[len(rest):]
 		})
 	}
-	if !strings.Contains(s, "@") || !fold(s).may(credentialsInURL) {
-		return s, n
-	}
-	s = credentialsInURL.ReplaceAllStringFunc(s, func(m string) string {
-		if m == urlCredentialsHidden {
-			return m
-		}
-		n++
-		return urlCredentialsHidden
-	})
-	return s, n
+	s, inAddresses, _ := hideAddresses(s)
+	return s, n + inAddresses
 }
