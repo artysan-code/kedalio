@@ -12,5 +12,5 @@ if [ -n "$core" ] && line=$("$core" hook ${data:+-data "$data"} 2>/dev/null) && 
   exit 0
 fi
 cat <<'EOF'
-{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Kedalio: at your first reply in a working folder, follow the session-start skill (call the Kedalio session_start tool with the folder's path and git remote) before other work; skip it for a quick question unrelated to a folder, or if you already did it in this conversation. In every reply, look in Kedalio before you answer and save there what they tell you, as its instructions say, also when it comes in passing."}}
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Kedalio: at your first reply in a working folder, follow the session-start skill (call the Kedalio session_start tool with the folder's path and git remote) before other work; skip it for a quick question unrelated to a folder, unless Kedalio's instructions say that people is on, or if you already did it in this conversation. In every reply, look in Kedalio before you answer and save there what they tell you, as its instructions say, also when it comes in passing."}}
 EOF
