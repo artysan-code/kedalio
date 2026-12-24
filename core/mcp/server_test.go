@@ -209,7 +209,7 @@ func TestMemoryWriteThenReadAndRecall(t *testing.T) {
 		!strings.Contains(out["errors"].([]any)[0].(map[string]any)["problem"].(string), "changed meanwhile") {
 		t.Errorf("stale write = %v, %v", out, failed)
 	}
-	ref := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/bad.md", "body": "no title here"})
+	ref := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "notes/bad.md", "body": "- a list, no sentence"})
 	if ref["refused"] != true || len(ref["errors"].([]any)) == 0 {
 		t.Errorf("rules = %v", ref)
 	}
@@ -285,10 +285,7 @@ func TestMemoryAppendRememberMoveAndCard(t *testing.T) {
 		t.Errorf("link not followed: %v", r["body"])
 	}
 
-	// a project's card: created with base_rev 0, replaced with the rev read
-	if out, failed := call(t, s, "memory_write", map[string]any{"op": "write", "card": "work/site", "body": "# Site\n\nCard.\n"}); !failed {
-		t.Errorf("a card without base_rev = %v", out)
-	}
+	// a project's card: created with base_rev 0 (or none, TestACardNeedsItsRevOnlyWhenItIsReplaced), replaced with the rev read
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "card": "work/site", "body": "# Site\n\nWhere we were.\n", "base_rev": 0})
 	if c := mustCall(t, s, "memory_read", map[string]any{"card": "work/site"}); c["path"] != "projects/work/site/card.md" ||
 		!strings.Contains(c["body"].(string), "is: card") {

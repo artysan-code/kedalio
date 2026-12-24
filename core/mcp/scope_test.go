@@ -284,7 +284,7 @@ func newScopeRig(t *testing.T) *scopeRig {
 			t.Fatal(err)
 		}
 		c.Ops = &Ops{Projects: projects.New(d)}
-		c.Upkeep = &Upkeep{DB: d}
+		c.Upkeep, c.UpkeepToken = &Upkeep{DB: d}, strings.Repeat("u", minUpkeepToken)
 		c.Verify = func(_ context.Context, token string) bool { return strings.HasPrefix(token, "tok-") }
 		c.Client = func(_ context.Context, token string) (string, bool) { return sr.clients(token) }
 		c.Scope = func(_ context.Context, token string) (string, error) { return sr.scopeOf(token) }

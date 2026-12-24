@@ -7,9 +7,23 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
+- `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+
 ### Improved
 
+- Saving a fact shows what the page already said about it, so the line that no longer holds can be taken out.
+- A page, a card or a task call that is nearly right is taken: a tenth over the limit, a missing title, `status: open`.
+- What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.
+- `memory_upkeep` is listed only on a server that has the nightly upkeep.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
+
+### Fixed
+
+- Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
+- The help for a task that is not there named a call that cannot be made.
 
 ## 1.14.0 (2026-12-22)
 

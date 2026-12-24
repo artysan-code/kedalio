@@ -111,7 +111,13 @@ func (s schema) MarshalJSON() ([]byte, error) {
 			b.WriteByte(',')
 		}
 		k, _ := json.Marshal(p.name)
-		v, err := json.Marshal(p.def)
+		def := p.def
+		if t, nullable := typeName(def); nullable {
+			// null is taken and an empty value does the same: a list of types is weight, and some clients refuse it
+			def = maps.Clone(def)
+			def["type"] = t
+		}
+		v, err := json.Marshal(def)
 		if err != nil {
 			return nil, err
 		}
@@ -193,6 +199,40 @@ func (s schema) validate(args map[string]any) []issue {
 	return out
 }
 
+// addedByClients are arguments a client puts on every tool of every server (Gemini CLI, to order parallel calls): they
+// are not the caller's words.
+var addedByClients = []string{"wait_for_previous"}
+
+// unknown is the arguments the tool does not have, each with the ones it has: what they carry is not used, and a caller
+// that is not told believes it was. The call goes on (what is right in it is right), the answer says what was left out.
+func (t *tool) unknown(args map[string]any) []issue {
+	var names []string
+	for _, p := range t.schema.props {
+		names = append(names, p.name)
+	}
+	var out []issue
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		if !slices.Contains(names, name) && !slices.Contains(addedByClients, name) {
+			out = append(out, issue{name, "not an argument of " + t.name + ": it was not used",
+				"put it in one of: " + strings.Join(names, ", ")})
+		}
+	}
+	return out
+}
+
+// withIgnored is an answer, a JSON object, that begins with what the call carried and the tool did not use.
+func withIgnored(body string, ignored []issue) string {
+	rest, ok := strings.CutPrefix(body, "{")
+	if len(ignored) == 0 || !ok {
+		return body
+	}
+	b, _ := json.Marshal(ignored)
+	if strings.TrimSpace(rest) != "}" {
+		rest = "," + rest
+	}
+	return `{"ignored":` + string(b) + rest
+}
+
 func (s schema) typeOf(name string) string {
 	for _, p := range s.props {
 		if p.name == name {
@@ -208,7 +248,8 @@ func typeName(def map[string]any) (string, bool) {
 	if ts, ok := def["type"].([]string); ok {
 		return ts[0], true
 	}
-	return def["type"].(string), false
+	t, _ := def["type"].(string)
+	return t, false
 }
 
 func check(name string, def map[string]any, v any) []issue {
@@ -293,15 +334,17 @@ func failure(issues []issue) *sdk.CallToolResult {
 }
 
 // refused is a failure whose words are masked: a refusal quotes what the caller gave, and a secret must not come back in it.
-func (s *Server) refused(issues []issue) *sdk.CallToolResult {
-	if s.cfg.Mask != nil {
-		masked := make([]issue, len(issues))
-		for i, x := range issues {
-			masked[i] = issue{s.cfg.Mask(x.Field), s.cfg.Mask(x.Problem), s.cfg.Mask(x.Fix)}
-		}
-		issues = masked
+func (s *Server) refused(issues []issue) *sdk.CallToolResult { return failure(s.masked(issues)) }
+
+func (s *Server) masked(issues []issue) []issue {
+	if s.cfg.Mask == nil {
+		return issues
 	}
-	return failure(issues)
+	out := make([]issue, len(issues))
+	for i, x := range issues {
+		out[i] = issue{s.cfg.Mask(x.Field), s.cfg.Mask(x.Problem), s.cfg.Mask(x.Fix)}
+	}
+	return out
 }
 
 // handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text, the call
@@ -333,8 +376,9 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 				return s.refused(err.(*callError).issues), nil
 			}
 		}
+		ignored := t.unknown(args)
 		if issues := t.schema.validate(args); len(issues) > 0 {
-			return failure(issues), nil
+			return s.refused(append(issues, ignored...)), nil
 		}
 		// the operation is classified the way the executor decodes it, after the schema's checks
 		if p := s.policyOf(ctx); p != nil {
@@ -346,7 +390,7 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err != nil {
 			var ce *callError
 			if errors.As(err, &ce) {
-				return s.refused(ce.issues), nil
+				return s.refused(append(ce.issues, ignored...)), nil
 			}
 			var cl *clientError
 			var tr *tasks.RefusedError
@@ -354,8 +398,11 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 			if fix, known := knownFix(err); known || errors.As(err, &cl) || errors.As(err, &tr) || errors.As(err, &pr) || memory.IsRefusal(err) {
 				if !known {
 					fix = "read the problem, change the call and try again"
+					if strings.Contains(err.Error(), "YYYY-MM-DD") {
+						fix = s.countDays()
+					}
 				}
-				return s.refused([]issue{{"(call)", err.Error(), fix}}), nil
+				return s.refused(append([]issue{{"(call)", err.Error(), fix}}, ignored...)), nil
 			}
 			// anything else is the core's own failure (a database, a disk): its text can carry paths or values the
 			// client has no use for, so the owner reads it in the log (masked) and the client gets a plain refusal
@@ -378,8 +425,14 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err != nil {
 			return nil, err
 		}
-		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: body}}}, nil
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: withIgnored(body, s.masked(ignored))}}}, nil
 	}
+}
+
+// countDays is what to do about a day given in words («tomorrow»): many clients do not tell the model what day it is.
+func (s *Server) countDays() string {
+	c := s.cfg.Tasks.Clock()
+	return "today is " + c.Weekday + " " + c.Today + ": count from it and give the day as YYYY-MM-DD"
 }
 
 // clientError is a plain error whose text is written for the client (the page it asked for is not there): the handler
@@ -400,7 +453,7 @@ func knownFix(err error) (string, bool) {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "the call took too long: call it again", true
 	case strings.HasPrefix(msg, "no task"):
-		return "list the tasks (tasks_get with no id) and use an id or ref from the list", true
+		return "find it with tasks_list (text searches titles and notes, status all adds the closed ones) and use its id or ref", true
 	case strings.HasPrefix(msg, "no collection"):
 		return "list the collections (memory_list what collections) and use an id from the list", true
 	case strings.HasPrefix(msg, "no document"):

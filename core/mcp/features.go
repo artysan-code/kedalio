@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"kedalio/core/features"
+	"kedalio/protocol"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -55,7 +56,7 @@ func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
 	}
 	impl := &sdk.Implementation{Name: "kedalio-core", Title: s.identity(), Version: s.cfg.Version}
 	srv := sdk.NewServer(impl, &sdk.ServerOptions{Instructions: s.instructionsWith(told, set)})
-	srv.AddReceivingMiddleware(retired)
+	srv.AddReceivingMiddleware(retired, s.unlisted)
 	for _, t := range s.order {
 		if p != nil && !p.may[t.name] || t.feature != "" && !set.Has(t.feature) {
 			continue
@@ -64,6 +65,18 @@ func (s *Server) serverFor(p *policy, set features.Set) *sdk.Server {
 	}
 	v, _ := s.built.LoadOrStore(k, srv)
 	return v.(*sdk.Server)
+}
+
+// unlisted leaves memory_upkeep out of the tools list of a core that was given no upkeep token: no upkeep agent can run
+// there, and the tool's text would weigh on every conversation of a client that loads them all. A call to it still works.
+func (s *Server) unlisted(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		res, err := next(ctx, method, req)
+		if l, ok := res.(*sdk.ListToolsResult); ok && err == nil && s.cfg.Upkeep != nil && s.cfg.UpkeepToken == "" {
+			l.Tools = slices.DeleteFunc(slices.Clone(l.Tools), func(t *sdk.Tool) bool { return t.Name == protocol.ToolMemoryUpkeep })
+		}
+		return res, err
+	}
 }
 
 // instructionsWith is instructionsFor and the sentence of each feature that is on; only the owner's own client is told

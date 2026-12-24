@@ -150,7 +150,7 @@ func (s *Server) listActivity(ctx context.Context, a protocol.MemoryList) (any, 
 	if a.Day != "" {
 		day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(a.Day), s.zone)
 		if err != nil {
-			return nil, refusal("day", "not a day", "give it as YYYY-MM-DD")
+			return nil, refusal("day", "not a day", s.countDays())
 		}
 		f.From, f.To = day, day.AddDate(0, 0, 1)
 	}
