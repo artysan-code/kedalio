@@ -30,6 +30,26 @@ var uriPath = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23")
 // uriParam escapes a path given as the value of a URI parameter, where «&» would also end it.
 var uriParam = strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23", "&", "%26")
 
+// ErrCopying: another process is writing a copy in the folder right now. Two clients opened together are two processes
+// that find the same copy due; the one that comes second has nothing to do.
+var ErrCopying = errors.New("another copy is being written")
+
+// partialPrefix names a copy that is not whole yet; one not written to for partialAge was left by a crash.
+const (
+	partialPrefix = ".partial-"
+	partialAge    = 30 * time.Second
+)
+
+func inProgress(dir string) bool {
+	partials, _ := filepath.Glob(filepath.Join(dir, partialPrefix+"*"))
+	return slices.ContainsFunc(partials, beingWritten)
+}
+
+func beingWritten(partial string) bool {
+	i, err := os.Stat(partial)
+	return err == nil && time.Since(i.ModTime()).Abs() < partialAge
+}
+
 // Backup writes a consistent copy of d to dir as core-<UTC time>.db and gives its path. It is SQLite's own VACUUM INTO, so
 // it reads one snapshot while the core keeps writing, and the copy is as encrypted as the database (key: the same as
 // OpenEncrypted's, or nil for a plain one). The copy is checked before it takes its name: a copy that does not open is
@@ -41,12 +61,24 @@ func Backup(ctx context.Context, d *sql.DB, dir string, key []byte, now time.Tim
 	}
 	stamp := now.UTC().Format(stampLayout)
 	final := filepath.Join(dir, backupPrefix+stamp+backupSuffix)
-	if _, err := os.Stat(final); err == nil {
-		return "", fmt.Errorf("%s exists already", final)
-	}
 	// a name a rotation does not count, so a crash leaves nothing that looks like a copy
-	partial := filepath.Join(dir, ".partial-"+stamp)
-	os.Remove(partial)
+	partial := filepath.Join(dir, partialPrefix+stamp)
+	if inProgress(dir) {
+		return "", ErrCopying
+	}
+	// whoever makes the file makes the copy: SQLite writes into an empty one
+	if f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); errors.Is(err, os.ErrExist) {
+		return "", ErrCopying
+	} else if err != nil {
+		return "", err
+	} else if err := f.Close(); err != nil {
+		return "", err
+	}
+	// looked for once the place is taken: another may have ended its copy in this same second just before
+	if _, err := os.Stat(final); err == nil {
+		os.Remove(partial)
+		return "", ErrCopying
+	}
 	target := "file:" + uriPath.Replace(partial)
 	if key != nil {
 		target += "?vfs=adiantum&hexkey=" + hex.EncodeToString(key)
@@ -124,10 +156,23 @@ func CopyTime(name string) (time.Time, bool) {
 	return t, err == nil
 }
 
+// LastCopy is when the newest copy in dir was made, the zero time when there is none. A copy dated after now was made
+// while the clock was wrong: taken at its word it would stop the copies until that day comes.
+func LastCopy(dir string, now time.Time) (time.Time, error) {
+	copies, err := Copies(dir)
+	for _, c := range slices.Backward(copies) {
+		if t, ok := CopyTime(c); ok && !t.After(now) {
+			return t, err
+		}
+	}
+	return time.Time{}, err
+}
+
 // Rotate removes the oldest copies in dir beyond keep, and the leftovers of a backup that was interrupted. Only files that
 // are named like copies are touched: whatever else the owner keeps in the folder stays. It is called after a good backup,
-// so a failing one never eats the copies that are left.
-func Rotate(dir string, keep int) error {
+// so a failing one never eats the copies that are left. A copy dated after now was made while the clock was wrong: it is
+// not counted, or it would stand for the newest one and each rotation would remove a good copy in its place.
+func Rotate(dir string, keep int, now time.Time) error {
 	if keep < 1 {
 		return errors.New("a backup folder keeps at least one copy")
 	}
@@ -135,6 +180,7 @@ func Rotate(dir string, keep int) error {
 	if err != nil {
 		return err
 	}
+	copies = slices.DeleteFunc(copies, func(c string) bool { t, _ := CopyTime(c); return t.After(now) })
 	for len(copies) > keep {
 		if err := os.Remove(copies[0]); err != nil {
 			return err
@@ -149,9 +195,11 @@ func Rotate(dir string, keep int) error {
 			os.Remove(t)
 		}
 	}
-	partials, _ := filepath.Glob(filepath.Join(dir, ".partial-*"))
+	partials, _ := filepath.Glob(filepath.Join(dir, partialPrefix+"*"))
 	for _, p := range partials {
-		os.Remove(p)
+		if !beingWritten(p) {
+			os.Remove(p)
+		}
 	}
 	return nil
 }

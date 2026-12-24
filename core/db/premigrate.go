@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -82,13 +83,22 @@ func beforeStep(ctx context.Context, d *sql.DB) error {
 		return nil
 	}
 	path, err := Backup(ctx, d, g.dir, g.key, time.Now())
+	for errors.Is(err, ErrCopying) {
+		// another process of the owner's is at the same upgrade: its copy is soon done, this one still needs its own
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		path, err = Backup(ctx, d, g.dir, g.key, time.Now())
+	}
 	if err != nil {
 		return fmt.Errorf("copy of the database before the migration, into %s: %w (nothing was migrated and an older Kedalio still opens the database; fix that folder, or unset the backup folder so the copy goes to %s/ in the data folder)", g.dir, err, FallbackCopyDirName)
 	}
 	g.done = true
 	guards.Delete(d)
 	if g.keep > 0 {
-		if err := Rotate(g.dir, g.keep); err != nil {
+		if err := Rotate(g.dir, g.keep, time.Now()); err != nil {
 			slog.Warn("rotating the copies made before migrations", "dir", g.dir, "err", err)
 		}
 	}

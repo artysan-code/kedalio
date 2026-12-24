@@ -7,6 +7,30 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- `kedalio-core forget` removes a text you choose for good, old versions included, after showing how often it is there.
+- Kedalio on your computer keeps five daily encrypted copies by itself, in `daily-backups` in its data folder; `-backup-dir none` turns them off.
+
+### Improved
+
+- Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
+- Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
+- The check for secrets in old versions (`memory_list` `health`) takes one second instead of ten.
+
+### Fixed
+
+- What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
+- Backups no longer stop without a word when the folder holds a copy dated in the future.
+- Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
+- A command run on a folder where Kedalio never started says so, instead of asking for a recovery code.
+- A wrong date in a task, like 30 February, is refused, and one already on a page no longer gets in the way of the day's brief.
+
+### Upgrading
+
+- `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
+- `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.

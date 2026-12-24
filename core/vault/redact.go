@@ -9,12 +9,20 @@ import "strings"
 // leniently than a log would be read: what the scan does not flag is not touched.
 func Redact(s string) (string, int) {
 	n := 0
+	// a private key first: of KEY=-----BEGIN… the pairs would take the first word alone, and what is left of the key would
+	// look like nothing to the next scan
+	if fold(s).may(keyBlock) {
+		s = keyBlock.ReplaceAllStringFunc(s, func(string) string { n++; return Hidden })
+	}
 	secret := map[string]bool{}
 	for _, p := range SecretPairs(s) {
 		secret[p.value] = true
 	}
 	if len(secret) > 0 {
-		for _, re := range kvShapes {
+		for _, re := range pairShapes {
+			if !fold(s).may(re) {
+				continue
+			}
 			var b strings.Builder
 			last := 0
 			for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
@@ -32,21 +40,17 @@ func Redact(s string) (string, int) {
 			s = b.String()
 		}
 	}
-	s = secretValue.ReplaceAllStringFunc(s, func(m string) string {
-		if alreadyHidden(m) || proseBearer(m) {
-			return m
-		}
-		n++
-		// «Bearer \S+» runs to the next space: the quote or comma that closes it is not the token and stays
-		rest := strings.TrimRight(m, "\"'`,.;)")
-		return Hidden + m[len(rest):]
-	})
-	s = credentialsInURL.ReplaceAllStringFunc(s, func(m string) string {
-		if m == urlCredentialsHidden {
-			return m
-		}
-		n++
-		return urlCredentialsHidden
-	})
-	return s, n
+	if fold(s).may(secretValue) {
+		s = secretValue.ReplaceAllStringFunc(s, func(m string) string {
+			if alreadyHidden(m) || proseBearer(m) {
+				return m
+			}
+			n++
+			// «Bearer \S+» runs to the next space: the quote or comma that closes it is not the token and stays
+			rest := strings.TrimRight(m, "\"'`,.;)")
+			return Hidden + m[len(rest):]
+		})
+	}
+	s, inAddresses, _ := hideAddresses(s)
+	return s, n + inAddresses
 }

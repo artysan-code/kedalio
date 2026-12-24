@@ -123,11 +123,23 @@ func TestRotateRemovesTheTagsOfTheCopiesItRemoves(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Rotate(dir, 2); err != nil {
+	if err := Rotate(dir, 2, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tags, _ := filepath.Glob(filepath.Join(dir, "*.tag"))
 	if len(tags) != 2 {
 		t.Fatalf("tags after a rotation: %v", tags)
 	}
+}
+
+// ReadTag is the sidecar of the copy at path; nil, nil when there is none.
+func ReadTag(path string) (*Tag, error) {
+	b, err := os.ReadFile(TagPath(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	t, err := ParseTag(b)
+	return &t, err
 }

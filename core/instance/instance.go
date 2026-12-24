@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +64,8 @@ type Options struct {
 	// EmbedAPIKey is the embeddings server's key, from the environment only; memory refuses to keep it.
 	EmbedAPIKey string
 	BackupDir   string
+	// OwnBackups: BackupDir is the folder Kedalio chose for a local install, not one the owner named.
+	OwnBackups  bool
 	BackupEvery time.Duration
 	BackupKeep  int
 	// Stdio: the core is served over stdin and stdout to the one client that started it (see Instance.Serve), as the
@@ -96,6 +99,21 @@ type Instance struct {
 // Serve answers the MCP client on t (Options.Stdio) until it hangs up (stdin EOF) or ctx ends.
 func (i *Instance) Serve(ctx context.Context, t sdk.Transport) error {
 	return i.srv.Run(ctx, t)
+}
+
+// background runs work beside the calls until it ends. A panic in it ends that work alone, told in the log: what it goes
+// over is stored, so without this one text it cannot take would stop the core again at every start.
+func (i *Instance) background(name string, work func()) {
+	i.wg.Add(1)
+	go func() {
+		defer i.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("background work stopped until the next start", "work", name, "stack", string(debug.Stack()))
+			}
+		}()
+		work()
+	}()
 }
 
 // Close waits for the background work (it ends with the context) and closes the database.
@@ -168,8 +186,12 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 	}()
 
+	before := o.BackupDir
+	if o.OwnBackups {
+		before = "" // before-migration/ keeps its three upgrades, and a folder that cannot be written does not stop the start
+	}
 	// Before any package migrates: an existing database is copied once, if any step is pending (db.ArmCopyBeforeMigrating)
-	if err := db.ArmCopyBeforeMigrating(ctx, sqldb, o.Data, o.BackupDir, dbKey, func(file string) {
+	if err := db.ArmCopyBeforeMigrating(ctx, sqldb, o.Data, before, dbKey, func(file string) {
 		slog.Info("backup before migration", "file", file)
 	}); err != nil {
 		return nil, err
@@ -288,11 +310,11 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	}
 	// background work starts only once nothing below can fail: a failed start closes the database, and a loop already
 	// running would go on against it until the context ends
-	var later []func()
+	later := map[string]func(){}
 	if o.EmbedURL != "" && o.EmbedModel != "" {
 		query, background := search.Lanes(search.NewOpenAIEmbedder(search.EmbedConfig{URL: o.EmbedURL, Model: o.EmbedModel, APIKey: o.EmbedAPIKey}))
 		cfg.Embedder = query
-		later = append(later, func() { EmbedInBackground(ctx, index, store, background) })
+		later["embeddings"] = func() { EmbedInBackground(ctx, index, store, background) }
 	}
 	if !o.Stdio {
 		// named tokens need only their table, not the public URL the rest of the identity is built on
@@ -311,7 +333,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		cfg.Client = idn.Client
 		cfg.Scope = idn.ClientScope
 		cfg.ResourceMetadata = idn.ResourceMetadataURL()
-		later = append(later, func() { idn.PurgeEvery(ctx, time.Hour) })
+		later["old sign-ins"] = func() { idn.PurgeEvery(ctx, time.Hour) }
 	}
 	srv, err := mcp.New(cfg)
 	if err != nil {
@@ -334,24 +356,16 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	if o.BackupDir != "" {
 		if o.Offsite.Endpoint != "" {
 			off = o.newUploader()
-		} else {
+		} else if !o.Stdio { // a client's own process has no offsite flags to set
 			slog.Warn("no -backup-s3-endpoint: the copies stay on this server's disk, which a lost disk takes with them")
 		}
-		inst.wg.Add(1)
-		go func() {
-			defer inst.wg.Done()
-			backUpEvery(ctx, sqldb, dbKey, o.BackupDir, o.BackupEvery, o.BackupKeep, off)
-		}()
+		inst.background("backups", func() { backUpEvery(ctx, sqldb, dbKey, o.BackupDir, o.BackupEvery, o.BackupKeep, off) })
 	} else {
 		slog.Warn("no -backup-dir: nothing copies the database off this disk")
 	}
 	inst.Handler = withOwnerHealth(inst.Handler, off, o.BackupEvery, o.Token, o.Version)
-	for _, f := range later {
-		inst.wg.Add(1)
-		go func() {
-			defer inst.wg.Done()
-			f()
-		}()
+	for name, f := range later {
+		inst.background(name, f)
 	}
 	return inst, nil
 }
@@ -424,17 +438,17 @@ var retryAfter = 15 * time.Minute
 func backUpEvery(ctx context.Context, d *sql.DB, key []byte, dir string, every time.Duration, keep int, off *offsite.Uploader) {
 	for {
 		var wait time.Duration
-		if copies, err := db.Copies(dir); err == nil && len(copies) > 0 {
-			if t, ok := db.CopyTime(copies[len(copies)-1]); ok {
-				wait = max(0, every-time.Since(t))
-			}
+		if last, err := db.LastCopy(dir, time.Now()); err == nil && !last.IsZero() {
+			wait = max(0, every-time.Since(last))
 		}
 		if wait == 0 {
 			path, err := db.Backup(ctx, d, dir, key, time.Now())
 			if err == nil {
-				err = db.Rotate(dir, keep)
+				err = db.Rotate(dir, keep, time.Now())
 			}
-			if err != nil {
+			if errors.Is(err, db.ErrCopying) {
+				wait = min(time.Minute, every) // then the other's copy is there, or its process is gone
+			} else if err != nil {
 				if ctx.Err() != nil {
 					return
 				}

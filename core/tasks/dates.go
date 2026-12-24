@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"fmt"
 	"regexp"
 	"time"
 	// The zone database travels with the binary: a host without one still gives the owner's days.
@@ -25,11 +24,11 @@ func DayOf(t time.Time, loc *time.Location) string { return t.In(loc).Format("20
 // HHMM is the hour and minute of an instant in the zone.
 func HHMM(t time.Time, loc *time.Location) string { return t.In(loc).Format("15:04") }
 
+// parseDay is a day at UTC, the zero time for what is no day of the calendar. It never stops the program: a page may hold
+// one (30 February, given by a client before it was refused, or by a hand in another editor), and whoever counts days
+// from what a page says asks ValidDay first.
 func parseDay(day string) time.Time {
-	t, err := time.Parse("2006-01-02", day)
-	if err != nil {
-		panic(fmt.Sprintf("not a day: %s", day))
-	}
+	t, _ := time.Parse("2006-01-02", day)
 	return t
 }
 

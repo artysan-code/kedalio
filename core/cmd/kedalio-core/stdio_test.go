@@ -25,3 +25,11 @@ func TestDefaultDataDirFollowsThePlatform(t *testing.T) {
 		}
 	}
 }
+
+func TestNoneIsNoFolder(t *testing.T) {
+	for given, want := range map[string]string{"": "", "none": "", "/mnt/disk": "/mnt/disk"} {
+		if got := backupDir(given); got != want {
+			t.Errorf("-backup-dir %q: %q, want %q", given, got, want)
+		}
+	}
+}

@@ -362,3 +362,45 @@ func TestListNarrowsByClientAndTime(t *testing.T) {
 		t.Errorf("limit 1: %v", ms)
 	}
 }
+
+// Every commit makes each other connection drop the pages it holds and tells the memory that something changed, so a
+// commit after each call made every reading start from nothing: the log waits, and is whole when it is read.
+func TestACallIsNotACommit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "core.db")
+	l, d := openAt(t, path, nil)
+	watch, err := d.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Close()
+	version := func() (n int) {
+		if err := watch.QueryRowContext(t.Context(), "pragma data_version").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := l.List(t.Context(), Filter{}); err != nil { // what the start itself writes is over
+		t.Fatal(err)
+	}
+	before := version()
+	for range 5 {
+		l.Record(Entry{By: "alice", Tool: "memory_read", Outcome: "ok"})
+		time.Sleep(20 * time.Millisecond)
+	}
+	if after := version(); after != before {
+		t.Errorf("five calls recorded and the database changed: data_version %d, then %d", before, after)
+	}
+	rows, err := l.List(t.Context(), Filter{})
+	if err != nil || len(rows) != 5 {
+		t.Errorf("the log read back: %d rows, %v", len(rows), err)
+	}
+	// a burst does not wait for the minute: half a batch is written at once
+	for range batchSize {
+		l.Record(Entry{By: "alice", Tool: "memory_read", Outcome: "ok"})
+	}
+	for end := time.Now().Add(5 * time.Second); count(t, d, "1") < 5+batchSize/2; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("a burst of %d calls left %d rows", batchSize, count(t, d, "1")-5)
+		}
+	}
+}

@@ -181,16 +181,6 @@ func folderHolding(ps []Place, dir string) (Place, bool) {
 	return best, found
 }
 
-// ClaimedBy is the project that has the folder as a place or holds it, "" when none does.
-func (s *Store) ClaimedBy(ctx context.Context, dir string) (string, error) {
-	ps, err := s.Places(ctx)
-	if err != nil {
-		return "", err
-	}
-	p, _ := folderHolding(ps, dir)
-	return p.Path, nil
-}
-
 // RepoHolder is the project that has this repository, "" when none does.
 func (s *Store) RepoHolder(ctx context.Context, remote string) (string, error) {
 	ps, err := s.Places(ctx)

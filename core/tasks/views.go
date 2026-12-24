@@ -48,6 +48,10 @@ type ViewError struct{ Msg string }
 
 func (e *ViewError) Error() string { return e.Msg }
 
+// Unwrap makes it a refusal: a view that is not there, or is written wrong, is told to the caller with the way out,
+// not as a failure of the core.
+func (e *ViewError) Unwrap() error { return &RefusedError{e.Msg} }
+
 func viewErr(format string, a ...any) error { return &ViewError{fmt.Sprintf(format, a...)} }
 
 // ViewFilter holds the filters a view takes, as written (days may be `today+N`).
@@ -388,7 +392,7 @@ func GroupKeys(t Task, by, me, today, own string) []string {
 		}
 		return a
 	case "due-week":
-		if t.Due == "" {
+		if !ValidDay(t.Due) {
 			return []string{""}
 		}
 		return []string{WeekOf(t.Due)}

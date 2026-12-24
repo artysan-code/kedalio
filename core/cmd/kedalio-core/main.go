@@ -16,13 +16,14 @@
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.
 //
+// `kedalio-core forget [-data dir] [-any-case] [-yes]` removes for good a text read from standard input (never an
+// argument) from the pages, all their old versions and the other places that keep text, after telling how often it is
+// there; then it rewrites the database file. It may run while the core does. The copies made before are not touched.
+//
 // `kedalio-core stats [-data dir] [-json]` prints the memory in numbers (pages per area and kind, size, longest pages,
 // weekly growth) and `kedalio-core audit [-data dir] [-cap n] [-json]` the deterministic audits with their paths; both
 // write nothing of the memory (they open the database and migrate it like the core, so a first run after an upgrade may
 // migrate) and print no page text.
-//
-// `kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` browses the memory in a terminal (search, open a page,
-// follow its links and backlinks, stats, audits); it reads only, and also runs inside the container (docs/browse.md).
 //
 // `kedalio-core export [-data dir] -out <folder>` writes every page as a Markdown file with projects.json and a manifest
 // (sha256 per file) into a new or empty folder; it may run while the core does.
@@ -69,6 +70,15 @@ func env(name, def string) string {
 		return v
 	}
 	return def
+}
+
+// backupDir is the folder a flag or KEDALIO_CORE_BACKUP_DIR names, "" for none: the word that turns the copies off where
+// a folder is chosen when nothing is said (stdio), and must not become the name of one elsewhere.
+func backupDir(given string) string {
+	if given == "none" {
+		return ""
+	}
+	return given
 }
 
 // envDuration and envInt read the environment twin of a numeric flag. A value that does not parse is not replaced by the
@@ -156,6 +166,14 @@ func main() {
 		}
 		return
 	}
+	// `kedalio-core forget` removes a text given on standard input, old versions included, and does not start the core
+	if len(os.Args) > 1 && os.Args[1] == "forget" {
+		if err := runForget(context.Background(), os.Args[2:], os.Stdin, os.Stdout, isTerminal(os.Stdin)); err != nil {
+			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	// `kedalio-core stats` and `kedalio-core audit` read the memory and print numbers and paths; they do not start the core
 	if len(os.Args) > 1 && (os.Args[1] == "stats" || os.Args[1] == "audit") {
 		run := runStats
@@ -168,7 +186,6 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core browse` reads the memory in a terminal and writes nothing; it does not start the core
 	// a command that existed in a release and was taken out says so, instead of falling through to the core's start
 	if len(os.Args) > 1 {
 		if msg, ok := removedCommand(os.Args[1]); ok {
@@ -176,24 +193,9 @@ func main() {
 			os.Exit(2)
 		}
 	}
-	if len(os.Args) > 1 && os.Args[1] == "browse" {
-		if err := runBrowse(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
-	}
 	// `kedalio-core export -out <folder>` writes every page as a Markdown file and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "export" {
 		if err := runExport(context.Background(), os.Args[2:], os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	// `kedalio-core skills export` writes the skills area as Agent Skill folders and does not start the core
-	if len(os.Args) > 1 && os.Args[1] == "skills" {
-		if err := runSkills(context.Background(), os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
@@ -339,6 +341,7 @@ func run() error {
 		return badEnv
 	}
 
+	o.BackupDir = backupDir(o.BackupDir)
 	o.Offsite.AccessKey, o.Offsite.SecretKey = os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")
 	o.Token = os.Getenv("KEDALIO_CORE_TOKEN")
 	o.UpkeepToken = os.Getenv("KEDALIO_UPKEEP_TOKEN")

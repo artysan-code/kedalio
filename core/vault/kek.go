@@ -96,16 +96,6 @@ func (v *Vault) Locked() bool {
 	return v.kek == nil
 }
 
-// KeyID is the id of the instance key, empty while the vault is locked.
-func (v *Vault) KeyID() string {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.kek == nil {
-		return ""
-	}
-	return v.kek.id
-}
-
 // Unlock opens a locked vault with the recovery code. False when the code is not this instance's key. On a host-key
 // instance the key file is put back.
 func (v *Vault) Unlock(ctx context.Context, code string) (bool, error) {
@@ -157,22 +147,4 @@ func (v *Vault) PeekRecoveryCode(ctx context.Context) (string, error) {
 func (v *Vault) RecoveryShown(ctx context.Context) error {
 	_, err := v.db.ExecContext(ctx, "update vault_settings set v = '1' where k = 'kek_recovery_shown' and v = '0'")
 	return err
-}
-
-// TakeRecoveryCode is the recovery code, the one time it is shown; empty when it was shown already.
-func (v *Vault) TakeRecoveryCode(ctx context.Context) (string, error) {
-	v.mu.Lock()
-	k := v.kek
-	v.mu.Unlock()
-	if k == nil {
-		return "", ErrLocked
-	}
-	r, err := v.db.ExecContext(ctx, "update vault_settings set v = '1' where k = 'kek_recovery_shown' and v = '0'")
-	if err != nil {
-		return "", err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return "", nil
-	}
-	return RecoveryCode(k.raw), nil
 }

@@ -64,7 +64,9 @@ func open(path string, key []byte) (*sql.DB, error) {
 		dsn += "&vfs=adiantum&hexkey=" + hex.EncodeToString(key) + "&_pragma=temp_store(memory)"
 	}
 	if path != ":memory:" {
-		dsn += "&_pragma=journal_mode(wal)&_pragma=synchronous(normal)"
+		// full, not normal: with normal a commit returns before the disk has it, and a power cut takes away the last writes
+		// the owner was told were saved. It costs one sync of the WAL a commit.
+		dsn += "&_pragma=journal_mode(wal)&_pragma=synchronous(full)"
 		// The driver creates files with the umask's mode, usually 0644: the database is created first at 0600 and
 		// modeof gives the WAL the same mode. The shm file keeps the umask's; it holds only the WAL's page index.
 		if err := createPrivate(path); err != nil {

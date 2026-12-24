@@ -2,6 +2,7 @@ package vault
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,26 +21,32 @@ var secretName = regexp.MustCompile(`(?i)(^|[_-])(pass|passwd|pwd|pin|otp|totp|s
 // OpenAI/Anthropic, Slack, AWS access key, GitLab), a Bearer credential. There is deliberately no rule for «a long hex
 // string»: git SHAs and UUIDs would all be covered. Slack's d cookie comes first, to win over the general rule at the
 // same position; it is URL-encoded or plain base64, so it runs past \w and -.
-var secretValue = regexp.MustCompile(`(?i)` + strings.Join(valueShapes, "|"))
+var secretValue = pattern{regexp.MustCompile(`(?i)` + strings.Join(valueShapes, "|")), slices.Concat(shapeWords...)}
 
-// valueShapes are secretValue's rules one by one, in its order, and shapeKinds their names as ShapeKinds tells them.
-var (
-	valueShapes = []string{
-		`\bxoxd-[\w%+/=.-]{10,}`,
-		`\beyJ[\w-]+\.[\w-]+\.[\w-]+`,
-		`\b(?:gh[pousr]_|github_pat_|sk-ant-|sk-|xox[a-z]-|AKIA|glpat-|kdl_)[\w-]{10,}`,
-		`\bBearer\s+\S+`,
+// valueShapes are secretValue's rules one by one, in its order (moreShapes last), shapeKinds their names as ShapeKinds
+// tells them, and shapeWords what each cannot match without.
+// (no word may follow «Bearer» with a space in a kind: the answer's mask would hide the kind itself)
+var valueShapes, shapeKinds, shapeWords = func() (exprs, kinds []string, words [][]string) {
+	all := append([]shape{
+		{`\bxoxd-[\w%+/=.-]{10,}`, "slack cookie", []string{"xoxd-"}},
+		{`\beyJ[\w-]+\.[\w-]+\.[\w-]+`, "jwt", []string{"eyj"}},
+		{`\b(?:gh[pousr]_|github_pat_|sk-ant-|sk-|xox[a-z]-|AKIA|glpat-|kdl_)[\w-]{10,}`, kindPrefix,
+			[]string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "sk-", "xox", "akia", "glpat-", "kdl_"}},
+		{`\bBearer\s+\S+`, "Bearer-header credential", []string{"bearer"}},
+	}, moreShapes...)
+	for _, v := range all {
+		exprs, kinds, words = append(exprs, v.expr), append(kinds, v.kind), append(words, v.words)
 	}
-	shapeKinds = []string{"slack cookie", "jwt", "token of a known prefix", "Bearer-header credential"}
-	// (no word may follow «Bearer» with a space in a kind: the answer's mask would hide the kind itself)
-	shapeRes = func() []*regexp.Regexp {
-		out := make([]*regexp.Regexp, len(valueShapes))
-		for i, v := range valueShapes {
-			out[i] = regexp.MustCompile(`(?i)` + v)
-		}
-		return out
-	}()
-)
+	return exprs, kinds, words
+}()
+
+var shapeRes = func() []pattern {
+	out := make([]pattern, len(valueShapes))
+	for i, v := range valueShapes {
+		out[i] = pattern{regexp.MustCompile(`(?i)` + v), shapeWords[i]}
+	}
+	return out
+}()
 
 // alreadyHidden is a match that holds no value: the placeholder itself («Bearer ‹hidden…›» was masked once), or a
 // Bearer that names where the token is (Bearer $TOKEN, Bearer ${N8N_API_KEY}, Bearer <token>, Bearer YOUR_TOKEN).
@@ -54,14 +61,12 @@ func alreadyHidden(m string) bool {
 	return false
 }
 
-// credentialsInURL matches an address carrying credentials: postgres://user:password@host/db.
-var credentialsInURL = regexp.MustCompile(`://[^/@\s]+:[^/@\s]+@`)
-
-const urlCredentialsHidden = "://‹user›:‹password›@"
-
 // MaskValues is a text with every secret-looking value replaced.
 // A match that is already the placeholder is left as it is: masking it again changed a text that holds no secret.
 func MaskValues(s string) string {
+	if !fold(s).may(secretValue) {
+		return s
+	}
 	return secretValue.ReplaceAllStringFunc(s, func(m string) string {
 		if alreadyHidden(m) || bearerWord(m) {
 			return m
@@ -96,18 +101,22 @@ func proseBearer(m string) bool {
 // telling the owner why a page looks secret.
 func ShapeKinds(s string) []string {
 	var out []string
+	f := fold(s)
 	for i, re := range shapeRes {
+		if !f.may(re) {
+			continue
+		}
 		for _, m := range re.FindAllString(s, -1) {
 			if !alreadyHidden(m) && !proseBearer(m) {
-				out = append(out, shapeKinds[i])
+				if !slices.Contains(out, shapeKinds[i]) {
+					out = append(out, shapeKinds[i])
+				}
 				break
 			}
 		}
 	}
-	if credentialsInURL.ReplaceAllLiteralString(s, urlCredentialsHidden) != s {
-		out = append(out, "credentials in an address")
-	}
-	return out
+	_, _, inAddresses := hideAddresses(s)
+	return append(out, inAddresses...)
 }
 
 // MaskField is one value, given the name it is stored under. The name alone is not enough either way: DATABASE_URL
@@ -120,18 +129,22 @@ func MaskField(name, value string) string {
 	if secretName.MatchString(name) {
 		return Hidden
 	}
-	return MaskValues(credentialsInURL.ReplaceAllLiteralString(value, urlCredentialsHidden))
+	value, _, _ = hideAddresses(value)
+	return MaskValues(value)
 }
 
-// The three name = value shapes Redact and SecretPairs cover, by the name's kind: group 1 is the name and its separator, group 2 the
+// The three name = value shapes of a note (pairShapes adds the strict ones) that Redact and SecretPairs cover, by the name's kind: group 1 is the name and its separator, group 2 the
 // value. A value already hidden, or a reference to the vault (vault:<name>), is not a secret any more.
 const kvValue = `("[^"\n]*"|'[^'\n]*'|[^\s,;}]+)`
 
-var kvShapes = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|passphrase|secret|token|apikey|api_key|private_key|credential|totp|_pin)[\w.-]*["']?\s*[=:]\s*)` + kvValue),
+var kvShapes = []pattern{
+	{regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|passphrase|secret|token|apikey|api_key|private_key|credential|totp|_pin)[\w.-]*["']?\s*[=:]\s*)` + kvValue),
+		[]string{"password", "passwd", "passphrase", "secret", "token", "apikey", "api_key", "private_key", "credential", "totp", "_pin"}},
 	// names that are secret as a whole word, not as a part of one (author: Ada stays)
-	regexp.MustCompile(`(?i)(\b(?:[\w.-]*[_-])?(?:dsn|auth|bearer|jwt)(?:[_-][\w.-]*)?["']?\s*[=:]\s*)` + kvValue),
-	regexp.MustCompile(`(?i)(\b[\w.-]*(?:connection_string|session_id|access_key_id)[\w.-]*["']?\s*[=:]\s*)` + kvValue),
+	{regexp.MustCompile(`(?i)(\b(?:[\w.-]*[_-])?(?:dsn|auth|bearer|jwt)(?:[_-][\w.-]*)?["']?\s*[=:]\s*)` + kvValue),
+		[]string{"dsn", "auth", "bearer", "jwt"}},
+	{regexp.MustCompile(`(?i)(\b[\w.-]*(?:connection_string|session_id|access_key_id)[\w.-]*["']?\s*[=:]\s*)` + kvValue),
+		[]string{"connection_string", "session_id", "access_key_id"}},
 }
 
 var (
@@ -182,9 +195,22 @@ var (
 // the secret. Anything longer with a digit or a symbol stays one: TOKEN=abc123.
 func SecretPairs(s string) []Pair {
 	var out []Pair
-	for _, re := range kvShapes {
+	f := fold(s)
+	// where the values already read start: a strict shape does not count one again
+	seen := map[int]bool{}
+	for i, re := range pairShapes {
+		if !f.may(re) {
+			continue
+		}
 		for _, m := range re.FindAllStringSubmatchIndex(s, -1) {
 			key, val := s[m[2]:m[3]], s[m[4]:m[5]]
+			if i >= len(kvShapes) {
+				if p, ok := strictPair(key, val, s[m[1]:]); ok && !seen[m[4]] {
+					seen[m[4]] = true
+					out = append(out, p)
+				}
+				continue
+			}
 			// the value as a sentence ends it: «verify_jwt=false.» is false
 			// and Markdown's backticks and stars around it are not part of it: `verify_jwt=false`
 			bare := strings.TrimRight(strings.Trim(val, "\"'`*"), ".,:!?)`*")
@@ -205,6 +231,7 @@ func SecretPairs(s string) []Pair {
 			if !pinName.MatchString(name) && (setting.MatchString(bare) || standIn.MatchString(bare) || len([]rune(bare)) <= 5) {
 				continue
 			}
+			seen[m[4]] = true
 			out = append(out, Pair{Name: name, value: val})
 		}
 	}

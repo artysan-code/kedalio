@@ -160,17 +160,15 @@ func (b *Book) briefLines(ts []Task) []string {
 // briefCap is how many lines a long list of the debrief shows.
 const briefCap = 10
 
-// BriefOf is the debrief: overdue, today by time, tomorrow, what waits, what agents do, the stalled ones.
-func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) { return b.BriefFor(ctx, "", "") }
-
 // InProject reports whether a task's project is project or below it.
 func InProject(project, of string) bool {
 	return of == project || strings.HasPrefix(of, project+"/")
 }
 
-// BriefFor is BriefOf narrowed to a project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or
-// today for now): another day is read from its start, so nothing of it counts as missed. The stalled ones stay the
-// present's: they are a state of the book now, not of a day.
+// BriefFor is the debrief (overdue, today by time, tomorrow, what waits, what agents do, the stalled ones) narrowed to a
+// project and what is below it ("" for all), and seen from a day, YYYY-MM-DD ("" or today for now): another day is read
+// from its start, so nothing of it counts as missed. The stalled ones stay the present's: they are a state of the book
+// now, not of a day.
 func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer, error) {
 	all, err := b.List(ctx)
 	if err != nil {
@@ -913,10 +911,38 @@ func inputOf(s protocol.TasksSave) Input {
 	}
 }
 
+// maxItems is the most names, tasks or steps one list of a call holds. Each is looked for among the others, so the work
+// grows with the square of them, and a longer list is a page's, or another task's.
+const maxItems = 200
+
+func listsOfACall(s protocol.TasksSave) error {
+	size := func(l *[]string) int {
+		if l == nil {
+			return 0
+		}
+		return len(*l)
+	}
+	for _, l := range []struct {
+		name string
+		n    int
+	}{
+		{"about", size(s.About)}, {"related", size(s.Related)}, {"blocked_by", size(s.BlockedBy)}, {"steps_add", len(s.StepsAdd)},
+		{"steps_check", len(s.StepsCheck)}, {"steps_uncheck", len(s.StepsUncheck)}, {"steps_promote", len(s.StepsPromote)},
+	} {
+		if l.n > maxItems {
+			return refusef("%s: %d in one call, at most %d", l.name, l.n, maxItems)
+		}
+	}
+	return nil
+}
+
 // Save adds or changes a task, and in the same call writes a log or decision line, edits one passage of the notes,
 // adds, ticks, unticks or promotes steps, and attaches a link. Without an ID it adds one; Done closes it (a repeating
 // task moves to its next day).
 func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, error) {
+	if err := listsOfACall(s); err != nil {
+		return nil, err
+	}
 	in := inputOf(s)
 	toStatus := Input{}
 	if in.Status != "" && in.Status != Done {

@@ -417,3 +417,15 @@ func TestStartSeedsTheDefaultViewsOnceADeletedOneStaysDeleted(t *testing.T) {
 		t.Fatalf("rows %d %v", n, err)
 	}
 }
+
+// Work beside the calls that trips on a stored text ends alone, and the core goes on answering.
+func TestBackgroundWorkThatPanicsEndsAlone(t *testing.T) {
+	i := &Instance{}
+	done := false
+	i.background("one", func() { panic("a text it cannot take") })
+	i.background("two", func() { done = true })
+	i.wg.Wait()
+	if !done {
+		t.Error("the other work did not run")
+	}
+}

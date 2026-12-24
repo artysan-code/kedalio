@@ -705,3 +705,6 @@ func TestGetSectionStepsAnswersWithTheStepsList(t *testing.T) {
 		eq(t, mustGetNotes(a), "")
 	}
 }
+
+// BriefOf is the debrief of every project, seen from today.
+func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) { return b.BriefFor(ctx, "", "") }

@@ -147,7 +147,11 @@ func TestRotateKeepsTheNewestAndOnlyTouchesCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Rotate(dir, 2); err != nil {
+	old := time.Now().Add(-partialAge - time.Second)
+	if err := os.Chtimes(filepath.Join(dir, ".partial-20261104T000000Z"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := Rotate(dir, 2, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := Copies(dir)
@@ -160,7 +164,7 @@ func TestRotateKeepsTheNewestAndOnlyTouchesCopies(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".partial-20261104T000000Z")); err == nil {
 		t.Fatal("an interrupted copy is left")
 	}
-	if Rotate(dir, 0) == nil {
+	if Rotate(dir, 0, time.Now()) == nil {
 		t.Fatal("keep 0 would delete every copy")
 	}
 }

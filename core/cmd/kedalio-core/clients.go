@@ -99,6 +99,11 @@ func openData(data string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	path := filepath.Join(data, "core.db")
+	_, missing := os.Stat(path)
+	if raw == nil && errors.Is(missing, os.ErrNotExist) {
+		return nil, fmt.Errorf("there is no memory in %s yet: start Kedalio on that folder once, or give the folder it uses with -data", data)
+	}
 	if raw == nil {
 		return nil, fmt.Errorf("%s has no instance key (kek): the core there waits for its recovery code and this command cannot open the database", data)
 	}
@@ -106,8 +111,7 @@ func openData(data string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(data, "core.db")
-	if _, err := os.Stat(path); err != nil {
+	if missing != nil {
 		return nil, fmt.Errorf("%s has no database (core.db): wrong -data, or a restore not finished", data)
 	}
 	d, err := db.OpenEncrypted(path, key)
@@ -115,7 +119,7 @@ func openData(data string) (*sql.DB, error) {
 		return nil, err
 	}
 	// a command may be the first to migrate after an upgrade: the same copy as the core makes, to the same folder
-	if err := db.ArmCopyBeforeMigrating(context.Background(), d, data, env("BACKUP_DIR", ""), key, func(file string) {
+	if err := db.ArmCopyBeforeMigrating(context.Background(), d, data, backupDir(env("BACKUP_DIR", "")), key, func(file string) {
 		slog.Info("backup before migration", "file", file)
 	}); err != nil {
 		d.Close()
