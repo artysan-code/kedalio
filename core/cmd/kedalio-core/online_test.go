@@ -36,6 +36,7 @@ type pretend struct {
 	mu                       sync.Mutex
 	installed, signed, allow bool // allow: the owner said yes in Tailscale's page
 	operator                 bool
+	starting                 int // how many times it still answers that it is starting
 	name                     string
 	port                     string // what 443 leads to
 	asked                    []string
@@ -53,6 +54,10 @@ func (p *pretend) run(_ context.Context, live io.Writer, name string, args ...st
 	host := p.name + ".example.ts.net"
 	switch {
 	case strings.HasPrefix(k, "status"):
+		if p.starting > 0 {
+			p.starting--
+			return `{"BackendState":"Starting"}`, nil
+		}
 		if !p.signed {
 			return `{"BackendState":"NeedsLogin"}`, nil
 		}
@@ -120,7 +125,7 @@ func onlineFixture(t *testing.T) (*onlineEnv, *pretend, *output, string) {
 		},
 		exists:  func(f string) bool { _, err := os.Stat(f); return err == nil },
 		service: online.Service{GOOS: "windows"}, // none: it stays in the terminal
-		poll:    5 * time.Millisecond, patience: 5 * time.Second,
+		poll:    5 * time.Millisecond, patience: 5 * time.Second, warmup: time.Second,
 	}
 	// port 443 of the address: a TLS proxy to whatever the pretend Tailscale publishes
 	e.checker = pretendInternet(t, func() string { p.mu.Lock(); defer p.mu.Unlock(); return p.port }, nil)
@@ -199,7 +204,8 @@ func TestOnlineWholeWalk(t *testing.T) {
 
 // An assistant runs it: it is never asked anything, and it never sees the code of the passkey.
 func TestOnlineWithoutTerminalKeepsTheCode(t *testing.T) {
-	e, _, out, data := onlineFixture(t)
+	e, p, out, data := onlineFixture(t)
+	p.starting = 3 // the computer was just turned on: nobody is told to sign in
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	done := make(chan error, 1)

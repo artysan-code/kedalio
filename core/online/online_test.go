@@ -323,6 +323,22 @@ func TestServiceStartsAndLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestStayOnlyWhenNeeded(t *testing.T) {
+	const ask = "show-user 1000 -p Linger --value"
+	run, asked := scripted(t, map[string]string{ask: "yes\n"}, nil)
+	if changed, err := (Service{GOOS: "linux", UID: 1000, Run: run}).Stay(t.Context()); changed || err != nil || len(*asked) != 1 {
+		t.Fatal(changed, err, *asked)
+	}
+	run, _ = scripted(t, map[string]string{ask: "no\n"}, nil)
+	if changed, err := (Service{GOOS: "linux", UID: 1000, Run: run}).Stay(t.Context()); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	run, _ = scripted(t, nil, map[string]error{"enable-linger 1000": errors.New("not allowed")})
+	if changed, err := (Service{GOOS: "linux", UID: 1000, Run: run}).Stay(t.Context()); changed || err == nil {
+		t.Fatal(changed, err)
+	}
+}
+
 func TestSettingsArePrivate(t *testing.T) {
 	dir := t.TempDir()
 	s := Settings{Address: "https://example.com"}

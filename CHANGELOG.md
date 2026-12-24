@@ -7,6 +7,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- `kedalio-core online` lets Claude on the web and on your phone use the memory on your computer: one command, no server.
+- `kedalio-core online pack` and `unpack` carry the whole memory to another machine, passkeys and connected apps included.
+
 ## 1.14.0 (2026-12-22)
 
 In short: with no passkey, you now connect an app by typing a code from your server. Nobody can ask you to approve theirs.

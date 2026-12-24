@@ -135,6 +135,26 @@ func (s Service) Start(ctx context.Context, program, data string) error {
 	return nil
 }
 
+// Stay lets the service live when nobody is signed in to the computer, as on a server reached over ssh, where systemd
+// would otherwise end it with the last session. changed is whether it was not so before.
+func (s Service) Stay(ctx context.Context) (changed bool, err error) {
+	if s.GOOS != "linux" {
+		return false, nil
+	}
+	uid := strconv.Itoa(s.UID)
+	if out, err := s.Run(ctx, nil, "loginctl", "show-user", uid, "-p", "Linger", "--value"); err == nil && strings.TrimSpace(out) == "yes" {
+		return false, nil
+	}
+	_, err = s.Run(ctx, nil, "loginctl", "enable-linger", uid)
+	return err == nil, err
+}
+
+// Leave undoes Stay.
+func (s Service) Leave(ctx context.Context) error {
+	_, err := s.Run(ctx, nil, "loginctl", "disable-linger", strconv.Itoa(s.UID))
+	return err
+}
+
 // Stop stops the service and takes it away; nothing to do when there is none.
 func (s Service) Stop(ctx context.Context) error {
 	p := s.path()

@@ -41,6 +41,8 @@ type onlineEnv struct {
 	in  *bufio.Reader
 	// tty: a person reads and answers. Without one nothing is asked and no code is printed (see noTerminalError).
 	tty bool
+	// ssh: the owner is not sitting at this computer, which is then most likely a server.
+	ssh bool
 	// quiet keeps the core's log out of the walk.
 	quiet   bool
 	goos    string
@@ -55,6 +57,8 @@ type onlineEnv struct {
 	rehearsal bool
 	// poll is the pause between two looks at something the owner or the internet is doing; patience, for how long.
 	poll, patience time.Duration
+	// warmup is how long Tailscale may say it is starting before it is taken for signed out.
+	warmup time.Duration
 }
 
 func realOnlineEnv() *onlineEnv {
@@ -68,13 +72,13 @@ func realOnlineEnv() *onlineEnv {
 	isTTY := func(f *os.File) bool { st, _ := f.Stat(); return st != nil && st.Mode()&os.ModeCharDevice != 0 }
 	dial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
 	e := &onlineEnv{
-		quiet: true,
-		out:   os.Stdout, in: bufio.NewReader(os.Stdin), tty: isTTY(os.Stdin) && isTTY(os.Stdout),
+		quiet: true, ssh: os.Getenv("SSH_CONNECTION") != "",
+		out: os.Stdout, in: bufio.NewReader(os.Stdin), tty: isTTY(os.Stdin) && isTTY(os.Stdout),
 		goos: runtime.GOOS, user: name, program: program,
 		run: online.RunProgram, look: exec.LookPath, exists: exists,
 		service: online.Service{GOOS: runtime.GOOS, Home: home, ConfigHome: os.Getenv("XDG_CONFIG_HOME"), UID: os.Getuid(), Run: online.RunProgram},
 		checker: online.Checker{Lookup: online.PublicLookup, Dial: dial},
-		poll:    3 * time.Second, patience: 10 * time.Minute,
+		poll:    3 * time.Second, patience: 10 * time.Minute, warmup: 30 * time.Second,
 	}
 	// For a rehearsal with a pretend tunnel on this computer: where port 443 of the address is. The answer is then said
 	// not to come from outside, so nobody takes it for the real check.
@@ -307,6 +311,19 @@ func (e *onlineEnv) open(ctx context.Context, data string, o openOptions) error 
 			closeAll()
 			return err
 		}
+		if e.ssh {
+			changed, err := e.service.Stay(ctx)
+			if err != nil {
+				e.say("     This looks like a server. So that it goes on when you leave it, run once:\n       sudo loginctl enable-linger %s", e.user)
+			}
+			if changed {
+				next.Stays = true
+				if err := next.Save(data); err != nil {
+					closeAll()
+					return err
+				}
+			}
+		}
 	} else {
 		sctx, stopServer := context.WithCancel(ctx)
 		defer stopServer()
@@ -371,6 +388,7 @@ func (e *onlineEnv) tailscale(ctx context.Context) (online.Tailscale, online.Nod
 	ts := online.Tailscale{Run: e.run}
 	var node online.Node
 	told := ""
+	began := time.Now()
 	err := e.until(ctx, func() (bool, error) {
 		need := ""
 		if ts.Bin = online.FindTailscale(e.goos, e.look, e.exists); ts.Bin == "" {
@@ -384,6 +402,10 @@ func (e *onlineEnv) tailscale(ctx context.Context) (online.Tailscale, online.Nod
 		} else {
 			var err error
 			node, err = ts.Node(ctx)
+			// after a restart of the computer it needs some seconds: that is not a missing sign-in
+			if err == nil && (node.State == "Starting" || node.State == "NoState") && time.Since(began) < e.warmup {
+				return false, nil
+			}
 			switch {
 			case err != nil:
 				need = "Tailscale is installed but does not answer: open the Tailscale app"
@@ -578,7 +600,7 @@ func (e *onlineEnv) welcome(ctx context.Context, data string, set online.Setting
 	}
 	e.say("\nLast step, in Claude (claude.ai or the app on this computer):\n"+
 		"  Customize > Connectors > Add custom connector, and paste\n\n    %s/mcp\n\n"+
-		"  Then press Connect and use your passkey. Your phone has it too: same account, nothing to install.", set.Address)
+		"  Then press Connect and use your passkey, this once. Claude on your phone has it from then on: same account, nothing to install.", set.Address)
 	if !e.tty {
 		return nil
 	}
@@ -607,7 +629,7 @@ func (e *onlineEnv) passkey(ctx context.Context, data string, set online.Setting
 		return err
 	}
 	e.say("\nNow your passkey: the fingerprint, face or PIN that opens your memory from the web. Nobody can guess it.\n"+
-		"  Open   %s/setup\n  Type   %s\n  (10 minutes, one use. Give it to nobody, not even an assistant.)\n\nWaiting for your passkey", set.Address, code.Code)
+		"  Open   %s/setup\n  Type   %s\n  (10 minutes, one use. Give it to nobody, not even an assistant.\n  The page also names a command to run: skip it, this is the code it gives.)\n\nWaiting for your passkey", set.Address, code.Code)
 	keys := identity.NewPasskeys(d, identity.Site{})
 	err = e.until(ctx, func() (bool, error) {
 		n, err := keys.Count(ctx)
@@ -679,7 +701,10 @@ func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settin
 	if set.Service {
 		errs = errors.Join(errs, e.service.Stop(ctx))
 	}
-	set.Open = false
+	if set.Stays {
+		errs = errors.Join(errs, e.service.Leave(ctx))
+	}
+	set.Open, set.Stays = false, false
 	return errors.Join(errs, set.Save(data))
 }
 

@@ -33,9 +33,11 @@ type Settings struct {
 	IPHeader string `json:"ip_header"`
 	Key      string `json:"key"`
 	// Open is whether it should be open now; Service, whether the system keeps it running.
-	Open    bool      `json:"open"`
-	Service bool      `json:"service"`
-	Since   time.Time `json:"since,omitzero"`
+	Open    bool `json:"open"`
+	Service bool `json:"service"`
+	// Stays: the service was let live with nobody signed in to the computer (Service.Stay), which closing undoes.
+	Stays bool      `json:"stays,omitempty"`
+	Since time.Time `json:"since,omitzero"`
 }
 
 // Host is the address without its scheme.
