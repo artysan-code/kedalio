@@ -112,7 +112,7 @@ type RecallWeights struct {
 	// questions the right page came back and its words did not one time in four; one page in full and three of these take
 	// no more room than the two to three pages in full there were. With PageChars 1500 and NearChars 1800 more short pages
 	// come whole, and a judge that did not know which was which liked that better on real queries (29 to 14 against the old
-	// pack, this one 29 to 22): it is the pack to have when an answer may be a quarter longer (size_test.go in core/mcp).
+	// pack, this one 29 to 22): it is the pack to have when an answer may be a tenth longer, a fifth at worst (size_test.go in core/mcp).
 	PassageMax, PassageChars int
 	// NearSearch is how much the search's own order counts, beside recall's, in choosing those pages: recall's follows the
 	// links and drops a page only the meaning found when no link joins it to a stronger one, which is where a question said
