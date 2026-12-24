@@ -1149,11 +1149,12 @@ async function converse(p: Place, t: Talk | Job, says: string[], log: string): P
       ...mine.flatMap((d) => [`Read(/${d}/**)`, `Write(/${d}/**)`, `Edit(/${d}/**)`])],
     cwd,
     clearEnv: true,
-    // where the core and the data are, for a plugin whose hook asks the memory by itself: installed, it knows them from its
-    // settings
+    // what Claude Code gives the hooks of an installed plugin from its settings, for a hook that asks the memory by itself
     env: {
       ...surroundings(Deno.env.toObject()),
-      ...(has("plugin", condition) ? { KEDALIO_CORE: o.core, KEDALIO_DATA: `${dir}/data` } : {}),
+      ...(has("plugin", condition)
+        ? { CLAUDE_PLUGIN_OPTION_CORE_PATH: o.core, CLAUDE_PLUGIN_OPTION_DATA_DIR: `${dir}/data` }
+        : {}),
     },
     stdin: "piped",
     stdout: "piped",
