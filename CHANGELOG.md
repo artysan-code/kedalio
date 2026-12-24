@@ -9,8 +9,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
+- With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
-- `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- `session_start` brings your own page, the project's page and what is open, the work in progress first; only lines you wrote come by themselves.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 

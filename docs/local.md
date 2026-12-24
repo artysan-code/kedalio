@@ -32,8 +32,10 @@ claude plugin install kedalio-local@kedalio --config core_path=/home/alice/.loca
 is made. `claude mcp list` then shows `plugin:kedalio-local:kedalio` as `Connected`.
 
 The plugin also installs a `SessionStart` hook (`plugin/hooks/`). At startup, resume, clear and compact it runs a
-short shell script that prints one message into Claude's context: at the first reply in a working folder, follow the
-`session-start` skill and call `session_start`. It reads nothing, uses no network and holds no secret. To turn it
+short shell script that prints one message into Claude's context: what the memory holds for the folder (how you want
+things done, the project's page and card, its open tasks), asked of the core on this computer with `kedalio-core hook`.
+Only what you and your own assistants wrote is in it, never a line that came from the web. With no memory yet, or a server
+install, it is a reminder to call `session_start`. It uses no network and holds no secret. To turn it
 off, set `"disableAllHooks": true` in your Claude Code settings (this stops every hook, not only this one) or run
 `claude plugin disable kedalio-local@kedalio` (this also stops the skills and the connection).
 

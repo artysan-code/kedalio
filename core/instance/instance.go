@@ -98,6 +98,11 @@ func (i *Instance) Serve(ctx context.Context, t sdk.Transport) error {
 	return i.srv.Run(ctx, t)
 }
 
+// SessionText is what the memory holds for a folder, as plain text (mcp.Server.SessionText).
+func (i *Instance) SessionText(ctx context.Context, dir string) (string, error) {
+	return i.srv.SessionText(ctx, dir)
+}
+
 // Close waits for the background work (it ends with the context) and closes the database.
 func (i *Instance) Close() error {
 	i.wg.Wait()

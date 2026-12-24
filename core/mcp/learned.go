@@ -2,7 +2,15 @@ package mcp
 
 import (
 	"context"
+	"log/slog"
+	"path"
+	"regexp"
+	"slices"
 	"strings"
+
+	"kedalio/core/memory"
+	"kedalio/core/projects"
+	"kedalio/protocol"
 )
 
 // maxSkillsShown is how many skills a session start lists for a project: title and one line each.
@@ -21,6 +29,9 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 		return err
 	} else if p != nil {
 		out["profile"] = p
+	}
+	if err := s.knownForSession(ctx, project, out); err != nil {
+		return err
 	}
 	all, err := s.cfg.Memory.List(ctx, s.areas.Skills+"/", memoryListAll)
 	if err != nil || len(all) == 0 {
@@ -94,4 +105,141 @@ func ledeOf(body string) string {
 		}
 	}
 	return ""
+}
+
+// knownWords is the most words of each page session_start hands over.
+const knownWords = 300
+
+// knownForSession adds what holds before anything is asked: the owner's own page (how to answer them, what they never
+// want) and the project's. An assistant looks in the memory when a request sounds as if something were missing; «suggest
+// some names» does not, and the preference it breaks was one call away. The profile, when there is one, comes first and
+// the owner's page still comes, since `remember` writes there.
+func (s *Server) knownForSession(ctx context.Context, project string, out map[string]any) error {
+	pages, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil {
+		return err
+	}
+	add := func(key, path, note string, cut func(string, int) string) error {
+		if path == "" {
+			return nil
+		}
+		d, err := s.cfg.Memory.Get(ctx, path)
+		if err != nil || d == nil {
+			return err
+		}
+		text, err := s.withoutOthers(ctx, d.Path, strings.TrimSpace(withoutFront(d.Body)))
+		if err != nil || text == "" {
+			return err
+		}
+		out[key] = map[string]any{"page": d.Path, "text": cut(text, knownWords), "note": note}
+		return nil
+	}
+	// with `people` on, whoever speaks may not be the owner: their page would pass for the speaker's
+	if own := s.ownerPage(pages); own != s.profilePath() && !s.enabled(ctx).Has("people") {
+		if err := add("owner", own, "What the owner said of themself and of how to work for them: it holds for this request too, even when nothing in it says so.", asksFirst); err != nil {
+			return err
+		}
+	}
+	name := project
+	if f, ok := out["folder"].(map[string]any); ok && name == "" {
+		// a folder no project has: the page of its name, if the memory has one
+		if ask, ok := f["ask"].(map[string]any); ok {
+			if prop, ok := ask["proposal"].(*projects.Proposal); ok && prop != nil {
+				name = prop.Path
+			}
+		}
+	}
+	if name == "" {
+		return nil
+	}
+	about := ""
+	for _, p := range []string{s.areas.Projects + "/" + name + ".md", path.Base(name) + ".md"} {
+		if about == "" && slices.ContainsFunc(pages, func(i memory.Info) bool { return i.Path == p }) {
+			about = p
+		}
+	}
+	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", cutWords)
+}
+
+// asks are words of a line that tells an assistant how to work («never more than three options», «sempre in italiano»), in
+// the languages a memory can have. The core has no model: a line it takes for a request by mistake costs a few words.
+var asks = regexp.MustCompile(`(?i)(^|[^\p{L}])(never|always|prefer\p{L}*|don[’\']t|do not|at most|no more than|avoid|only when|` +
+	`mai|sempre|preferi\p{L}*|al massimo|evita\p{L}*|non (?:mi|voglio|scrivere|usare|fare)|solo se|` +
+	`nunca|siempre|prefiero|evitar?|no (?:quiero|me)|jamais|toujours|préfère|évite[rz]?|ne (?:pas|me)|` +
+	`nie|niemals|immer|bevorzug\p{L}*|vermeide\p{L}*|höchstens|prefiro|não (?:quero|me))([^\p{L}]|$)`)
+
+// asksFirst is a page in full when it has at most n words; a longer one is its opening and the lines that ask for
+// something, the newest first, up to n words. So a preference said last year is not cut off by everything said since,
+// and what else the page holds stays out of conversations it has no part in.
+func asksFirst(text string, n int) string {
+	if len(nonSpace.FindAllStringIndex(text, -1)) <= n {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	var head, kept []string
+	for i, l := range lines {
+		if strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "## ") {
+			lines = lines[i:]
+			break
+		}
+		head = append(head, l)
+	}
+	left := n - len(strings.Fields(strings.Join(head, " ")))
+	for _, l := range slices.Backward(lines) {
+		if w := len(strings.Fields(l)); asks.MatchString(l) && w <= left {
+			kept = append(kept, l)
+			left -= w
+		}
+	}
+	return cutWords(strings.TrimSpace(strings.Join(head, "\n")), n) + "\n\n" + strings.Join(kept, "\n") + "\n[…] the rest is on the page"
+}
+
+// SessionText is what a session start holds for a folder as plain text, for a client that can put it before the first word
+// of a conversation (a Claude Code SessionStart hook). Text and not the tool's JSON, and only what bears on work: the same
+// facts wrapped in the whole answer made Claude miss a plain question that had nothing to do with them, 13 times of 15.
+func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
+	start, err := s.sessionStart(ctx, protocol.SessionStart{Dir: dir})
+	if err != nil {
+		return "", err
+	}
+	project, _ := start["project"].(string)
+	card := ""
+	if project != "" {
+		if card, err = s.cardPath(ctx, project); err != nil {
+			return "", err
+		}
+	}
+	var parts []string
+	page := func(key, field, head string) {
+		m, _ := start[key].(map[string]any)
+		text, _ := m[field].(string)
+		from, _ := m["page"].(string)
+		if key == "card" {
+			from = card
+		}
+		// a page nobody can say who wrote is left to be asked for
+		if text, err = s.withoutOthers(ctx, from, text); err != nil {
+			slog.Warn("who wrote a page of the session start could not be read", "err", err)
+			text = ""
+		}
+		if text = strings.TrimSpace(text); text != "" {
+			parts = append(parts, head+"\n"+text)
+		}
+	}
+	page("profile", "text", "How they want to be helped:")
+	page("owner", "text", "About them:")
+	page("facts", "text", "About this project:")
+	page("card", "text", "Where this project stands:")
+	list := func(key, head string) {
+		if l, _ := start[key].([]string); len(l) > 0 {
+			parts = append(parts, head+"\n- "+strings.Join(l, "\n- "))
+		}
+	}
+	if project != "" {
+		list("open", "Open tasks of this project:")
+	} else {
+		list("open", "Open tasks of no project:")
+	}
+	list("urgent", "Urgent elsewhere:")
+	return strings.Join(parts, "\n\n"), nil
 }
