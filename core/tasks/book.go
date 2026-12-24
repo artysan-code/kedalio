@@ -262,6 +262,8 @@ type Book struct {
 	// Every change reads, checks and writes under this lock: two requests to one account cannot interleave.
 	mu sync.Mutex
 
+	shelf shelf
+
 	// randRead fills the random part of a new id; crypto/rand when nil (tests force a collision).
 	randRead func([]byte)
 }
@@ -613,36 +615,8 @@ func (b *Book) log(ctx context.Context, id, text, day string) (Task, error) {
 }
 
 // taskRows are the task pages' paths and bodies.
-func (b *Book) taskRows(ctx context.Context) ([]struct{ Path, Body string }, error) {
-	rows, err := b.DB.QueryContext(ctx, "select path, body from docs where "+taskPages+" order by path")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []struct{ Path, Body string }
-	for rows.Next() {
-		var r struct{ Path, Body string }
-		if err := rows.Scan(&r.Path, &r.Body); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// List is every task.
-func (b *Book) List(ctx context.Context) ([]Task, error) {
-	rows, err := b.taskRows(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := []Task{}
-	for _, r := range rows {
-		if t := FromFile(r.Body, b.Me); t != nil {
-			out = append(out, *t)
-		}
-	}
-	return out, nil
+func (b *Book) taskRows(ctx context.Context) ([]taskRow, error) {
+	return b.rows(ctx, "select path, body from docs where "+taskPages+" order by path")
 }
 
 // Get is a task by id, nil when there is none.
@@ -939,7 +913,7 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 
 // StalledNow is the account's stalled tasks at now, from its database alone.
 func (b *Book) StalledNow(ctx context.Context, now time.Time) ([]StalledTask, error) {
-	rows, err := stallRows(ctx, b.DB)
+	rows, err := b.stallRows(ctx)
 	if err != nil {
 		return nil, err
 	}

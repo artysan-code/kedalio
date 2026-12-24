@@ -222,81 +222,37 @@ func SetThresholds(ctx context.Context, sqldb *sql.DB, doingDays, todoDays int) 
 	return nil
 }
 
-// stallRows is the index as rows for Stalled: every task (a blocker may be closed), the writes to a task's log counted
-// as its activity, and the snooze its page carries.
-func stallRows(ctx context.Context, sqldb *sql.DB) ([]StallRow, error) {
-	blockers := map[string][]string{}
-	rels, err := sqldb.QueryContext(ctx, "select id, key from task_rels where rel = 'blocked_by' and kind = 'task'")
+// stallRows is every task as a row for Stalled (a blocker may be closed). A write to an open task's log counts as its
+// activity; nobody asks how long a closed one has been idle, so its log is not looked for.
+func (b *Book) stallRows(ctx context.Context) ([]StallRow, error) {
+	all, err := b.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for rels.Next() {
-		var id, key string
-		if err := rels.Scan(&id, &key); err != nil {
-			rels.Close()
-			return nil, err
-		}
-		blockers[id] = append(blockers[id], key)
-	}
-	rels.Close()
-	// the log lives beside the task (`tasks/<id>/log`): a line there is activity on the task
-	logged := map[string]string{}
-	logs, err := sqldb.QueryContext(ctx, "select path, updated from docs where path like 'tasks/t-%/%' and deleted = 0")
+	// the log lives beside the task (`tasks/<id>/log`), and «0» is what follows «/»
+	log, err := b.DB.PrepareContext(ctx, "select coalesce(max(updated), '') from docs where path > ? and path < ? and deleted = 0")
 	if err != nil {
 		return nil, err
 	}
-	for logs.Next() {
-		var path, updated string
-		if err := logs.Scan(&path, &updated); err != nil {
-			logs.Close()
-			return nil, err
+	defer log.Close()
+	text := func(v any) string { s, _ := v.(string); return s }
+	out := make([]StallRow, 0, len(all))
+	for _, t := range all {
+		r := StallRow{ID: t.ID, Title: t.Title, Status: t.Status, Due: t.Due, Project: t.Project, Updated: t.Updated,
+			WorkedBy: text(roleKey(WorkedByOf(t))), WaitingOn: text(roleKey(WaitingOnOf(t))), Snooze: t.Snooze, SnoozedAt: t.SnoozedAt}
+		for _, x := range RelsOf(t) {
+			if x.Rel == "blocked_by" && x.Kind == KindTask {
+				r.BlockedBy = append(r.BlockedBy, relKey(x))
+			}
 		}
-		id := strings.Split(path, "/")[1]
-		if updated > logged[id] {
-			logged[id] = updated
-		}
-	}
-	logs.Close()
-	type snooze struct{ at, since string }
-	snoozed := map[string]snooze{}
-	bodies, err := sqldb.QueryContext(ctx, "select body from docs where path like 'tasks/t-%' and deleted = 0 and body like '%snooze:%'")
-	if err != nil {
-		return nil, err
-	}
-	for bodies.Next() {
-		var body string
-		if err := bodies.Scan(&body); err != nil {
-			bodies.Close()
-			return nil, err
-		}
-		if t := FromFile(body, ""); t != nil && t.Snooze != "" {
-			snoozed[t.ID] = snooze{t.Snooze, t.SnoozedAt}
-		}
-	}
-	bodies.Close()
-	cur, err := sqldb.QueryContext(ctx, "select id, title, status, due, project, worked_by, waiting_on, updated from task_index")
-	if err != nil {
-		return nil, err
-	}
-	defer cur.Close()
-	var out []StallRow
-	for cur.Next() {
-		var r StallRow
-		var status string
-		var due, project, workedBy, waitingOn, updated sql.NullString
-		if err := cur.Scan(&r.ID, &r.Title, &status, &due, &project, &workedBy, &waitingOn, &updated); err != nil {
-			return nil, err
-		}
-		r.Status, r.Due, r.Project, r.WorkedBy, r.WaitingOn, r.Updated =
-			Status(status), due.String, project.String, workedBy.String, waitingOn.String, updated.String
-		r.BlockedBy = blockers[r.ID]
-		r.Activity = logged[r.ID]
-		if s, ok := snoozed[r.ID]; ok {
-			r.Snooze, r.SnoozedAt = s.at, s.since
+		if isOpen(t.Status, true) {
+			if err := log.QueryRowContext(ctx, "tasks/"+t.ID+"/", "tasks/"+t.ID+"0").Scan(&r.Activity); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, r)
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // ReasonText is a finding as one line for a person to read, in English; the app and the report put their own words
