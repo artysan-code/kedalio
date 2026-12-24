@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"kedalio/core/memory"
 	"kedalio/core/projects"
@@ -108,8 +109,12 @@ func ledeOf(body string) string {
 	return ""
 }
 
-// knownWords is the most words of each page session_start hands over.
+// knownWords is the most words of the owner's page session_start hands over, and of a project's that cannot come whole.
 const knownWords = 300
+
+// maxSessionText is the most characters of SessionText: Claude Code puts at most 10,000 of a hook's before the assistant,
+// and the hook has words of its own to add.
+const maxSessionText = 8800
 
 // knownForSession adds what holds before anything is asked: the owner's own page (how to answer them, what they never
 // want) and the project's. An assistant looks in the memory when a request sounds as if something were missing; «suggest
@@ -159,7 +164,7 @@ func (s *Server) knownForSession(ctx context.Context, project string, out map[st
 			about = p
 		}
 	}
-	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", cutWords)
+	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", wholePage)
 }
 
 // asks are words of a line that tells an assistant how to work («never more than three options», «sempre in italiano»), in
@@ -195,6 +200,55 @@ func asksFirst(text string, n int) string {
 	return cutWords(strings.TrimSpace(strings.Join(head, "\n")), n) + "\n\n" + strings.Join(kept, "\n") + "\n[…] the rest is on the page"
 }
 
+// wholePage is a page as long as the rules let one be (hardWords, and the tenth they forgive), and of a longer one what
+// newestWhole keeps. A project's page comes whole because of what each cut did, asked twelve things by a real Claude: cut
+// from its start it kept the facts that had been replaced and not the ones that replaced them (`remember` adds at the
+// end), cut from its end it lost old ones that still hold. Whole, no answer was wrong and nothing had to be read again.
+func wholePage(text string, n int) string {
+	if len(nonSpace.FindAllStringIndex(text, -1)) <= hardWords*11/10 {
+		return text
+	}
+	return newestWhole(text, n)
+}
+
+// newestWhole is a page cut to about n words, and half as many again: its opening, the last lines whole and, of the lines
+// before them, the first words. Without those an older line that still holds would pass for a thing nobody knows.
+func newestWhole(text string, n int) string {
+	if len(nonSpace.FindAllStringIndex(text, -1)) <= n {
+		return text
+	}
+	lines := slices.DeleteFunc(strings.Split(text, "\n"), func(l string) bool { return strings.TrimSpace(l) == "" })
+	first := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "## ") })
+	if first < 0 {
+		return cutWords(text, n) + "\nCut here: read the page before you answer on what it may say further on."
+	}
+	head := cutWords(strings.Join(lines[:first], "\n"), n/3)
+	lines = lines[first:]
+	left, from := n-len(strings.Fields(head)), len(lines)
+	for from > 0 && len(strings.Fields(lines[from-1])) <= left {
+		from--
+		left -= len(strings.Fields(lines[from]))
+	}
+	older, whole := lines[:from], strings.Join(lines[from:], "\n")
+	if len(older) == 0 {
+		return head + "\n" + whole
+	}
+	// the dash of a line counts as a word; under three words nothing can be told from them
+	each, room := min(max(n/2/len(older), 4), 9), n/2
+	var firsts []string
+	for _, l := range older {
+		if !strings.HasPrefix(l, "## ") {
+			l = cutWords(l, each)
+		}
+		if room -= len(strings.Fields(l)); room < 0 {
+			break
+		}
+		firsts = append(firsts, l)
+	}
+	return head + "\nOlder lines, only their first words: read the page before you answer on one of them.\n" +
+		strings.Join(firsts, "\n") + "\nThe newest lines, whole; where they differ from an older one, they hold:\n" + whole
+}
+
 // SessionText is what a session start holds for a folder as plain text, for a client that can put it before the first word
 // of a conversation (a Claude Code SessionStart hook). Text and not the tool's JSON, and only what bears on work: the same
 // facts wrapped in the whole answer made Claude miss a plain question that had nothing to do with them, 13 times of 15.
@@ -211,6 +265,7 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		}
 	}
 	var parts []string
+	facts := -1 // which part is the project's page
 	page := func(key, field, head string) {
 		m, _ := start[key].(map[string]any)
 		text, _ := m[field].(string)
@@ -233,6 +288,9 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 			text = ""
 		}
 		if text = strings.TrimSpace(text); text != "" {
+			if key == "facts" {
+				facts = len(parts)
+			}
 			parts = append(parts, head+"\n"+text)
 		}
 	}
@@ -278,5 +336,10 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 	if _, asks := start["folder"].(map[string]any); asks {
 		parts = append(parts, "This folder is of no project yet. When work begins here, call session_start with its path: it says what to ask.")
 	}
-	return strings.Join(parts, "\n\n"), nil
+	text := strings.Join(parts, "\n\n")
+	if facts >= 0 && utf8.RuneCountInString(text) > maxSessionText {
+		parts[facts] = newestWhole(parts[facts], knownWords)
+		text = strings.Join(parts, "\n\n")
+	}
+	return text, nil
 }
