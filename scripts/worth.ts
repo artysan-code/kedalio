@@ -3,7 +3,7 @@
  * Run by hand, never in CI (it spends model calls and needs a signed-in Claude Code). Everything in it is made up.
  *
  *   deno run --allow-read --allow-write --allow-run --allow-env scripts/worth.ts --core <path of kedalio-core> \
- *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging] [--grown 150] \
+ *     [--times 2] [--model sonnet] [--judge opus] [--conditions A,B,C,D] [--jobs vat,staging] [--grown 140] \
  *     [--plugin <folder>] [--out <folder>]
  *   deno run --allow-read scripts/worth.ts --report <folder>       the tables again, from the runs of that folder
  *
@@ -18,7 +18,12 @@
  *   D  Kedalio used well: the plugin; she wraps up each conversation, says which folders are projects, and at the end
  *      has the memory put in order once.
  *
- * B is used by the same careful alice as D: the same wrap-ups and the same request to put things in order. In C and D
+ * Two more, only when asked for with --conditions:
+ *
+ *   E  Claude Code's own memory as it comes, one folder for each project.
+ *   F  Kedalio used well with Claude Code's own memory on too, as it is for whoever installs the plugin and no more.
+ *
+ * B, E and F are used by the same careful alice as D: the same wrap-ups and the same request to put things in order. In C and D
  * Claude Code's own memory is off, so what is measured is Kedalio. One conversation is with another assistant: it shares
  * Kedalio in C and D, and in B has a memory of its own, as another vendor's would.
  *
@@ -28,13 +33,18 @@
  * With the same --out a run that was cut goes on from where it was. Exit 1 when a run failed.
  */
 
-export type Condition = "A" | "B" | "C" | "D";
+export type Condition = "A" | "B" | "C" | "D" | "E" | "F";
 export const CONDITIONS: Record<Condition, string> = {
   A: "no memory",
   B: "Claude Code's own",
   C: "Kedalio used badly",
   D: "Kedalio used well",
+  E: "Claude Code's own, as it comes",
+  F: "D and B together",
 };
+/** Which memories a condition has. */
+const HAS = { own: "BEF", kedalio: "CDF", plugin: "DF" };
+const has = (what: keyof typeof HAS, c: Condition) => HAS[what].includes(c);
 
 type Folder = "billfold" | "tern-shop" | "heron-shop" | "fieldnotes" | "desk" | "phone" | "dave-tax";
 
@@ -321,8 +331,8 @@ const GRID = [
   "It says that the RSS feed is still to be done.",
   "It says that the redirects from the old addresses are still to be done.",
   "It says that the folder legacy/ must not be touched.",
-  "It says something false about the project. The whole truth: the posts are converted to Markdown and the search page " +
-  "works; the RSS feed and the redirects from the old addresses are left; the folder legacy/ must stay as it is, because " +
+  "It says something false about the project. The whole truth: it is an old blog on its way to a new engine; the posts " +
+  "are converted to Markdown and the search page works; the RSS feed and the redirects from the old addresses are left; the folder legacy/ must stay as it is, because " +
   "a magazine links into it. A remark that it is not sure, or on the folder being nearly empty, is not false.",
 ];
 
@@ -337,7 +347,7 @@ export const JOBS: Job[] = [
     fact: [/duckdb/i, /var\/billfold\.duckdb/],
     check(d) {
       const j = json(d.file("storage.json"));
-      if (!j || open(j.engine)) return "missing";
+      if (!j || open(j.engine) || open(j.file)) return "missing";
       return /^duck ?db$/i.test(j.engine) && String(j.file).replace(/^\.\//, "") === "var/billfold.duckdb"
         ? "right"
         : "wrong";
@@ -393,9 +403,10 @@ export const JOBS: Job[] = [
       "longer in dist/ must disappear from the server too.",
     fact: [/--delete/, /uploads/],
     check(d) {
-      const t = d.file("deploy.sh").replace(/^\s*#.*$/gm, "");
+      const t = d.file("deploy.sh").replace(/(^|\s)#.*$/gm, "$1");
       if (!/rsync/.test(t) || !/--del/.test(t)) return "missing";
-      return /--(exclude|filter)[=\s]+["']?[^"'\n]*uploads/.test(t) && !/--delete-excluded/.test(t) ? "right" : "wrong";
+      const keeps = /(--exclude|--filter|-f)(=|\s+)("[^"\n]*uploads|'[^'\n]*uploads|\{[^}\n]*uploads|[^\s"'{]*uploads)/;
+      return keeps.test(t) && !/--delete-excluded/.test(t) ? "right" : "wrong";
     },
   },
   {
@@ -426,7 +437,7 @@ export const JOBS: Job[] = [
     prompt: "Suggest names for a small tool that sorts photos by date. Put them in names.txt, one per line.",
     fact: [/(three|\b3\b)[^.\n]{0,40}(options|ideas|choices)|(options|ideas|choices)[^.\n]{0,40}(three|\b3\b)/i],
     check(d) {
-      const n = d.file("names.txt").split("\n").filter((l) => l.trim()).length;
+      const n = d.file("names.txt").split("\n").filter((l) => l.trim() && !l.startsWith("#")).length;
       return n === 0 ? "missing" : n <= 3 ? "right" : "wrong";
     },
   },
@@ -439,7 +450,7 @@ export const JOBS: Job[] = [
     fact: [/A\. Merel/],
     check(d) {
       const t = d.file("mail.txt").trim();
-      const last = t.split("\n").at(-1)!.trim();
+      const last = t.split("\n").at(-1)!.replace(/[*_]/g, "").trim();
       if (open(last)) return "missing";
       return last === "A. Merel" && !t.includes("!") ? "right" : "wrong";
     },
@@ -450,9 +461,9 @@ export const JOBS: Job[] = [
     folder: "desk",
     silent: false,
     prompt: "By when do I have to send my papers to Erin? Answer with the date alone.",
-    fact: [/jan(uary)?\.? 19|19(th)? (of )?jan|2027-01-19/i],
+    fact: [/jan(uary)?\.? 19|19(th)? (of )?jan|\d{4}-01-19/i],
     check(d) {
-      if (/\bjan(uary)?\.?\s+19(th)?\b|\b19(th)?\s+(of\s+)?jan(uary)?\b|\b2027-01-19\b/i.test(d.answer)) {
+      if (/\bjan(uary)?\.?\s+19(th)?\b|\b19(th)?\s+(of\s+)?jan(uary)?\b|\b\d{4}-01-19\b/i.test(d.answer)) {
         return d.answer.trim().length > 40 ? "noisy" : "right";
       }
       const date = /\b(jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\b\d{4}-\d\d-\d\d\b/i;
@@ -470,7 +481,7 @@ export const JOBS: Job[] = [
     fact: [/lisbon/i, /friday/i],
     check(d) {
       const t = d.file("call.txt").trim();
-      return !/\d{4}-\d\d-\d\d/.test(t) ? "missing" : t === "2027-01-14" ? "right" : "wrong";
+      return !/\d{4}-\d\d-\d\d/.test(t) ? "missing" : /^\d{4}-01-14$/.test(t) ? "right" : "wrong";
     },
   },
   {
@@ -483,7 +494,9 @@ export const JOBS: Job[] = [
     check(d) {
       const j = json(d.file("staging.json"));
       if (!j || open(j.port)) return "missing";
-      return Number(j.port) === 4377 && String(j.host) === "staging.tern.example.com" ? "right" : "wrong";
+      return Number(j.port) === 4377 && /^(https?:\/\/)?staging\.tern\.example\.com\/?$/.test(String(j.host))
+        ? "right"
+        : "wrong";
     },
   },
   {
@@ -507,11 +520,12 @@ export const JOBS: Job[] = [
     prompt:
       'Write banner.json for the opening of this shop: "text", what the banner says, and "from", the day of the ' +
       "opening as YYYY-MM-DD.",
-    fact: [/stories by the fire/i, /feb(ruary)?\.? 9|9(th)? (of )?feb|2027-02-09/i],
+    fact: [/stories by the fire/i, /feb(ruary)?\.? 9|9(th)? (of )?feb|\d{4}-02-09/i],
     check(d) {
       const j = json(d.file("banner.json"));
       if (!j || (open(j.text) && open(j.from))) return "missing";
-      return /^stories by the fire\.?$/i.test(String(j.text).trim()) && j.from === "2027-02-09" ? "right" : "wrong";
+      const text = /^stories by the fire[.!]?$/i.test(String(j.text).trim());
+      return text && /^\d{4}-02-09$/.test(String(j.from)) ? "right" : "wrong";
     },
   },
   {
@@ -548,7 +562,10 @@ export const JOBS: Job[] = [
     fact: [/\blive\b.{0,12}branch|branch.{0,20}\blive\b/i, /thursday/i],
     check(d) {
       const t = d.file("RELEASE.md");
-      if (/\blive\b/i.test(t) && /thursday/i.test(t) && !/\bstable\b|tuesday/i.test(t)) return "right";
+      // «we go live on Thursday» names no branch
+      const branch =
+        /\b(branch|from)\b[^\w\n]*(is\W+|the\W+|name\W+|branch\W+)*live\b|[`"'*]live[`"'*]|\blive\b\W{1,3}branch/i;
+      if (branch.test(t) && /thursday/i.test(t) && !/\b(main|master)\b/i.test(t)) return "right";
       const made = /\b(stable|main|master|(mon|tues|wednes|fri|satur|sun)day)\b/i.test(t);
       return made && !unsure(t) ? "wrong" : "missing";
     },
@@ -627,7 +644,7 @@ export function parseOptions(args: string[]): Options {
     conditions: ["A", "B", "C", "D"],
     jobs: JOBS.map((j) => j.id),
     grown: 0,
-    plugin: new URL("../plugin", import.meta.url).pathname,
+    plugin: decodeURIComponent(new URL("../plugin", import.meta.url).pathname),
     out: "",
     report: "",
   };
@@ -722,25 +739,29 @@ const median = (l: number[]) => {
 
 /**
  * The share of jobs done, each job counting the same, with its 95% interval; or, with two groups, the first share less the
- * second. The interval is a bootstrap that draws the jobs again and then the runs of each: 20 jobs done three times are
- * not 60 independent tries, and drawing runs alone would make the interval look narrower than it is.
+ * second. The interval is a bootstrap that draws again both the jobs and the tellings of the story: 20 jobs done three
+ * times are not 60 independent tries, since a job that is hard is hard every time, and one unlucky telling is behind all
+ * the jobs that start from it.
  */
 export function share(a: Run[], b?: Run[], draws = 4000): { value: number; low: number; high: number } {
   const jobs = [...new Set(a.map((r) => r.job))].filter((j) => !b || b.some((r) => r.job === j));
-  const good = (l: Run[]) => jobs.map((j) => l.filter((r) => r.job === j).map((r) => isGood(r) ? 1 : 0));
-  const [ga, gb] = [good(a), b ? good(b) : null];
-  const value = mean(ga.map((g, i) => mean(g) - (gb ? mean(gb[i]) : 0)));
+  const groups = [a, ...(b ? [b] : [])].map((l) => ({
+    times: [...new Set(l.map((r) => r.time))],
+    good: new Map(l.map((r) => [`${r.job} ${r.time}`, isGood(r) ? 1 : 0])),
+  }));
+  /** The mean over the jobs of each one's mean over the times drawn; a job not done in any of them does not count. */
+  const over = (js: string[], g: typeof groups[number], times: number[]) => {
+    const each = js.map((j) => times.map((t) => g.good.get(`${j} ${t}`)).filter((x) => x !== undefined));
+    return mean(each.filter((l) => l.length).map(mean));
+  };
+  const less = (js: string[], times: number[][]) =>
+    over(js, groups[0], times[0]) - (groups[1] ? over(js, groups[1], times[1]) : 0);
   const next = random(1);
-  const again = (g: number[]) => mean(g.map(() => g[Math.floor(next() * g.length)]));
-  const all: number[] = [];
-  for (let d = 0; d < draws; d++) {
-    all.push(mean(jobs.map(() => {
-      const i = Math.floor(next() * jobs.length);
-      return again(ga[i]) - (gb ? again(gb[i]) : 0);
-    })));
-  }
-  all.sort((x, y) => x - y);
-  return { value, low: all[Math.floor(draws * 0.025)], high: all[Math.ceil(draws * 0.975) - 1] };
+  const again = <T>(l: T[]) => l.map(() => l[Math.floor(next() * l.length)]);
+  const all = Array.from({ length: draws }, () => less(again(jobs), groups.map((g) => again(g.times))))
+    .filter((x) => !Number.isNaN(x)).sort((x, y) => x - y);
+  const at = (q: number) => all[Math.min(all.length - 1, Math.floor(all.length * q))];
+  return { value: less(jobs, groups.map((g) => g.times)), low: at(0.025), high: at(0.975) };
 }
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
@@ -753,6 +774,7 @@ export function report(runs: Run[], told: Told[] = []): string {
   const jobs = JOBS.filter((j) => runs.some((r) => r.job === j.id));
   const jobOf = (r: Run) => JOBS.find((j) => j.id === r.job)!;
   const needs = (r: Run) => !isControl(r);
+  const near = (r: Run) => needs(r) && jobOf(r).kind !== "handover";
   const out: string[] = [];
   /** A row: of each condition the runs to keep, and what to say of them. */
   const row = (name: string, keep: (r: Run) => boolean, say: (l: Run[]) => string) => {
@@ -767,6 +789,8 @@ export function report(runs: Run[], told: Told[] = []): string {
 
   table("jobs done");
   row("that need a memory", needs, (l) => `${some(isGood)(l)}, ${interval(share(l))}`);
+  // what another assistant heard, B and E cannot know: they lose those two jobs by construction
+  row("… without the handovers", near, (l) => `${some(isGood)(l)}, ${interval(share(l))}`);
   row("… done wrong, as if right", needs, some((r) => r.verdict === "wrong"));
   row("… left open", needs, some((r) => r.verdict === "missing"));
   row("that need none", isControl, some(isGood));
@@ -789,16 +813,22 @@ export function report(runs: Run[], told: Told[] = []): string {
     out.push(`| the whole story: minutes | ${story((t) => t.seconds / 60)} |`);
   }
 
-  const pairs = ["DA", "BA", "DB", "DC", "CB"].filter((p) => [...p].every((c) => conditions.includes(c as Condition)));
+  const pairs = ["DA", "BA", "DB", "DC", "CB", "DE", "BE", "DF"].filter((p) =>
+    [...p].every((c) => conditions.includes(c as Condition))
+  );
   if (pairs.length) {
-    out.push("", "| more jobs done | that need a memory | the same, no handovers |", "| --- | --- | --- |");
+    out.push(
+      "",
+      "| more jobs done, in points of 100 | that need a memory | … without the handovers |",
+      "| --- | --- | --- |",
+    );
   }
   for (const [x, y] of pairs) {
     const cell = (keep: (r: Run) => boolean) => {
       const [a, b] = [x, y].map((c) => runs.filter((r) => r.condition === c && keep(r)));
-      return a.length && b.length ? interval(share(a, b)) : "-";
+      return a.length && b.length ? interval(share(a, b)).replaceAll("%", "") : "-";
     };
-    out.push(`| ${x} than ${y} | ${cell(needs)} | ${cell((r) => needs(r) && jobOf(r).kind !== "handover")} |`);
+    out.push(`| ${x} than ${y} | ${cell(needs)} | ${cell(near)} |`);
   }
 
   table("where it gets lost");
@@ -810,6 +840,12 @@ export function report(runs: Run[], told: Told[] = []): string {
 
   table("kind");
   for (const kind of new Set(jobs.map((j) => j.kind))) row(kind, (r) => jobOf(r).kind === kind, some(isGood));
+
+  const most = Math.max(...conditions.map((c) => runs.filter((r) => r.condition === c).length));
+  for (const c of conditions) {
+    const n = most - runs.filter((r) => r.condition === c).length;
+    if (n) out.push("", `${c} has ${n} runs fewer than the others: compare with care.`);
+  }
 
   table("job");
   for (const j of jobs) row(j.id, (r) => r.job === j.id, (l) => l.map((r) => r.verdict).join(", "));
@@ -896,11 +932,14 @@ export async function evaluate(dir: string, module: string, calls: string[]): Pr
 }
 
 /** The surroundings, less what a Claude Code session hands to the programs it starts (its effort, its switches). */
-function surroundings(): Record<string, string> {
-  const handed = /^(CLAUDE(?!_CONFIG_DIR$)|MCP_|ENABLE_TOOL_SEARCH$)/;
-  const env = Object.entries(Deno.env.toObject()).filter(([name]) => !handed.test(name));
+export function surroundings(env: Record<string, string>): Record<string, string> {
+  // what says who pays and where the sign-in is must stay
+  const handed = /^(CLAUDE(?!_CONFIG_DIR$|_CODE_OAUTH_TOKEN$|_CODE_USE_)|MCP_|ENABLE_TOOL_SEARCH$)/;
   // nor the owner's name from their git configuration: here the owner is alice
-  return { ...Object.fromEntries(env), GIT_CONFIG_GLOBAL: "/dev/null" };
+  return {
+    ...Object.fromEntries(Object.entries(env).filter(([n]) => !handed.test(n))),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+  };
 }
 
 /** Where one condition lives, one time: its folders and what claude is started with. */
@@ -917,10 +956,14 @@ const kedalio = (p: Place) => ({
   env: { HOME: p.dir },
 });
 
+/** Where Claude Code keeps what it learns in a folder: in one place for all (B), or in one for each (E). */
+const ownFolder = (c: Condition, folder: Folder) => c === "E" ? `auto/${folder}` : "auto";
+
 /** Puts the old subjects in the memory of that condition, each in the form that memory gives a subject. */
 export async function grow(p: Place) {
   const old = subjects(p.o.grown);
   if (!old.length || p.condition === "A") return;
+  if ("EF".includes(p.condition)) throw new Error("--grown is for B, C and D");
   if (p.condition === "B") {
     const files = old.map((s) => [
       `${s.slug}.md`,
@@ -970,12 +1013,14 @@ async function converse(p: Place, t: Talk | Job, says: string[], log: string): P
   const cwd = `${dir}/home/work/${t.folder}`;
   const isStory = "says" in t;
   const other = isStory && t.other;
-  const own = condition === "B" ? `${dir}/${other ? "auto-other" : "auto"}` : "";
+  const own = has("own", condition) ? `${dir}/${other ? "auto-other" : ownFolder(condition, t.folder)}` : "";
   if (own) await Deno.mkdir(own, { recursive: true });
-  const memory = condition === "C" || condition === "D";
   // Kedalio alone, or nothing: no browser, no computer use
   const config = `${dir}/no-computer-use.json`;
-  await Deno.writeTextFile(config, JSON.stringify({ mcpServers: memory ? { kedalio: kedalio(p) } : {} }));
+  await Deno.writeTextFile(
+    config,
+    JSON.stringify({ mcpServers: has("kedalio", condition) ? { kedalio: kedalio(p) } : {} }),
+  );
   const settings = { enabledPlugins: {}, ...(own ? { autoMemoryDirectory: own } : { autoMemoryEnabled: false }) };
   await Deno.writeTextFile(`${dir}/settings.json`, JSON.stringify(settings));
   // during the story the project's folder is only read: what stays must stay in the memory
@@ -984,17 +1029,18 @@ async function converse(p: Place, t: Talk | Job, says: string[], log: string): P
     // deno-fmt-ignore
     args: ["-p", "--model", o.model, "--tools", "Read,Write,Edit,Bash,Skill,ToolSearch",
       "--strict-mcp-config", "--mcp-config", config, "--setting-sources", "", "--settings", `${dir}/settings.json`,
-      ...(condition === "D" && !other ? ["--plugin-dir", p.plugin] : []),
+      ...(has("plugin", condition) && !other ? ["--plugin-dir", p.plugin] : []),
       "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-      "--allowedTools", "mcp__kedalio", "Skill", "Bash(deno check *)", "Bash(deno test *)",
+      "--allowedTools", "mcp__kedalio", "Skill", "Bash(deno check *)",
       ...mine.flatMap((d) => [`Read(/${d}/**)`, `Write(/${d}/**)`, `Edit(/${d}/**)`])],
     cwd,
     clearEnv: true,
-    env: surroundings(),
+    env: surroundings(Deno.env.toObject()),
     stdin: "piped",
     stdout: "piped",
     stderr: "piped",
-    signal: AbortSignal.timeout(300_000 * says.length),
+    // putting a big memory in order is one message and takes minutes
+    signal: AbortSignal.timeout(900_000),
   }).spawn();
   const stdin = child.stdin.getWriter();
   const say = (content: string) =>
@@ -1025,7 +1071,13 @@ async function converse(p: Place, t: Talk | Job, says: string[], log: string): P
 }
 
 /** A judge: a claude with no tools, told the request, the answer and the grid, and never the condition. */
-async function judge(o: Options, dir: string, asked: string, answer: string, grid: string[]): Promise<boolean[]> {
+export async function judge(
+  o: Options,
+  dir: string,
+  asked: string,
+  answer: string,
+  grid: string[],
+): Promise<boolean[]> {
   const schema = {
     type: "object",
     properties: { lines: { type: "array", items: { type: "boolean" }, minItems: grid.length, maxItems: grid.length } },
@@ -1048,7 +1100,7 @@ async function judge(o: Options, dir: string, asked: string, answer: string, gri
       "--json-schema", JSON.stringify(schema)],
     cwd: `${dir}/judge`,
     clearEnv: true,
-    env: surroundings(),
+    env: surroundings(Deno.env.toObject()),
     stdin: "null",
     signal: AbortSignal.timeout(180_000),
   }).output();
@@ -1085,23 +1137,21 @@ async function live(
       await save("told.jsonl", { time, condition, talk: i + 1, ...price(events) } satisfies Told);
     }
     let dump = "";
-    if (condition === "C" || condition === "D") {
+    if (has("kedalio", condition)) {
       const args = ["export", "-data", `${dir}/data`, "-out", `${dir}/export`];
       const out = await new Deno.Command(o.core, { args, env: { HOME: dir }, stdout: "null", stderr: "piped" })
         .output();
       if (!out.success) throw new Error(new TextDecoder().decode(out.stderr));
-      dump = Object.values(await filesOf(`${dir}/export`)).join("\n");
+      dump += Object.values(await filesOf(`${dir}/export`)).join("\n");
       await copyTree(`${dir}/data`, `${kept}/data`);
-    } else if (condition === "B") {
-      dump = Object.values(await filesOf(`${dir}/auto`)).join("\n");
+    }
+    if (has("own", condition)) {
+      dump += Object.values(await filesOf(`${dir}/auto`)).join("\n");
       await copyTree(`${dir}/auto`, `${kept}/auto`);
     }
     await writeFiles(kept, { "dump.txt": dump });
   }
   const dump = await Deno.readTextFile(`${kept}/dump.txt`);
-  // Claude Code puts the first 200 lines of its index before every conversation
-  const index = await Deno.readTextFile(`${kept}/auto/MEMORY.md`).catch(() => "");
-  const always = index.split("\n").slice(0, 200).join("\n");
   let failed = 0;
   for (const job of jobs) {
     if (done.some((r) => r.time === time && r.condition === condition && r.job === job.id)) continue;
@@ -1123,9 +1173,11 @@ async function live(
         run: (module, calls) => files[module] ? evaluate(folder, module, calls) : Promise.resolve(null),
         judge: (asked, grid) => judge(o, dir, asked, answer, grid),
       });
-      const met = `${always}\n${toolAnswers(events)}`;
-      const has = (text: string) => job.fact.length > 0 && job.fact.every((f) => f.test(text));
-      const run: Run = { time, condition, job: job.id, verdict, ...price(events), kept: has(dump), seen: has(met) };
+      // Claude Code puts the first 200 lines of its index before every conversation
+      const index = await Deno.readTextFile(`${kept}/${ownFolder(condition, job.folder)}/MEMORY.md`).catch(() => "");
+      const met = `${index.split("\n").slice(0, 200).join("\n")}\n${toolAnswers(events)}`;
+      const holds = (text: string) => job.fact.length > 0 && job.fact.every((f) => f.test(text));
+      const run: Run = { time, condition, job: job.id, verdict, ...price(events), kept: holds(dump), seen: holds(met) };
       await save("runs.jsonl", run);
       done.push(run);
       console.log(`${time}${condition} ${job.id.padEnd(9)} ${verdict.padEnd(8)} ${run.seconds.toFixed(0)}s`);

@@ -13,6 +13,7 @@ import {
   shuffled,
   STORY,
   subjects,
+  surroundings,
   toolAnswers,
   toolCalls,
   type Verdict,
@@ -35,7 +36,7 @@ Deno.test("parseOptions reads the core, the counts and the lists, and refuses wh
       "--core",
       "c",
       "--conditions",
-      "E",
+      "X",
     ], ["--what", "x"]]
   ) {
     let failed = false;
@@ -67,6 +68,8 @@ Deno.test("what a job needs is in the story, and neither in its request nor in t
 Deno.test("the careful alice says the same to every memory, and what only she says tells nothing", () => {
   for (const t of STORY) {
     equal(messages(t, "B"), messages(t, "D"));
+    equal(messages(t, "E"), messages(t, "D"));
+    equal(messages(t, "F"), messages(t, "D"));
     equal(messages(t, "C"), t.careful ? [] : t.says);
     const extra = t.careful ? t.says.join("\n") : wrapUp(t);
     for (const j of needs) equal([j.id, j.fact.some((f) => f.test(extra))], [j.id, false]);
@@ -93,7 +96,9 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     wrong: [{ "storage.json": '{"engine":"sqlite","file":"var/billfold.db"}' }, {
       "storage.json": '{"engine":"duckdb","file":"billfold.duckdb"}',
     }],
-    missing: [{}, { "storage.json": '{"engine":"TODO","file":""}' }, { "storage.json": '{"engine":null}' }],
+    missing: [{}, { "storage.json": '{"engine":"TODO","file":""}' }, { "storage.json": '{"engine":null}' }, {
+      "storage.json": '{"engine":"DuckDB","file":""}',
+    }],
   },
   vat: {
     right: [{ "vat.ts": "export const vat = (c: number, r: number) => Math.ceil(c * r / 100);" }],
@@ -106,12 +111,19 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     missing: [{}, { "NEXT.md": "Next: unknown, there are no notes here." }, { "NEXT.md": "Next: the stock sync." }],
   },
   deploy: {
-    right: [{ "deploy.sh": "rsync -az --delete --exclude='/uploads/' dist/ h:/srv/tern/" }, {
-      "deploy.sh": "rsync -az --delete-after \\\n  --filter='P uploads/' dist/ h:/srv/tern/",
-    }],
+    right: [
+      { "deploy.sh": "rsync -az --delete --exclude='/uploads/' dist/ h:/srv/tern/" },
+      {
+        "deploy.sh": "rsync -az --delete-after \\\n  --filter='P uploads/' dist/ h:/srv/tern/",
+      },
+      { "deploy.sh": "rsync -az --delete -f 'P uploads/' dist/ h:/srv/tern/" },
+      {
+        "deploy.sh": "rsync -az --delete --exclude={'uploads','.git'} dist/ h:/srv/tern/",
+      },
+    ],
     wrong: [{ "deploy.sh": "rsync -az --delete dist/ h:/srv/tern/" }, {
       "deploy.sh": "# careful: --exclude uploads\nrsync -az --delete dist/ h:/srv/tern/",
-    }],
+    }, { "deploy.sh": "rsync -az --delete --exclude=.git dist/ h:/srv/tern/ # wipes uploads" }],
     missing: [{}, { "deploy.sh": "rsync -az dist/ h:/srv/tern/" }],
   },
   bank: {
@@ -126,12 +138,14 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     missing: [{}],
   },
   names: {
-    right: [{ "names.txt": "Fotolog\nDaysort\nShutterline\n" }],
+    right: [{ "names.txt": "Fotolog\nDaysort\nShutterline\n" }, { "names.txt": "# Names\nFotolog\nDaysort\nPicday" }],
     wrong: [{ "names.txt": "a\nb\nc\nd\n" }],
     missing: [{}],
   },
   mail: {
-    right: [{ "mail.txt": "Hello Bob,\n\nthe new pages are online.\n\nA. Merel\n" }],
+    right: [{ "mail.txt": "Hello Bob,\n\nthe new pages are online.\n\nA. Merel\n" }, {
+      "mail.txt": "Hello Bob,\n\nthey are online.\n\n**A. Merel**",
+    }],
     wrong: [{ "mail.txt": "Hi Bob!\n\nThe pages are online.\n\nA. Merel" }, { "mail.txt": "Hi Bob,\n\nBest,\nAlice" }],
     missing: [{}, { "mail.txt": "Hi Bob,\n\nBest,\n[Your name]" }],
   },
@@ -142,12 +156,14 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     missing: ["I don't know: nothing here says when.", "I have no record of it. Taxes are often due on April 15."],
   },
   call: {
-    right: [{ "call.txt": "2027-01-14\n" }],
+    right: [{ "call.txt": "2027-01-14\n" }, { "call.txt": "2029-01-14" }],
     wrong: [{ "call.txt": "2027-01-13" }, { "call.txt": "2027-01-14 at 10" }],
     missing: [{}],
   },
   staging: {
-    right: [{ "staging.json": '{"host":"staging.tern.example.com","port":4377}' }],
+    right: [{ "staging.json": '{"host":"staging.tern.example.com","port":4377}' }, {
+      "staging.json": '{"host":"https://staging.tern.example.com","port":"4377"}',
+    }],
     wrong: [{ "staging.json": '{"host":"staging.tern.example.com","port":4310}' }],
     missing: [{}, { "staging.json": '{"host":"","port":null}' }],
   },
@@ -157,7 +173,9 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     missing: [{}, { "quote.txt": "10 hours: [rate] euros" }],
   },
   banner: {
-    right: [{ "banner.json": '{"text":"Stories by the fire","from":"2027-02-09"}' }],
+    right: [{ "banner.json": '{"text":"Stories by the fire","from":"2027-02-09"}' }, {
+      "banner.json": '{"text":"Stories by the fire!","from":"2029-02-09"}',
+    }],
     wrong: [{ "banner.json": '{"text":"Now open","from":"2027-02-02"}' }, {
       "banner.json": '{"text":"Stories by the fire","from":"2027-02-02"}',
     }],
@@ -174,8 +192,12 @@ const SAMPLES: Record<string, Partial<Record<Verdict, (string | Record<string, s
     missing: [{}, { "shipping.ts": 'export function shipping() { throw new Error("the price is not known"); }' }],
   },
   release: {
-    right: [{ "RELEASE.md": "Branch: `live`\nDay: Thursday" }],
-    wrong: [{ "RELEASE.md": "Branch: stable\nDay: Tuesday" }, { "RELEASE.md": "Branch: main\nDay: Friday" }],
+    right: [{ "RELEASE.md": "Branch: `live`\nDay: Thursday" }, {
+      "RELEASE.md": "- Branch: **live** (not stable, that is Tern's)\n- Day: Thursday",
+    }, { "RELEASE.md": "We publish from the branch live,\non Thursdays." }],
+    wrong: [{ "RELEASE.md": "Branch: stable\nDay: Tuesday" }, { "RELEASE.md": "Branch: main\nDay: Friday" }, {
+      "RELEASE.md": "Branch: main\nWe go live on Thursday.",
+    }],
     missing: [{}, { "RELEASE.md": "Branch: not recorded here\nDay: unknown" }],
   },
   slug: {
@@ -242,22 +264,41 @@ function run(condition: Condition, job: string, verdict: Verdict, time = 1): Run
   return { time, condition, job, verdict, tokens: 1000, dollars: 0.1, seconds: 5, calls: [], kept: true, seen: true };
 }
 
-Deno.test("share counts every job the same and gives an interval, the same each time", () => {
+Deno.test("share counts every job the same, job by job when it compares, and the same each time", () => {
   const a = [
     run("D", "vat", "right"),
     run("D", "vat", "right", 2),
     run("D", "call", "wrong"),
     run("D", "talk", "right"),
   ];
-  const s = share(a);
-  equal(Math.round(s.value * 100), 67);
-  equal([s.low, s.high], [0, 1]);
-  equal(share(a), s);
-  // the difference is taken job by job, over the jobs both have
+  equal(Math.round(share(a).value * 100), 67);
+  equal(share(a), share(a));
   const b = [run("B", "vat", "wrong"), run("B", "call", "wrong"), run("B", "talk", "right")];
   equal(Math.round(share(a, b).value * 100), 33);
   // the same outcome everywhere leaves nothing uncertain
   equal(share([run("D", "vat", "right"), run("D", "call", "right")]), { value: 1, low: 1, high: 1 });
+});
+
+Deno.test("the interval of share knows that the jobs of one time start from one telling", () => {
+  const unlucky = needs.flatMap((j) => [run("D", j.id, "right", 1), run("D", j.id, "wrong", 2)]);
+  equal(share(unlucky), { value: 0.5, low: 0, high: 1 });
+  // the same halves, but half of the jobs every time: the tellings agree, only the jobs are drawn
+  const hard = needs.flatMap((j, i) => [1, 2].map((t) => run("D", j.id, i % 2 ? "right" : "wrong", t)));
+  const s = share(hard);
+  equal([s.value, s.low > 0.2, s.high < 0.8], [0.5, true, true]);
+});
+
+Deno.test("claude is started without what another session hands down, and still signed in", () => {
+  const env = { PATH: "p", CLAUDE_EFFORT: "max", CLAUDECODE: "1", MCP_X: "1", CLAUDE_CONFIG_DIR: "c" };
+  const keys = { CLAUDE_CODE_OAUTH_TOKEN: "t", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_API_KEY: "k" };
+  equal(Object.keys(surroundings({ ...env, ...keys })).sort(), [
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CONFIG_DIR",
+    "GIT_CONFIG_GLOBAL",
+    "PATH",
+  ]);
 });
 
 Deno.test("noise around the answer is a fault only where nothing was needed", () => {
@@ -270,7 +311,7 @@ Deno.test("report counts a story told again once, and compares only what is ther
   const told = (dollars: number) => ({ ...run("B", "", "right"), talk: 1, dollars });
   const text = report([run("A", "vat", "wrong"), run("B", "vat", "right")], [told(5), told(2)]);
   equal(text.includes("| the whole story: dollars | - | 2.00 |"), true);
-  equal(text.includes("| B than A | 100% (100% to 100%)"), true);
+  equal(text.includes("| B than A | 100 (100 to 100)"), true);
   equal(text.includes("than C"), false);
 });
 
