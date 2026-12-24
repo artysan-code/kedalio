@@ -102,7 +102,7 @@ login or make the account available to anyone else, with no exception for a fami
 free one is enough, and has two ways.
 
 **A Kedalio of their own** is the one to choose. The same server can run it, in another folder and at another address,
-for about 35 MB of memory:
+for about 40 MB of memory:
 
 1. You start it: `KEDALIO_DIR=~/kedalio-marta` with `get.sh --server https://marta.example.com`, with a `KEDALIO_PORT` of
    its own beside the other settings, or a copy of the service in your panel with a new volume and a new address.

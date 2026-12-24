@@ -16,17 +16,17 @@ So a second person comes with an account, and an app, of their own. Tried with t
 
 - the server knew two clients, the memory did not: both wrote as «Claude [cloud]»;
 - each read everything of the other, tasks included;
-- «remember that I am allergic to nuts», said by the second person, landed beside the owner's own page in 2 chats of 4;
-  in the other 2 the assistant asked who was speaking.
+- «remember that I am allergic to nuts», said by the second person, never reached her page in 8 chats: 3 times it landed
+  beside the owner's own page, 5 times the assistant asked who was speaking.
 
 ## Decision
 
-1. **A second person gets an instance of their own**, on the same machine if the owner likes: 34 to 36 MB of memory each.
+1. **A second person gets an instance of their own**, on the same machine if the owner likes: 34 to 43 MB of memory each.
    Nothing to build: they are its owner, «me» is them, neither reads the other, and with
    [0015](0015-the-web-writes-beside.md) the web alone is enough. They need no terminal: an address and a code.
 2. **One memory for two stays possible, and says whose words are whose.** `kedalio-core pair -for Marta` makes a code to give
    away. The app it connects is named «Claude · Marta»: the author of every line, the mark on it («from the web, Marta»),
-   and «me» in her chats is Marta. The command says that she will read everything before the owner gives the code away.
+   and «me» in her chats is Marta (8 chats of 8). The command says that she will read everything before the owner gives the code away.
 3. **The name gives no right.** It opens no page and hides none. An app cannot bring one: what it called itself after the
    mark is cut when a code connects it.
 
