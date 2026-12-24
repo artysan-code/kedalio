@@ -51,7 +51,7 @@
         "backup_dir": {
           "type": "directory",
           "title": "Backup folder",
-          "description": "Folder for encrypted copies of the database, ideally on another disk; empty: no backups",
+          "description": "Folder for encrypted copies of the database, ideally on another disk; empty: five daily copies in the data folder; none: no copies",
           "default": ""
         },
         "backup_every": {

@@ -47,7 +47,7 @@ installing again with `--config`:
 | `data_dir`                    | folder of the database and its key file (`-data`)                                                                                                  | the platform's application data folder |
 | `embed_url`, `embed_model`    | an OpenAI-compatible embeddings server and its model; both are needed                                                                              | search by words alone                  |
 | `embed_api_key`               | key for a server that wants one; secret, kept in the system credential store                                                                       | no key sent                            |
-| `backup_dir`                  | folder for encrypted copies of the database (`-backup-dir`), ideally another disk                                                                  | no backups                             |
+| `backup_dir`                  | folder for encrypted copies of the database (`-backup-dir`), ideally another disk; `none`: no copies                                               | `daily-backups` in the data folder     |
 | `backup_every`, `backup_keep` | how often (`24h`, `30m`) and how many copies are kept; used only with `backup_dir`                                                                 | `24h` and `14`                         |
 
 The plugin gives these to the core as environment variables (`KEDALIO_CORE_DATA`, `KEDALIO_CORE_EMBED_URL`,
@@ -134,9 +134,10 @@ gets SIGINT or SIGTERM; the database is then closed cleanly.
 - Embeddings run in the background only with `-embed-url` and `-embed-model` (an OpenAI-compatible server, for
   example a local one); without them search is by words alone. A server that wants a key gets it from the environment
   variable `KEDALIO_EMBED_API_KEY` (no flag), sent as a Bearer token (at least 8 characters, and only to an `https` address or a loopback or compose-internal one).
-- Backups run only with `-backup-dir <folder>`: an encrypted copy there when the last is older than `-backup-every`
-  (a day), the newest `-backup-keep` kept. Put the folder on another disk. There are no offsite (S3) flags in stdio
-  mode; copy the folder yourself, or run a server for that.
+- Kedalio keeps an encrypted copy a day in `daily-backups` in the data folder, the newest five (`-backup-dir none` for
+  none). They cover a damaged file, not a lost disk: with `-backup-dir <folder>` on another disk they go there, one when
+  the last is older than `-backup-every` (a day), the newest `-backup-keep` kept. There are no offsite (S3) flags in
+  stdio mode; copy the folder yourself, or run a server for that.
 - Nothing listens on a port and nothing leaves the computer unless you set an embeddings URL, a source URL is fetched
   by a tool call, you run `kedalio-core update`, or you turned on the `updates` switch (off by default).
 

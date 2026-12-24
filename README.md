@@ -356,13 +356,11 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core revisions redact [-data dir] [-dry-run] (<path>@<rev> | <path>)+` and `kedalio-core revisions scan [-data dir]` (lists the older versions that look secret, never the value),
 `kedalio-core stats [-data dir] [-json]` (the memory in numbers: pages and words per area and kind, database size, longest pages, weekly growth),
 `kedalio-core audit [-data dir] [-cap n] [-json]` (orphans, broken links, long pages, pages with no opening sentence or last written by someone else than you, empty collections, documents no page cites; paths only, never text; a client gets the numbers and the audits that read no page text with `memory_list` `what=stats`),
-`kedalio-core browse [-data dir] [-width n] [-height n] [-no-color]` (read your memory in a terminal, read only: [docs/browse.md](docs/browse.md)),
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
 text: keep it as you keep the data),
-`kedalio-core skills export [-data dir] [-out folder] [-yes] [page ...]` (the pages of the skills area as Agent Skill folders, a
-`SKILL.md` each, for any client that reads skills; it first lists the people, clients and projects the skills cite, found by
-comparing words, and writes nothing until you run it again with `-yes -out <folder>`; it never overwrites a skill) and
+`kedalio-core forget [-data dir] [-any-case] [-yes]` (takes a text, given on standard input, out for good, old versions
+included; without `-yes` it only counts), `kedalio-core try [-data dir]` (opens an [example memory](docs/examples.md) in a folder of its own) and
 `kedalio-core import [-data dir] <folder>` (the inverse: an export goes into the database of a stopped core; it checks the
 manifest first, applies the rules a memory write applies, never replaces a page, and exits non-zero when it skipped one).
 
@@ -427,7 +425,7 @@ vulnerability privately: [SECURITY.md](SECURITY.md).
 ## Documentation
 
 [Install guide for an agent](docs/install.md) · [On your own computer](docs/local.md) · [Each client](docs/clients.md) ·
-[claude.ai and tunnels](docs/claude-ai-connector.md) · [Nightly upkeep](docs/upkeep.md) · [Browse in a terminal](docs/browse.md) ·
+[claude.ai and tunnels](docs/claude-ai-connector.md) · [Nightly upkeep](docs/upkeep.md) ·
 [Outside tools](docs/integrations.md) · [Upgrade](docs/upgrade.md) · [Troubleshooting](docs/troubleshooting.md) ·
 [Architecture](docs/architecture.md) and [decisions](docs/adr/README.md)
 
