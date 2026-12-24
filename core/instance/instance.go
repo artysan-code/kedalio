@@ -63,6 +63,8 @@ type Options struct {
 	// EmbedAPIKey is the embeddings server's key, from the environment only; memory refuses to keep it.
 	EmbedAPIKey string
 	BackupDir   string
+	// OwnBackups: BackupDir is the folder Kedalio chose for a local install, not one the owner named.
+	OwnBackups  bool
 	BackupEvery time.Duration
 	BackupKeep  int
 	// Stdio: the core is served over stdin and stdout to the one client that started it (see Instance.Serve), as the
@@ -168,8 +170,12 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 	}()
 
+	before := o.BackupDir
+	if o.OwnBackups {
+		before = "" // before-migration/ keeps its three upgrades, and a folder that cannot be written does not stop the start
+	}
 	// Before any package migrates: an existing database is copied once, if any step is pending (db.ArmCopyBeforeMigrating)
-	if err := db.ArmCopyBeforeMigrating(ctx, sqldb, o.Data, o.BackupDir, dbKey, func(file string) {
+	if err := db.ArmCopyBeforeMigrating(ctx, sqldb, o.Data, before, dbKey, func(file string) {
 		slog.Info("backup before migration", "file", file)
 	}); err != nil {
 		return nil, err
@@ -430,7 +436,7 @@ func backUpEvery(ctx context.Context, d *sql.DB, key []byte, dir string, every t
 		if wait == 0 {
 			path, err := db.Backup(ctx, d, dir, key, time.Now())
 			if err == nil {
-				err = db.Rotate(dir, keep, path)
+				err = db.Rotate(dir, keep, time.Now())
 			}
 			if errors.Is(err, db.ErrCopying) {
 				wait = min(time.Minute, every) // then the other's copy is there, or its process is gone

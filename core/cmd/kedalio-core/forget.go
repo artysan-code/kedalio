@@ -127,12 +127,12 @@ func runForget(ctx context.Context, args []string, in io.Reader, out io.Writer, 
 		}
 	}
 	removed, err := forgetIn(ctx, d, re, *yes, confirm, out)
+	if removed {
+		forgetOutside(*data, out)
+	}
 	if err != nil {
 		// an error of the database may quote a value
 		return errors.New(re.ReplaceAllLiteralString(err.Error(), memory.Removal))
-	}
-	if removed {
-		forgetOutside(*data, out)
 	}
 	return nil
 }
@@ -203,8 +203,7 @@ func forgetIn(ctx context.Context, d *sql.DB, re *regexp.Regexp, yes bool, confi
 		fmt.Fprintf(out, "removed: %d occurrences are now %s\n", n, memory.Removal)
 	}
 	if err := forgetScrub(ctx, d); err != nil {
-		fmt.Fprintf(out, "NOT DONE: the file may still hold the old bytes (%v)\nstop the core if it runs and run this again with the same text\n", err)
-		return true, nil
+		return true, fmt.Errorf("the memory no longer says it, but the file may still hold the old bytes (%w): stop the core if it runs, and run this again with the same text", err)
 	}
 	fmt.Fprintln(out, "the database file was rewritten without it")
 	_, err = d.ExecContext(ctx, "delete from memory_meta where k = ?", forgetUnclean)
@@ -279,7 +278,7 @@ func forgetTable(f memory.Forgotten, out io.Writer) {
 		}
 	}
 	if f.Paths > 0 {
-		fmt.Fprintf(out, "page paths that hold it: %d. A path cannot be rewritten: rename or delete those pages (old paths stay in their history)\n", f.Paths)
+		fmt.Fprintf(out, "page paths that hold it: %d. A path cannot be rewritten: rename or delete those pages before, or the links to them that hold the text are lost (old paths stay in their history)\n", f.Paths)
 	}
 	if f.Files > 0 {
 		fmt.Fprintf(out, "documents with a file that is not text and may hold it: %d. The file cannot be rewritten: delete those documents\n", f.Files)
@@ -289,8 +288,8 @@ func forgetTable(f memory.Forgotten, out io.Writer) {
 // forgetOutside tells what the removal cannot reach. It deletes nothing.
 func forgetOutside(data string, out io.Writer) {
 	fmt.Fprintln(out, "out of reach:")
-	dirs := []string{env("BACKUP_DIR", ""), filepath.Join(data, "backups"), filepath.Join(data, db.FallbackCopyDirName)}
-	seen := map[string]bool{"": true, "none": true}
+	dirs := []string{backupDir(env("BACKUP_DIR", "")), filepath.Join(data, ownBackupsDir), filepath.Join(data, db.FallbackCopyDirName)}
+	seen := map[string]bool{"": true}
 	total := 0
 	for _, dir := range dirs {
 		if seen[dir] {
@@ -306,11 +305,11 @@ func forgetOutside(data string, out io.Writer) {
 		}
 	}
 	if total == 0 {
-		fmt.Fprintln(out, "  no copy found in the backup folders of this data folder")
+		fmt.Fprintln(out, "  no copy found in the data folder")
 	}
 	if files, _ := filepath.Glob(filepath.Join(data, "asof", "*.db")); len(files) > 0 {
 		fmt.Fprintf(out, "  %d temporary snapshots of past days in %s, deleted by the running core within the hour\n", len(files), filepath.Join(data, "asof"))
 	}
 	fmt.Fprintln(out, "  a running core writes its activity log once a minute: run this again in a minute to catch a late question")
-	fmt.Fprintln(out, "  make a new copy, then delete the old ones by hand; the same for copies on an S3 store and exported folders")
+	fmt.Fprintln(out, "  make a new copy, then delete the old ones by hand; the same for copies in a -backup-dir only the core is told of, copies on an S3 store and exported folders")
 }

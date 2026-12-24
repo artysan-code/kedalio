@@ -174,10 +174,11 @@ write, move, removal and restore adds one whichever process makes it, and `asof_
 
 ## Backups
 
-`kedalio-core stdio` keeps copies in `backups/` in the data folder by itself, the newest 5, one a day (`-backup-dir none` for none): whoever
+`kedalio-core stdio` keeps copies in `daily-backups/` in the data folder by itself, the newest 5, one a day (`-backup-dir none` for none): whoever
 starts it from a client sees no log, so a warning would reach no one. They cover a damaged file or a wrong deletion, not a lost disk. A server
-makes copies only with `-backup-dir`, which `compose.yaml` sets. A copy dated in the future (a clock that was wrong) does not stop the next
-ones, two processes do not make the same copy, and a rotation never removes the copy just made.
+makes copies only with `-backup-dir`, which `compose.yaml` sets. A copy dated in the future (a clock that was wrong) neither stops the next
+ones nor counts in a rotation, and of the processes that find a copy due at once one makes it. The copy before a migration stays apart, in
+`before-migration/`, unless the owner named a folder.
 
 `-backup-dir` keeps still-encrypted copies of the database (`-backup-every`, `-backup-keep`). With
 `-backup-s3-endpoint` each copy also goes to an S3-compatible store, using the environment variables

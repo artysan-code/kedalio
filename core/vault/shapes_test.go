@@ -138,3 +138,30 @@ func TestOrdinarySentencesStayAsTheyAre(t *testing.T) {
 		plain(t, s)
 	}
 }
+
+// A key given as a value is redacted whole: a scan that then says «clean» must be right.
+func TestAPrivateKeyInAPairIsRedactedWhole(t *testing.T) {
+	line := "-----"
+	body := strings.Repeat("b3BlbnNzaC1rZXktdjEAAAAA", 3)
+	block := line + "BEGIN OPENSSH " + "PRIVATE KEY" + line + "\n" + body + "\n" + body + "\n" + line + "END OPENSSH " + "PRIVATE KEY" + line
+	for _, name := range []string{"SSH_PRIVATE_KEY=", "secret: ", "password: ", "private_key = \""} {
+		got, n := Redact("note\n" + name + block + "\nafter\n")
+		if strings.Contains(got, body[:16]) || n == 0 {
+			t.Errorf("%s: %d values, left %q", name, n, got)
+		}
+		if again, m := Redact(got); again != got || m != 0 {
+			t.Errorf("%s: a redacted text changes again (%d): %q", name, m, again)
+		}
+	}
+}
+
+func TestNumbersOfAListAreNoPins(t *testing.T) {
+	for _, s := range []string{"pin di consegna: 2026", "Il pin del progetto è: 2025, anno di avvio", "pin per il meeting: 1530 in sala", "API-Key: sezione3.2"} {
+		if p := SecretPairs(s); len(p) > 0 {
+			t.Errorf("%q is taken for a secret", s)
+		}
+	}
+	if p := SecretPairs("il pin della sim è " + "48" + "213"); len(p) != 1 {
+		t.Error("a pin said in a sentence passes")
+	}
+}

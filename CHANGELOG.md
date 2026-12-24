@@ -10,7 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### New
 
 - `kedalio-core forget` removes a text you choose for good, old versions included, after showing how often it is there.
-- Kedalio on your computer keeps five daily encrypted copies by itself, in `backups` in its data folder; `-backup-dir none` turns them off.
+- Kedalio on your computer keeps five daily encrypted copies by itself, in `daily-backups` in its data folder; `-backup-dir none` turns them off.
 
 ### Improved
 

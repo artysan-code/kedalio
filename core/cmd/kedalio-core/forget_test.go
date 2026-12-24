@@ -262,8 +262,11 @@ func TestForgetCleansTheFileOnTheNextRunWhenItCouldNot(t *testing.T) {
 	if err := reading.QueryRow("select count(*) from docs").Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if out := forget(t, dir, phone, false, "-yes"); !strings.Contains(out, "NOT DONE") {
-		t.Fatalf("with a reader open:\n%s", out)
+	// an error, not a line among others: a script must not take the text for gone
+	var out bytes.Buffer
+	err = runForget(context.Background(), []string{"-data", dir, "-yes"}, strings.NewReader(phone), &out, false)
+	if err == nil || !strings.Contains(err.Error(), "may still hold") || !strings.Contains(out.String(), "out of reach") {
+		t.Fatalf("with a reader open: %v\n%s", err, out.String())
 	}
 	if err := reading.Rollback(); err != nil {
 		t.Fatal(err)
@@ -350,6 +353,44 @@ func TestForgetRefusesWhatItMustNotTake(t *testing.T) {
 		if err == nil || strings.Contains(err.Error()+out.String(), "333 000") || strings.Contains(err.Error(), "instance key") {
 			t.Errorf("%q %q: %v", c.input, c.args, err)
 		}
+	}
+}
+
+// A key of the index is a name in lower case: a text written so on another page is not that task's, which stays as it is.
+func TestForgetLeavesThePagesThatDoNotHoldIt(t *testing.T) {
+	dir := t.TempDir()
+	started(t, testOptions(dir))
+	d, err := openData(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	store := memory.New(d, nil)
+	book := tasks.NewBook(store, d, "owner", time.UTC, "test")
+	ctx := context.Background()
+	task, err := book.Add(ctx, tasks.Input{Title: "ask him", About: &[]string{"Mario Rossi"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Write(ctx, "notes/mail.md", "# Mail\n\nit is mario rossi@example.com\n", "test"); err != nil {
+		t.Fatal(err)
+	}
+	keys := func() (out string) {
+		if err := d.QueryRow("select group_concat(key) from task_rels where id = ?", task.ID).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before := keys()
+	if !strings.Contains(before, "mario rossi") {
+		t.Fatalf("the test needs the text in a key: %q", before)
+	}
+	out := forget(t, dir, "mario rossi", false, "-yes")
+	if after := keys(); after != before {
+		t.Errorf("the task does not say it and its index went from %q to %q\n%s", before, after, out)
+	}
+	if doc, err := store.Get(ctx, "notes/mail.md"); err != nil || !strings.Contains(doc.Body, "[removed]@example.com") {
+		t.Errorf("the page that says it: %v %v", doc, err)
 	}
 }
 

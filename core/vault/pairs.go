@@ -33,7 +33,8 @@ var strictShapesOfPairs = []pattern{
 	{regexp.MustCompile(`(?i)(\b(?:password|passwd|passphrase)` + qualifier + `{0,3}` + isWord + `)` + strictValue), passWords},
 	// la password del router: value (without a qualifier it is a pair of kvShapes)
 	{regexp.MustCompile(`(?i)(\b(?:password|passwd|passphrase)` + qualifier + `{1,3}\s*:\s*)` + strictValue), passWords},
-	{regexp.MustCompile(`(?i)(\bpin(?:` + qualifier + `{0,3}` + isWord + `|` + qualifier + `{1,3}\s*:\s*))(\d{4,8})\b`), []string{"pin"}},
+	// il pin della sim è value; «pin di consegna: 2026» is a line of a list, not a pin
+	{regexp.MustCompile(`(?i)(\bpin` + qualifier + `{0,3}` + isWord + `)(\d{4,8})\b`), []string{"pin"}},
 }
 
 // pairShapes is every shape of a pair: kvShapes first, then the strict ones.
@@ -45,6 +46,9 @@ var (
 	notASecret = regexp.MustCompile(`(?i)^(?:1password|(?:sha|md|pbkdf|argon|aes|base|utf|rsa|oauth|ed|web)-?\d.*|\d+-?\p{L}+(?:-\p{L}+)*|[^@\s]+@[\w-]+(?:\.[\w-]+)+)$`)
 	// numberGoesOn follows digits that are a date, a time or a size, not a pin
 	numberGoesOn = regexp.MustCompile(`^[-/.:]\d`)
+	aYear        = regexp.MustCompile(`^(?:19|20)\d\d$`)
+	// a provider's key is long: «API key: section3.2» says where it is
+	apiKeyName = regexp.MustCompile(`(?i)api[ _-]?key`)
 )
 
 // strictPair is the pair a match of a strict shape holds, when its value looks like a secret: a pin's digits, or six
@@ -52,11 +56,11 @@ var (
 func strictPair(key, val, rest string) (Pair, bool) {
 	name := strictName.FindString(key)
 	if strings.EqualFold(name, "pin") {
-		return Pair{Name: name, value: val}, !numberGoesOn.MatchString(rest)
+		return Pair{Name: name, value: val}, !numberGoesOn.MatchString(rest) && !aYear.MatchString(val)
 	}
 	bare := strings.TrimRight(strings.Trim(val, "\"'`*«»()[]"), ".,:;`*")
 	switch {
-	case len([]rune(bare)) < 6, strings.ContainsAny(bare[:1], "$/~.<{‹"), strings.HasPrefix(bare, "vault:"),
+	case len([]rune(bare)) < 6, len(bare) < 16 && apiKeyName.MatchString(name), strings.ContainsAny(bare[:1], "$/~.<{‹"), strings.HasPrefix(bare, "vault:"),
 		strings.Contains(bare, "://"), strings.Contains(bare, "]("), envName.MatchString(bare), placeholder.MatchString(bare),
 		keyName.MatchString(bare), notASecret.MatchString(bare):
 		return Pair{}, false

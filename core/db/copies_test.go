@@ -24,7 +24,7 @@ func TestOneCopyAtATime(t *testing.T) {
 	if _, err := Backup(t.Context(), d, folder, testKey(7), now); !errors.Is(err, ErrCopying) {
 		t.Fatalf("a copy was made beside another in progress: %v", err)
 	}
-	if err := Rotate(folder, 2, ""); err != nil {
+	if err := Rotate(folder, 2, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(other); err != nil {
@@ -43,11 +43,14 @@ func TestOneCopyAtATime(t *testing.T) {
 	if err := os.Chtimes(other, old, old); err != nil {
 		t.Fatal(err)
 	}
-	made, err := Backup(t.Context(), d, folder, testKey(7), now)
-	if err != nil {
+	if _, err := Backup(t.Context(), d, folder, testKey(7), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := Rotate(folder, 2, made); err != nil {
+	// the same second again: the copy is there already
+	if _, err := Backup(t.Context(), d, folder, testKey(7), now); !errors.Is(err, ErrCopying) {
+		t.Errorf("a second copy in the same second: %v", err)
+	}
+	if err := Rotate(folder, 2, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(other); err == nil {
@@ -55,20 +58,66 @@ func TestOneCopyAtATime(t *testing.T) {
 	}
 }
 
-// With the clock set back the copy just made has the oldest name: it is the one with the owner's last work.
-func TestRotateNeverRemovesTheCopyJustMade(t *testing.T) {
-	dir := t.TempDir()
-	made := filepath.Join(dir, "core-19700101T000000Z.db")
-	for _, n := range []string{"core-20261101T000000Z.db", "core-20261102T000000Z.db", filepath.Base(made)} {
-		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := Rotate(dir, 2, made); err != nil {
+// Many processes that find the copy due in the same second: exactly one makes it, and it is whole.
+func TestTogetherOneCopy(t *testing.T) {
+	d, err := OpenEncrypted(filepath.Join(t.TempDir(), "core.db"), testKey(7))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := Copies(dir); len(got) != 2 || got[0] != made {
-		t.Fatalf("copies %v", got)
+	defer d.Close()
+	if _, err := d.Exec("create table notes (body text); insert into notes values ('kept')"); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 20 {
+		folder, now := t.TempDir(), time.Now().Add(time.Duration(round)*time.Second)
+		errs := make(chan error, 4)
+		for range cap(errs) {
+			go func() { _, err := Backup(t.Context(), d, folder, testKey(7), now); errs <- err }()
+		}
+		made := 0
+		for range cap(errs) {
+			if err := <-errs; err == nil {
+				made++
+			} else if !errors.Is(err, ErrCopying) {
+				t.Errorf("round %d: %v", round, err)
+			}
+		}
+		if copies, _ := Copies(folder); made != 1 || len(copies) != 1 {
+			t.Fatalf("round %d: %d said they made it, %d copies", round, made, len(copies))
+		}
+	}
+}
+
+// Copies made while the clock was ahead are neither the newest nor in the way of the good ones; with the clock set back
+// the good ones are in the future, and stay.
+func TestRotateCountsOnlyTheCopiesDatedUntilNow(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	name := func(at time.Time) string { return "core-" + at.Format(stampLayout) + ".db" }
+	for _, c := range []struct {
+		what       string
+		now        time.Time
+		days, left int
+	}{
+		{"four copies dated next year, ten daily ones since", now, 10, 4 + 5},
+		{"the clock at 1970, ten good copies", time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC), 10, 4 + 10},
+	} {
+		dir := t.TempDir()
+		for i := range 4 {
+			os.WriteFile(filepath.Join(dir, name(now.AddDate(1, 0, i))), nil, 0o600)
+		}
+		for i := range c.days {
+			os.WriteFile(filepath.Join(dir, name(now.AddDate(0, 0, -i))), nil, 0o600)
+		}
+		if err := Rotate(dir, 5, c.now); err != nil {
+			t.Fatal(err)
+		}
+		copies, _ := Copies(dir)
+		if len(copies) != c.left {
+			t.Errorf("%s: %d left, want %d", c.what, len(copies), c.left)
+		}
+		if _, err := os.Stat(filepath.Join(dir, name(now))); err != nil {
+			t.Errorf("%s: today's copy is gone", c.what)
+		}
 	}
 }
 

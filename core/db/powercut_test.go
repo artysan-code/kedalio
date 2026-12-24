@@ -102,6 +102,11 @@ func TestACommitSurvivesAPowerCut(t *testing.T) {
 		if _, err := d.Exec("insert into t values (?, hex(randomblob(400)))", n); err != nil {
 			t.Fatal(err)
 		}
+		if n == saved/2 { // what moves the log into the file must not lose what comes after it
+			if _, err := d.Exec("pragma wal_checkpoint(truncate)"); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	after := t.TempDir()
 	disk.cut(t, after)

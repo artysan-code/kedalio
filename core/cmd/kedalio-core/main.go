@@ -72,6 +72,15 @@ func env(name, def string) string {
 	return def
 }
 
+// backupDir is the folder a flag or KEDALIO_CORE_BACKUP_DIR names, "" for none: the word that turns the copies off where
+// a folder is chosen when nothing is said (stdio), and must not become the name of one elsewhere.
+func backupDir(given string) string {
+	if given == "none" {
+		return ""
+	}
+	return given
+}
+
 // envDuration and envInt read the environment twin of a numeric flag. A value that does not parse is not replaced by the
 // default: the owner set it on purpose and would run with something else without knowing, so the problem is added to
 // bad and the caller refuses to start once the flags are defined.
@@ -332,6 +341,7 @@ func run() error {
 		return badEnv
 	}
 
+	o.BackupDir = backupDir(o.BackupDir)
 	o.Offsite.AccessKey, o.Offsite.SecretKey = os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")
 	o.Token = os.Getenv("KEDALIO_CORE_TOKEN")
 	o.UpkeepToken = os.Getenv("KEDALIO_UPKEEP_TOKEN")

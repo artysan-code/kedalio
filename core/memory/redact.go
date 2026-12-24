@@ -216,8 +216,6 @@ var forgetColumns = map[string]string{
 	"search_documents.origin":         forgetDocuments,
 	"search_collections.name":         "search_collections",
 	"search_collections.origin":       "search_collections",
-	"search_collections.version":      "search_collections",
-	"search_collections.followed":     "search_collections",
 	"search_document_originals.name":  forgetDocuments,
 	"search_document_originals.bytes": forgetDocuments,
 	"fact_conflicts.old":              "fact_conflicts",
@@ -377,7 +375,9 @@ func (s *Store) Forget(ctx context.Context, re *regexp.Regexp, dry bool) (Forgot
 					}
 					continue
 				}
-				if n == 0 {
+				// what derives from a page followed its body above: rewritten here it would change for pages that do not hold
+				// the text as it is (a name in a key is in lower case)
+				if n == 0 || forgetDerived[at] {
 					continue
 				}
 				var document string
@@ -412,13 +412,13 @@ func (s *Store) Forget(ctx context.Context, re *regexp.Regexp, dry bool) (Forgot
 					if place != "" {
 						perPlace[place] += n
 					}
-				case !forgetDerived[at]:
+				default:
 					c := out.Kept[at]
 					c.add(n)
 					out.Kept[at] = c
 					continue
 				}
-				if dry || at == "docs.body" || at == "docs.title" {
+				if dry {
 					continue
 				}
 				if err := replaceValue(ctx, tx, table, col, rowid, value); err != nil {

@@ -115,7 +115,7 @@ func openData(data string) (*sql.DB, error) {
 		return nil, err
 	}
 	// a command may be the first to migrate after an upgrade: the same copy as the core makes, to the same folder
-	if err := db.ArmCopyBeforeMigrating(context.Background(), d, data, env("BACKUP_DIR", ""), key, func(file string) {
+	if err := db.ArmCopyBeforeMigrating(context.Background(), d, data, backupDir(env("BACKUP_DIR", "")), key, func(file string) {
 		slog.Info("backup before migration", "file", file)
 	}); err != nil {
 		d.Close()

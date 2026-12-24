@@ -9,6 +9,11 @@ import "strings"
 // leniently than a log would be read: what the scan does not flag is not touched.
 func Redact(s string) (string, int) {
 	n := 0
+	// a private key first: of KEY=-----BEGIN… the pairs would take the first word alone, and what is left of the key would
+	// look like nothing to the next scan
+	if fold(s).may(keyBlock) {
+		s = keyBlock.ReplaceAllStringFunc(s, func(string) string { n++; return Hidden })
+	}
 	secret := map[string]bool{}
 	for _, p := range SecretPairs(s) {
 		secret[p.value] = true
