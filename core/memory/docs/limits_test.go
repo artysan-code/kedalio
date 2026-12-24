@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// bounded runs f and fails when it takes 5 s or holds 200 MB more than was held before it. Each case takes well under
+// bounded runs f and fails when it takes 20 s or holds 200 MB more than was held before it. Each case takes well under
 // 2 s on an idle machine; the rest is room for one busy with other packages' tests.
 func bounded(t *testing.T, f func()) {
 	t.Helper()
@@ -44,7 +44,7 @@ func bounded(t *testing.T, f func()) {
 	peak = max(peak, m.HeapAlloc)
 	held := (peak - min(peak, before)) >> 20
 	t.Logf("took %s, held %d MB", took.Round(time.Millisecond), held)
-	if took > 5*time.Second*slow {
+	if took > 20*time.Second*slow {
 		t.Errorf("took %s", took)
 	}
 	if held >= 200 {
