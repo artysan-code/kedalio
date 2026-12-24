@@ -38,14 +38,18 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
 		"pairAsks":       "An app calling itself {client} wants to use your Kedalio. Access goes to {to}.",
 		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
-		"mayCloud":       "It will read everything, keep what you tell it on pages of its own beside yours, and work on your tasks. It changes none of your pages, unless you open one to it from home, and deletes nothing for good.",
+		"mayCloud":       "It will read everything, keep what you tell it, correct it, and add things to do. It deletes nothing for good, and does not change the pages written from your computer, unless you open one to it.",
 		"mayLocal":       "It will read and change everything, as you do.",
-		"pairNotYours":   "Did somebody else install this Kedalio? Ask them for a code, then go straight to step 2. They make it on the server, and it lives ten minutes.",
+		"pairCode":       "Type your code",
+		"pairNoCode":     "No code?",
+		"pairYours":      "Is it yours?",
+		"pairProof":      "It prints a code, which shows that this server is yours.",
+		"pairNotYours":   "Is this Kedalio somebody else's? Ask them for one: it lives ten minutes.",
 		"canCloudFull":   "reads everything, writes on its own pages",
 		"canLocalFull":   "reads and changes everything",
 		"canInbox":       "reads, leaves notes",
 		"canRead":        "only reads",
-		"pairWarn":       "Continue only if you started this just now. If someone sent you the link, close this page.",
+		"pairWarn":       "Continue only if you started this just now, by pressing Connect in your app. If you got here from a link in a message, close this page.",
 		"pairRunCompose": "On your server, in the folder with compose.yaml, run:",
 		"pairRun":        "On your server, run:",
 		"pairType":       "Type the code it prints. It shows that this server is yours.",
@@ -67,7 +71,7 @@ var texts = map[string]map[string]string{
 		"passkeyOnly":    "This Kedalio has a passkey, so a new client connects only with it, in this browser.",
 		"passkeyLost":    "Lost your passkey? On the server, kedalio-core passkeys list and passkeys remove bring the codes back.",
 		"oldPage":        "This page is from before an update. Reload it.",
-		"pairUnknown":    "That code is not right. Codes never contain 0, O, 1, I or L.",
+		"pairUnknown":    "That code is not right. Codes never contain 0, O, 1, I or L. Check it, or ask for a new one.",
 		"pairExpired":    "That code expired. Run the command again for a new one.",
 		"pairUsed":       "That code was already used. Run the command again for a new one.",
 		"pairReplaced":   "That code was replaced by a newer one. Type the newest.",
@@ -116,14 +120,18 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
 		"pairAsks":       "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a {to}.",
 		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
-		"mayCloud":       "Potrà leggere tutto, tenere quello che gli dici su pagine sue accanto alle tue e lavorare sui tuoi task. Non cambia le tue pagine, se non gliene apri tu una da casa, e non cancella niente per sempre.",
+		"mayCloud":       "Potrà leggere tutto, salvare quello che gli dici, correggerlo e aggiungere cose da fare. Non cancella niente per sempre, e non cambia le pagine scritte dal computer, se non gliene apri tu una.",
 		"mayLocal":       "Potrà leggere e cambiare tutto, come te.",
-		"pairNotYours":   "Questo Kedalio l'ha installato un altro? Chiedigli un codice, poi vai al punto 2. Lo crea sul server e vale dieci minuti.",
+		"pairCode":       "Scrivi il codice",
+		"pairNoCode":     "Non hai un codice?",
+		"pairYours":      "È tuo?",
+		"pairProof":      "Stampa un codice, che dimostra che il server è tuo.",
+		"pairNotYours":   "Questo Kedalio è di un altro? Chiediglielo: vale dieci minuti.",
 		"canCloudFull":   "legge tutto, scrive su pagine sue",
 		"canLocalFull":   "legge e cambia tutto",
 		"canInbox":       "legge, lascia note",
 		"canRead":        "legge soltanto",
-		"pairWarn":       "Continua solo se hai iniziato tu, adesso. Se qualcuno ti ha mandato il link, chiudi la pagina.",
+		"pairWarn":       "Continua solo se hai iniziato tu, adesso, premendo Collega nella tua app. Se ci arrivi da un link in un messaggio, chiudi la pagina.",
 		"pairRunCompose": "Sul server, nella cartella di compose.yaml, esegui:",
 		"pairRun":        "Sul server, esegui:",
 		"pairType":       "Scrivi il codice che appare. Dimostra che questo server è tuo.",
@@ -145,7 +153,7 @@ var texts = map[string]map[string]string{
 		"passkeyOnly":    "Questo Kedalio ha una passkey, quindi un nuovo client si collega solo con quella, in questo browser.",
 		"passkeyLost":    "Hai perso la passkey? Sul server, kedalio-core passkeys list e passkeys remove riattivano i codici.",
 		"oldPage":        "Questa pagina è di prima di un aggiornamento. Ricaricala.",
-		"pairUnknown":    "Il codice non è giusto. I codici non contengono mai 0, O, 1, I o L.",
+		"pairUnknown":    "Il codice non è giusto. I codici non contengono mai 0, O, 1, I o L. Ricontrollalo, o fattene dare uno nuovo.",
 		"pairExpired":    "Il codice è scaduto. Esegui di nuovo il comando per averne uno nuovo.",
 		"pairUsed":       "Il codice è già stato usato. Esegui di nuovo il comando per averne uno nuovo.",
 		"pairReplaced":   "Il codice è stato sostituito da uno più recente. Scrivi l'ultimo.",
@@ -230,6 +238,7 @@ body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:32px 16p
 .card{width:100%;max-width:27rem;background:var(--surface);border-radius:6px;box-shadow:var(--shadow);padding:32px}
 .brand{margin-bottom:24px;font-weight:700;font-size:18px;letter-spacing:-.01em}
 h1{margin:0 0 6px;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h2{margin:28px 0 6px;font-size:16px}
 p{margin:0 0 12px;text-wrap:pretty}
 .lead,.hint{color:var(--dim)}
 .hint{font-size:13px;margin:6px 0 0}
@@ -250,6 +259,7 @@ button.ghost{background:none;border-color:transparent;color:var(--accent)}button
 .cmd{margin:0 0 12px;padding:8px 10px;border-radius:6px;background:var(--raised);font:13px ui-monospace,monospace;word-break:break-all}
 a{color:var(--accent)}
 .hidden{display:none!important}
+#main:has(#granted:not(.hidden))>:not(#granted){display:none}
 ol{margin:0;padding-left:20px}li{margin:0 0 12px}
 label{display:block;margin-bottom:6px}
 #code{width:100%;height:52px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg);
@@ -301,18 +311,31 @@ func signInPage(lang, next string, hasPasskey bool) string {
 	return page(lang, "sign-in", `<h1>`+t(lang, "signIn", nil)+`</h1>`, body, map[string]string{"next": next})
 }
 
+// codeField is where a code is typed, with what went wrong beside it. It has no name, so no browser can put the code in an
+// address.
+const codeField = `<p id="error" role="alert"></p><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
+	`autocorrect="off" spellcheck="false" maxlength="32" placeholder="____-____" required>`
+
+// commandBlock is the command that prints a code, with a button to copy it that the script shows only where the browser
+// lets a page copy.
+func commandBlock(lang, command string) string {
+	return `<p class="cmd" id="cmd">` + html.EscapeString(command) + `</p><button type="button" id="copy" class="ghost hidden" data-done="` +
+		t(lang, "copied", nil) + `">` + t(lang, "copy", nil) + `</button>`
+}
+
+// runText says where the command is run, as this installation is run.
+func runText(container bool) string {
+	if container {
+		return "pairRunCompose"
+	}
+	return "pairRun"
+}
+
 // codeForm is the two steps of using a code: the command to run on the server, as this installation is run, and the field
 // for what it prints. The field has no name, so no browser can put the code in an address.
 func codeForm(lang, command, extra, button string, container bool) string {
-	run := "pairRun"
-	if container {
-		run = "pairRunCompose"
-	}
-	return `<form id="pair" method="post"><ol><li>` + t(lang, run, nil) + `<p class="cmd" id="cmd">` + html.EscapeString(command) + `</p>` +
-		// shown by the script only where the browser lets a page copy
-		`<button type="button" id="copy" class="ghost hidden" data-done="` + t(lang, "copied", nil) + `">` + t(lang, "copy", nil) + `</button></li>` +
-		`<li><label for="code">` + t(lang, "pairType", nil) + `</label><p id="error" role="alert"></p><input id="code" autocomplete="one-time-code" autocapitalize="characters" ` +
-		`autocorrect="off" spellcheck="false" maxlength="32" placeholder="____-____" required></li></ol>` + extra +
+	return `<form id="pair" method="post"><ol><li>` + t(lang, runText(container), nil) + commandBlock(lang, command) + `</li>` +
+		`<li><label for="code">` + t(lang, "pairType", nil) + `</label>` + codeField + `</li></ol>` + extra +
 		`<div class="stack"><button id="create" class="pri">` + button + `</button></div></form>`
 }
 
@@ -407,8 +430,11 @@ func pairPage(lang, client string, params map[string][]string, denied string, co
 	cancel := `<a class="ghost" href="` + html.EscapeString(denied) + `">` + t(lang, "deny", nil) + `</a>`
 	command := pairCommand(container)
 	body := `<p class="lead">` + t(lang, asks, vars) + `</p>` + mayDo(lang, params["redirect_uri"]) + `<p class="note">` + t(lang, "pairWarn", nil) + `</p>` +
-		`<p>` + t(lang, "pairNotYours", nil) + `</p><form id="params">` + hidden.String() + `</form>` + codeForm(lang, command, limit.String(), t(lang, "allow", nil), container) + cancel +
+		`<form id="params">` + hidden.String() + `</form><form id="pair" method="post"><label for="code">` + t(lang, "pairCode", nil) + `</label>` + codeField + limit.String() +
+		`<div class="stack"><button id="create" class="pri">` + t(lang, "allow", nil) + `</button></div></form>` + cancel +
 		`<div id="granted" class="hidden"><p id="notice" class="note" role="status"></p><a id="go" class="pri">` + t(lang, "pairGo", nil) + `</a></div>` +
+		`<h2>` + t(lang, "pairNoCode", nil) + `</h2><p>` + t(lang, "pairNotYours", nil) + `</p><p>` + t(lang, "pairYours", nil) + ` ` + t(lang, runText(container), nil) + `</p>` + commandBlock(lang, command) +
+		`<p class="hint">` + t(lang, "pairProof", nil) + `</p>` +
 		commandHelp(lang, command, container) + `<p class="hint">` + t(lang, "pairLater", nil) + `</p>`
 	return page(lang, "pair", `<h1>`+t(lang, "connectTitle", map[string]string{"client": client})+`</h1>`, `<section id="main">`+body+`</section>`, nil)
 }
