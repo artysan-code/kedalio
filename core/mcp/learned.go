@@ -214,6 +214,9 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		m, _ := start[key].(map[string]any)
 		text, _ := m[field].(string)
 		from, _ := m["page"].(string)
+		if text == "" {
+			return
+		}
 		if key == "card" {
 			from = card
 		}

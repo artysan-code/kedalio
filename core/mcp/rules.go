@@ -133,6 +133,18 @@ func titled(body, title string) string {
 	return body[:frontmatter.End(body)] + "# " + title + "\n\n" + text + "\n"
 }
 
+// opened is a card with a line under its title: one that goes straight to its sections gets the project's name there. What
+// a card is needs no telling, and of 49 cards written in three stories 13 were sent back, most of them for this.
+func opened(body, project string) string {
+	head := body[:frontmatter.End(body)]
+	title, rest, _ := strings.Cut(strings.TrimSpace(withoutFront(body)), "\n")
+	rest = strings.TrimSpace(rest)
+	if first, _, _ := strings.Cut(rest, "\n"); !h1Re.MatchString(title) || first != "" && !notPlain.MatchString(first) {
+		return body
+	}
+	return head + title + "\n\n" + project + "\n\n" + rest + "\n"
+}
+
 // pathTitle is the title a page's path says: `people/carol-rossi.md`, «Carol rossi».
 func pathTitle(path string) string {
 	name := nameOf(path)

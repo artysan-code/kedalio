@@ -64,7 +64,8 @@ func (s *Server) saveCard(ctx context.Context, project, body string, base *int, 
 		return nil, err
 	}
 	body = titled(body, title)
-	n := pageWords(body)
+	n := pageWords(body) // the writer's words, not the line added below
+	body = opened(body, project)
 	if over(n, cardWords) {
 		return nil, refusal("body", fmt.Sprintf("the card is %d words, the limit is %d: cut at least %d", n, cardWords, n-cardWords),
 			"words per section: "+cardSectionWords(body)+". Keep Last time, Next (refs only), Urgent and Memory; drop detail that lives in the repository or the tasks")
