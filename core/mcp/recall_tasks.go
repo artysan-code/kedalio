@@ -143,7 +143,11 @@ const tasksNote = "no open task has these words in its title: tasks_list shows w
 // withTasks adds to a recall's answer the open tasks it is about. The pages stay as they are.
 func (s *Server) withTasks(ctx context.Context, query string, asked bool, out *recallOut) {
 	out.OpenTasks = s.tasksFor(ctx, strings.TrimSpace(query), asked || len(out.Pages) == 0)
-	if asked && len(out.OpenTasks) == 0 {
+	if len(out.OpenTasks) > 0 {
+		out.Notes = slices.DeleteFunc(out.Notes, func(n string) bool { return n == "nothing relevant" })
+	}
+	// by words alone, byWordsAlone says where else to look
+	if asked && len(out.OpenTasks) == 0 && (out.Meaning || len(out.Pages) > 0) {
 		out.Notes = append(out.Notes, tasksNote)
 	}
 }

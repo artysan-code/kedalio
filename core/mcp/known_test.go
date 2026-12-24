@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"kedalio/core/tasks"
 )
 
 // a preference the owner stated once is on their page; a request that sounds complete («suggest some names») gives an
@@ -73,5 +75,31 @@ func TestSessionStartKeepsTheOwnersPageBackWithPeopleOn(t *testing.T) {
 	}
 	if out := mustCall(t, r.session(t), "session_start", map[string]any{}); out["owner"] != nil {
 		t.Errorf("the owner's page was handed to someone who may be another: %v", out["owner"])
+	}
+}
+
+// The hook says that session_start is done: what it leaves out nobody asks for again.
+func TestTheSessionsTextHasAllThatSessionStartTells(t *testing.T) {
+	r, st := peopleRig(t, "English")
+	s := r.session(t)
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/what-not-to-keep.md", "body": "---\nblock: [falcon]\n---\n\n# What not to keep\n\nNothing about anybody's health.\n"})
+	mustCall(t, s, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "ask about the visa"})
+	if _, err := r.srv.cfg.Tasks.Add(ctx, tasks.Input{Title: "Return the books", Labels: &[]string{tasks.ToConfirm}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetOn(ctx, "people", true); err != nil {
+		t.Fatal(err)
+	}
+	text, err := r.srv.SessionText(ctx, "/home/alice/work/new-site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Who uses this account", "anybody's health", "falcon", "wait for their yes: 1", "inbox, still to be sorted: 1", "of no project yet"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q is not in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Return the books") {
+		t.Error("a task nobody confirmed stands among the owner's words")
 	}
 }

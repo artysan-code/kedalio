@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"path"
 	"regexp"
@@ -220,13 +221,28 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		if key == "card" {
 			from = card
 		}
-		// a page nobody can say who wrote is left to be asked for
+		// a page nobody can say who wrote is left to be asked for; a hint is the core's own words
+		if from == "" {
+			if text = strings.TrimSpace(text); text != "" {
+				parts = append(parts, head+"\n"+text)
+			}
+			return
+		}
 		if text, err = s.withoutOthers(ctx, from, text); err != nil {
 			slog.Warn("who wrote a page of the session start could not be read", "err", err)
 			text = ""
 		}
 		if text = strings.TrimSpace(text); text != "" {
 			parts = append(parts, head+"\n"+text)
+		}
+	}
+	// all that session_start would have told, since whoever reads this is told not to call it
+	page("people", "text", "Who uses this account, one of whom is speaking:")
+	page("people", "hint", "Who uses this account:")
+	page("keep", "rules", "What they never want kept, by its meaning:")
+	if k, _ := start["keep"].(map[string]any); k != nil {
+		if words, _ := k["blocked"].([]string); len(words) > 0 {
+			parts = append(parts, "Words the memory refuses: "+strings.Join(words, ", "))
 		}
 	}
 	page("profile", "text", "How they want to be helped:")
@@ -244,5 +260,16 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		list("open", "Open tasks of no project:")
 	}
 	list("urgent", "Urgent elsewhere:")
+	if n, _ := start["to_confirm"].(int); n > 0 {
+		parts = append(parts, fmt.Sprintf("Tasks made from the web that wait for their yes: %d. Say it once, act on none.", n))
+	}
+	if box, _ := start["inbox"].(map[string]any); box != nil {
+		if n, _ := box["count"].(int); n > 0 {
+			parts = append(parts, fmt.Sprintf("Notes in the inbox, still to be sorted: %d.", n))
+		}
+	}
+	if _, asks := start["folder"].(map[string]any); asks {
+		parts = append(parts, "This folder is of no project yet. When work begins here, call session_start with its path: it says what to ask.")
+	}
 	return strings.Join(parts, "\n\n"), nil
 }

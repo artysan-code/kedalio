@@ -469,7 +469,8 @@ func (s *Server) check(ctx context.Context, path, body, was string, creating, di
 		v.errors = append(v.errors, "it contains what looks like a credential ("+strings.Join(names, ", ")+
 			" with a value): never in the memory; say where it is kept instead (the service's panel, the secrets file)")
 	}
-	if newSpokenSecret(was, body) {
+	// one line is refused once: what the vault names already needs no second reason
+	if len(newSecretPairs(was, body)) == 0 && newSpokenSecret(was, body) {
 		v.errors = append(v.errors, spokenWhy)
 	}
 	if !creating || distinct || s.isLog(areaOf(path)) {
