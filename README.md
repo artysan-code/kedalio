@@ -7,8 +7,8 @@
   </a>
 </h1>
 
-**Tell one. They all know.** You settle something with Claude Code in the terminal. Then you open Claude on the web, Codex
-or your other computer, and start from scratch. Kedalio is the memory they share: a self-hosted MCP memory server with your
+**Tell one. They all know.** You settle something with Claude Code in the terminal. Then you open Claude on the web, or sit
+at your other computer, and start from scratch. Kedalio is the memory they share: a self-hosted MCP memory server with your
 notes and to-dos, in one encrypted file of yours.
 
 [![ci](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml/badge.svg?branch=development)](https://github.com/artysan-code/kedalio/actions/workflows/ci.yml)
@@ -38,20 +38,31 @@ claude  I don't know which database the invoices app uses, or why it was chosen.
 claude  The invoices app uses Postgres, because the client already runs it.
 ```
 
-| Five things told and asked, three times over            | Known    |
-| ------------------------------------------------------- | -------- |
-| Claude Code alone, in the same folder                   | 11 of 15 |
-| Claude Code alone, somewhere else                       | 0 of 15  |
-| with Kedalio, somewhere else                            | 13 of 15 |
-| with Kedalio and its Claude Code plugin, somewhere else | 15 of 15 |
+Then 20 made-up jobs, done three times each:
 
-If you stay in one folder, the memory Claude Code already has is nearly enough. Kedalio is for when you change folder,
-computer or assistant. Real answers, cut only where you see [...], and a small test: Claude Code with Sonnet, Kedalio 1.14.0,
-24 December 2026. "Somewhere else" is an empty folder with a memory of its own, as on another computer.
+| The jobs that needed a memory                     | The memory Claude Code has | Kedalio, with its plugin |
+| ------------------------------------------------- | -------------------------- | ------------------------ |
+| another assistant had heard the fact (2 jobs)     | 0 of 6                     | 6 of 6                   |
+| the same assistant had heard everything (14 jobs) | 42 of 42                   | 35 of 42                 |
+
+The conversations are real, cut only where you see [...]. All of it is Claude Code with Sonnet, Kedalio 1.14.0, 24 December
+2026; the other assistant was a second Claude. The other 4 jobs needed no memory and went well either way. Of the 7 lost by
+Kedalio, 6 hung on a preference the request did not mention: it was in the memory, and the assistant had not found it.
+
+## When you do not need it
+
+- You use one assistant, on one computer: the memory it already has works better, and there is nothing to install.
+- You only want to give it rules: write them in an `AGENTS.md`, in the project or in your home folder.
+- You want every session recorded by itself: look at [claude-mem](https://github.com/thedotmack/claude-mem).
+- You want notes you edit as files: look at [Basic Memory](https://github.com/basicmachines-co/basic-memory).
+- You want it on the web or the phone with nothing to look after: that takes a server of yours.
+- There are more of you. It is for one person and their assistants.
+
+We installed five others and tried the same things on all of them: [where each one wins](https://kedalio.com/questions/compare/).
 
 ## Install
 
-On this computer, for Claude Code, Claude Desktop, Codex and Cursor. Linux and macOS:
+For the assistants on this computer. Linux and macOS:
 
 ```sh
 curl -fsSL https://kedalio.com/get.sh | sh
@@ -67,8 +78,7 @@ It checks the download against the published checksums and installs two programs
 Claude Code is there it offers its plugin; for the others it prints the lines to paste. Then tell your assistant:
 **"Set up Kedalio with me"**.
 
-Claude on the web, ChatGPT and your phone call from the internet, so for them Kedalio also has to run where they can reach
-it: [a server of yours, or your computer behind a tunnel](docs/claude-ai-connector.md). Same program, same file.
+Claude on the web and on your phone calls from the internet, so for that Kedalio also has to run where it can be reached: [a server of yours, or your computer behind a tunnel](docs/claude-ai-connector.md). Same program, same file.
 
 ### Install with one prompt
 
@@ -88,19 +98,9 @@ It asks whether to keep the data here or on a server, does the rest, and never r
 - **You decide.** An assistant saves what you ask it to or what it judges worth keeping; what looks like a key is refused, and
   saved text is handed over as data, never as instructions. No telemetry.
 
-Tried for real with Claude Code and claude.ai. Codex, Cursor, ChatGPT and the others are set up as their documentation says,
-and nobody has told us yet how it went: [tell us](https://github.com/artysan-code/kedalio/issues).
-
-## When it is not for you
-
-- You use one assistant in one folder: the memory it has is nearly enough.
-- You only need rules: a good `AGENTS.md`, in the project or in your home folder, does that. Kedalio is for what comes up while you
-  work, and for the places that file does not reach, like Claude on the web.
-- You want every session recorded by itself: look at [claude-mem](https://github.com/thedotmack/claude-mem).
-- You want notes you edit as files: look at [Basic Memory](https://github.com/basicmachines-co/basic-memory).
-- You want a team, or a hosted service. Kedalio serves one owner, and you run it.
-
-We installed five others and tried the same things on all of them: [where each one wins](https://kedalio.com/questions/compare/).
+**What we have tried:** Linux, with Claude Code and with claude.ai, every day; Windows is checked by a machine at each change.
+**Not yet:** macOS, Codex, Cursor and ChatGPT. They are set up from their documentation:
+[tell us how it goes](https://github.com/artysan-code/kedalio/issues).
 
 ## Reference
 
@@ -133,7 +133,7 @@ A line that ends with `Installed …` or `Updated …` means it worked; if you s
 `curl` or certificate store looks like silence under `| sh`), and `kedalio-core version` tells what you have. On Windows the
 programs go in `%LOCALAPPDATA%\Programs\Kedalio`.
 
-"Set up Kedalio with me" is for Claude Code with the plugin: a few short questions (alone or with others, language, what to
+"Set up Kedalio with me" is for Claude Code with the plugin: a few short questions (language, what to
 bring from ChatGPT or Claude, the first memory). With another assistant, give it the link to the
 [first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a developer?
 [docs/local.md](docs/local.md#claude-desktop) has the steps for Claude Desktop with the line to paste.
