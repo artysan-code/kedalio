@@ -603,10 +603,11 @@ func (s *Server) webInRoom(ctx context.Context, path string, on target, line str
 // the client «Claude · Marta» (identity.namedFor). "" for the owner's own. It gives no right: an app that took such a
 // name would only put its own words on that person's page of the web.
 func personOf(by string) string {
-	name, cloud := strings.CutSuffix(by, " [cloud]")
-	if !cloud || !strings.HasPrefix(name, "oauth:") {
+	i := strings.LastIndex(by, " [") // the mark: [cloud], or the scope it was narrowed to
+	if i < 0 || !strings.HasPrefix(by, "oauth:") || !strings.HasSuffix(by, "]") {
 		return ""
 	}
+	name := by[:i]
 	_, person, _ := strings.Cut(name, " · ")
 	return strings.TrimSpace(person)
 }
