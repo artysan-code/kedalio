@@ -27,12 +27,13 @@ with its instance key, is outside what the core defends against.
 ## Client scopes and rolling back
 
 A client is connected with a scope: `read` (it only reads), `inbox` (it reads and leaves facts in the inbox, which wait
-for you) or `full` (as before; the default). The consent page or `kedalio-core pair -scope` sets it, and `kedalio-core clients scope <id> read|inbox|full` changes it later, for tokens already issued too.
+for you) or `full` (as before; the default). With a code, `kedalio-core pair -scope` or the choice on the code page sets it. A client
+you accept with your passkey is `full`: that page offers no choice. `kedalio-core clients scope <id> read|inbox|full` changes it later, for tokens already issued too.
 A client whose scope the core cannot read, after one retry, is treated as `read`.
 
 `/access`, a page for a signed-in owner (link on the sign-in page after signing in), lists the connected clients and can
 revoke one or lower its scope. It asks for the session only, because both acts only narrow access; raising a scope is
-never on the page (use `kedalio-core clients scope <id> <level>`, or the consent page with your passkey). A stolen
+never on the page (use `kedalio-core clients scope <id> <level>`). A stolen
 session cookie can therefore revoke or narrow your clients, but not connect or widen one.
 
 The scope is a database column added by 1.3. A 1.2.x binary refuses to start on a database that has it (`database was
