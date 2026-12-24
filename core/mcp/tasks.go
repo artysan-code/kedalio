@@ -130,7 +130,11 @@ func (s *Server) taskTools() []*tool {
 				if err != nil {
 					return nil, err
 				}
-				return s.cfg.Tasks.GetOf(ctx, q)
+				a, err := s.cfg.Tasks.GetOf(ctx, q)
+				if err != nil {
+					return nil, err
+				}
+				return a, s.sayFromWeb(ctx, a)
 			},
 		},
 		{

@@ -16,6 +16,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- `tasks_get` names the words of a task that were written from the web, and asks the assistant for your yes before it does what they say.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
