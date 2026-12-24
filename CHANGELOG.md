@@ -10,6 +10,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Improved
 
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
+- Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
 
 ## 1.14.0 (2026-12-22)
 

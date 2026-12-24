@@ -55,9 +55,11 @@ const (
 	MaxPaths      = 3
 	QuestionChars = 200
 
-	queueSize    = 1024
-	batchSize    = 256
-	flushEvery   = time.Second
+	queueSize = 1024
+	batchSize = 256
+	// flushEvery is long on purpose: a commit makes every other connection forget the pages it holds, and with one after
+	// each call nothing read was ever read again from memory. A crash loses at most this much of the log.
+	flushEvery   = time.Minute
 	purgeEvery   = 10 * time.Minute
 	pathChars    = 200
 	unansweredN  = 5000
@@ -157,9 +159,11 @@ func (l *Log) Record(e Entry) {
 	default:
 		return
 	}
-	select {
-	case l.wake <- struct{}{}:
-	default:
+	if len(l.queue) >= batchSize/2 {
+		select {
+		case l.wake <- struct{}{}:
+		default:
+		}
 	}
 }
 
