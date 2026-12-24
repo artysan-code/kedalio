@@ -20,4 +20,7 @@ func TestOpenTitlesAreTheOpenTasksOfTheIndex(t *testing.T) {
 			t.Errorf("%+v", x)
 		}
 	}
+	if got := must(b.ProjectNames(ctx)); len(got) != 1 || got[0] != "home" {
+		t.Errorf("ProjectNames = %v", got)
+	}
 }

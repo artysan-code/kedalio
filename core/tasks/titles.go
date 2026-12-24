@@ -33,3 +33,21 @@ func (b *Book) OpenTitles(ctx context.Context) ([]Titled, error) {
 	}
 	return out, rows.Err()
 }
+
+// ProjectNames is every project a task has or had, from the index.
+func (b *Book) ProjectNames(ctx context.Context) ([]string, error) {
+	rows, err := b.DB.QueryContext(ctx, "select distinct project from task_index where project <> '' order by project")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

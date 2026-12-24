@@ -103,11 +103,20 @@ func contains(of, some []string) bool {
 	return !slices.ContainsFunc(some, func(n string) bool { return !slices.Contains(of, n) })
 }
 
-// foundNothing is tasks_list's answer to a text no task has.
+// foundNothing is tasks_list's answer to a text no task has, or to a project that is not there.
 type foundNothing struct {
 	*tasks.ListAnswer
 	Note string   `json:"note"`
-	Open []string `json:"open"`
+	Open []string `json:"open,omitempty"`
+}
+
+// noProject says that a list is empty because the project is not one, which «0» did not.
+func noProject(l *tasks.ListAnswer, name string, fits []string) foundNothing {
+	note := "no project is called «" + name + "»: projects_link op list has them all"
+	if len(fits) > 1 {
+		note = "«" + name + "» may be " + strings.Join(fits, " or ") + ": ask with the whole name"
+	}
+	return foundNothing{ListAnswer: l, Note: note}
 }
 
 // openShown is how many open tasks an answer that found nothing names.

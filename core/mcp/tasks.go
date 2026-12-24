@@ -39,6 +39,9 @@ func (s *Server) taskTools() []*tool {
 					if a.Project, err = projectPath("project", a.Project); err != nil {
 						return nil, err
 					}
+					if a.Project, _, err = s.fullProject(ctx, a.Project); err != nil {
+						return nil, err
+					}
 				}
 				if a.Day != "" && !tasks.ValidDay(a.Day) {
 					return nil, refusal("day", "not a day", s.countDays())
@@ -95,9 +98,18 @@ func (s *Server) taskTools() []*tool {
 				if q.Status == "open" {
 					q.Status = ""
 				}
+				var fits []string
+				if q.Project != "" {
+					if q.Project, fits, err = s.fullProject(ctx, q.Project); err != nil {
+						return nil, err
+					}
+				}
 				out, err := s.cfg.Tasks.ListOf(ctx, q)
 				if err != nil {
 					return nil, err
+				}
+				if l, ok := out.(*tasks.ListAnswer); ok && l.Count == 0 && q.Project != "" && len(fits) != 1 {
+					return noProject(l, q.Project, fits), nil
 				}
 				return s.withOpen(ctx, q, out)
 			},

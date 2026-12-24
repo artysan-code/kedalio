@@ -77,7 +77,9 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 	project := linked
 	if a.Project != "" {
-		project = projects.CleanPath(a.Project)
+		if project, _, err = s.fullProject(ctx, a.Project); err != nil {
+			return nil, err
+		}
 	}
 
 	if n := noteOf(ctx); n != nil {
