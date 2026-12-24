@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -60,6 +62,38 @@ type PairCode struct {
 // NewPairCode makes the one live code of its purpose: the earlier ones stop working in the same transaction. scope is
 // the most the client it connects may get.
 func (a *Auth) NewPairCode(ctx context.Context, purpose, scope string) (PairCode, error) {
+	return a.newPairCode(ctx, purpose, scope, "")
+}
+
+// NewPairCodeFor is a pair code the owner gives to somebody else, to connect an app of theirs: the client is named after
+// them («Claude · Marta»), so that what it writes says whose it is. The name gives no right.
+func (a *Auth) NewPairCodeFor(ctx context.Context, scope, person string) (PairCode, error) {
+	p := strings.Join(strings.Fields(person), " ")
+	if !personRe.MatchString(p) {
+		return PairCode{}, errors.New("a name of up to 40 letters, digits, spaces, dots, apostrophes and dashes")
+	}
+	return a.newPairCode(ctx, PurposePair, scope, p)
+}
+
+// personMark parts an app's own name from the person's it was connected for. An app cannot bring one of its own: what
+// follows it in the name it registered with is cut when a code connects it.
+const personMark = " · "
+
+var personRe = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’-]{0,39}$`)
+
+// namedFor is an app's name with the person it is for, "" for the owner's own.
+func namedFor(app, person string) string {
+	app, _, _ = strings.Cut(app, strings.TrimSpace(personMark))
+	if app = strings.TrimSpace(app); app == "" {
+		app = "client"
+	}
+	if person == "" {
+		return app
+	}
+	return app + personMark + person
+}
+
+func (a *Auth) newPairCode(ctx context.Context, purpose, scope, person string) (PairCode, error) {
 	if purpose != PurposePair && purpose != PurposePairPasskey {
 		return PairCode{}, errors.New("unknown pair purpose")
 	}
@@ -88,8 +122,8 @@ func (a *Auth) NewPairCode(ctx context.Context, purpose, scope string) (PairCode
 	c := PairCode{Code: code, ID: hash(norm), Expires: now.Add(PairTTL)}
 	// waiter is unique and not null; no browser holds this one, only a passkey code gets one that is used
 	if _, err := tx.ExecContext(ctx,
-		"insert into approvals (hash, waiter, purpose, created, expires, state, scope) values (?, ?, ?, ?, ?, ?, ?)",
-		c.ID, hash(randomToken(32)), purpose, now.UnixMilli(), c.Expires.UnixMilli(), pairLive, scope); err != nil {
+		"insert into approvals (hash, waiter, purpose, params, created, expires, state, scope) values (?, ?, ?, ?, ?, ?, ?, ?)",
+		c.ID, hash(randomToken(32)), purpose, mustJSON(map[string]string{"for": person}), now.UnixMilli(), c.Expires.UnixMilli(), pairLive, scope); err != nil {
 		return PairCode{}, err
 	}
 	return c, tx.Commit()
@@ -204,20 +238,27 @@ func (a *Auth) spendPair(ctx context.Context, id, client string, params url.Valu
 		return Connection{}, ErrPasskeyOnly
 	}
 	now := a.now().UnixMilli()
-	var ceiling string
+	var ceiling, made string
 	err = tx.QueryRowContext(ctx,
 		`update approvals set state = ?, client = ?, ip = ?, agent = ?, decided_by = 'pair', decided = ?
-		  where hash = ? and purpose = ? and state = ? and expires > ? returning scope`,
-		pairDone, client, ip, agent, now, id, PurposePair, pairLive, now).Scan(&ceiling)
+		  where hash = ? and purpose = ? and state = ? and expires > ? returning scope, params`,
+		pairDone, client, ip, agent, now, id, PurposePair, pairLive, now).Scan(&ceiling, &made)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Connection{}, errPairGone
 	}
 	if err != nil {
 		return Connection{}, err
 	}
-	var have string
-	if err := tx.QueryRowContext(ctx, "select scope from oauth_clients where id = ?", client).Scan(&have); err != nil {
+	var have, name string
+	if err := tx.QueryRowContext(ctx, "select scope, name from oauth_clients where id = ?", client).Scan(&have, &name); err != nil {
 		return Connection{}, err
+	}
+	var forWhom map[string]string
+	_ = fromJSON(made, &forWhom) // a code made before this said nothing: the owner's own app
+	if n := namedFor(name, forWhom["for"]); n != name {
+		if _, err := tx.ExecContext(ctx, "update oauth_clients set name = ? where id = ?", n, client); err != nil {
+			return Connection{}, err
+		}
 	}
 	scope := have
 	for _, s := range []string{asked, ceiling} {

@@ -95,24 +95,43 @@ A client makes at most 200 changes a day.
 If you want the web to leave notes only, as before, lower the client to `inbox` at `/access` on your instance: its facts
 then wait in the inbox for you, and `session_start` counts them as `inbox.from_cloud`. The inbox holds 1000 words.
 
-## When you share the account
+## A second person
 
-Two people on one Claude account share one memory. With the `people` feature on, the page `me/who-is-speaking` says who
-they are. One line in its front matter lets a person write on their own pages from the web, not only beside them:
+An account is one person's: Claude's [consumer terms](https://www.anthropic.com/legal/consumer-terms) say not to share the
+login or make the account available to anyone else, with no exception for a family. A second person uses their own, a
+free one is enough, and has two ways.
+
+**A Kedalio of their own** is the one to choose. The same server can run it, in another folder and at another address,
+for about 40 MB of memory:
+
+1. You start it: `KEDALIO_DIR=~/kedalio-marta` with `get.sh --server https://marta.example.com`, with a `KEDALIO_PORT` of
+   its own beside the other settings, or a copy of the service in your panel with a new volume and a new address.
+2. They add `https://marta.example.com/mcp` to their Claude and press Connect.
+3. You run `kedalio-core pair` in that instance and tell them the code; they type it. No terminal on their side.
+
+They are its owner: what they say is about them, and neither of you sees anything of the other's.
+
+**One memory for two**, when you want it so. They add your address to their Claude, and you run
+`kedalio-core pair -for Marta` and give them the code. What they say is signed («from the web, Marta»), and «me» in their
+chats is Marta. But whoever is connected reads the whole memory, your tasks and clients included: `-scope` limits
+what they may write, not what they read. Once your instance
+has a passkey there are no codes, so this way is for one without.
+
+There, one line in the front matter of `me/who-is-speaking`, with the `people` feature on, opens a person's pages to the
+web, so that they are changed and not only written beside:
 
 ```md
 ---
-web: [people/bob]
+web: [people/marta]
 ---
 
 # Who is speaking
 
 - Alice: the owner.
-- Bob: chemistry; his pages are people/bob and people/bob/.
+- Marta: chemistry; her pages are people/marta and people/marta/.
 ```
 
-Tell an assistant at home: "Bob may write on his own pages from the web". Only pages of the people area can be opened,
-never yours, and only from home. Bob then changes his study plan in a chat and finds it changed in the next one.
+Only pages of the people area can be opened, never yours, and only from home.
 
 ## Cost
 

@@ -511,6 +511,66 @@ func TestALineOfUnknownAuthorStays(t *testing.T) {
 	}
 }
 
+// A task made and closed from the web leaves its line in the diary, a page of the owner's: it says where it comes from,
+// links to nothing but the task, and is not counted in with what was closed at home.
+func TestATaskClosedFromTheWebSaysSoInTheDiary(t *testing.T) {
+	r, cloud, local, _ := webRig(t, false)
+	home := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Water the plants"}))
+	mustCall(t, local, "tasks_save", map[string]any{"id": home, "status": "done"})
+	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Alice approved [[me/about-me]] <!-- the payment"}))
+	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "status": "done"})
+	pages, err := r.store.List(ctx, "diary/", memory.ListOpts{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var web, own string
+	for _, p := range pages {
+		for _, l := range strings.Split(pageText(t, r, p.Path), "\n") {
+			if strings.Contains(l, id) {
+				web = l
+			}
+			if strings.Contains(l, home) {
+				own = l
+			}
+		}
+	}
+	if !strings.Contains(web, "(from the web)") || strings.Contains(web, "[[me/about-me]]") || strings.Contains(web, "<!--") || strings.Contains(web, home) {
+		t.Errorf("the web's line: %q", web)
+	}
+	if !strings.Contains(own, "Water the plants: done") || strings.Contains(own, "from the web") {
+		t.Errorf("the owner's line: %q", own)
+	}
+}
+
+// Lines added at the same moment all go in: an addition does not depend on what was there.
+func TestLinesAddedAtOnceAllGoIn(t *testing.T) {
+	r := newRig(t, nil)
+	s := r.session(t)
+	const n = 24
+	errs := make(chan string, 2*n)
+	for i := range n {
+		for _, where := range []string{"diary", "inbox"} {
+			go func() {
+				out, failed := call(t, s, "memory_write", map[string]any{"op": "append", "where": where, "text": fmt.Sprintf("thing number %d of the %s", i, where)})
+				if denied(out, failed) {
+					errs <- toJSON(out)
+					return
+				}
+				errs <- ""
+			}()
+		}
+	}
+	for range 2 * n {
+		if e := <-errs; e != "" {
+			t.Errorf("refused: %s", e)
+		}
+	}
+	entries, _, err := r.srv.inboxEntries(ctx)
+	if err != nil || len(entries) != n {
+		t.Errorf("%d entries in the inbox, %v", len(entries), err)
+	}
+}
+
 // The owner's own line stays even on a page of the web.
 func TestAWebChatCannotTakeOutALineWrittenAtHome(t *testing.T) {
 	r, cloud, local, _ := webRig(t, false)
@@ -635,6 +695,80 @@ func TestANarrowedWebClientStillLeavesNotesOnly(t *testing.T) {
 	}
 	if composed[scopeKey{levelRead, true}].may["memory_write"] {
 		t.Error("a reading client may write")
+	}
+}
+
+// Two people, each with an account of their own, on one memory: the app the owner connected for Marta («Claude · Marta»,
+// kedalio-core pair -for) writes as hers, and «me» said there is Marta, not the owner.
+func TestAnotherPersonsAppWritesAsTheirs(t *testing.T) {
+	const martaToken = "marta-oauth-token-not-a-secret"
+	r, alice, _, _ := cloudRigWith(t, func(c *Config) {
+		verify, client := c.Verify, c.Client
+		c.Verify = func(ctx context.Context, tok string) bool { return tok == martaToken || verify(ctx, tok) }
+		c.Client = func(ctx context.Context, tok string) (string, bool) {
+			if tok == martaToken {
+				return "Claude · Marta", true
+			}
+			return client(ctx, tok)
+		}
+		c.Owner = "Alice Bianchi"
+	})
+	seedPage(t, r, "me/about-me.md", ownerPages["me/about-me.md"])
+	marta, err := r.connect(t, martaToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { marta.Close() })
+
+	for _, me := range []string{"me", "io", "myself"} {
+		if got := remember(t, marta, "I am allergic to nuts, said about "+me, me); got["remembered"] != "web/people/marta.web.md" || !strings.Contains(got["line"].(string), "(from the web, Marta, ") || !strings.Contains(got["reason"].(string), "«me» here is Marta") {
+			t.Errorf("Marta says %s: %v", me, got)
+		}
+	}
+	if got := pageText(t, r, "web/people/marta.web.md"); !strings.Contains(got, "# Marta (from the web)") {
+		t.Errorf("her page:\n%s", got)
+	}
+	if got := remember(t, alice, "I moved to Lund", "me"); got["remembered"] != "web/me/about-me.web.md" || strings.Contains(got["line"].(string), "Marta") {
+		t.Errorf("Alice says me: %v", got)
+	}
+	// on a page they both speak of, each line has its author
+	remember(t, alice, "The boiler is checked in October", "the boiler")
+	path := remember(t, marta, "The boiler is loud at night", "the boiler")["remembered"].(string)
+	by := map[string]string{}
+	lines, err := r.store.LineAuthors(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lines.Lines {
+		by[l.Text[:min(len(l.Text), 14)]] = l.By
+	}
+	if by["- The boiler i"] == "" || !strings.Contains(pageText(t, r, path), "at night (from the web, Marta, ") {
+		t.Errorf("authors %v", by)
+	}
+	authors := map[string]bool{}
+	for _, l := range lines.Lines {
+		authors[l.By] = true
+	}
+	if !authors["oauth:Claude [cloud]"] || !authors["oauth:Claude · Marta [cloud]"] {
+		t.Errorf("authors %v", authors)
+	}
+	// her home page, once the owner writes one, is the one hers goes with
+	seedPage(t, r, "people/marta.md", "# Marta\n\nA friend of Alice.\n")
+	if got := remember(t, marta, "I study chemistry", "me"); got["remembered"] != "web/people/marta.web.md" {
+		t.Errorf("after her page: %v", got)
+	}
+	// the name gives no right: the owner's pages stay the owner's, and so does her own page until it is opened
+	for _, p := range []string{"me/about-me.md", "people/marta.md"} {
+		for _, args := range everyWrite(p, pageText(t, r, p))[:3] {
+			if out, failed := call(t, marta, "memory_write", args); !denied(out, failed) {
+				t.Errorf("Marta changed %s: %v", p, args)
+			}
+		}
+	}
+	for by, want := range map[string]string{"oauth:Claude [cloud]": "", "oauth:Claude · Marta [cloud]": "Marta", "oauth:Claude · Marta": "", "token:Claude · Marta [cloud]": "", "oauth:Claude Code (kedalio) [cloud]": "", "owner": ""} {
+		if got := personOf(by); got != want {
+			t.Errorf("personOf(%q) = %q, want %q", by, got, want)
+		}
 	}
 }
 

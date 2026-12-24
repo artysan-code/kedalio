@@ -10,8 +10,8 @@
 A web chat (claude.ai, ChatGPT) could only leave facts in the inbox, for the owner to place from a client at home. That
 quarantine has a reason: a model may follow what it read in a page or a mail, and the server cannot tell those words
 from the person's. It also has a cost nobody had measured. For who uses only the web there is no client at home, so
-nothing is ever placed: the inbox takes 37 short facts and then refuses every other one, for good. And for who shares the
-account, the assistant answers with the old page and calls what they said «not confirmed yet» by somebody else.
+nothing is ever placed: the inbox takes 37 short facts and then refuses every other one, for good. And where two people
+keep one memory, the assistant answers with the old page and calls what they said «not confirmed yet» by somebody else.
 
 The quarantine also protected less than it seemed: since 1.13 a recall returns what waits, to every client.
 
@@ -45,6 +45,7 @@ token with policy `cloud` is a program with nobody talking, and still leaves not
 | The way in                                                                                 | What closes it                                                                                                                                                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Changing or deleting a page of the owner, a card, a task's page, the profile, the settings | the path is judged under every reading the write could take; only the web's pages and the opened ones pass                                                                             |
+| A task made and closed from the web, whose title goes in the diary                         | the line says it is from the web, links to nothing but the task, and is not counted in with what was closed at home                                                                    |
 | Text a session reads by itself at its start                                                | those pages are in `me/`, `skills/` and the cards; none of the web's is there                                                                                                          |
 | Taking a name, so that a link or a fact told at home lands on its page                     | names go by file name, and `bob.web` is nobody's; facts told at home never look among the web's pages; a new page on an opened folder is refused a name that already answers elsewhere |
 | The nightly upkeep copying its text into a good page                                       | the web's pages are of kind `source`, which the jobs neither merge nor split; the upkeep recalls none, and is refused any call that names one                                          |

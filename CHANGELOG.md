@@ -13,7 +13,6 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Kedalio on your computer keeps five daily encrypted copies by itself, in `daily-backups` in its data folder; `-backup-dir none` turns them off.
 - From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
-- If you share the account, one line in `me/who-is-speaking` (`web: [people/bob]`) lets a person write on their own pages from the web.
 - `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
@@ -21,6 +20,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
 - `session_start` brings your own page, the project's page and what is open, the work in progress first; only lines you wrote come by themselves.
+- `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
+- When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
 
 ### Improved
 
@@ -48,6 +49,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - The help for a task that is not there named a call that cannot be made.
 - `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
 - A search showed the start of the page it found and not the line that matched.
+- Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
+- A task closed from the web says so in the diary.
 
 ### Upgrading
 
