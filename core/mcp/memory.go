@@ -33,7 +33,7 @@ func (s *Server) memoryTools() []*tool {
 		{
 			name: protocol.ToolMemoryRecall, kind: read, upFront: true,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "Look here before you answer about a person, a plan, a project, a past decision or what the user likes, also when the question sounds everyday: what the memory holds about it. mode search (limit, include_tasks, version: as of that version): matching pages and passages.",
+			description: "Look here before you answer about a person, a plan, a project, a past decision or what the user likes, also when the question sounds everyday: what the memory holds about it. The open tasks it is about come by title. mode search (limit, version: as of that version): matching pages and passages, with include_tasks the tasks' notes too.",
 			schema: object(nil,
 				str("query", "empty: who the owner is, what changed lately"),
 				choice("mode", []string{"recall", "search"}),
@@ -273,7 +273,11 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	s.fitRecall(&out, a.Budget)
 	// said last: the budget's cut counts the notes it has, these are not cut
 	out.Notes = append(out.Notes, v.notes...)
-	if a.Query != "" && !answered && len(out.Pages) == 0 {
+	// after the cut too: the tasks never take a page's place. A past day has none: they are today's
+	if v.asOf == "" {
+		s.withTasks(ctx, a.Query, a.IncludeTasks, &out)
+	}
+	if a.Query != "" && !answered && len(out.Pages)+len(out.OpenTasks) == 0 {
 		out.Notes = append(out.Notes, s.byWordsAlone(ctx, v, out.Meaning)...)
 	}
 	// a past day has no reminders: the tasks asked about are today's
@@ -285,17 +289,22 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 
 // byWordsAlone is what an answer that found no page says of how it looked, when it looked by words alone: a question in
 // another language than the pages', or in other words, finds nothing, and «nothing» was read as «it is not known». Not
-// said of a memory with no pages, nor of a past day.
+// said of a memory with nothing in it, nor of a past day.
 func (s *Server) byWordsAlone(ctx context.Context, v view, meaning bool) []string {
 	if meaning || v.asOf != "" {
 		return nil
 	}
 	pages, err := s.cfg.Memory.LivePages(ctx)
-	if err != nil || !slices.ContainsFunc(pages, func(p memory.Info) bool { return areaOf(p.Path) != "views" && !isTask(p.Path) }) {
+	if err != nil {
 		return nil
 	}
+	if !slices.ContainsFunc(pages, func(p memory.Info) bool { return areaOf(p.Path) != "views" && !isTask(p.Path) }) {
+		if open, err := s.cfg.Tasks.OpenTitles(ctx); err != nil || len(open) == 0 {
+			return nil
+		}
+	}
 	return []string{"words are matched as written, and this memory is written in " + s.lang().Name + ": before you say that it is not known, " +
-		"ask again with " + s.lang().Name + " words, or see the pages with memory_list"}
+		"ask again with fewer words, in " + s.lang().Name + ", or see the pages with memory_list and what is to do with tasks_list"}
 }
 
 // recallOut is memory_recall's answer.
@@ -310,6 +319,8 @@ type recallOut struct {
 	Nearest   []foundOut         `json:"nearest,omitempty"`
 	// Waiting are the inbox entries that match the question (recall_waiting.go)
 	Waiting []waitingOut `json:"waiting,omitempty"`
+	// OpenTasks are the open tasks the question is about, one line each (recall_tasks.go)
+	OpenTasks []string `json:"open_tasks,omitempty"`
 	// AsOf is the day and zone of a past day's answer (the feature asof); absent for the live memory
 	AsOf string `json:"as_of,omitempty"`
 	// Reminders are the open tasks about the pages above, only while the feature reminders is on (reminders.go).
@@ -520,21 +531,38 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		return nil, err
 	}
 	slices.SortStableFunc(all, func(a, b tasks.Task) int { return cmp.Compare(b.Updated, a.Updated) })
-	var out []foundOut
-	for _, t := range all {
+	named := make([]tasks.Titled, len(all))
+	for i, t := range all {
+		named[i] = tasks.Titled{Title: t.Title}
+	}
+	asked, index := stems(query), titlesOf(named)
+	type hit struct {
+		tasks.Task
+		score float64
+	}
+	var hits []hit
+	for i, t := range all {
 		text := strings.ToLower(t.Ref + " " + t.Title + " " + t.Notes)
-		if !slices.ContainsFunc(terms, func(w string) bool { return !strings.Contains(text, w) }) {
-			// found in the very text the excerpt is cut from: an offset in `text` would point elsewhere in it
-			shown := t.Notes + " " + t.Title
-			at := strings.Index(strings.ToLower(shown), terms[0])
-			if at < 0 || at > len(shown) { // the word is in the ref only (or lower-casing changed a length)
-				at = 0
-			}
-			out = append(out, foundOut{Path: "tasks/" + t.ID + ".md", Title: t.Title, Excerpt: excerpt([]rune(shown), len([]rune(shown[:at])))})
-			if len(out) == limit {
+		score := index.near(asked, index.words[i])
+		// every word of the question somewhere in the task, or most of them in its title
+		if score >= hintOfTask || !slices.ContainsFunc(terms, func(w string) bool { return !strings.Contains(text, w) }) {
+			hits = append(hits, hit{t, score})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	var out []foundOut
+	for _, h := range hits[:min(len(hits), limit)] {
+		// found in the very text the excerpt is cut from: an offset in `text` would point elsewhere in it
+		shown, at := h.Notes+" "+h.Title, -1
+		for _, w := range terms {
+			if at = strings.Index(strings.ToLower(shown), w); at >= 0 {
 				break
 			}
 		}
+		if at < 0 || at > len(shown) { // the word is in the ref only (or lower-casing changed a length)
+			at = 0
+		}
+		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: h.Title, Excerpt: excerpt([]rune(shown), len([]rune(shown[:at])))})
 	}
 	return out, nil
 }

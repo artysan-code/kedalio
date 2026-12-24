@@ -5,12 +5,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
 
-	"kedalio/core/memory"
 	"kedalio/core/tasks"
 	"kedalio/protocol"
 )
@@ -45,14 +43,14 @@ func (s *Server) withSimilar(ctx context.Context, a *tasks.SaveAnswer) any {
 	if a.Added == "" && a.Done == "" {
 		return a
 	}
-	open, err := s.cfg.Tasks.Query(ctx, tasks.Filter{Status: []tasks.Status{tasks.Todo, tasks.Doing, tasks.Waiting}})
+	open, err := s.cfg.Tasks.OpenTitles(ctx)
 	if err != nil {
 		slog.Warn("the open tasks like a saved one could not be read", "err", err)
 		return a
 	}
-	t := tasks.Task{ID: a.ID, Title: a.Title}
+	t := tasks.Titled{ID: a.ID, Title: a.Title}
 	if full, err := s.cfg.Tasks.Find(ctx, a.ID, ""); err == nil {
-		t = full
+		t.Parent = full.Parent
 	}
 	out := savedTask{SaveAnswer: a, SimilarOpen: similarOpen(open, t)}
 	switch {
@@ -66,46 +64,25 @@ func (s *Server) withSimilar(ctx context.Context, a *tasks.SaveAnswer) any {
 	return out
 }
 
-// similarOpen is the tasks of open whose title says the same work as t's, the likeliest first. Titles are compared by
-// their words, each worth the less the more of the tasks have it: «Site: write …» is on every task of a project and
-// says nothing, a name or a form's number says nearly all. Two titles whose numbers differ are two of a series («phase 1»
-// and «phase 2», the forms of June and of December), not the same work.
-func similarOpen(open []tasks.Task, t tasks.Task) []similarTask {
-	mine, numbers := memory.TitleWords(t.Title), numbersIn(t.Title)
-	if len(mine) == 0 {
-		return nil
-	}
-	in := map[string]int{}
-	words := make([]map[string]bool, len(open))
-	for i, o := range open {
-		words[i] = memory.TitleWords(o.Title)
-		for w := range words[i] {
-			in[w]++
-		}
-	}
-	weigh := func(ws map[string]bool, also map[string]bool) float64 {
-		sum := 0.0
-		for w := range ws {
-			if also == nil || also[w] {
-				sum += math.Log(1 + float64(len(open)+1)/float64(in[w]+1))
-			}
-		}
-		return sum
-	}
+// similarOpen is the tasks of open whose title says the same work as t's, the likeliest first. Two titles whose numbers
+// differ are two of a series («phase 1» and «phase 2», the forms of June and of December), not the same work; nor are
+// two parts of one task.
+func similarOpen(open []tasks.Titled, t tasks.Titled) []similarTask {
+	mine, numbers := stems(t.Title), numbersIn(t.Title)
+	near := titlesOf(open)
 	type hit struct {
 		similarTask
 		score float64
 	}
 	var hits []hit
 	for i, o := range open {
-		if o.ID == t.ID || len(words[i]) == 0 || t.Parent != "" && (o.Parent == t.Parent || o.ID == t.Parent) || o.Parent == t.ID {
+		if o.ID == t.ID || t.Parent != "" && (o.Parent == t.Parent || o.ID == t.Parent) || o.Parent == t.ID {
 			continue
 		}
 		if theirs := numbersIn(o.Title); !contains(theirs, numbers) && !contains(numbers, theirs) {
 			continue
 		}
-		both := weigh(mine, words[i])
-		if score := 2 * both / (weigh(mine, nil) + weigh(words[i], nil)); score >= sameWork {
+		if score := near.alike(mine, near.words[i]); score >= sameWork {
 			hits = append(hits, hit{similarTask{o.ID, o.Title, o.Project, o.Due}, score})
 		}
 	}

@@ -11,6 +11,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
+- `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 
 ### Improved
@@ -27,6 +28,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
 - The help for a task that is not there named a call that cannot be made.
+- `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
 
 ## 1.14.0 (2026-12-22)
 

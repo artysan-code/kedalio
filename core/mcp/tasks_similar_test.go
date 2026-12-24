@@ -10,9 +10,9 @@ import (
 )
 
 func TestSimilarOpenFindsTheSameWorkInOtherWords(t *testing.T) {
-	var all []tasks.Task
-	add := func(title string) tasks.Task {
-		x := tasks.Task{ID: fmt.Sprintf("t-20261224-%06d", len(all)), Title: title, Status: tasks.Todo}
+	var all []tasks.Titled
+	add := func(title string) tasks.Titled {
+		x := tasks.Titled{ID: fmt.Sprintf("t-20261224-%06d", len(all)), Title: title}
 		all = append(all, x)
 		return x
 	}
@@ -29,7 +29,7 @@ func TestSimilarOpenFindsTheSameWorkInOtherWords(t *testing.T) {
 		{"Phase 3: move the settings", ""},
 		{"Passport photo for Marta", ""},
 	} {
-		got := similarOpen(all, tasks.Task{ID: "t-20261224-ffffff", Title: c.title, Status: tasks.Todo})
+		got := similarOpen(all, tasks.Titled{ID: "t-20261224-ffffff", Title: c.title})
 		if c.want == "" && len(got) > 0 || c.want != "" && (len(got) == 0 || got[0].Title != c.want) {
 			t.Errorf("%q is taken for %v, want %q", c.title, got, c.want)
 		}
@@ -39,8 +39,8 @@ func TestSimilarOpenFindsTheSameWorkInOtherWords(t *testing.T) {
 	if got := similarOpen(all, whole); len(got) > 0 {
 		t.Errorf("a task is similar to itself: %v", got)
 	}
-	a, b := tasks.Task{ID: "t-1", Title: "Check the backup of the site", Parent: "t-9"}, tasks.Task{ID: "t-2", Title: "Check the backup of the shop", Parent: "t-9"}
-	if got := similarOpen([]tasks.Task{a, b}, a); len(got) > 0 {
+	a, b := tasks.Titled{ID: "t-1", Title: "Check the backup of the site", Parent: "t-9"}, tasks.Titled{ID: "t-2", Title: "Check the backup of the shop", Parent: "t-9"}
+	if got := similarOpen([]tasks.Titled{a, b}, a); len(got) > 0 {
 		t.Errorf("two parts of one task are taken for the same: %v", got)
 	}
 }

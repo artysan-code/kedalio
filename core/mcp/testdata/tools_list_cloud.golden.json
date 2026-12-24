@@ -114,7 +114,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Look here before you answer about a person, a plan, a project, a past decision or what the user likes, also when the question sounds everyday: what the memory holds about it. mode search (limit, include_tasks, version: as of that version): matching pages and passages.",
+    "description": "Look here before you answer about a person, a plan, a project, a past decision or what the user likes, also when the question sounds everyday: what the memory holds about it. The open tasks it is about come by title. mode search (limit, version: as of that version): matching pages and passages, with include_tasks the tasks' notes too.",
     "inputSchema": {
       "properties": {
         "budget": {
