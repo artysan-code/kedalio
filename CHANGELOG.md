@@ -14,6 +14,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
 - If you share the account, one line in `me/who-is-speaking` (`web: [people/bob]`) lets a person write on their own pages from the web.
+- An example memory to try before your own: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
 
 ### Improved
 
