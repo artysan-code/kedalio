@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,6 +28,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"kedalio/core/db"
 	"kedalio/core/features"
@@ -279,6 +281,9 @@ func (r Result) summary(w io.Writer) {
 		t := r.Totals[m]
 		fmt.Fprintf(w, "%s: %d questions, %d errors, hit rate %.1f%%, MRR %.3f, rank-1 %.1f%%, noise %d\n",
 			m, t.Count, t.Errors, t.HitRate*100, t.MRR, t.Rank1Share*100, t.Noise)
+		if t.Answers > 0 {
+			fmt.Fprintf(w, "%s: the answer itself was in the text handed over %.1f%% of %d times, %d characters an answer\n", m, t.Shown*100, t.Answers, t.Chars)
+		}
 	}
 	for _, k := range []string{recalleval.KindUpdate, recalleval.KindTime} {
 		for _, m := range modes {
@@ -474,11 +479,42 @@ func ask(h http.Handler, q recalleval.Question, mode string, c config) Asked {
 	if mode == recalleval.ModeSearch {
 		a = recalleval.Answer{Pages: slots(got.Results)}
 	}
+	a.Text, a.Chars = textOf(text), utf8.RuneCountInString(text)
 	asked := Asked{Outcome: recalleval.Score(q, mode, a), Meaning: got.Meaning, Notes: got.Notes}
 	if c.recallTrace != nil && mode == recalleval.ModeRecall {
 		asked.Trace = append([]memory.TraceEvent(nil), c.recallTrace.Events...)
 	}
 	return asked
+}
+
+// textOf is every text in an answer, the query it repeats and the core's own notes left out: what a client can read an
+// answer in.
+func textOf(answer string) string {
+	var top map[string]any
+	if json.Unmarshal([]byte(answer), &top) != nil {
+		return ""
+	}
+	delete(top, "query")
+	delete(top, "notes")
+	var b strings.Builder
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			b.WriteString(v)
+			b.WriteByte('\n')
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		case map[string]any:
+			for _, k := range slices.Sorted(maps.Keys(v)) {
+				walk(v[k])
+			}
+		}
+	}
+	walk(top)
+	return b.String()
 }
 
 // answered is one entry of an answer: a page has a path, a document of a collection only its id.
