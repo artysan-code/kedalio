@@ -271,13 +271,31 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 		}
 	}
 	s.fitRecall(&out, a.Budget)
-	// said last: the budget's cut counts the notes it has, this one is not cut
+	// said last: the budget's cut counts the notes it has, these are not cut
 	out.Notes = append(out.Notes, v.notes...)
+	if a.Query != "" && !answered && len(out.Pages) == 0 {
+		out.Notes = append(out.Notes, s.byWordsAlone(ctx, v, out.Meaning)...)
+	}
 	// a past day has no reminders: the tasks asked about are today's
 	if v.asOf == "" {
 		out.Reminders = s.remindersFor(ctx, a.Query, out.Pages)
 	}
 	return out, nil
+}
+
+// byWordsAlone is what an answer that found no page says of how it looked, when it looked by words alone: a question in
+// another language than the pages', or in other words, finds nothing, and «nothing» was read as «it is not known». Not
+// said of a memory with no pages, nor of a past day.
+func (s *Server) byWordsAlone(ctx context.Context, v view, meaning bool) []string {
+	if meaning || v.asOf != "" {
+		return nil
+	}
+	pages, err := s.cfg.Memory.LivePages(ctx)
+	if err != nil || !slices.ContainsFunc(pages, func(p memory.Info) bool { return areaOf(p.Path) != "views" && !isTask(p.Path) }) {
+		return nil
+	}
+	return []string{"words are matched as written, and this memory is written in " + s.lang().Name + ": before you say that it is not known, " +
+		"ask again with " + s.lang().Name + " words, or see the pages with memory_list"}
 }
 
 // recallOut is memory_recall's answer.
@@ -428,6 +446,9 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (a
 	// a search narrowed to a version that finds nothing is no unanswered question
 	if len(results) == 0 && a.Version == "" && v.asOf == "" {
 		noteOf(ctx).unanswered(a.Query)
+	}
+	if len(results) == 0 && a.Version == "" {
+		ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.byWordsAlone(ctx, v, ans.Meaning)...)
 	}
 	out := struct {
 		Results []foundOut `json:"results"`

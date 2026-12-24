@@ -46,6 +46,38 @@ func TestAListThatFindsNoWordSaysWhatIsOpen(t *testing.T) {
 	}
 }
 
+// A question in one language about pages written in another finds no word of theirs: an empty answer read as «it is not
+// known», and the assistant said so.
+func TestARecallThatFindsNoWordSaysHowWordsAreMatched(t *testing.T) {
+	s := newRig(t, nil).session(t)
+	ask := func(args map[string]any) string {
+		return fmt.Sprint(mustCall(t, s, "memory_recall", args)["notes"])
+	}
+	if got := ask(map[string]any{"query": "dentista"}); strings.Contains(got, "English") {
+		t.Errorf("an empty memory sends to ask again: %s", got)
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/bakery.md", "body": "# Bakery\n\nThe site of the bakery.\n\n- The data stays in SQLite.\n"})
+	for _, args := range []map[string]any{{"query": "panetteria dove teniamo le cose"}, {"query": "panetteria", "mode": "search"}} {
+		if got := ask(args); !strings.Contains(got, "written in English") || !strings.Contains(got, "memory_list") {
+			t.Errorf("%v: notes = %s", args, got)
+		}
+	}
+	if got := ask(map[string]any{"query": "bakery"}); strings.Contains(got, "written in English") {
+		t.Errorf("a recall that found the page = %s", got)
+	}
+}
+
+func TestSessionStartSaysWhichPageTheProjectHas(t *testing.T) {
+	s := newOpsRig(t).session(t)
+	if got := mustCall(t, s, "session_start", map[string]any{"project": "bakery"}); got["page"] != nil {
+		t.Errorf("a project with no page has one: %v", got["page"])
+	}
+	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/bakery.md", "body": "# Bakery\n\nThe site of the bakery.\n"})
+	if got := mustCall(t, s, "session_start", map[string]any{"project": "bakery"}); got["page"] != "projects/bakery.md" {
+		t.Errorf("page = %v", got["page"])
+	}
+}
+
 func TestRememberShowsWhatThePageSaidAboutTheSameThing(t *testing.T) {
 	s := newRig(t, nil).session(t)
 	mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "people/bruno.md",

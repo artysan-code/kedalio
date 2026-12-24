@@ -17,6 +17,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Assistants, small models above all, save more of what you say in passing: the instructions now say when, and with what.
 - Saving a fact shows what the page already said about it, so the line that no longer holds can be taken out.
+- A search that finds no page says in which language the memory is written, so an assistant asks again before giving up.
 - A page, a card or a task call that is nearly right is taken: a tenth over the limit, a missing title, `status: open`.
 - What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.

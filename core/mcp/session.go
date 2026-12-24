@@ -231,6 +231,15 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	if len(prefs) > 0 {
 		out["prefs"] = prefs
 	}
+	// the card says where the work stands; what was decided is on the project's page, which nothing named
+	if project != "" {
+		p := s.areas.Projects + "/" + project + ".md"
+		if d, err := s.cfg.Memory.Get(ctx, p); err != nil {
+			return nil, err
+		} else if d != nil {
+			out["page"] = d.Path
+		}
+	}
 	if stale != nil {
 		out["memory_stale"] = stale
 	}
