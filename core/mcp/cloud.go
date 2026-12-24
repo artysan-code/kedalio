@@ -138,8 +138,6 @@ const (
 	// webWriteCap is how many changes one cloud client may make to the memory in 24 hours, as upkeepWriteCap: more is
 	// not a person talking, and what a hostile page can leave to clean up stays small.
 	webWriteCap = 200
-	// webTries is how often a line is tried again on a page another chat has just changed.
-	webTries = 5
 	// webTitle is the longest name a subject gives a page of the web.
 	webTitle = 80
 )
@@ -400,7 +398,7 @@ func (s *Server) webRemember(ctx context.Context, one, about string, now time.Ti
 	line := "- " + one + " (" + mark + ", " + tasks.DayOf(now, s.zone) + ")"
 	for try := 1; ; try++ {
 		r, errs, err := s.webPlace(ctx, one, about, line, w, rooms)
-		if !errors.Is(err, memory.ErrChanged) || try == webTries {
+		if !errors.Is(err, memory.ErrChanged) || try == appendTries {
 			return r, errs, err
 		}
 	}

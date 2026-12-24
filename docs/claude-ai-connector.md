@@ -104,8 +104,8 @@ free one is enough, and has two ways.
 **A Kedalio of their own** is the one to choose. The same server can run it, in another folder and at another address,
 for about 35 MB of memory:
 
-1. You start it: `KEDALIO_DIR=~/kedalio-marta` with `get.sh --server https://marta.example.com`, or a copy of the service
-   in your panel with a new volume and a new address.
+1. You start it: `KEDALIO_DIR=~/kedalio-marta` with `get.sh --server https://marta.example.com`, with a `KEDALIO_PORT` of
+   its own beside the other settings, or a copy of the service in your panel with a new volume and a new address.
 2. They add `https://marta.example.com/mcp` to their Claude and press Connect.
 3. You run `kedalio-core pair` in that instance and tell them the code; they type it. No terminal on their side.
 
@@ -114,8 +114,8 @@ They are its owner: what they say is about them, and neither of you sees anythin
 **One memory for two**, when you want it so. They add your address to their Claude, and you run
 `kedalio-core pair -for Marta` and give them the code. What they say is signed («from the web, Marta»), and «me» in their
 chats is Marta. But whoever is connected reads the whole memory, your tasks and clients included: `-scope` limits
-what they may write, not what they read. Once your instance has a passkey there are no codes: they connect with your passkey,
-your phone at hand.
+what they may write, not what they read. Once your instance
+has a passkey there are no codes, so this way is for one without.
 
 There, one line in the front matter of `me/who-is-speaking`, with the `people` feature on, opens a person's pages to the
 web, so that they are changed and not only written beside:

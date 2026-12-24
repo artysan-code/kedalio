@@ -2,10 +2,12 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
 
+	"kedalio/core/memory"
 	"kedalio/core/tasks"
 )
 
@@ -82,6 +84,16 @@ func (s *Server) appendLine(ctx context.Context, inbox bool, lines []string, now
 func (s *Server) appendClosure(ctx context.Context, c tasks.Closed, now time.Time) (*added, []string, error) {
 	lg := s.lang()
 	line := "[[" + c.ID + "]] " + c.Title
+	if p := s.policyOf(ctx); p != nil && p.waits {
+		// the title is whatever a web chat or a token gave it, and the diary is the owner's: the line says where it comes
+		// from, and stays apart from the closings counted together
+		how := lg.Done
+		if !c.Done {
+			how = lg.Dropped
+		}
+		line = "[[" + c.ID + "]] " + plainText(c.Title) + ": " + how + " (" + s.webWords().from + ")"
+		return s.appendWith(ctx, false, []string{line}, now, "", nil)
+	}
 	return s.appendWith(ctx, false, []string{line}, now, "", func(body, hhmm string) string {
 		return addClosure(body, hhmm, c, lg, func(id string) string { return s.taskTitle(ctx, id) })
 	})
@@ -99,8 +111,21 @@ func (s *Server) taskTitle(ctx context.Context, id string) string {
 	return ""
 }
 
+// appendTries is how often a line is put on a page that another write has just changed. An addition does not depend on
+// what the page held, so there is nothing for the caller to read again.
+const appendTries = 20
+
 // appendWith is appendLine, the line put into the day by add when it is not nil (addDiaryLine otherwise).
 func (s *Server) appendWith(ctx context.Context, inbox bool, lines []string, now time.Time, why string, add func(body, hhmm string) string) (*added, []string, error) {
+	for try := 1; ; try++ {
+		r, errs, err := s.appendOnce(ctx, inbox, lines, now, why, add)
+		if !errors.Is(err, memory.ErrChanged) || try == appendTries {
+			return r, errs, err
+		}
+	}
+}
+
+func (s *Server) appendOnce(ctx context.Context, inbox bool, lines []string, now time.Time, why string, add func(body, hhmm string) string) (*added, []string, error) {
 	now = now.In(s.zone)
 	day := tasks.DayOf(now, s.zone)
 	if !inbox {

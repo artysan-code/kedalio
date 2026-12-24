@@ -39,7 +39,7 @@ So a second person comes with an account, and an app, of their own. Tried with t
 
 ## What is left
 
-- With a passkey on the instance `pair` makes no codes: on a shared memory the second person connects only with the owner's
-  passkey at hand.
+- With a passkey on the instance `pair` makes no codes, so a second person cannot join a shared memory by herself. The
+  owner's passkey used in her browser would do it, and leave her signed in as the owner: not a way to suggest.
 - The `people` feature still tells every assistant that two people use «this account», and asks who is speaking. For an app
   that has a name the answer is known.

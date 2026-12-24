@@ -14,6 +14,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
 - When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
 
+### Fixed
+
+- Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
+- A task closed from the web says so in the diary.
+
 ### Upgrading
 
 - A connected claude.ai or ChatGPT starts writing on its own pages, under `web/`. To keep notes only, lower it to `inbox` at `/access`.
