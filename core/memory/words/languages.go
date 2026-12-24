@@ -416,6 +416,7 @@ madame mesdames
 naitre nait ne nee nes nees naissance naissances
 travail travailler travaille travaux`,
 		Apart: `port porte
+porte portable
 cour course
 cours course
 point pointe

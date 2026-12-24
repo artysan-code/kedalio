@@ -237,8 +237,36 @@ func TestRecallACutPageShowsALaterLineThatSaysAsMuch(t *testing.T) {
 			t.Errorf("%q is not in the excerpt:\n%s", want, a.Pages[0].Body)
 		}
 	}
+	terms := []string{"production", "server"}
+	page := "# Shop\n\nThe production server is in Frankfurt.\n" + notes(0, 12) + "\n## Discarded\n\n- A production server in Milan.\n" + notes(12, 40)
+	if got, _ := excerpt(page, search.Citation{}, terms, nil, 700); !strings.HasSuffix(got, "## Discarded\n\n- A production server in Milan.") {
+		t.Errorf("the line is without the heading that says what it is:\n%s", got)
+	}
+	// what leaves the opening for the line may be the answer: with a word of the question in it, it stays
+	page = strings.Replace(page, "number 8, that", "number 8 on the server, that", 1)
+	if got, _ := excerpt(page, search.Citation{}, terms, nil, 700); strings.Contains(got, "Milan") || !strings.Contains(got, "number 8 on the server") {
+		t.Errorf("the end of the opening gave way:\n%s", got)
+	}
+	// the opening may end inside a line, whose rest is no line of its own
+	if got := laterLine("- The production", " server of the production.\n- Nothing.\n", terms, nil, 200); got != "" {
+		t.Errorf("the rest of a line shown: %q", got)
+	}
 	// a line that says less of the question than the one shown takes no room from the opening
-	if got := laterLine("- The production server is in Frankfurt.", "- A server.\n- Production of milk.\n", []string{"production", "server"}, nil, 200); got != "" {
+	if got := laterLine("- The production server is in Frankfurt.", "- A server.\n- Production of milk.\n", terms, nil, 200); got != "" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestAWordIsContentAsItIsWritten(t *testing.T) {
+	s, _ := recallStore(t)
+	if got := s.content(contentTerms("quale tè preferisce Marta")); !slices.Contains(got, "tè") {
+		t.Errorf("tea is gone: %v", got)
+	}
+	var b strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&b, "word%d ", i)
+	}
+	if n := len(contentTerms(b.String())); n != questionTerms {
+		t.Errorf("%d words of a long text", n)
 	}
 }

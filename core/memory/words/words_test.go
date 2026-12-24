@@ -71,6 +71,9 @@ func TestWordsSetApartKeepTheirOwnForms(t *testing.T) {
 			t.Errorf("%s, %s are not related", p[0], p[1])
 		}
 	}
+	if Related("porte", "portable") {
+		t.Error("porte, portable are related")
+	}
 	for _, l := range table().apart {
 		for a, others := range l.from {
 			for b := range others {

@@ -81,8 +81,18 @@ func TestAWordSaidAgainBringsItsFormsOnce(t *testing.T) {
 	if want := `("allergie"* OR "allergica" OR "allergico") OR "e" OR "allergie"*`; got != want {
 		t.Errorf("%s, want %s", got, want)
 	}
-	if got := matchExpression(strings.Repeat("noce ", 5000), nil); strings.Count(got, "noce") != queryWords {
-		t.Errorf("%d words asked for", strings.Count(got, "noce"))
+	if got := matchExpression(strings.Repeat("noce ", 5000), nil); strings.Count(got, "noce") != wordAgain {
+		t.Errorf("one word asked for %d times", strings.Count(got, "noce"))
+	}
+	ix := newTestIndex(t)
+	ix.page(t, "p/noci.md", "Allergia alle noci", "Marta le evita.")
+	ix.page(t, "p/altro.md", "Altro", "Niente da vedere.")
+	forms, err := ix.Forms(context.Background(), []string{"allergie"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := ix.byTitle(context.Background(), "allergie allergie", forms, Options{}); err != nil || len(ids) == 0 {
+		t.Errorf("the title is not found by a word said twice: %v, %v", ids, err)
 	}
 }
 

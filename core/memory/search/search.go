@@ -214,23 +214,28 @@ var terms = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 // matchExpression is a query's words as an FTS5 expression, the long ones as prefixes, any of them matching.
 func matchExpression(q string, forms map[string][]string) string {
-	return strings.Join(matchParts(q, forms), " OR ")
+	return strings.Join(matchParts(q, forms, wordAgain), " OR ")
 }
 
-// matchParts are the query's words, each as itself or any other form of it the index holds. A word said again counts again,
-// its forms do not: a text that repeats one would ask for all of them each time.
-func matchParts(q string, forms map[string][]string) []string {
+// wordAgain is how many times a word said again counts: each is one more to weigh in every text that holds it.
+const wordAgain = 3
+
+// matchParts are the query's words, each as itself or any other form of it the index holds. A word said again counts again, up
+// to again times, its forms do not: a text that repeats one would ask for all of them each time.
+func matchParts(q string, forms map[string][]string, again int) []string {
 	var parts []string
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, w := range wordsOf(q) {
+		if seen[w]++; seen[w] > again {
+			continue
+		}
 		part := `"` + w + `"`
 		if utf8.RuneCountInString(w) >= prefixMin {
 			part += "*"
 		}
-		if others := forms[w]; len(others) > 0 && !seen[w] {
+		if others := forms[w]; len(others) > 0 && seen[w] == 1 {
 			part = `(` + part + ` OR "` + strings.Join(others, `" OR "`) + `")`
 		}
-		seen[w] = true
 		parts = append(parts, part)
 	}
 	return parts
@@ -276,7 +281,7 @@ func (ix *Index) byWords(ctx context.Context, q string, forms map[string][]strin
 // one word of a long question over the page that covers more of them. It filters the FTS column, so it needs no table
 // of its own.
 func (ix *Index) byTitle(ctx context.Context, q string, forms map[string][]string, o Options) ([]int64, error) {
-	parts := matchParts(q, forms)
+	parts := matchParts(q, forms, 1) // all of them must be there: a word said again without its forms would not
 	if len(parts) == 0 {
 		return nil, nil
 	}

@@ -569,6 +569,9 @@ func contentTerms(q string) []string {
 // content is the terms without the common words of the memory's own language; contentTerms knows the Italian and English ones.
 func (s *Store) content(terms []string) []string {
 	code := LanguageOf(s.Areas).Code
+	if code == "it" || code == "en" {
+		return terms // contentTerms took theirs out as they are written: without its accent «tè» would be one of them
+	}
 	return slices.DeleteFunc(terms, func(t string) bool { return words.Common(code, words.Fold(t)) })
 }
 
@@ -2750,7 +2753,7 @@ func excerpt(body string, best search.Citation, terms []string, forms map[string
 }
 
 // laterLine is the line past the opening that says as much of the question as any line of it, the last of those that say the
-// most, or nothing: a page grows at its end, so what replaced a fact is often past the cut, and the old one shown alone reads
+// most, under its heading, or nothing: a page grows at its end, so what replaced a fact is often past the cut, and the old one shown alone reads
 // as the answer. One word in common says too little, unless it is all the question has.
 func laterLine(head, rest string, terms []string, forms map[string][]string, room int) string {
 	held := func(line string) int {
@@ -2768,13 +2771,26 @@ func laterLine(head, rest string, terms []string, forms map[string][]string, roo
 	}
 	// the opening may end inside a line: the rest of it is no line of its own
 	_, rest, _ = strings.Cut(rest, "\n")
-	found := ""
-	for line := range strings.SplitSeq(rest, "\n") {
-		if n := held(line); n >= most {
-			found, most = line, n
+	// what the line is about is in its heading («Discarded»), which may be above the cut
+	heading, under, found := "", "", ""
+	for line := range strings.SplitSeq(head, "\n") {
+		if strings.HasPrefix(line, "##") {
+			heading = line
 		}
 	}
-	return window(found, terms, forms, room)
+	for line := range strings.SplitSeq(rest, "\n") {
+		if strings.HasPrefix(line, "##") {
+			heading = line
+		}
+		if n := held(line); n >= most {
+			found, under, most = line, heading, n
+		}
+	}
+	text := window(found, terms, forms, room)
+	if text == "" || under == "" {
+		return text
+	}
+	return cutRunes(under, headingChars) + "\n\n" + text
 }
 
 // opening is the start of a page within max characters as sent: whole lines and, when the next one is long enough to
