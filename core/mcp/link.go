@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"regexp"
 	"slices"
@@ -26,7 +25,7 @@ func (s *Server) projectsLinkTool() *tool {
 		scope: by("op", map[string]level{"list": levelRead, "link": levelFull, "create": levelFull, "ignore": levelFull,
 			"move": levelFull, "detach": levelFull, "rename": levelFull},
 			func(a protocol.ProjectsLink) string { return a.Op }),
-		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Returns {project, path, needs?}; needs [environments]: agree them with the owner, then settings_set project.PATH.environments. list: all projects.",
+		description: "Answer session_start's folder question once the owner chose, or fix a wrong link. Returns {project, path}. list: all projects.",
 		schema: object([]string{"op"},
 			choice("op", []string{"link", "create", "ignore", "move", "detach", "rename", "list"},
 				"link: into a project; create: a new one; ignore: not a project; move: a place to another project; detach: remove a place; rename: the project with its places, settings, tasks, pages"),
@@ -167,14 +166,6 @@ func (s *Server) linkFolder(ctx context.Context, a protocol.ProjectsLink) (any, 
 		}
 	}
 	out := map[string]any{"project": path, "path": path, "created": created, "repo": repo}
-	envs, err := ps.SettingOf(ctx, path, "environments")
-	if err != nil {
-		return nil, err
-	}
-	var list []any
-	if json.Unmarshal(envs.Value, &list) != nil || len(list) == 0 {
-		out["needs"] = []string{"environments"}
-	}
 	return out, nil
 }
 

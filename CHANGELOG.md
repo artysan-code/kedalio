@@ -23,6 +23,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A page, a card or a task call that is nearly right is taken: a tenth over the limit, a missing title, `status: open`.
 - What a call carries and the tool does not have is named in the answer; before, it was dropped in silence.
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.
+- A new project no longer makes the assistant ask you about its environments; they stay a setting for who wants them.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
 
 ### Fixed

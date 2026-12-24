@@ -149,7 +149,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 
 	var prefs json.RawMessage
-	var pending []string
 	if project != "" {
 		set, err := ps.SettingOf(ctx, project, "session")
 		if err != nil {
@@ -157,14 +156,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		}
 		if v := string(set.Value); v != "null" && v != "{}" {
 			prefs = set.Value
-		}
-		envs, err := ps.SettingOf(ctx, project, "environments")
-		if err != nil {
-			return nil, err
-		}
-		var list []any
-		if json.Unmarshal(envs.Value, &list) != nil || len(list) == 0 {
-			pending = []string{"environments"}
 		}
 	}
 	inbox, err := s.inboxCount(ctx)
@@ -203,7 +194,7 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 		"inbox":  box, "upkeep": up,
 	}
 	// what is empty is left out (missed is always empty here: the brief has the missed ones); a client reads an absent
-	// prefs, memory_stale or pending_onboarding as empty
+	// prefs or memory_stale as empty
 	if waiting > 0 {
 		out["to_confirm"] = waiting
 	}
@@ -222,9 +213,6 @@ func (s *Server) sessionStart(ctx context.Context, a protocol.SessionStart) (map
 	}
 	if len(due) > 0 {
 		out["due_pages"] = due
-	}
-	if len(pending) > 0 {
-		out["pending_onboarding"] = pending
 	}
 	if err := s.learnedForSession(ctx, project, out); err != nil {
 		return nil, err
