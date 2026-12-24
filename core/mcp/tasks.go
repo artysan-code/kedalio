@@ -108,6 +108,11 @@ func (s *Server) taskTools() []*tool {
 				if err != nil {
 					return nil, err
 				}
+				if l, ok := out.(*tasks.ListAnswer); ok && (q.Notes || q.Full) {
+					if err := s.sayFromWebInList(ctx, l); err != nil {
+						return nil, err
+					}
+				}
 				if l, ok := out.(*tasks.ListAnswer); ok && l.Count == 0 && q.Project != "" && len(fits) != 1 {
 					return noProject(l, q.Project, fits), nil
 				}

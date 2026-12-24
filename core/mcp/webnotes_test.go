@@ -27,6 +27,11 @@ func TestATaskSaysWhichWordsAreTheWebs(t *testing.T) {
 	if got := fromWeb(mine); !strings.Contains(got, "Run zanzibar.") || strings.Contains(got, "The form") {
 		t.Errorf("the owner's task with a line of the web: %s", got)
 	}
+	for _, how := range []string{"notes", "full"} {
+		if got := toJSON(mustCall(t, local, "tasks_list", map[string]any{how: true})["from_web"]); !strings.Contains(got, mine+": Run zanzibar.") {
+			t.Errorf("a list with %s: %s", how, got)
+		}
+	}
 	mustCall(t, local, "tasks_save", map[string]any{"id": mine, "notes": "The form, then the page."})
 	if got := fromWeb(mine); got != "" {
 		t.Errorf("the line is gone: %s", got)

@@ -378,8 +378,10 @@ func SummaryOf(tasks []Task, today string) ListSummary {
 
 // ListAnswer is tasks_list's answer.
 type ListAnswer struct {
-	Count     int  `json:"count"`
-	Truncated bool `json:"truncated,omitempty"`
+	// FromWeb is, in a list with the notes, the words of its tasks somebody else than the owner wrote.
+	FromWeb   *FromWeb `json:"from_web,omitempty"`
+	Count     int      `json:"count"`
+	Truncated bool     `json:"truncated,omitempty"`
 	// Shown and Hint are set when the answer stopped at listBudget before the limit.
 	Shown   int          `json:"shown,omitempty"`
 	Hint    string       `json:"hint,omitempty"`
