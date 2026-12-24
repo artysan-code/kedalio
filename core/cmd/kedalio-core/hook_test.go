@@ -62,6 +62,10 @@ func TestHookPrintsWhatTheMemoryHoldsAsPlainText(t *testing.T) {
 			t.Errorf("the tool's own fields came along (%s): %s", no, said)
 		}
 	}
+	// said above what the memory holds, the request to save was read and forgotten by a small model
+	if save := strings.Index(said, "Save it in Kedalio"); save < strings.Index(said, "exclude uploads/") {
+		t.Errorf("the request to save is not the last thing said: %s", said)
+	}
 	if line.HookSpecificOutput.HookEventName != "SessionStart" || len(said) > 10000 {
 		t.Errorf("event %q, %d characters", line.HookSpecificOutput.HookEventName, len(said))
 	}
