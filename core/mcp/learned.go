@@ -159,7 +159,7 @@ func (s *Server) knownForSession(ctx context.Context, project string, out map[st
 			about = p
 		}
 	}
-	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", cutWords)
+	return add("facts", about, "What the memory holds on this project; memory_recall for the rest.", bothEnds)
 }
 
 // asks are words of a line that tells an assistant how to work («never more than three options», «sempre in italiano»), in
@@ -193,6 +193,31 @@ func asksFirst(text string, n int) string {
 		}
 	}
 	return cutWords(strings.TrimSpace(strings.Join(head, "\n")), n) + "\n\n" + strings.Join(kept, "\n") + "\n[…] the rest is on the page"
+}
+
+// bothEnds is a page in full when it has at most n words; a longer one is its first lines and its last ones, half of the words
+// each, and says what is missing between them. `remember` adds at the end: cut from the start, a page kept a fact that had been
+// replaced and dropped the one that replaced it; cut from the end, it lost what was said first and still holds.
+func bothEnds(text string, n int) string {
+	if len(nonSpace.FindAllStringIndex(text, -1)) <= n {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	top, words := 0, 0
+	for top < len(lines) && words+len(strings.Fields(lines[top])) <= n/2 {
+		words += len(strings.Fields(lines[top]))
+		top++
+	}
+	if top == 0 {
+		return cutWords(text, n)
+	}
+	end, words := len(lines), 0
+	for end > top && words+len(strings.Fields(lines[end-1])) <= n/2 {
+		end--
+		words += len(strings.Fields(lines[end]))
+	}
+	return strings.Join(lines[:top], "\n") + "\n[…] lines are missing here, newer than those above: read the page before you answer on something it may say\n" +
+		strings.Join(lines[end:], "\n")
 }
 
 // SessionText is what a session start holds for a folder as plain text, for a client that can put it before the first word
