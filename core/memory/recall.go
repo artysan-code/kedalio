@@ -2498,6 +2498,32 @@ func (run *recallRun) passageLookup(hubs map[string]string) func(path string) ([
 	}
 }
 
+// webWithText is how many pages of the web come with their words while a page written at home waits for a place.
+const webWithText = 2
+
+// webLast is the queue with the web's pages past webWithText after all others: a page a chat was told to write says a
+// question's words as often as it likes, and four of them left the owner's answer a line with its title. Who has only
+// the web's pages gets them as before.
+func (run *recallRun) webLast(queue []int, shown map[int]bool) []int {
+	n := 0
+	for i := range shown {
+		if FromTheWeb(run.g.nodes[i]) {
+			n++
+		}
+	}
+	var first, last []int
+	for _, i := range queue {
+		if FromTheWeb(run.g.nodes[i]) && !shown[i] {
+			if n++; n > webWithText {
+				last = append(last, i)
+				continue
+			}
+		}
+		first = append(first, i)
+	}
+	return append(first, last...)
+}
+
 // fullPages are the pages in full: the strongest, while they fit their share; the first always, cut if it must be. It
 // returns the tokens used so far, and which pages (by index) are shown.
 func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf func(string) ([]Passage, error), used int) ([]RecallPage, map[int]bool, int, error) {
@@ -2598,7 +2624,7 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 	}
 	slices.SortStableFunc(queue, func(a, b int) int { return cmp.Compare(key[b], key[a]) })
 	near, words := 0, 0
-	for _, i := range queue {
+	for _, i := range run.webLast(queue, shown) {
 		if near >= run.w.PassageMax {
 			break
 		}

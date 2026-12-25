@@ -257,6 +257,7 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 			out.Notes = append(out.Notes, "nearest by search, weak: read them before trusting")
 		}
 	}
+	s.webInRecall(ctx, &out) // of a past day too: who said it does not change
 	// what was said and is on no page yet; a past day has no inbox of today's
 	answered := false
 	if v.asOf == "" {
@@ -454,6 +455,11 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (a
 		}
 		results = append(results, found...)
 	}
+	var paths []string
+	for _, r := range results {
+		paths = append(paths, r.Path)
+	}
+	ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.webNotes(ctx, paths)...)
 	// a search narrowed to a version that finds nothing is no unanswered question
 	if len(results) == 0 && a.Version == "" && v.asOf == "" {
 		noteOf(ctx).unanswered(a.Query)
