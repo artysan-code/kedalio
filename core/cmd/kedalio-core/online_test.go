@@ -334,16 +334,15 @@ func TestOnlineOffThatFailsStaysOpen(t *testing.T) {
 	p.mu.Lock()
 	p.stuck, p.installed = false, false
 	p.mu.Unlock()
-	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "may still be published") ||
-		!strings.Contains(err.Error(), "tailscale funnel --https=443 off") {
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "may still be published") {
 		t.Fatalf("without tailscale: %v", err)
 	}
 	if s, _ := online.Load(data); !s.Open || strings.Contains(out.String(), "Closed: ") {
 		t.Fatalf("said closed while the address is published: %s", out)
 	}
 	// and the way out for who took Tailscale away is said
-	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "online.json") {
-		t.Fatalf("no way out: %v", err)
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "online.json") || strings.Contains(err.Error(), "by hand") {
+		t.Fatalf("no way out, or one that needs the program that is gone: %v", err)
 	}
 	// a computer that was given another name since publishes the same port under it
 	p.mu.Lock()

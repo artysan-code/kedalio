@@ -741,15 +741,17 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settings) error {
 	var errs error
 	if set.Way == online.WayTailscale {
-		if bin := online.FindTailscale(e.goos, e.look, e.exists); bin != "" {
+		bin := online.FindTailscale(e.goos, e.look, e.exists)
+		if bin != "" {
 			errs = online.Tailscale{Run: e.run, Bin: bin}.Close(ctx, set.Port)
 			if errors.Is(errs, online.ErrNeedsOperator) {
 				errs = e.operator()
 			}
 		} else if set.Open { // closed before, it was read back then
-			errs = fmt.Errorf("the tailscale program is not found. If you took Tailscale off this computer, remove the computer in its admin console and delete online.json in %s", data)
+			errs = fmt.Errorf("%s may still be published: the tailscale program, which can take it off, is not found. Put it on your PATH and run `%s` again. "+
+				"If you took Tailscale off this computer, remove the computer in its admin console and delete online.json in %s", set.Address, e.cmd(" off"), data)
 		}
-		if errs != nil {
+		if errs != nil && bin != "" {
 			errs = fmt.Errorf("%s may still be published: %w\nTo close it by hand: `tailscale funnel status` says what is published, `tailscale funnel --https=443 off` takes off "+
 				"all that is on port 443, `tailscale funnel reset` everything, also what is there under an older name of this computer. Then `%s` again", set.Address, errs, e.cmd(" off"))
 		}
@@ -791,7 +793,7 @@ func (e *onlineEnv) off(ctx context.Context, data string) error {
 	}
 	e.say("Closed: %s no longer leads here. The memory stays in %s and Claude on this computer goes on as before.\n"+
 		"Your passkey and connected apps are kept: `%s` opens it again at the same address.", set.Address, data, e.cmd(""))
-	if set.Way == online.WayTailscale {
+	if set.Way == online.WayTailscale && online.FindTailscale(e.goos, e.look, e.exists) != "" {
 		e.say("Tailscale is still installed and signed in, with nothing of Kedalio in it.")
 	}
 	return nil

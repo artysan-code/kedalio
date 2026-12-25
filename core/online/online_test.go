@@ -94,6 +94,7 @@ func TestCloseTakesOffNothingOfSomebodyElse(t *testing.T) {
 		"theirs beside ours on 443":   {`"a.ts.net:443":{"Handlers":{` + mine + `,"/files":{"Proxy":"http://127.0.0.1:3000"}}}`, false},
 		"theirs on 443, other name":   {`"a.ts.net:443":{"Handlers":{` + theirs + `}},"old.ts.net:443":{"Handlers":{` + mine + `}}`, false},
 		"ours by its other name":      {`"a.ts.net:443":{"Handlers":{"/":{"Proxy":"http://localhost:8787"}}}`, true},
+		"ours, on another port too":   {`"a.ts.net:443":{"Handlers":{` + mine + `}},"a.ts.net:8443":{"Handlers":{` + mine + `}}`, true},
 		"ours, and theirs on another": {`"a.ts.net:443":{"Handlers":{` + mine + `}},"a.ts.net:8443":{"Handlers":{` + theirs + `}}`, true},
 	} {
 		run, asked := scripted(t, map[string]string{"funnel status --json": `{"Web":{` + c.web + `}}`, "funnel --https=443 off": ""}, nil)
@@ -114,6 +115,14 @@ func TestOpenTwiceAsksOnce(t *testing.T) {
 	run, asked := scripted(t, map[string]string{"funnel status --json": open443}, nil)
 	if err := (Tailscale{Run: run}).Open(t.Context(), "alice.example.ts.net", 8787, nil); err != nil || len(*asked) != 1 {
 		t.Fatalf("%v %v", err, *asked)
+	}
+}
+
+// The same port by its other name is ours for Open as it is for Close, or Open would call it taken and Close take it off.
+func TestOpenKnowsItsPortByBothNames(t *testing.T) {
+	run, _ := scripted(t, map[string]string{"funnel status --json": strings.Replace(open443, "127.0.0.1", "localhost", 1)}, nil)
+	if err := (Tailscale{Run: run}).Open(t.Context(), "alice.example.ts.net", 8787, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 

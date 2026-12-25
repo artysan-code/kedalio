@@ -131,28 +131,27 @@ func (t Tailscale) published(ctx context.Context) (c published, err error) {
 }
 
 // leadsTo names what is published that goes to port, whatever name this computer had when it was opened, and says whether
-// port 443 holds that and nothing else.
-func (c published) leadsTo(port int) (at []string, only443 bool) {
-	local := "localhost:" + strconv.Itoa(port)
-	ours := func(to string) bool { return to == target(port) || to == "http://"+local }
-	only443 = true
+// port 443 can be taken off whole: it holds that and nothing else.
+func (c published) leadsTo(port int) (at []string, whole443 bool) {
+	mixed := false
 	for name, w := range c.Web {
 		for path, h := range w.Handlers {
-			if ours(h.Proxy) {
-				at = append(at, name+path)
-			}
-			if ours(h.Proxy) != strings.HasSuffix(name, ":443") { // ours elsewhere, or somebody else's on 443
-				only443 = false
+			on443 := strings.HasSuffix(name, ":443")
+			switch {
+			case isTarget(h.Proxy, port):
+				at, whole443 = append(at, name+path), whole443 || on443
+			case on443:
+				mixed = true
 			}
 		}
 	}
 	for p, f := range c.TCP {
-		if f.TCPForward == local || "http://"+f.TCPForward == target(port) {
-			at, only443 = append(at, "port "+p), false
+		if isTarget("http://"+f.TCPForward, port) {
+			at = append(at, "port "+p)
 		}
 	}
 	slices.Sort(at)
-	return at, only443
+	return at, whole443 && !mixed
 }
 
 // Funnel reads what is published now for host.
@@ -172,13 +171,18 @@ func (t Tailscale) Funnel(ctx context.Context, host string) (Funnel, error) {
 
 func target(port int) string { return "http://127.0.0.1:" + strconv.Itoa(port) }
 
+// isTarget is whether an address is that port of this computer, by either of its names.
+func isTarget(to string, port int) bool {
+	return strings.Replace(to, "http://localhost:", "http://127.0.0.1:", 1) == target(port)
+}
+
 var (
 	// ErrTaken: something else is already published at the address.
 	ErrTaken = errors.New("something else is already published at this address")
 	// ErrNotAllowed: Tailscale did not open it, because the owner has not said yes in its page.
 	ErrNotAllowed = errors.New("Tailscale has not opened the address: it waits for your yes in the page it named")
 	// ErrShared: port 443 publishes something that is not Kedalio's too, or Kedalio is published in a way it did not make.
-	ErrShared = errors.New("nothing was touched, because Tailscale also publishes something that is not Kedalio's, or not as Kedalio does it; this leads to it")
+	ErrShared = errors.New("nothing was touched, because Tailscale also publishes something that is not Kedalio's, or Kedalio in a way it does not use. What leads to Kedalio")
 	// ErrNeedsOperator: on Linux only root, or the user root named, may change what is published.
 	ErrNeedsOperator = errors.New("Tailscale takes orders only from the administrator of this computer")
 )
@@ -191,10 +195,10 @@ func (t Tailscale) Open(ctx context.Context, host string, port int, live io.Writ
 	if err != nil {
 		return err
 	}
-	if now.Target == target(port) && now.Public && !now.Other {
+	if isTarget(now.Target, port) && now.Public && !now.Other {
 		return nil
 	}
-	if now.Other || (now.Target != "" && now.Target != target(port)) {
+	if now.Other || (now.Target != "" && !isTarget(now.Target, port)) {
 		return ErrTaken
 	}
 	if _, err := t.Run(ctx, live, t.Bin, "funnel", "--bg", "--yes", strconv.Itoa(port)); err != nil {
@@ -218,11 +222,11 @@ func (t Tailscale) Close(ctx context.Context, port int) error {
 	if err != nil {
 		return err
 	}
-	at, only443 := now.leadsTo(port)
+	at, whole443 := now.leadsTo(port)
 	if len(at) == 0 {
 		return nil
 	}
-	if !only443 {
+	if !whole443 {
 		return fmt.Errorf("%w: %s", ErrShared, strings.Join(at, ", "))
 	}
 	if _, err := t.Run(ctx, nil, t.Bin, "funnel", "--https=443", "off"); err != nil {
