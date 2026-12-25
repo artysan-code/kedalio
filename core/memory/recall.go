@@ -1900,13 +1900,19 @@ func (run *recallRun) pruneSeeds() error {
 	}
 	run.traceSeeds("prune:partial", before)
 	before = run.seedWeights()
-	// strong is measured on the live pages: an archived one the words like best would make them all look weak
-	all, strong, best := run.seeds, w.Strong, 0.0
+	// strong is measured on the live pages: an archived one the words like best would make them all look weak, and so would
+	// one of the web, which a chat may be told to fill with a question's words
+	all, strong, best, web := run.seeds, w.Strong, 0.0, 0.0
 	for _, i := range all.keys {
-		if !old[i] {
+		switch {
+		case old[i]:
+		case FromTheWeb(g.nodes[i]):
+			web = math.Max(web, all.w[i])
+		default:
 			best = math.Max(best, all.w[i])
 		}
 	}
+	best = cmp.Or(best, web)
 	if best > 0 {
 		strong *= math.Min(1, best)
 	}
