@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// `remember` adds at the end of a page: of a long one a session gets what was said first and what was said last, and is told
-// that something is missing between them.
-func TestALongProjectPageKeepsBothEnds(t *testing.T) {
+// `remember` adds at the end of a page, and what was said first may still hold: a session gets a project's page whole, for as
+// long as the rules let a page be.
+func TestALongProjectPageComesWhole(t *testing.T) {
 	r := newOpsRig(t)
 	s := r.session(t)
 	body := "# Tern-shop\n\nThe web shop of Bob.\n\n- Orders close on Friday.\n- The deploy goes through FTP.\n"
@@ -21,7 +21,7 @@ func TestALongProjectPageKeepsBothEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := -1
-	for _, want := range []string{"The web shop of Bob.", "Orders close on Friday.", "lines are missing here", "rsync now"} {
+	for _, want := range []string{"The web shop of Bob.", "Orders close on Friday.", "through FTP", "Note 30 on", "rsync now"} {
 		i := strings.Index(text, want)
 		if i <= at {
 			t.Errorf("%q is missing or out of its order in:\n%s", want, text)

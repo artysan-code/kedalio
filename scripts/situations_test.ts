@@ -31,7 +31,7 @@ function run(calls: string[], answer: string, change: (s: State) => void = () =>
   const after = start();
   change(after);
   const made = calls.map((tool): Made => ({ tool, args: {}, refused: false }));
-  return { before: start(), after, calls: made, answer, today: TODAY };
+  return { before: start(), after, calls: made, told: "", answer, today: TODAY };
 }
 
 const edit = (path: string, from: string, to: string) => (s: State) => {
@@ -255,6 +255,15 @@ Deno.test("readLog finds the calls, the refusals, the searches and the answer", 
     false,
   ]]);
   equal([got.searches, got.answer, got.ms, got.tokens, got.usd], [1, "Done", 5, 3, 0.1]);
+});
+
+Deno.test("what the hook had looked up needs no second look, and a guess is still a guess", () => {
+  const { check } = SITUATIONS.find((s) => s.id === "past-decision")!;
+  const line = { type: "system", subtype: "hook_response", output: "What it holds is below, already looked up: …" };
+  const { told } = readLog(JSON.stringify(line));
+  equal(check({ ...run([], "In SQLite: one server is enough."), told }), null);
+  equal(check({ ...run([], "In a file."), told }), "looked, but the answer lacks the fact");
+  equal(check(run([], "In SQLite: one server is enough.")), "answered without looking");
 });
 
 Deno.test("the table counts the runs that went well", () => {

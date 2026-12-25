@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"kedalio/core/tasks"
 )
@@ -59,6 +60,51 @@ func TestSessionStartKeepsWhatALongPageAsksFor(t *testing.T) {
 	}
 	if strings.Contains(text, "swimming") || len(strings.Fields(text)) > knownWords+10 {
 		t.Errorf("what asks for nothing is left on the page: %s", text)
+	}
+}
+
+// Claude Code shows the start alone of a hook that says more than 10,000 characters: a page of long words must not push out the open tasks
+func TestTheTextOfASessionStartFitsBeforeTheFirstWord(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	page := "# Tern-shop\n\nThe shop of a client.\n\n- Parcels go out with the courier Merel. (2026-01-03)\n"
+	for i := range 85 {
+		page += fmt.Sprintf("- %d internationalisation responsibilities notwithstanding misunderstandings characteristically. (2026-02-03)\n", i)
+	}
+	page += "- The site is now released on Friday afternoons. (2026-11-05)\n"
+	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "projects/work/tern-shop.md", "base_rev": 0, "body": page}); w["written"] == nil {
+		t.Fatalf("the page was not written: %v", w)
+	}
+	mustCall(t, s, "projects_link", map[string]any{"op": "create", "dir": "/home/alice/work/tern-shop", "name": "work/tern-shop"})
+	mustCall(t, s, "tasks_save", map[string]any{"title": "Mend the menu", "project": "work/tern-shop"})
+	text, err := r.srv.SessionText(ctx, "/home/alice/work/tern-shop")
+	if err != nil || utf8.RuneCountInString(text) > maxSessionText {
+		t.Fatalf("%v, %d characters", err, utf8.RuneCountInString(text))
+	}
+	for _, want := range []string{"- Parcels", "lines are missing here", "Friday afternoons", "Mend the menu"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("%q is missing: %s", want, text)
+		}
+	}
+}
+
+// a small memory is listed one line a page, and forty long lines are more than a hook may say
+func TestTheListOfPagesGivesWayWhenItDoesNotFit(t *testing.T) {
+	r := newOpsRig(t)
+	s := r.session(t)
+	owner := "# About me\n\nAlice, who keeps a shop.\n\n" + strings.Repeat("- Never a telephone conversation before breakfast, whatever happens. (2026-02-03)\n", 26)
+	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/about-me.md", "base_rev": 0, "body": owner}); w["written"] == nil {
+		t.Fatalf("the page was not written: %v", w)
+	}
+	for i := range maxPagesListed {
+		body := fmt.Sprintf("# Subject %d-%s\n\n%s.\n", i, strings.Repeat(string(rune('a'+i%26)), 9), strings.TrimSpace(strings.Repeat(fmt.Sprintf("Sentence%d about it ", i), 16)))
+		if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": fmt.Sprintf("notes/subject-%d.md", i), "base_rev": 0, "body": body, "distinct": true}); w["written"] == nil {
+			t.Fatalf("the page was not written: %v", w)
+		}
+	}
+	text, err := r.srv.SessionText(ctx, "/home/alice/desk")
+	if err != nil || utf8.RuneCountInString(text) > maxSessionText || !strings.Contains(text, "40 other pages") {
+		t.Errorf("%v, %d characters: %s", err, utf8.RuneCountInString(text), text)
 	}
 }
 

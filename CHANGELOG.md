@@ -21,7 +21,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
 - While your memory is small, a conversation starts knowing what is in it, one line a page: «what do I cook for the children?» finds the allergy nobody named.
-- `session_start` brings your own page, the project's page and what is open, the work in progress first; only lines you wrote come by themselves.
+- `session_start` brings your own page, the project's page whole and what is open, the work in progress first; only lines you wrote come by themselves.
 - `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
 - When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
 - `kedalio-core online` lets Claude on the web and on your phone use the memory on your computer: one command, no server.
