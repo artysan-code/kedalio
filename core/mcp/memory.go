@@ -202,7 +202,7 @@ const (
 	// recallDocChars is the most characters of a document's passage in a recall, recallPageChars of a page's body:
 	// memory_read has the rest.
 	recallDocChars  = 400
-	recallPageChars = 1500
+	recallPageChars = memory.PageCharsMost
 )
 
 func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
