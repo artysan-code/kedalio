@@ -110,7 +110,8 @@ You need Kedalio and Tailscale on the new machine, and a normal user there (not 
    ```
 
    Without ssh: `kedalio-core online pack memory.kedalio`, carry the file yourself, `kedalio-core online unpack
-   memory.kedalio` there, and delete it on both sides. `unpack` never writes over a memory that is already there.
+   memory.kedalio` there, and delete that file on both sides. `unpack` never writes over a memory that is already there, nor
+   beside what is left of one (`core.db-wal`, `core.db-shm`): it stops, and takes nothing away.
 
 3. Keep the address: the name has to move too. If the old computer was `kedalio`, free the name first, then take it:
 
@@ -124,8 +125,8 @@ You need Kedalio and Tailscale on the new machine, and a normal user there (not 
 
 5. Point Claude Code on the old computer to the address, with the `kedalio-server` plugin
    ([install.md](install.md#37-connect-claude-code-on-this-computer)). Do not go on using the old local copy: the two would
-   drift apart. Keep its folder until you are sure, and before you delete it copy the recovery code from its `first-run.txt`,
-   if that file is still there: the code does not travel and is shown only once.
+   drift apart. Keep its folder all the same: it is your way back until you have used the new one, from the web and from
+   Claude Code. If it still holds `first-run.txt`, copy the recovery code from it: the code does not travel and is shown only once.
 
 ## When something is wrong
 

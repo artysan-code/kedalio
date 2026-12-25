@@ -441,6 +441,30 @@ func TestCarry(t *testing.T) {
 	if _, err := Unpack(t.Context(), bytes.NewReader(pkg.Bytes()), to); !errors.Is(err, ErrNotEmpty) {
 		t.Fatalf("wrote over a memory: %v", err)
 	}
+	// what an old database left behind would be played into the new one: it stays where it is, and nothing is put beside it
+	for _, name := range []string{"core.db-wal", "core.db-shm", "core.db-journal"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Unpack(t.Context(), bytes.NewReader(pkg.Bytes()), dir); !errors.Is(err, ErrNotEmpty) {
+			t.Errorf("unpacked beside %s: %v", name, err)
+		}
+		if left, _ := os.ReadDir(dir); len(left) != 1 {
+			t.Errorf("beside %s: %v", name, left)
+		}
+	}
+	// the memory is counted where it stays, not only where it was unpacked
+	dir := t.TempDir()
+	placed = func() {
+		os.WriteFile(filepath.Join(dir, "core.db-wal"), bytes.Repeat([]byte("old"), 4096), 0o600)
+		os.Truncate(filepath.Join(dir, "core.db"), 5000)
+	}
+	_, err = Unpack(t.Context(), bytes.NewReader(pkg.Bytes()), dir)
+	placed = func() {}
+	if err == nil || !strings.Contains(err.Error(), "keep the old one") {
+		t.Errorf("a copy that does not open is said whole: %v", err)
+	}
 	// cut short, or changed on the way: nothing is left in the folder
 	for name, bad := range map[string][]byte{"cut": pkg.Bytes()[:pkg.Len()/2], "changed": flip(pkg.Bytes())} {
 		dir := t.TempDir()

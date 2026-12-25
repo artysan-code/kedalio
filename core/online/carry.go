@@ -186,7 +186,7 @@ func sumFile(path string) (string, int64, error) {
 }
 
 // ErrNotEmpty: Unpack never writes over a memory.
-var ErrNotEmpty = errors.New("there is already a memory in this folder: nothing was changed")
+var ErrNotEmpty = errors.New("there is already a memory in this folder, or what is left of one (core.db, kek, core.db-wal, core.db-shm): nothing was changed")
 
 // Unpack puts a package into a data folder that has no memory yet, after checking all of it: the sums, that the key
 // opens the database, that every table has its rows. Until the last check nothing has its final name.
@@ -249,25 +249,8 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 			return m, fmt.Errorf("%s is missing or damaged in the package: nothing was changed", name)
 		}
 	}
-	key, err := openKey(tmp)
-	if err != nil {
-		return m, err
-	}
-	d, err := db.OpenEncrypted(filepath.Join(tmp, "core.db"), key)
-	if err != nil {
-		return m, err
-	}
-	rows, err := countRows(ctx, d)
-	if cerr := d.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return m, err
-	}
-	for name, n := range m.Rows {
-		if rows[name] != n {
-			return m, fmt.Errorf("table %s has %d rows of %d: nothing was changed", name, rows[name], n)
-		}
+	if err := whole(ctx, tmp, m); err != nil {
+		return m, fmt.Errorf("%w: nothing was changed", err)
 	}
 
 	// neither takes the place of a file that is there: a core may have started in this folder meanwhile, and its
@@ -279,10 +262,42 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 		os.Remove(filepath.Join(data, "kek")) // the one put there a moment ago: a key alone would make the next try refuse
 		return m, err
 	}
+	placed()
+	if err := whole(ctx, data, m); err != nil {
+		return m, fmt.Errorf("the copy in %s is not whole, keep the old one: %w", data, err)
+	}
 	if m.Address != "" {
 		return m, (&Settings{Address: m.Address, Way: m.Way}).Save(data)
 	}
 	return m, nil
+}
+
+// placed runs between the files taking their names and their last count: a test spoils them there.
+var placed = func() {}
+
+// whole opens the memory in dir with its key and counts it against the package's manifest.
+func whole(ctx context.Context, dir string, m Manifest) error {
+	key, err := openKey(dir)
+	if err != nil {
+		return err
+	}
+	d, err := db.OpenEncrypted(filepath.Join(dir, "core.db"), key)
+	if err != nil {
+		return err
+	}
+	rows, err := countRows(ctx, d)
+	if cerr := d.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	for name, n := range m.Rows {
+		if rows[name] != n {
+			return fmt.Errorf("table %s has %d rows of %d", name, rows[name], n)
+		}
+	}
+	return nil
 }
 
 // place gives a file its final name, unless there is one of that name.
@@ -300,8 +315,9 @@ func place(from, to string) error {
 	return nil
 }
 
+// empty refuses a folder with a memory or the rest of one: SQLite would play an old core.db-wal into the new database.
 func empty(data string) error {
-	for _, name := range []string{"core.db", "kek"} {
+	for _, name := range []string{"core.db", "kek", "core.db-wal", "core.db-shm", "core.db-journal"} {
 		if _, err := os.Lstat(filepath.Join(data, name)); err == nil {
 			return ErrNotEmpty
 		} else if !errors.Is(err, os.ErrNotExist) {
