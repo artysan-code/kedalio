@@ -98,7 +98,7 @@ func TestTheListOfPagesGivesWayWhenItDoesNotFit(t *testing.T) {
 	}
 	for i := range maxPagesListed {
 		body := fmt.Sprintf("# Subject %d-%s\n\n%s.\n", i, strings.Repeat(string(rune('a'+i%26)), 9), strings.TrimSpace(strings.Repeat(fmt.Sprintf("Sentence%d about it ", i), 16)))
-		if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": fmt.Sprintf("notes/subject-%d.md", i), "base_rev": 0, "body": body, "distinct": true}); w["written"] == nil {
+		if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": fmt.Sprintf("notes/subject-%d-%s.md", i, strings.Repeat("of-a-long-name-", 5)), "base_rev": 0, "body": body, "distinct": true}); w["written"] == nil {
 			t.Fatalf("the page was not written: %v", w)
 		}
 	}

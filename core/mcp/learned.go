@@ -64,8 +64,8 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 }
 
 // maxPagesListed is up to how many pages a session start with no project says what the memory holds, a line each, of at most
-// pageLine characters after the path, and pagesChars in all: Claude Code cuts what a hook prints past 10,000 characters.
-const maxPagesListed, pageLine, pagesChars = 40, 90, 4000
+// pageLine characters after the path. SessionText gives the list up for one line when it does not fit (maxSessionText).
+const maxPagesListed, pageLine = 40, 90
 
 // pagesForSession is what a small memory holds, one line a page: its path and the sentence under its title. A request
 // often does not name what it depends on («what do I cook for the children?» and an allergy), so nobody searches for it;
@@ -95,7 +95,6 @@ func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]str
 		}
 	}
 	var lines []string
-	chars := 0
 	for _, p := range paths {
 		by, err := s.cfg.Memory.WrittenBy(ctx, p)
 		if err != nil {
@@ -109,11 +108,7 @@ func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]str
 			return nil, err
 		}
 		if d != nil {
-			line := strings.TrimSuffix(d.Path, ".md") + ": " + clip.Words(ledeOf(d.Body), pageLine)
-			if chars += utf8.RuneCountInString(line); chars > pagesChars {
-				return nil, nil // half a list would say that the rest is not there
-			}
-			lines = append(lines, line)
+			lines = append(lines, strings.TrimSuffix(d.Path, ".md")+": "+clip.Words(ledeOf(d.Body), pageLine))
 		}
 	}
 	return lines, nil

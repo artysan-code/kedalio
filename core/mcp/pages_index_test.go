@@ -40,7 +40,7 @@ func TestASmallMemorySaysWhatItHolds(t *testing.T) {
 	}
 	for i := range 45 { // the lines alone would fill what Claude Code takes from a hook
 		if i == 30 {
-			if text := start(); len(text) > 2*(pagesChars+2000) {
+			if text := start(); len(text) > 2*maxSessionText {
 				t.Errorf("%d characters", len(text))
 			}
 		}
