@@ -111,7 +111,7 @@ You need Kedalio and Tailscale on the new machine, and a normal user there (not 
 
    Without ssh: `kedalio-core online pack memory.kedalio`, carry the file yourself, `kedalio-core online unpack
    memory.kedalio` there, and delete that file on both sides. `unpack` never writes over a memory that is already there, nor
-   beside what is left of one (`core.db-wal`, `core.db-shm`): it stops, and takes nothing away.
+   beside what is left of one (`core.db-wal`, `core.db-shm`, `core.db-journal`): it stops, and takes nothing away.
 
 3. Keep the address: the name has to move too. If the old computer was `kedalio`, free the name first, then take it:
 

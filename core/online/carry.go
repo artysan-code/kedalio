@@ -186,7 +186,7 @@ func sumFile(path string) (string, int64, error) {
 }
 
 // ErrNotEmpty: Unpack never writes over a memory.
-var ErrNotEmpty = errors.New("there is already a memory in this folder, or what is left of one (core.db, kek, core.db-wal, core.db-shm): nothing was changed")
+var ErrNotEmpty = errors.New("there is already a memory in this folder, or what is left of one (core.db, kek, core.db-wal, core.db-shm, core.db-journal): nothing was changed")
 
 // Unpack puts a package into a data folder that has no memory yet, after checking all of it: the sums, that the key
 // opens the database, that every table has its rows. Until the last check nothing has its final name.
@@ -263,8 +263,9 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 		return m, err
 	}
 	placed()
-	if err := whole(ctx, data, m); err != nil {
-		return m, fmt.Errorf("the copy in %s is not whole, keep the old one: %w", data, err)
+	// a Ctrl-C here would call a whole copy broken
+	if err := whole(context.WithoutCancel(ctx), data, m); err != nil {
+		return m, fmt.Errorf("the copy in %s is not whole, keep the old one, and take core.db and kek out of there before you try again: %w", data, err)
 	}
 	if m.Address != "" {
 		return m, (&Settings{Address: m.Address, Way: m.Way}).Save(data)

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +80,33 @@ func TestOpenLeavesWhatIsNotOurs(t *testing.T) {
 		if a != "funnel status --json" {
 			t.Fatalf("changed something that is not ours: %s", a)
 		}
+	}
+}
+
+// What is published is taken off only when all of it is ours; a part that is not makes Close say so and touch nothing.
+func TestCloseTakesOffNothingOfSomebodyElse(t *testing.T) {
+	const mine, theirs = `"/":{"Proxy":"http://127.0.0.1:8787"}`, `"/":{"Proxy":"http://127.0.0.1:3000"}`
+	for name, c := range map[string]struct {
+		web string
+		off bool
+	}{
+		"ours on another port":        {`"a.ts.net:443":{"Handlers":{` + theirs + `}},"a.ts.net:8443":{"Handlers":{` + mine + `}}`, false},
+		"theirs beside ours on 443":   {`"a.ts.net:443":{"Handlers":{` + mine + `,"/files":{"Proxy":"http://127.0.0.1:3000"}}}`, false},
+		"theirs on 443, other name":   {`"a.ts.net:443":{"Handlers":{` + theirs + `}},"old.ts.net:443":{"Handlers":{` + mine + `}}`, false},
+		"ours by its other name":      {`"a.ts.net:443":{"Handlers":{"/":{"Proxy":"http://localhost:8787"}}}`, true},
+		"ours, and theirs on another": {`"a.ts.net:443":{"Handlers":{` + mine + `}},"a.ts.net:8443":{"Handlers":{` + theirs + `}}`, true},
+	} {
+		run, asked := scripted(t, map[string]string{"funnel status --json": `{"Web":{` + c.web + `}}`, "funnel --https=443 off": ""}, nil)
+		if err := (Tailscale{Run: run}).Close(t.Context(), 8787); err == nil {
+			t.Errorf("%s: closed, and it is still there", name)
+		}
+		if slices.Contains(*asked, "funnel --https=443 off") != c.off {
+			t.Errorf("%s: asked %v", name, *asked)
+		}
+	}
+	run, _ := scripted(t, map[string]string{"funnel status --json": `{"TCP":{"443":{"TCPForward":"127.0.0.1:8787"}}}`}, nil)
+	if err := (Tailscale{Run: run}).Close(t.Context(), 8787); err == nil {
+		t.Error("a plain forward to our port is said closed")
 	}
 }
 
@@ -443,6 +471,9 @@ func TestCarry(t *testing.T) {
 	}
 	// what an old database left behind would be played into the new one: it stays where it is, and nothing is put beside it
 	for _, name := range []string{"core.db-wal", "core.db-shm", "core.db-journal"} {
+		if !strings.Contains(ErrNotEmpty.Error(), name) {
+			t.Errorf("the refusal does not name %s", name)
+		}
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o600); err != nil {
 			t.Fatal(err)
@@ -464,6 +495,15 @@ func TestCarry(t *testing.T) {
 	placed = func() {}
 	if err == nil || !strings.Contains(err.Error(), "keep the old one") {
 		t.Errorf("a copy that does not open is said whole: %v", err)
+	}
+	// stopped by hand once the files have their names: the count still ends
+	dir = t.TempDir()
+	ctx, stop = context.WithCancel(t.Context())
+	placed = stop
+	_, err = Unpack(ctx, bytes.NewReader(pkg.Bytes()), dir)
+	placed = func() {}
+	if err != nil {
+		t.Errorf("a whole copy is said broken: %v", err)
 	}
 	// cut short, or changed on the way: nothing is left in the folder
 	for name, bad := range map[string][]byte{"cut": pkg.Bytes()[:pkg.Len()/2], "changed": flip(pkg.Bytes())} {

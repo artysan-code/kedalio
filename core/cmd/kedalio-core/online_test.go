@@ -341,6 +341,10 @@ func TestOnlineOffThatFailsStaysOpen(t *testing.T) {
 	if s, _ := online.Load(data); !s.Open || strings.Contains(out.String(), "Closed: ") {
 		t.Fatalf("said closed while the address is published: %s", out)
 	}
+	// and the way out for who took Tailscale away is said
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "online.json") {
+		t.Fatalf("no way out: %v", err)
+	}
 	// a computer that was given another name since publishes the same port under it
 	p.mu.Lock()
 	p.installed, p.name = true, "alices-other-name"

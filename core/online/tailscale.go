@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,7 +112,7 @@ type Funnel struct {
 
 // published is everything Tailscale publishes from this computer, by name and port.
 type published struct {
-	TCP map[string]json.RawMessage
+	TCP map[string]struct{ TCPForward string }
 	Web map[string]struct {
 		Handlers map[string]struct{ Proxy string }
 	}
@@ -129,16 +130,29 @@ func (t Tailscale) published(ctx context.Context) (c published, err error) {
 	return c, nil
 }
 
-// leadsTo is whether anything published goes to port, whatever name this computer had when it was opened.
-func (c published) leadsTo(port int) bool {
-	for _, w := range c.Web {
-		for _, h := range w.Handlers {
-			if h.Proxy == target(port) {
-				return true
+// leadsTo names what is published that goes to port, whatever name this computer had when it was opened, and says whether
+// port 443 holds that and nothing else.
+func (c published) leadsTo(port int) (at []string, only443 bool) {
+	local := "localhost:" + strconv.Itoa(port)
+	ours := func(to string) bool { return to == target(port) || to == "http://"+local }
+	only443 = true
+	for name, w := range c.Web {
+		for path, h := range w.Handlers {
+			if ours(h.Proxy) {
+				at = append(at, name+path)
+			}
+			if ours(h.Proxy) != strings.HasSuffix(name, ":443") { // ours elsewhere, or somebody else's on 443
+				only443 = false
 			}
 		}
 	}
-	return false
+	for p, f := range c.TCP {
+		if f.TCPForward == local || "http://"+f.TCPForward == target(port) {
+			at, only443 = append(at, "port "+p), false
+		}
+	}
+	slices.Sort(at)
+	return at, only443
 }
 
 // Funnel reads what is published now for host.
@@ -163,6 +177,8 @@ var (
 	ErrTaken = errors.New("something else is already published at this address")
 	// ErrNotAllowed: Tailscale did not open it, because the owner has not said yes in its page.
 	ErrNotAllowed = errors.New("Tailscale has not opened the address: it waits for your yes in the page it named")
+	// ErrShared: port 443 publishes something that is not Kedalio's too, or Kedalio is published in a way it did not make.
+	ErrShared = errors.New("nothing was touched, because Tailscale also publishes something that is not Kedalio's, or not as Kedalio does it; this leads to it")
 	// ErrNeedsOperator: on Linux only root, or the user root named, may change what is published.
 	ErrNeedsOperator = errors.New("Tailscale takes orders only from the administrator of this computer")
 )
@@ -202,8 +218,12 @@ func (t Tailscale) Close(ctx context.Context, port int) error {
 	if err != nil {
 		return err
 	}
-	if !now.leadsTo(port) {
+	at, only443 := now.leadsTo(port)
+	if len(at) == 0 {
 		return nil
+	}
+	if !only443 {
+		return fmt.Errorf("%w: %s", ErrShared, strings.Join(at, ", "))
 	}
 	if _, err := t.Run(ctx, nil, t.Bin, "funnel", "--https=443", "off"); err != nil {
 		if denied(err) {
@@ -214,8 +234,8 @@ func (t Tailscale) Close(ctx context.Context, port int) error {
 	if now, err = t.published(ctx); err != nil {
 		return err
 	}
-	if now.leadsTo(port) {
-		return errors.New("tailscale still publishes it")
+	if at, _ := now.leadsTo(port); len(at) > 0 {
+		return fmt.Errorf("tailscale still publishes %s", strings.Join(at, ", "))
 	}
 	return nil
 }

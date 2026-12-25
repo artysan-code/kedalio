@@ -741,16 +741,17 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settings) error {
 	var errs error
 	if set.Way == online.WayTailscale {
-		if bin := online.FindTailscale(e.goos, e.look, e.exists); bin == "" {
-			errs = errors.New("the tailscale program is not found")
-		} else {
+		if bin := online.FindTailscale(e.goos, e.look, e.exists); bin != "" {
 			errs = online.Tailscale{Run: e.run, Bin: bin}.Close(ctx, set.Port)
 			if errors.Is(errs, online.ErrNeedsOperator) {
 				errs = e.operator()
 			}
+		} else if set.Open { // closed before, it was read back then
+			errs = fmt.Errorf("the tailscale program is not found. If you took Tailscale off this computer, remove the computer in its admin console and delete online.json in %s", data)
 		}
 		if errs != nil {
-			errs = fmt.Errorf("%s may still be published: %w\nTo close it by hand: `tailscale funnel --https=443 off`, then `%s` again", set.Address, errs, e.cmd(" off"))
+			errs = fmt.Errorf("%s may still be published: %w\nTo close it by hand: `tailscale funnel status` says what is published, `tailscale funnel --https=443 off` takes off "+
+				"all that is on port 443, `tailscale funnel reset` everything, also what is there under an older name of this computer. Then `%s` again", set.Address, errs, e.cmd(" off"))
 		}
 	}
 	// whatever the settings say: a service left behind would go on
