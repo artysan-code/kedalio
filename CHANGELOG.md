@@ -55,10 +55,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Security: a document that expands beyond a limit is refused instead of tiring the server.
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
-- Security: more keys, private keys, passwords in addresses and passwords written in a sentence are recognized as secrets and not stored.
+- Security: more keys, private keys and passwords in addresses are refused, and many passwords and codes said in words («the alarm code is 4471»). Not every one is recognized.
 - A command run on a folder where Kedalio never started says so, instead of asking for a recovery code.
 - A wrong date in a task, like 30 February, is refused, and one already on a page no longer gets in the way of the day's brief.
-- Security: a password or a code said in words («the alarm code is 4471») is refused; before, only the shape of a token was.
 - The help for a task that is not there named a call that cannot be made.
 - `memory_recall` ignored `include_tasks` without saying so, and a search missed a task that lacked one word of the question.
 - A search showed the start of the page it found and not the line that matched.
