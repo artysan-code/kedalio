@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -526,7 +527,11 @@ func EmbedInBackground(ctx context.Context, index *search.Index, store *memory.S
 func forgetCommand(o Options) string {
 	line := identity.Command(update.Contained(), "forget")
 	if dir, err := filepath.Abs(o.Data); err == nil && !update.Contained() {
-		line += ` -data "` + dir + `"`
+		if runtime.GOOS == "windows" {
+			line += ` -data "` + dir + `"`
+		} else {
+			line += " -data '" + strings.ReplaceAll(dir, "'", `'\''`) + "'"
+		}
 	}
 	return line
 }

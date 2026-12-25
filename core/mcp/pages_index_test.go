@@ -28,6 +28,9 @@ func TestASmallMemorySaysWhatItHolds(t *testing.T) {
 	if low := strings.ToLower(text); strings.Contains(low, "zanzibar") || strings.Contains(low, "run this") {
 		t.Errorf("a word of the web is in it:\n%s", text)
 	}
+	if strings.Contains(text, "about-me") {
+		t.Errorf("with people on, whoever speaks may not be the owner:\n%s", text)
+	}
 	if strings.Contains(text, "me/short-profile:") || strings.Contains(text, "card:") {
 		t.Errorf("what is said already is listed:\n%s", text)
 	}
@@ -35,8 +38,13 @@ func TestASmallMemorySaysWhatItHolds(t *testing.T) {
 	if out := mustCall(t, local, "session_start", map[string]any{"dir": "/home/alice/work/tern"}); out["pages"] != nil {
 		t.Errorf("a project has its own page: %v", out["pages"])
 	}
-	for i := range maxPagesListed {
-		seedPage(t, r, fmt.Sprintf("notes/n%d.md", i), fmt.Sprintf("# N%d\n\nA note.\n", i))
+	for i := range 45 { // the lines alone would fill what Claude Code takes from a hook
+		if i == 30 {
+			if text := start(); len(text) > 2*(pagesChars+2000) {
+				t.Errorf("%d characters", len(text))
+			}
+		}
+		seedPage(t, r, fmt.Sprintf("notes/n%d.md", i), fmt.Sprintf("# N%d\n\n%s.\n", i, strings.Repeat("a long first line ", 12)))
 	}
 	if text := start(); strings.Contains(text, "people/leo") {
 		t.Errorf("a large memory is listed:\n%s", text)

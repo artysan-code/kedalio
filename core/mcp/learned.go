@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
+	"kedalio/core/clip"
 	"kedalio/core/memory"
 	"kedalio/core/projects"
 	"kedalio/protocol"
@@ -61,8 +63,9 @@ func (s *Server) learnedForSession(ctx context.Context, project string, out map[
 	return nil
 }
 
-// maxPagesListed is up to how many pages a session start with no project says what the memory holds, a line each.
-const maxPagesListed = 40
+// maxPagesListed is up to how many pages a session start with no project says what the memory holds, a line each, of at most
+// pageLine characters after the path, and pagesChars in all: Claude Code cuts what a hook prints past 10,000 characters.
+const maxPagesListed, pageLine, pagesChars = 40, 90, 4000
 
 // pagesForSession is what a small memory holds, one line a page: its path and the sentence under its title. A request
 // often does not name what it depends on («what do I cook for the children?» and an allergy), so nobody searches for it;
@@ -73,6 +76,7 @@ func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]str
 	if err != nil {
 		return nil, err
 	}
+	people := s.enabled(ctx).Has("people")
 	said := []string{s.profilePath(), s.keepPath(), memory.PeoplePage(s.areas) + ".md"}
 	for _, key := range []string{"owner", "facts"} {
 		if m, ok := out[key].(map[string]any); ok {
@@ -83,14 +87,15 @@ func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]str
 	for _, p := range all {
 		area := areaOf(p.Path)
 		if s.isLog(area) || area == "views" || area == s.areas.Skills || isTask(p.Path) || isWebPage(p.Path) ||
-			strings.HasSuffix(p.Path, "/card.md") || slices.Contains(said, p.Path) {
-			continue
+			strings.HasSuffix(p.Path, "/card.md") || slices.Contains(said, p.Path) || area == s.areas.Self && people {
+			continue // with `people` on, whoever speaks may not be the owner
 		}
 		if paths = append(paths, p.Path); len(paths) > maxPagesListed {
 			return nil, nil
 		}
 	}
 	var lines []string
+	chars := 0
 	for _, p := range paths {
 		by, err := s.cfg.Memory.WrittenBy(ctx, p)
 		if err != nil {
@@ -104,7 +109,11 @@ func (s *Server) pagesForSession(ctx context.Context, out map[string]any) ([]str
 			return nil, err
 		}
 		if d != nil {
-			lines = append(lines, strings.TrimSuffix(d.Path, ".md")+": "+ledeOf(d.Body))
+			line := strings.TrimSuffix(d.Path, ".md") + ": " + clip.Words(ledeOf(d.Body), pageLine)
+			if chars += utf8.RuneCountInString(line); chars > pagesChars {
+				return nil, nil // half a list would say that the rest is not there
+			}
+			lines = append(lines, line)
 		}
 	}
 	return lines, nil
