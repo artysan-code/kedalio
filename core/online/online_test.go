@@ -72,7 +72,7 @@ func TestOpenLeavesWhatIsNotOurs(t *testing.T) {
 	if err := ts.Open(t.Context(), "alice.example.ts.net", 8787, nil); !errors.Is(err, ErrTaken) {
 		t.Fatalf("open: %v", err)
 	}
-	if err := ts.Close(t.Context(), "alice.example.ts.net", 8787); err != nil {
+	if err := ts.Close(t.Context(), 8787); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 	for _, a := range *asked {

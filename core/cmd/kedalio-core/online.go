@@ -741,11 +741,16 @@ func (e *onlineEnv) status(ctx context.Context, data string) error {
 func (e *onlineEnv) closeWay(ctx context.Context, data string, set online.Settings) error {
 	var errs error
 	if set.Way == online.WayTailscale {
-		if bin := online.FindTailscale(e.goos, e.look, e.exists); bin != "" {
-			errs = online.Tailscale{Run: e.run, Bin: bin}.Close(ctx, set.Host(), set.Port)
+		if bin := online.FindTailscale(e.goos, e.look, e.exists); bin == "" {
+			errs = errors.New("the tailscale program is not found")
+		} else {
+			errs = online.Tailscale{Run: e.run, Bin: bin}.Close(ctx, set.Port)
 			if errors.Is(errs, online.ErrNeedsOperator) {
 				errs = e.operator()
 			}
+		}
+		if errs != nil {
+			errs = fmt.Errorf("%s may still be published: %w\nTo close it by hand: `tailscale funnel --https=443 off`, then `%s` again", set.Address, errs, e.cmd(" off"))
 		}
 	}
 	// whatever the settings say: a service left behind would go on

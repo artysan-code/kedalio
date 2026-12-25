@@ -109,23 +109,43 @@ type Funnel struct {
 	Other bool
 }
 
+// published is everything Tailscale publishes from this computer, by name and port.
+type published struct {
+	TCP map[string]json.RawMessage
+	Web map[string]struct {
+		Handlers map[string]struct{ Proxy string }
+	}
+	AllowFunnel map[string]bool
+}
+
+func (t Tailscale) published(ctx context.Context) (c published, err error) {
+	out, err := t.Run(ctx, nil, t.Bin, "funnel", "status", "--json")
+	if err == nil && strings.TrimSpace(out) != "" {
+		err = json.Unmarshal([]byte(out), &c)
+	}
+	if err != nil {
+		return c, fmt.Errorf("tailscale funnel status: %w", err)
+	}
+	return c, nil
+}
+
+// leadsTo is whether anything published goes to port, whatever name this computer had when it was opened.
+func (c published) leadsTo(port int) bool {
+	for _, w := range c.Web {
+		for _, h := range w.Handlers {
+			if h.Proxy == target(port) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Funnel reads what is published now for host.
 func (t Tailscale) Funnel(ctx context.Context, host string) (Funnel, error) {
-	out, err := t.Run(ctx, nil, t.Bin, "funnel", "status", "--json")
+	c, err := t.published(ctx)
 	if err != nil {
-		return Funnel{}, fmt.Errorf("tailscale funnel status: %w", err)
-	}
-	var c struct {
-		TCP map[string]json.RawMessage
-		Web map[string]struct {
-			Handlers map[string]struct{ Proxy string }
-		}
-		AllowFunnel map[string]bool
-	}
-	if strings.TrimSpace(out) != "" {
-		if err := json.Unmarshal([]byte(out), &c); err != nil {
-			return Funnel{}, fmt.Errorf("tailscale funnel status: %w", err)
-		}
+		return Funnel{}, err
 	}
 	at := net.JoinHostPort(host, "443")
 	f := Funnel{Public: c.AllowFunnel[at]}
@@ -176,13 +196,13 @@ func (t Tailscale) Open(ctx context.Context, host string, port int, live io.Writ
 	return nil
 }
 
-// Close takes the address off the internet, only if what is published there is ours.
-func (t Tailscale) Close(ctx context.Context, host string, port int) error {
-	now, err := t.Funnel(ctx, host)
+// Close takes the address off the internet, only if what is published is ours, and reads back that nothing leads to port.
+func (t Tailscale) Close(ctx context.Context, port int) error {
+	now, err := t.published(ctx)
 	if err != nil {
 		return err
 	}
-	if now.Target != target(port) {
+	if !now.leadsTo(port) {
 		return nil
 	}
 	if _, err := t.Run(ctx, nil, t.Bin, "funnel", "--https=443", "off"); err != nil {
@@ -191,11 +211,11 @@ func (t Tailscale) Close(ctx context.Context, host string, port int) error {
 		}
 		return fmt.Errorf("tailscale funnel off: %w", err)
 	}
-	if now, err = t.Funnel(ctx, host); err != nil {
+	if now, err = t.published(ctx); err != nil {
 		return err
 	}
-	if now.Target == target(port) {
-		return errors.New("tailscale still publishes the address")
+	if now.leadsTo(port) {
+		return errors.New("tailscale still publishes it")
 	}
 	return nil
 }

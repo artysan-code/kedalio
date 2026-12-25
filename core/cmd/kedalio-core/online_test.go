@@ -330,6 +330,21 @@ func TestOnlineOffThatFailsStaysOpen(t *testing.T) {
 	if s, _ := online.Load(data); !s.Open {
 		t.Fatal("the settings say closed while the address is published")
 	}
+	// nor where the program that publishes it is not found: nobody can tell, so it is not said closed
+	p.mu.Lock()
+	p.stuck, p.installed = false, false
+	p.mu.Unlock()
+	if err := runOnline(t.Context(), []string{"off", "-data", data}, e); err == nil || !strings.Contains(err.Error(), "may still be published") ||
+		!strings.Contains(err.Error(), "tailscale funnel --https=443 off") {
+		t.Fatalf("without tailscale: %v", err)
+	}
+	if s, _ := online.Load(data); !s.Open || strings.Contains(out.String(), "Closed: ") {
+		t.Fatalf("said closed while the address is published: %s", out)
+	}
+	// a computer that was given another name since publishes the same port under it
+	p.mu.Lock()
+	p.installed, p.name = true, "alices-other-name"
+	p.mu.Unlock()
 	p.mu.Lock()
 	p.stuck = false
 	p.mu.Unlock()
