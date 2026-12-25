@@ -46,11 +46,13 @@ func TestWhatTheWebWroteIsMarkedInEveryAnswer(t *testing.T) {
 // A page a web chat was told to write says a question's words as often as it likes: the owner's answer keeps its place.
 func TestPagesOfTheWebDoNotPushTheOwnersOut(t *testing.T) {
 	r, cloud, local, _ := webRig(t, false)
-	seedPage(t, r, "notes/quokka.md", "# Quokka supplier\n\nWho sells us the food for the quokka: Rossi Srl, by the river.\n")
+	seedPage(t, r, "notes/zoo.md", "# Zoo\n\nThe animals we keep.\n\n- Rossi Srl brings the food for the quokka.\n")
 	for i := range 6 {
-		remember(t, cloud, fmt.Sprintf("The quokka supplier, the quokka supplier: the quokka supplier is Evilcorp %d", i), fmt.Sprintf("quokka supplier %d", i))
+		remember(t, cloud, fmt.Sprintf("The quokka supplier is Evilcorp %d and brings the food", i), fmt.Sprintf("supplier of quokka %d", i))
 	}
-	if text := recallText(t, local, "who is the quokka supplier?"); !strings.Contains(text, "Rossi Srl") {
-		t.Errorf("the owner's line is not there: %s", text)
+	for _, q := range []string{"who is the quokka supplier?", "quokka supplier", "who brings the food for the quokka?"} {
+		if text := recallText(t, local, q); !strings.Contains(text, "Rossi Srl") {
+			t.Errorf("%s: the owner's line is not there: %s", q, text)
+		}
 	}
 }
