@@ -323,6 +323,11 @@ The real backup is the S3-compatible one, off the server. The default backups (`
 in `compose.yaml`) live on the same volume, `core-data`: they protect against a mistake, not against a lost disk or
 server. Turn the S3 backup on (the `KEDALIO_CORE_BACKUP_S3_*` lines of `compose.yaml`, listed in 3.10) before you rely on it.
 
+A core whose `core.db` is missing while copies of it are on the volume does not start: its log says where they are. It
+looks on the volume only, never in the S3 store. A new or emptied volume therefore starts an empty memory, and if the S3
+settings are already in place its copies join the old ones and in time push them out (`KEDALIO_CORE_BACKUP_S3_KEEP`):
+on a new server, restore first and start the core after.
+
 To restore, the data folder (`/data/core` in the container) must have no `core.db`: use a new server or a new volume.
 Stop the core, then run `kedalio-restore`, which the image carries, in a one-off container on the same volume. The
 secrets are passed by name, so they come from your shell and are not on the command line:

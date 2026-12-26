@@ -116,6 +116,11 @@ func (i *Instance) Close() error {
 // database yet, makes the key; with a database but no key it answers ErrLocked and the core waits for unlock.
 func (o Options) Start(ctx context.Context) (*Instance, error) {
 	_, err := os.Stat(filepath.Join(o.Data, "core.db"))
+	if errors.Is(err, os.ErrNotExist) {
+		if err := o.gone(); err != nil {
+			return nil, err
+		}
+	}
 	raw, err2 := vault.HostKey(o.Data, errors.Is(err, os.ErrNotExist))
 	if err2 != nil {
 		return nil, err2

@@ -17,6 +17,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A page with an empty heading that ends in a space no longer stops the whole core.
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
 - With Claude Code, the first answer of a session no longer comes several seconds late.
+- A memory whose database is missing no longer starts empty: Kedalio stops and says where the copies are.
 
 ## 1.14.0 (2026-12-22)
 
