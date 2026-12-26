@@ -18,6 +18,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
 - With Claude Code, the first answer of a session no longer comes several seconds late.
 - A memory whose database is missing no longer starts empty: Kedalio stops and says where the copies are.
+- `kedalio-restore` refuses a folder with files left by an older database, which would spoil the restored copy.
 
 ## 1.14.0 (2026-12-22)
 

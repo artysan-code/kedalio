@@ -157,7 +157,8 @@ start an empty memory: it stops and says where the newest copy is. It looks in `
 `before-migration` in the data folder, on this computer only. To start empty on purpose, move the copies somewhere else
 and use a new, empty data folder.
 
-With `-backup-dir`, the backups are files `core-<time>.db`. To restore one, close every client, make a new folder, copy
+With `-backup-dir`, the backups are files `core-<time>.db`. To restore one, close every client, make a new, empty folder (files left by an older database, `core.db-wal`, `-shm` or
+`-journal`, would spoil the copy), copy
 the backup into it as `core.db` and the `kek` file of the old folder beside it, and start on that folder
 (`-data <folder>`). The `/unlock` step is for a server only: a folder with `core.db` and no `kek` does not open in
 stdio mode (see below). Copying a file from `-backup-dir` is not verified: only `kedalio-restore` checks a backup's tag, and

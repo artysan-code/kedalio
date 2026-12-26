@@ -166,3 +166,24 @@ func TestSyncSendsTheTagsAndPrunesThemWithTheirCopies(t *testing.T) {
 		t.Fatalf("two copies and two tags expected, the store holds %v", keys)
 	}
 }
+
+// A log an older database left would be read over the restored copy and spoil it: the folder is refused as it is.
+func TestARestoreRefusesAFolderWithAnOlderDatabasesFiles(t *testing.T) {
+	c := signedStore(t, nil)
+	for _, rest := range []string{"core.db-wal", "core.db-shm", "core.db-journal"} {
+		to := t.TempDir()
+		if err := os.WriteFile(filepath.Join(to, rest), []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Restore(context.Background(), c, "", to, RestoreOptions{Key: tagKey})
+		if err == nil || !strings.Contains(err.Error(), rest) || !strings.Contains(err.Error(), "new, empty folder") {
+			t.Errorf("%s: %v", rest, err)
+		}
+		if _, err := os.Stat(filepath.Join(to, "core.db")); !os.IsNotExist(err) {
+			t.Errorf("%s: a copy was put beside it", rest)
+		}
+		if b, _ := os.ReadFile(filepath.Join(to, rest)); string(b) != "old" {
+			t.Errorf("%s was touched", rest)
+		}
+	}
+}

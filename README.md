@@ -231,7 +231,8 @@ token.
 
 ### Restore from the store, on a new machine
 
-Fetch a backup with `kedalio-restore` into a new data folder, then start `kedalio-core` on it:
+Fetch a backup with `kedalio-restore` into a new, empty data folder, then start `kedalio-core` on it. A folder with
+an older database's `core.db-wal`, `-shm` or `-journal` is refused: they would spoil the copy.
 
 ```sh
 BACKUP_S3_ACCESS_KEY=... BACKUP_S3_SECRET_KEY=... KEDALIO_RECOVERY_CODE=... \
@@ -265,8 +266,8 @@ KEDALIO_RECOVERY_CODE=... kedalio-restore -from /path/to/backups -to ~/kedalio-r
 kedalio-core -data ~/kedalio-restored     # comes up locked: POST the recovery code to /unlock, as above
 ```
 
-Copying a backup back by hand is not verified: nothing checks the tag. Stop the core, make a new
-data folder, copy the backup into it as `core.db`, and copy the instance key `kek` from the old data folder next to it.
+Copying a backup back by hand is not verified: nothing checks the tag. Stop the core, make a new,
+empty data folder (never one holding an older `core.db-wal`, `-shm` or `-journal`), copy the backup into it as `core.db`, and copy the instance key `kek` from the old data folder next to it.
 No `/unlock` is needed, because the key is there:
 
 ```sh
