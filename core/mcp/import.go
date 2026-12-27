@@ -45,7 +45,8 @@ func (s *Server) secretReasons(body string) []string {
 }
 
 // ImportSecrets is why a page of an export is left out of an import: what looks like a secret in its text or its path.
-// name is what to tell it by: the path, or only its area when the secret is in the path.
+// name is what to tell it by: the path, or when the secret is in the path only its area, with the page's title if that
+// holds none.
 func (s *Server) ImportSecrets(path, body string) (name string, reasons []string) {
 	name = path
 	if s.pathSecret(path) {
@@ -53,12 +54,37 @@ func (s *Server) ImportSecrets(path, body string) (name string, reasons []string
 		if area := areaOf(path); area != "" && !s.pathSecret(area) {
 			name = "a page under " + area + "/"
 		}
+		if title := s.tellableTitle(body); title != "" {
+			name += " titled «" + title + "»"
+		}
 	}
 	reasons = append(reasons, s.secretReasons(body)...)
 	if len(reasons) == 0 && !bookOwned(path) && newSpokenSecret("", body) {
 		reasons = append(reasons, "it says what looks like a password or a code: never in the memory")
 	}
 	return name, reasons
+}
+
+// tellableTitle is the title of a page whose path holds a secret, "" when it may repeat it: it holds what looks like
+// one, or a word with a digit, as a password no detector knows would be.
+func (s *Server) tellableTitle(body string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(withoutFront(body)), "\n")
+	if !h1Re.MatchString(first) {
+		return ""
+	}
+	title := strings.TrimSpace(first[2:])
+	if s.pathSecret(title) || len(s.secretReasons(title)) > 0 || newSpokenSecret("", title) {
+		return ""
+	}
+	for _, word := range strings.Fields(title) {
+		if strings.ContainsAny(word, "0123456789") || s.pathSecret(word) {
+			return ""
+		}
+	}
+	if r := []rune(title); len(r) > 80 {
+		title = string(r[:80]) + "…"
+	}
+	return title
 }
 
 // ImportJudge judges a page of an export as memory_write op write would, as if no page of that path were there, and

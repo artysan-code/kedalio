@@ -205,6 +205,8 @@ func TestImportLeavesOutWhatHoldsASecretAndBringsTheRest(t *testing.T) {
 		"notes/router.md":      "# Router\n\nThe login.\n\npassword = " + word + "\n",
 		"notes/alarm.md":       "# Alarm\n\nThe alarm code is 4471.\n",
 		"notes/" + key + ".md": "# A name\n\nNothing to hide in the text.\n",
+		// its title repeats the secret: nothing of it can be told
+		"notes/" + key + "Z.md": "# Key " + key + "Z\n\nText.\n",
 	}, "English", mirror.Projects{FormatVersion: mirror.ProjectsFormatVersion, Projects: []mirror.Project{
 		{Path: "work/site", Places: []mirror.Place{{Kind: "folder", Value: "/home/alice/site"}}, Settings: map[string]json.RawMessage{
 			"session": json.RawMessage(`{"start":["export password = ` + word + `"]}`)}},
@@ -214,7 +216,7 @@ func TestImportLeavesOutWhatHoldsASecretAndBringsTheRest(t *testing.T) {
 		t.Fatalf("err %v, output:\n%s", err, out.String())
 	}
 	got := out.String()
-	for _, want := range []string{"left out notes/router.md", "left out notes/alarm.md", "left out a page under notes/", "left out setting session of work/site", "4 left out"} {
+	for _, want := range []string{"left out notes/router.md", "left out notes/alarm.md", "left out a page under notes/ titled «A name»", "left out a page under notes/:", "left out setting session of work/site", "5 left out"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is not said:\n%s", want, got)
 		}
