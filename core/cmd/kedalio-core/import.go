@@ -159,14 +159,16 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	for _, s := range rep.Skipped {
 		fmt.Fprintf(out, "skipped %s\n", s)
 	}
+	leftOut := ""
 	if len(rep.LeftOut) > 0 {
+		leftOut = fmt.Sprintf(", %d left out", len(rep.LeftOut))
 		fmt.Fprintf(out, "Left out because they hold what looks like a secret, which Kedalio never keeps (%d; the secret is not shown). Take it out of the page in your memory and export again, or write the page again without it:\n", len(rep.LeftOut))
 		for _, s := range rep.LeftOut {
 			fmt.Fprintf(out, "left out %s\n", s)
 		}
 	}
-	fmt.Fprintf(out, "imported %d pages and %d project entries from %s (%d pages were there already, %d skipped, %d left out)\n",
-		len(rep.Written), rep.Projects, dir, len(rep.Same), len(rep.Skipped), len(rep.LeftOut))
+	fmt.Fprintf(out, "imported %d pages and %d project entries from %s (%d pages were there already, %d skipped%s)\n",
+		len(rep.Written), rep.Projects, dir, len(rep.Same), len(rep.Skipped), leftOut)
 	if !rep.Clean() {
 		return errImportIncomplete
 	}

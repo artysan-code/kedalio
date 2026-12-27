@@ -9,26 +9,24 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
-- `kedalio-core forget` removes a text you choose for good, old versions included, after showing how often it is there.
 - From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
-- `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
-- `tasks_get`, and `tasks_list` with notes, name the words of a task that were written from the web, and asks the assistant for your yes before it does what they say.
+- A task written from the web carries that mark in its title and steps, wherever it is shown at home: the assistant shows it to you and waits for your yes before doing what it says.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.
 - While your memory is small, a conversation starts knowing what is in it, one line a page: «what do I cook for the children?» finds the allergy nobody named.
-- `session_start` brings your own page, the project's page whole and what is open, the work in progress first; only lines you wrote come by themselves.
-- `kedalio-core pair -for Marta` makes a code to give to another person: what their app writes is signed with their name ([A second person](docs/claude-ai-connector.md#a-second-person)).
-- When two people keep one memory, one line in `me/who-is-speaking` (`web: [people/marta]`) lets a person's pages be changed from the web.
-- `kedalio-core online` lets Claude on the web and on your phone use the memory on your computer: one command, no server.
-- `kedalio-core online pack` and `unpack` carry the whole memory to another machine, passkeys and connected apps included.
+- `session_start` brings your own page and the project's page whole, and what is open, the work in progress first; only lines you wrote come by themselves.
+- `kedalio-core pack` and `unpack` carry the whole memory to another machine, passkeys and connected apps included.
+- `-web-only` (`KEDALIO_CORE_WEB_ONLY`) is for who uses Kedalio from the web alone: what is said there waits for nobody's yes.
 
 ### Improved
 
-- When you ask to delete something, the assistant now tells you that old versions keep it, and gives you the `kedalio-core forget` command that ends that.
+- When you ask to delete something, the assistant now tells you that old versions and backup copies still hold it, and that no command removes it for good yet.
+- An import leaves out a page that holds what looks like a secret, says which, and brings in the rest; before, it refused everything.
+- The guided setup saves a first memory before anything else and has a second assistant read it; it no longer asks about optional features.
 - Who wrote a line is still known after an old version of its page is put back, and after a page it links to moves.
 - Task calls and session starts no longer read every task again: they answer several times faster, and stay fast as tasks add up.
 - Recalls and page reads are several times faster: the activity log no longer makes Kedalio forget what it just read.
@@ -60,6 +58,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A search showed the start of the page it found and not the line that matched.
 - Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
 - A task closed from the web says so in the diary.
+- A plan, a list or a message you ask the assistant to write is no longer added to your tasks.
+- A backup dated in the future (made while the clock was wrong) no longer passes for the newest in the external store; `kedalio-restore` without `-name` skips it and says so.
+- Several assistants started at the same moment on a new install now all start, instead of some failing with `kek: file exists`.
 - A long text pasted as the question no longer keeps `memory_recall` busy for minutes.
 - The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
 - The nightly upkeep no longer splits a page just because it passed 500 words: it makes room only near the 800 a page may hold.
@@ -69,6 +70,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
 - `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
+- The saved views of the tasks are gone: `tasks_list` no longer takes `view` or `views`. The pages under `views/` stay in your memory as ordinary pages.
+- `memory_recall` no longer answers as of a past day (`as_of`) nor carries reminders, and `memory_list` no longer gives the map of the pages (`graph`): nobody used them.
 - A connected claude.ai or ChatGPT starts writing on its own pages, under `web/`. To keep notes only, lower it to `inbox` at `/access`.
 - Tokens with policy `cloud` still leave notes in the inbox only.
 
