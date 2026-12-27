@@ -84,7 +84,7 @@ func (s *Server) appendLine(ctx context.Context, inbox bool, lines []string, now
 func (s *Server) appendClosure(ctx context.Context, c tasks.Closed, now time.Time) (*added, []string, error) {
 	lg := s.lang()
 	line := "[[" + c.ID + "]] " + c.Title
-	if p := s.policyOf(ctx); p != nil && p.waits {
+	if p := s.policyOf(ctx); c.Web || p != nil && p.waits {
 		// the title is whatever a web chat or a token gave it, and the diary is the owner's: the line says where it comes
 		// from, and stays apart from the closings counted together
 		how := lg.Done
@@ -106,6 +106,9 @@ func (s *Server) taskTitle(ctx context.Context, id string) string {
 		return ""
 	}
 	if t := tasks.FromFile(d.Body, s.cfg.Tasks.Me); t != nil {
+		if tasks.HasWebWords(*t) {
+			return t.Title + " (" + s.webWords().from + ")"
+		}
 		return t.Title
 	}
 	return ""

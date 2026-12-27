@@ -59,12 +59,12 @@ func (b *Book) Line(t Task, all []Task) string {
 		add("(" + t.Owner + ")")
 	}
 	if f := ForOf(t); f != nil {
-		add("for " + lastPart(f.Target))
+		add("for " + FieldFromWeb(t, lastPart(f.Target), WebFor))
 	}
 	if t.Status == Doing {
 		add("in progress")
 	}
-	add(t.Stage)
+	add(FieldFromWeb(t, t.Stage, WebStage))
 	if all != nil && IsBlocked(all, t) {
 		add("blocked")
 	}
@@ -73,6 +73,9 @@ func (b *Book) Line(t Task, all []Task) string {
 	}
 	if t.Priority == 1 {
 		add("!")
+	}
+	if slices.Contains(t.Labels, WebTouched) {
+		add("changed from the web")
 	}
 	add("#" + t.ID)
 	return strings.Join(parts, " · ")
@@ -140,7 +143,7 @@ func (b *Book) briefLine(t Task) string {
 		parts = append(parts, "["+lastPart(t.Project)+"]")
 	}
 	if f := ForOf(t); f != nil {
-		parts = append(parts, "for "+lastPart(f.Target))
+		parts = append(parts, "for "+FieldFromWeb(t, lastPart(f.Target), WebFor))
 	}
 	if t.Priority == 1 {
 		parts = append(parts, "!")
@@ -294,10 +297,11 @@ func roleName(r *Rel) string {
 func ShortOf(t Task) ShortTask {
 	return ShortTask{
 		ID: t.ID, Title: Shown(t.Title, HasWebWords(t)), Status: t.Status, Due: t.Due, Time: t.Time, Remind: t.Remind, Priority: t.Priority,
-		Repeat: t.Repeat, RepeatFrom: t.RepeatFrom, Ref: t.Ref, Stage: t.Stage, Labels: t.Labels, Detail: t.Detail,
+		Repeat: t.Repeat, RepeatFrom: t.RepeatFrom, Ref: t.Ref, Stage: FieldFromWeb(t, t.Stage, WebStage), Labels: t.Labels, Detail: t.Detail,
 		Done: t.Done, Snooze: t.Snooze, SnoozedAt: t.SnoozedAt, Owner: t.Owner, Project: t.Project, Parent: t.Parent,
-		BlockedBy: t.BlockedBy, For: roleName(ForOf(t)), AssignedTo: roleName(AssignedOf(t)),
-		WorkedBy: roleName(WorkedByOf(t)), WaitingOn: roleName(WaitingOnOf(t)),
+		BlockedBy: t.BlockedBy, For: FieldFromWeb(t, roleName(ForOf(t)), WebFor),
+		AssignedTo: FieldFromWeb(t, roleName(AssignedOf(t)), WebAssigned),
+		WorkedBy:   roleName(WorkedByOf(t)), WaitingOn: FieldFromWeb(t, roleName(WaitingOnOf(t)), WebWaiting),
 	}
 }
 
@@ -541,6 +545,7 @@ func (b *Book) listItem(t Task, q protocol.TasksList, blocked bool, stalls []Sta
 		}
 		// the relations are already in the task's role fields and in tasks_get: not twice in every row
 		t.Rels, t.RelExtra = nil, nil
+		t.Stage = FieldFromWeb(t, t.Stage, WebStage)
 		return FullTask{Task: t, Blocked: blocked, Stalled: why}
 	}
 	// a list is read to choose: the notes and timestamps of fifty tasks made «what is there to do» too long for one

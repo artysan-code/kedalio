@@ -557,6 +557,10 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	origin, err := s.taskOrigins(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []foundOut
 	for _, h := range hits[:min(len(hits), limit)] {
 		// found in the very text the excerpt is cut from: an offset in `text` would point elsewhere in it
@@ -569,14 +573,30 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		if at < 0 || at > len(shown) { // the word is in the ref only (or lower-casing changed a length)
 			at = 0
 		}
-		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: h.Title, Excerpt: excerpt([]rune(shown), len([]rune(shown[:at])))})
+		r := []rune(shown)
+		from, to := excerptSpan(len(r), len([]rune(shown[:at])))
+		text, err := origin.of(ctx, h.ID)
+		if err != nil {
+			return nil, err
+		}
+		// the excerpt is cut in the stored text, then marked whole when a step of the web is in it
+		web := tasks.HasWebWords(h.Task)
+		line := 0
+		for _, l := range strings.Split(h.Notes, "\n") {
+			end := line + utf8.RuneCountInString(l)
+			web = web || line < to && end > from && tasks.IsStep(l) && text.unowned(l)
+			line = end + 1
+		}
+		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: tasks.Shown(h.Title, tasks.HasWebWords(h.Task)),
+			Excerpt: tasks.Shown(strings.Join(strings.Fields(string(r[from:to])), " "), web)})
 	}
 	return out, nil
 }
 
-func excerpt(r []rune, at int) string {
-	from := max(0, min(at, len(r))-60)
-	return strings.Join(strings.Fields(string(r[from:min(len(r), from+180)])), " ")
+// excerptSpan is the piece of a text of n characters an excerpt shows, around the one at `at`.
+func excerptSpan(n, at int) (from, to int) {
+	from = max(0, min(at, n)-60)
+	return from, min(n, from+180)
 }
 
 // --- read and list ---

@@ -557,7 +557,11 @@ func (b *Book) moveLog(ctx context.Context, t Task, moved, added []string) error
 	if len(lines) == len(have) {
 		return nil
 	}
-	page, err := logBody(t.ID, t.Title, lines, summaryOf(body))
+	title := t.Title
+	if HasWebWords(t) {
+		title += fromTheWeb // the log is a page of the memory: the short tag, not the mark
+	}
+	page, err := logBody(t.ID, title, lines, summaryOf(body))
 	if err != nil {
 		return err
 	}
@@ -755,7 +759,7 @@ func (b *Book) update(ctx context.Context, id string, change func(Task) (Input, 
 		if len(open) > 0 {
 			var first []string
 			for _, s := range open[:min(3, len(open))] {
-				first = append(first, s.Text)
+				first = append(first, Shown(s.Text, isWebStep(ctx, s.Text)))
 			}
 			more, verb := "", "steps are"
 			if len(open) > 3 {
@@ -837,6 +841,8 @@ type Closed struct {
 	ID, Title string
 	// Done is false for a task dropped.
 	Done bool
+	// Web is whether the title is the web's (HasWebWords).
+	Web bool
 }
 
 // diaryClosed tells the diary a task closed. The diary refusing it must not undo the close.
@@ -845,7 +851,7 @@ func (b *Book) diaryClosed(ctx context.Context, t Task, now time.Time) {
 		return
 	}
 	// a diary that refuses the line leaves the task closed all the same
-	_ = b.Diary(ctx, Closed{ID: t.ID, Title: t.Title, Done: t.Status == Done}, now)
+	_ = b.Diary(ctx, Closed{ID: t.ID, Title: t.Title, Done: t.Status == Done, Web: HasWebWords(t)}, now)
 }
 
 // Promoted is what Promote made.
@@ -892,8 +898,11 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 		if NeedsConfirm(*cur) {
 			marks = append(marks, ToConfirm)
 		}
-		if slices.Contains(webSteps(ctx), i) {
+		if isWebStep(ctx, s.Text) {
 			marks = append(marks, WebWords)
+		}
+		if f := ForOf(*cur); f != nil && slices.Contains(cur.Labels, WebFor) {
+			marks = append(marks, WebFor)
 		}
 		if marks != nil {
 			in.Labels = &marks

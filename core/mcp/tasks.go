@@ -187,6 +187,15 @@ func (s *Server) taskTools() []*tool {
 				if err := s.taskKeep(ctx, q); err != nil {
 					return nil, err
 				}
+				// a client may give back what it was shown: the marks are the server's, never stored
+				q.Find, q.Replace = tasks.Unshown(q.Find), tasks.Unshown(q.Replace)
+				if q.Notes != nil {
+					notes := tasks.Unshown(*q.Notes)
+					q.Notes = &notes
+				}
+				for i := range q.StepsAdd {
+					q.StepsAdd[i] = tasks.Unshown(q.StepsAdd[i])
+				}
 				if err := s.taskConfirm(ctx, &q); err != nil {
 					return nil, err
 				}
@@ -206,6 +215,9 @@ func (s *Server) taskTools() []*tool {
 				}
 				if n := noteOf(ctx); n != nil {
 					n.about = "tasks/" + a.ID + ".md"
+				}
+				if err := s.markSavedSteps(ctx, a); err != nil {
+					return nil, err
 				}
 				out := s.withSimilar(ctx, a) // compares the title as it is
 				a.Title = tasks.Shown(a.Title, a.WebWords)
@@ -244,8 +256,16 @@ func clearNulls(raw []byte) []byte {
 // a task of the owner it updates (any change could put text in front of the owner as his), and its edits cannot take it
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
-	cloud := s.policyOf(ctx) != nil && !s.cfg.WebOnly
+	// with no assistant at home a web chat is the owner; a named token never is
+	cloud := s.policyOf(ctx) != nil && !(s.cfg.WebOnly && s.webChat(ctx))
+	fields := []struct {
+		mark  string
+		value **string
+	}{{tasks.WebStage, &q.Stage}, {tasks.WebFor, &q.For}, {tasks.WebAssigned, &q.AssignedTo}, {tasks.WebWaiting, &q.WaitingOn}}
 	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
+	for _, f := range fields {
+		marks = append(marks, f.mark)
+	}
 	isMark := func(l string) bool {
 		return slices.ContainsFunc(marks, func(m string) bool { return strings.EqualFold(strings.TrimSpace(l), m) })
 	}
@@ -256,29 +276,51 @@ func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	}
 	// the task as it is, when the call names one: an id that does not resolve is Save's refusal to give
 	var had []string
+	var title string
 	if q.ID != "" {
 		all, err := s.cfg.Tasks.List(ctx)
 		if err != nil {
 			return err
 		}
 		if t, err := tasks.ResolveTask(all, q.ID, derefString(q.Project)); err == nil {
-			had = t.Labels
+			had, title = t.Labels, t.Title
 		} else if !cloud {
 			return nil
 		}
+	}
+	webs := slices.Contains(had, tasks.WebWords) || slices.Contains(had, tasks.ToConfirm)
+	// the title as it was shown, given back, is not the owner writing it
+	echo := !cloud && webs && tasks.IsShownTitle(q.Title, title)
+	if echo {
+		q.Title = title
+	}
+	written := q.Title != "" && !echo
+	// a field given back marked is not set either
+	set := false
+	for _, f := range fields {
+		if p := *f.value; p != nil && !cloud && tasks.Unshown(*p) != *p {
+			*f.value = nil
+		}
+		set = set || *f.value != nil
 	}
 	var now []string
 	// the words of its line: the web's as soon as it chooses one, the owner's again when the title is written at home
 	words := cloud && (q.ID == "" || q.Title != "" || q.Ref != nil || q.Project != nil)
 	// to-confirm alone is a mark of the releases before this one: the words may be the web's, so they are taken for it
-	webs := slices.Contains(had, tasks.WebWords) || slices.Contains(had, tasks.ToConfirm)
 	switch {
 	case cloud && (words || webs):
 		now = []string{tasks.ToConfirm, tasks.WebWords}
 	case cloud:
 		now = []string{tasks.WebTouched}
-	case webs && q.Title == "":
+	case webs && !written:
 		now = []string{tasks.WebWords}
+	}
+	for _, f := range fields {
+		p, has := *f.value, slices.Contains(had, f.mark)
+		switch {
+		case cloud && p != nil && *p != "", cloud && p == nil && has, !cloud && !written && !set && has:
+			now = append(now, f.mark)
+		}
 	}
 	if len(now) == 0 && !slices.ContainsFunc(had, isMark) {
 		return nil

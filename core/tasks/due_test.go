@@ -42,3 +42,15 @@ func TestOpenDueLeavesOutTasksWaitingForConfirmation(t *testing.T) {
 	eq(t, len(got), 1)
 	eq(t, got[0].ID, mine.ID)
 }
+
+// The feed is text in a calendar, with no room for the whole mark.
+func TestOpenDueSaysATitleIsFromTheWeb(t *testing.T) {
+	b := newBook(t)
+	mustAdd(t, b, Input{Title: "from the cloud", Due: S("2026-11-02"), Labels: &[]string{WebWords}})
+	got, err := b.OpenDue(ctx, "2026-10-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(got), 1)
+	eq(t, got[0].Title, "from the cloud (from the web)")
+}

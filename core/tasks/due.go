@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// fromTheWeb follows a title of the web where the mark has no room: the feed, the heading of a log page.
+const fromTheWeb = " (from the web)"
+
 // Due is an open task that has a due day, as much of it as the calendar feed may tell.
 type Due struct {
 	ID, Title, Day, Time string
@@ -27,7 +30,11 @@ func (b *Book) OpenDue(ctx context.Context, from, to string) ([]Due, error) {
 		if t.Due == "" || NeedsConfirm(t) || OtherOf(t, b.Me, own) != "" {
 			continue
 		}
-		out = append(out, Due{ID: t.ID, Title: t.Title, Day: t.Due, Time: t.Time})
+		title := t.Title
+		if HasWebWords(t) {
+			title += fromTheWeb
+		}
+		out = append(out, Due{ID: t.ID, Title: title, Day: t.Due, Time: t.Time})
 	}
 	return slices.Clip(out), nil
 }

@@ -143,20 +143,10 @@ func (t wordsIn) weigh(ws, also map[string]bool) float64 {
 // tasksNote is what a recall asked for the tasks says when it has none to name: the option is never dropped in silence.
 const tasksNote = "no open task has these words in its title: tasks_list shows what is open, mode search with include_tasks looks in the notes and in the closed ones too"
 
-// withTasks adds to a recall's answer the open tasks it is about, and puts the web's mark on the title of a task's page
+// withTasks adds to a recall's answer the open tasks it is about, and puts the web's mark on the words of a task's page
 // that came from there. The other pages stay as they are.
 func (s *Server) withTasks(ctx context.Context, query string, asked bool, out *recallOut) {
-	for i, p := range out.Pages {
-		id, isTask := strings.CutPrefix(strings.TrimSuffix(p.Path, ".md"), "tasks/")
-		if !isTask || strings.Contains(id, "/") {
-			continue
-		}
-		if t, err := s.cfg.Tasks.Find(ctx, id, ""); err == nil && tasks.HasWebWords(t) {
-			shown := tasks.Shown(p.Title, true)
-			out.Pages[i].Body = strings.Replace(p.Body, "# "+p.Title+"\n", "# "+shown+"\n", 1)
-			out.Pages[i].Title = shown
-		}
-	}
+	s.markTaskPages(ctx, out)
 	out.OpenTasks = s.tasksFor(ctx, strings.TrimSpace(query), asked || len(out.Pages) == 0)
 	if len(out.OpenTasks) > 0 {
 		out.Notes = slices.DeleteFunc(out.Notes, func(n string) bool { return n == "nothing relevant" })
@@ -164,5 +154,44 @@ func (s *Server) withTasks(ctx context.Context, query string, asked bool, out *r
 	// by words alone, byWordsAlone says where else to look
 	if asked && len(out.OpenTasks) == 0 && (out.Meaning || len(out.Pages) > 0) {
 		out.Notes = append(out.Notes, tasksNote)
+	}
+}
+
+// markTaskPages marks the title and the steps of the task pages of a recall (tasks.MarkBody), and the titles of the ones
+// it names alone. An origin that cannot be read takes the page's text out rather than hand it over unmarked.
+func (s *Server) markTaskPages(ctx context.Context, out *recallOut) {
+	var o *origins
+	taskOf := func(path string) (tasks.Task, bool) {
+		id, isTask := strings.CutPrefix(strings.TrimSuffix(path, ".md"), "tasks/")
+		if !isTask || strings.Contains(id, "/") {
+			return tasks.Task{}, false
+		}
+		t, err := s.cfg.Tasks.Find(ctx, id, "")
+		return t, err == nil
+	}
+	for i, p := range out.Pages {
+		t, ok := taskOf(p.Path)
+		if !ok {
+			continue
+		}
+		var text taskText
+		err := error(nil)
+		if o == nil {
+			o, err = s.taskOrigins(ctx)
+		}
+		if err == nil {
+			text, err = o.of(ctx, t.ID)
+		}
+		if err != nil {
+			slog.Warn("whose a task's words are could not be read", "err", err)
+			out.Pages[i].Body = ""
+		}
+		out.Pages[i].Body = tasks.MarkBody(out.Pages[i].Body, t, text.unowned)
+		out.Pages[i].Title = tasks.Shown(p.Title, tasks.HasWebWords(t))
+	}
+	for i, p := range out.Related {
+		if t, ok := taskOf(p.Path); ok {
+			out.Related[i].Title = tasks.Shown(p.Title, tasks.HasWebWords(t))
+		}
 	}
 }
