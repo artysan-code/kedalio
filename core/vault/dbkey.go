@@ -81,6 +81,8 @@ func publishKey(path string, raw []byte) error {
 // overwrite, so only who holds the lock file does it, and only while there is no key.
 func renameKeyLocked(tmp, path string) error {
 	lock := path + ".lock"
+	const patience = 5 * time.Second
+	start := time.Now()
 	for wait := time.Millisecond; ; wait = min(2*wait, 100*time.Millisecond) {
 		f, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err == nil {
@@ -97,7 +99,8 @@ func renameKeyLocked(tmp, path string) error {
 		// never taken over: two doing that at once could end with two keys. A file being removed answers «access denied»
 		// on Windows, so any error is tried again for a while.
 		if wait == 100*time.Millisecond {
-			if i, serr := os.Stat(lock); serr != nil || time.Since(i.ModTime()) > 5*time.Second {
+			// the loop's own time bounds it too: the lock's may be in the future
+			if i, serr := os.Stat(lock); serr != nil || time.Since(i.ModTime()) > patience || time.Since(start) > patience {
 				return fmt.Errorf("the key cannot be made, remove %s if no Kedalio is starting: %w", lock, err)
 			}
 		}
