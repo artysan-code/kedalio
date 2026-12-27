@@ -13,7 +13,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there; your tasks can, and show what came from the web.
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
-- A task written from the web carries that mark in its title and steps, as does a step, stage or person it sets on one of yours, wherever it is shown at home: the assistant shows it to you and waits for your yes before doing what it says.
+- The titles and steps of tasks written from the web carry that mark in their own text, wherever they are shown at home: the assistant shows it to you and waits for your yes before doing what it says. The mark goes when you write those words at home.
+- From the web, who a task is for or waits on, its stage, project, ref, labels and links take only what your memory already has, and a step is at most 300 characters.
 - `memory_recall` names the open tasks a question is about: what one assistant saved as a task, another now finds.
 - [clients.md](docs/clients.md) says which apps pass Kedalio's instructions to their model, and what to paste where they do not.
 - With the plugin on this computer, what the memory holds for the folder is before Claude from the first word: how you want things done, the project, its open tasks.

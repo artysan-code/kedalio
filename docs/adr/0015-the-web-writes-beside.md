@@ -30,6 +30,12 @@ place where it writes for real.
    change, and by the author of each version; `remember` also marks its line («from the web», the day). In a recall the
    page carries `by` and `origin`, and at home a note on what such a page is worth.
 4. **200 changes a day** for each client name, as for the upkeep.
+5. **Tasks are the exception, and carry a mark in the text.** The server writes `⟨web⟩` before a title and each step a
+   web chat writes, in the same write; a client at home reads it as a sentence saying to ask first. It is text, so it goes
+   wherever the words go, with no history to replay: who wrote a step was first worked out afterwards, and moves, list
+   marks and arrows broke it. Only the owner writing the words without it takes it off. The other fields of a task's line
+   take from the web only what the memory already has. Free notes and log lines are named apart (`from_web`). With
+   `-web-only` web chats are the owner, and nothing is marked.
 
 A client the owner narrows to `inbox` still leaves notes only, so the old behaviour is one tap away at `/access`. A named
 token with policy `cloud` is a program with nobody talking, and still leaves notes only.

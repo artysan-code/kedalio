@@ -76,8 +76,11 @@ It sees 10 tools: the reading ones (`memory_list`, `memory_read`, `memory_recall
 the person says at once, on the web's own pages, and corrects it there. It cannot change, move or delete a page written
 at home, nor the settings. The server enforces this and refuses every other tool even when a client calls it by name.
 
-Tasks are different: it can add them and change those made at home (a step, a note, a log line, a stage, who it is for).
-What it wrote there is shown at home as from the web, and the assistant asks before doing what it says.
+Tasks are different: it can add them and change those made at home. The titles and steps it writes reach a client at
+home marked, in the same line, as from the web, and the assistant asks before doing what they say; the mark goes when you
+write those words again at home. Its notes and log lines are named apart (`from_web`). A step is at most 300 characters.
+Who a task is for or waits on, its stage, project, ref, labels and links take only what the memory already has: anything
+else goes in the log. With `KEDALIO_CORE_WEB_ONLY` none of this applies to web chats, which then write as you.
 
 Why not everywhere: a model may follow what it read in a page or a mail, and the server cannot tell those words from
 yours ([0015](adr/0015-the-web-writes-beside.md)).

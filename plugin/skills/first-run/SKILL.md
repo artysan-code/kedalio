@@ -15,13 +15,15 @@ Call `memory_list` with `what` `stats`. A new memory has no pages and no tasks. 
 not new and the person did not ask for the walk, do not start it; say once, in a line, that you can do it if they want.
 
 Start with one sentence: what Kedalio is (one memory that every assistant on this computer reads and writes), and in the
-same message ask for the first memory: nothing else comes before it.
+same message ask one thing: for the first memory, or, only when the person writes in a language that is not the one the
+memory answers in, which language they want.
 
 ## 1. The first memory, before anything else
 
-When the person writes in a language that is not the one the memory answers in (its instructions say which), say so in
-that same first message and let them choose before anything is saved: the language is fixed when the database is made,
-and with nothing saved a new folder costs nothing (the way is in section 3). Otherwise go on.
+When the person writes in a language that is not the one the memory answers in (its instructions say which), the first
+message says so and asks only that choice, before anything is saved: the language is fixed when the database is made, and with no page saved a new
+folder costs nothing (the way is in section 3). The first memory is asked in the next message, after their answer. When
+the memory already holds pages, never propose a new data folder: say which language it answers in and go on.
 
 Ask: tell me one thing you want every assistant to know about you, or what you are working on this week. Save it in their
 words on the page that is about them: look first (`memory_list` of their area, `me` in English), and add to an «About me»
@@ -40,9 +42,11 @@ If it is not connected yet, help: the configuration for each is in `docs/clients
 
 ## 3. Language
 
-Say which language the memory answers in and ask if it is the right one. It is fixed when the database is made. If they
-want another, the way is in `docs/local.md` (the plugin's `language` option and a new empty data folder, where the
-first memory is saved again); never delete a data folder yourself.
+Only when the language is not settled already: if they chose it in section 1, or wrote in the memory's own language,
+skip this. Say which language the memory answers in and ask if it is the right one. It is fixed when the database is
+made. If they want another and the memory holds no page yet, the way is in `docs/local.md` (the plugin's `language`
+option and a new empty data folder). When it already holds pages, never propose a new data folder. Never delete a data
+folder yourself.
 
 ## 4. What to bring in
 
