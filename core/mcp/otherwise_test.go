@@ -315,3 +315,5 @@ func TestSaidBeforeLeavesNoLineInTheActivityLog(t *testing.T) {
 		t.Fatalf("the log: %q", all)
 	}
 }
+
+func withPolicy(p *policy) context.Context { return context.WithValue(ctx, policyKey{}, p) }

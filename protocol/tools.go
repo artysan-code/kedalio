@@ -42,8 +42,6 @@ type MemoryRecall struct {
 	// Version, with Mode search, reads the documents of the collections as they were at that version (the superseded
 	// ones included); by default the current ones.
 	Version string `json:"version,omitempty"`
-	// AsOf (YYYY-MM-DD), with the feature asof on, reads the memory as it was at the end of that day.
-	AsOf string `json:"as_of,omitempty"`
 }
 
 // MemoryRead: a page in full, its rev (the Base of a later write) and its links both ways.
@@ -68,9 +66,9 @@ type MemoryRead struct {
 type MemoryList struct {
 	Folder     string `json:"folder,omitempty"`
 	Kind       string `json:"kind,omitempty"`
-	Limit      int    `json:"limit,omitempty"` // 1–1000; for graph the most pages, default 5000
+	Limit      int    `json:"limit,omitempty"` // 1–1000
 	Collection string `json:"collection,omitempty"`
-	// What picks the listing: pages (default), graph (the owner's local client at any permission, not cloud clients, the upkeep or named tokens: pages and resolved links, up to 5000, 1000 with a limit), collections, documents, health, due (pages past their until or to check again) or stats
+	// What picks the listing: pages (default), collections, documents, health, due (pages past their until or to check again) or stats
 	// (counts per area and kind, the database's size, the longest pages, weekly growth (Monday-based, UTC), and the findings of
 	// the audits that read no page text; the others are left to `kedalio-core audit`).
 	What string `json:"what,omitempty"`

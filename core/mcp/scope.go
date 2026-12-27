@@ -170,7 +170,7 @@ func init() {
 // a cloud client also only those a cloud client may call. What a client at full keeps in the memory is there at once: a
 // local one's on any page, a cloud one's on the web's own pages (web). What any other leaves waits for the owner.
 func compose(l level, remote bool) *policy {
-	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, web: remote && l == levelFull, local: !remote}
+	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, web: remote && l == levelFull}
 	var names []string
 	for name, t := range catalog {
 		if t.scope.lowest() <= l && (!remote || t.cloud) {

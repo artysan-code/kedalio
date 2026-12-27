@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -40,8 +39,7 @@ func (s *Server) memoryTools() []*tool {
 				integer("budget", 300, 12000, "default 2000"),
 				integer("limit", 1, 50),
 				boolean("include_tasks"),
-				str("version"),
-				gated("asof", str("as_of", "YYYY-MM-DD"))),
+				str("version")),
 			run: s.recall,
 		},
 		{
@@ -60,7 +58,7 @@ func (s *Server) memoryTools() []*tool {
 			scope: flat(levelRead), cloud: true, upkeep: true,
 			description: "Pages (newest first, default), collections, documents, health (orphans, broken links, secrets), stats (counts, growth, audits), due (expired, to re-check).",
 			schema: object(nil,
-				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered", "graph"}),
+				choice("what", []string{"pages", "collections", "documents", "health", "stats", "due", "activity", "unanswered"}),
 				str("folder"),
 				choice("kind", kinds),
 				integer("limit", 1, 1000),
@@ -210,26 +208,18 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, done, err := s.viewFor(ctx, a)
-	if errors.Is(err, memory.ErrNothingYet) {
-		return s.nothingYet(a), nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer done()
 	if a.Mode == "search" {
-		return s.search(ctx, a, v)
+		return s.search(ctx, a)
 	}
-	ans, err := v.mem.Recall(ctx, a.Query, memory.RecallOptions{
-		Index: v.idx, Budget: a.Budget, Embedder: v.emb,
-		TaskGroups: v.groups, Now: v.now, Zone: s.zone, Weights: s.cfg.RecallWeights, Trace: s.cfg.RecallTrace,
+	ans, err := s.cfg.Memory.Recall(ctx, a.Query, memory.RecallOptions{
+		Index: s.cfg.Search, Budget: a.Budget, Embedder: s.cfg.Embedder,
+		TaskGroups: s.cfg.Tasks.TaskGroups, Now: s.cfg.Now, Zone: s.zone, Weights: s.cfg.RecallWeights, Trace: s.cfg.RecallTrace,
 	})
 	if err != nil {
 		return nil, err
 	}
 	out := recallOut{Query: ans.Query, Pages: []recallPageOut{}, Related: []recallRelatedOut{}, Documents: []recallDocOut{},
-		Tokens: ans.Tokens, Meaning: ans.Meaning, Notes: ans.Notes, AsOf: v.asOf}
+		Tokens: ans.Tokens, Meaning: ans.Meaning, Notes: ans.Notes}
 	for _, d := range ans.Documents {
 		out.Documents = append(out.Documents, recallDocOut{Title: d.Title, Origin: cmp.Or(d.Origin, d.Collection), Section: d.Section,
 			Text: clip.Words(d.Text, recallDocChars)})
@@ -252,47 +242,37 @@ func (s *Server) recall(ctx context.Context, raw []byte) (any, error) {
 	// the floor that says "nothing relevant" is a judgment on a few signals: when it is wrong the question is answered by
 	// nothing, so the search's best three go along, said to be a last resort
 	if len(out.Pages) == 0 && slices.Contains(out.Notes, "nothing relevant") && s.cfg.Search != nil {
-		if found, _, err := s.searchPages(ctx, v, a.Query, 3, ""); err == nil && len(found) > 0 {
+		if found, _, err := s.searchPages(ctx, a.Query, 3, ""); err == nil && len(found) > 0 {
 			out.Nearest = found
 			out.Notes = append(out.Notes, "nearest by search, weak: read them before trusting")
 		}
 	}
-	s.webInRecall(ctx, &out) // of a past day too: who said it does not change
-	// what was said and is on no page yet; a past day has no inbox of today's
-	answered := false
-	if v.asOf == "" {
-		if answered, err = s.addWaiting(ctx, a.Query, &out); err != nil {
-			return nil, err
-		}
+	s.webInRecall(ctx, &out)
+	// what was said and is on no page yet
+	answered, err := s.addWaiting(ctx, a.Query, &out)
+	if err != nil {
+		return nil, err
 	}
 	// no answer: the floor said so, or nothing came up at all
 	if slices.Contains(out.Notes, "nothing relevant") || (a.Query != "" && len(out.Pages)+len(out.Documents)+len(out.Related) == 0) {
-		if v.asOf == "" && !answered {
+		if !answered {
 			noteOf(ctx).unanswered(a.Query)
 		}
 	}
 	s.fitRecall(&out, a.Budget)
-	// said last: the budget's cut counts the notes it has, these are not cut
-	out.Notes = append(out.Notes, v.notes...)
-	// after the cut too: the tasks never take a page's place. A past day has none: they are today's
-	if v.asOf == "" {
-		s.withTasks(ctx, a.Query, a.IncludeTasks, &out)
-	}
+	// after the cut: the tasks never take a page's place
+	s.withTasks(ctx, a.Query, a.IncludeTasks, &out)
 	if a.Query != "" && !answered && len(out.Pages)+len(out.OpenTasks) == 0 {
-		out.Notes = append(out.Notes, s.byWordsAlone(ctx, v, out.Meaning)...)
-	}
-	// a past day has no reminders: the tasks asked about are today's
-	if v.asOf == "" {
-		out.Reminders = s.remindersFor(ctx, a.Query, out.Pages)
+		out.Notes = append(out.Notes, s.byWordsAlone(ctx, out.Meaning)...)
 	}
 	return out, nil
 }
 
 // byWordsAlone is what an answer that found no page says of how it looked, when it looked by words alone: a question in
 // another language than the pages', or in other words, finds nothing, and «nothing» was read as «it is not known». Not
-// said of a memory with nothing in it, nor of a past day.
-func (s *Server) byWordsAlone(ctx context.Context, v view, meaning bool) []string {
-	if meaning || v.asOf != "" {
+// said of a memory with nothing in it.
+func (s *Server) byWordsAlone(ctx context.Context, meaning bool) []string {
+	if meaning {
 		return nil
 	}
 	pages, err := s.cfg.Memory.LivePages(ctx)
@@ -322,10 +302,6 @@ type recallOut struct {
 	Waiting []waitingOut `json:"waiting,omitempty"`
 	// OpenTasks are the open tasks the question is about, one line each (recall_tasks.go)
 	OpenTasks []string `json:"open_tasks,omitempty"`
-	// AsOf is the day and zone of a past day's answer (the feature asof); absent for the live memory
-	AsOf string `json:"as_of,omitempty"`
-	// Reminders are the open tasks about the pages above, only while the feature reminders is on (reminders.go).
-	Reminders []tasks.Reminder `json:"reminders,omitempty"`
 }
 
 // maxBudget is the most tokens memory_recall answers with whatever the caller asks: 12000 was 48k characters into the
@@ -436,7 +412,7 @@ type foundOut struct {
 	Excerpt    string        `json:"excerpt,omitempty"`
 }
 
-func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (any, error) {
+func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, error) {
 	if err := needs("mode search", f("query", a.Query)); err != nil {
 		return nil, err
 	}
@@ -444,12 +420,12 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (a
 	if limit == 0 {
 		limit = 10
 	}
-	results, ans, err := s.searchPages(ctx, v, a.Query, limit, a.Version)
+	results, ans, err := s.searchPages(ctx, a.Query, limit, a.Version)
 	if err != nil {
 		return nil, err
 	}
 	if a.IncludeTasks {
-		found, err := s.searchTasks(ctx, v.book, a.Query, limit)
+		found, err := s.searchTasks(ctx, s.cfg.Tasks, a.Query, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -461,18 +437,17 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (a
 	}
 	ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.webNotes(ctx, paths)...)
 	// a search narrowed to a version that finds nothing is no unanswered question
-	if len(results) == 0 && a.Version == "" && v.asOf == "" {
+	if len(results) == 0 && a.Version == "" {
 		noteOf(ctx).unanswered(a.Query)
 	}
 	if len(results) == 0 && a.Version == "" {
-		ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.byWordsAlone(ctx, v, ans.Meaning)...)
+		ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.byWordsAlone(ctx, ans.Meaning)...)
 	}
 	out := struct {
 		Results []foundOut `json:"results"`
 		Meaning bool       `json:"meaning"`
-		AsOf    string     `json:"as_of,omitempty"`
 		Notes   []string   `json:"notes,omitempty"`
-	}{results, ans.Meaning, v.asOf, append(ans.Notes[:len(ans.Notes):len(ans.Notes)], v.notes...)}
+	}{results, ans.Meaning, ans.Notes}
 	size := func() int {
 		text, err := s.render(out)
 		if err != nil {
@@ -493,8 +468,8 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall, v view) (a
 }
 
 // searchPages is the search's results as the tools show them.
-func (s *Server) searchPages(ctx context.Context, v view, query string, limit int, version string) ([]foundOut, search.Answer, error) {
-	ans, err := v.idx.Search(ctx, query, search.Options{Limit: limit, Embedder: v.emb, Version: version})
+func (s *Server) searchPages(ctx context.Context, query string, limit int, version string) ([]foundOut, search.Answer, error) {
+	ans, err := s.cfg.Search.Search(ctx, query, search.Options{Limit: limit, Embedder: s.cfg.Embedder, Version: version})
 	if err != nil {
 		return nil, ans, err
 	}
@@ -506,7 +481,7 @@ func (s *Server) searchPages(ctx context.Context, v view, query string, limit in
 		}
 	}
 	// one query for the whole answer; an author that cannot be read is left unsaid, the page itself is still shown
-	authors, _ := v.mem.AuthorsOf(ctx, paths)
+	authors, _ := s.cfg.Memory.AuthorsOf(ctx, paths)
 	for _, r := range ans.Results {
 		if r.Document == nil && s.by(ctx) == upkeepAuthor && isWebPage(r.Path) {
 			continue // kept from the upkeep, as in a recall (webInRecall)
@@ -904,8 +879,6 @@ func (s *Server) listPages(ctx context.Context, raw []byte) (any, error) {
 		return s.due(ctx, a.Folder, a.Limit)
 	case "activity", "unanswered":
 		return s.listActivity(ctx, a)
-	case "graph":
-		return s.listGraph(ctx, a.Folder, a.Limit)
 	}
 
 	prefix := strings.Trim(a.Folder, "/")

@@ -194,9 +194,6 @@ func TestAnArgumentInAnotherCaseIsTheSameArgument(t *testing.T) {
 	if out, failed := call(t, s, "tasks_save", map[string]any{"Title": "Buy eggs", "Priority": 9}); !failed || !strings.Contains(fmt.Sprint(out), "priority") {
 		t.Errorf("a wrong value under another case passed the check: %v", out)
 	}
-	if out, failed := call(t, s, "memory_recall", map[string]any{"query": "x", "AS_OF": "2026-01-01"}); !failed || !strings.Contains(fmt.Sprint(out), "asof is off") {
-		t.Errorf("a switch that is off was passed by: %v", out)
-	}
 	// given twice, the one the schema has is taken and the other is said to be left out
 	out = mustCall(t, s, "tasks_save", map[string]any{"title": "Buy milk", "TITLE": "Buy wine"})
 	if out["title"] != "Buy milk" || !strings.Contains(fmt.Sprint(out["ignored"]), "TITLE") {

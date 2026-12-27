@@ -52,7 +52,7 @@ or an ingest token left, which the owner has not confirmed (`core/mcp/recall_wai
 hold half of the question's content words, alone one is enough; best match first, then newest. An answer with nothing
 else and no match says how many entries wait. A question is not counted as unanswered when an entry holds half of its
 content words. The upkeep never gets what a cloud client or a token left: it runs with nobody watching and could write it
-on a page. `search` and `as_of` have no `waiting`.
+on a page. `search` has no `waiting`.
 
 ## Skills
 
@@ -232,9 +232,7 @@ characters, cleared after `days` days. Rows go after 90 days or beyond 50,000. T
 its backups. Recording is a bounded queue dropped when full, so it never slows or fails a call; one goroutine writes it once a
 minute, when half a batch waits, when the log is read and at the end, not after each call: a commit makes every other connection
 forget the pages it holds, and with one after each call the recall graph was never found still good. A crash loses at most a minute of the log. The owner reads it with `memory_list` `what` `activity` or `unanswered` (full-scope local client only; cloud clients, the
-upkeep, named tokens and narrower scopes are refused). `what` `graph`, the pages and resolved links as compact arrays, read in one pass
-by a client that draws the whole memory, is open to the owner and to every local client at any scope, read included (it shows nothing a read
-client cannot read page by page); cloud clients, the upkeep and named tokens are refused. The log is set with `settings_set` key `activity`
+upkeep, named tokens and narrower scopes are refused). The log is set with `settings_set` key `activity`
 (`{log?, questions?, days?}`; turning `log` off clears the table, `questions` off clears the stored texts). The evaluation tool
 and the offline commands run without a log and write nothing.
 
@@ -247,28 +245,6 @@ table `features` under the migration name «features». A tool or an argument ma
 only then, and a call that still carries it while off is refused. The server a request gets is built per policy and set of
 features on, and kept. The owner reads and sets them with `settings_get` / `settings_set` key `features` (`{name: bool}`,
 all or none; owner's own client only).
-
-## The memory as it was on a day
-
-Behind the feature `asof`, `memory_recall` (modes recall and search) takes `as_of` (YYYY-MM-DD, in the owner's zone) and answers
-from the memory as it was at the end of that day. Only `revisions` holds the past, so `core/memory/asof.go` builds a
-**snapshot**: a second database in an encrypted temporary file under `<data>/asof/` (a random key kept in memory, the file
-removed on eviction and at start-up) with, for each page, its highest revision written before the day ended, unless that is a
-deletion (highest revision, not latest stamp: `SetStamps` moves the time of a revision). It holds `docs`, `links`, the words
-index and the tasks' tables, so the unchanged recall and search run over it. It has no vectors (words only) and no collection
-documents, and the answer says so, with the day in `as_of`. `AsOfCache` keeps at most two snapshots, builds each once however
-many ask, drops one after ten minutes idle or an hour of life, and rebuilds a snapshot of today on every write and of a past
-day after a redaction or a stamp, from any process (a one-row table `asof_epoch`, under its own migration name «asof», is bumped in that transaction). The ages of pages are approximate: a page's created day is its first saved revision. Builds run two at a time. Measured on a copy of a real memory (4.7k pages,
-184 MB): the first question of a day takes about a second, later ones 20 ms, peak memory 67 MB (`docs/recall-eval.md`).
-
-**Reminders** (feature `reminders`): while on, a `memory_recall` answer (not the search mode, not an empty question) adds a
-`reminders` key built after the pages are fixed and the budget applied, so it changes neither ranking nor pages. It holds at
-most three open tasks (todo, doing, waiting; not snoozed) whose `about` names a page of the answer (`tasks.Book.Reminders`,
-one indexed query on `task_rels`, the overdue first, then by day, then by id); a task that is itself a page of the answer is
-repeated only when its day is today or past. No task about those pages: no key. A narrowed client gets them only if its
-policy may call `tasks_list` and `tasks_get`. Limits: the reminders are not counted in `tokens` (about 200 characters each, so a
-very small budget is slightly exceeded); a task is matched by the last part of the page's path, as `tasks_list about` does;
-aliases and hubs are not followed.
 
 **Said otherwise** (feature `otherwise`, `core/mcp/otherwise.go`, `core/memory/said.go`): while on, the answer of a
 `memory_write` (ops `write`, `edit` and `remember` that reached a page; not a card, the inbox, the diary, a task, an episode or a

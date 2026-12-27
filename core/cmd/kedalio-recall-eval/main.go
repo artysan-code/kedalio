@@ -31,7 +31,6 @@ import (
 	"unicode/utf8"
 
 	"kedalio/core/db"
-	"kedalio/core/features"
 	"kedalio/core/instance"
 	"kedalio/core/mcp"
 	"kedalio/core/memory"
@@ -56,10 +55,6 @@ type config struct {
 	testdata, weights                            string
 	budget, limit                                int
 	makeVectors, sweep, trace, timing            bool
-	// asOf is a day (YYYY-MM-DD): every question is asked of the memory as it was at the end of that day (feature asof)
-	asOf string
-	// asof is what openCopy fills when asOf is set: the snapshot cache, to time its cold build
-	asof *asofRun
 	// times collects how long each question took, when timing is set
 	times *[]time.Duration
 	// recallTrace is what the connector fills for each recall when trace is set
@@ -73,8 +68,7 @@ func run(args []string, out io.Writer) error {
 	fs.StringVar(&c.weights, "weights", "", "recall weights to override, Name=value,Name=value (names: the fields of memory.RecallWeights)")
 	fs.BoolVar(&c.trace, "trace", false, "say why a page came in or stayed out: the events of each recall go to the JSON, and the questions whose expected page is not first are explained in the summary")
 	fs.BoolVar(&c.sweep, "sweep", false, "weight by weight: run recall with each weight at x0, x0.5 and x1.5 and print the metric deltas against the baseline (recall mode only)")
-	fs.StringVar(&c.asOf, "as-of", "", "ask every question of the memory as it was at the end of this day (YYYY-MM-DD, in the copy's zone; the feature asof is on in the copy)")
-	fs.BoolVar(&c.timing, "timing", false, "time the run: the cold build of the -as-of snapshot, each question warm, and the process's peak memory (VmHWM); printed, and in the JSON as timing")
+	fs.BoolVar(&c.timing, "timing", false, "time the run: each question, and the process's peak memory (VmHWM); printed, and in the JSON as timing")
 	fs.StringVar(&c.data, "data", "", "a folder with core.db and kek (a restored copy, never the live folder: it is copied, not opened)")
 	fs.StringVar(&c.questions, "questions", "", "questions file: {questions:[{q, expect, not?, mode?}]}")
 	fs.StringVar(&c.vectors, "vectors", "", "JSON map query -> vector, the only source of meaning; none: words only")
@@ -164,9 +158,6 @@ func run(args []string, out io.Writer) error {
 	}
 	// the handler reads the weights through this pointer, so a sweep changes them between runs without reopening
 	w8 := base
-	if c.asOf != "" {
-		c.asof = &asofRun{}
-	}
 	var tm *Timing
 	if c.timing {
 		c.times = &[]time.Duration{}
@@ -187,11 +178,6 @@ func run(args []string, out io.Writer) error {
 		res.Now = now.UTC().Format(time.RFC3339)
 	}
 	res.Weights = set
-	if tm != nil && c.asof != nil {
-		if err := coldBuild(ctx, c, now, tm); err != nil {
-			return err
-		}
-	}
 	res.Questions = askAll(h, qs, c)
 	if tm != nil {
 		tm.finish(*c.times)
@@ -223,7 +209,7 @@ func run(args []string, out io.Writer) error {
 	}
 	res.summary(out)
 	if res.Timing != nil {
-		res.Timing.print(out, c.asOf)
+		res.Timing.print(out)
 	}
 	return nil
 }
@@ -397,22 +383,6 @@ func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *ve
 	if vecs != nil {
 		cfg.Embedder = vecs
 	}
-	if c.asof != nil {
-		// the feature is on in the copy (a throwaway: the switch is written to it, never to the folder that was copied)
-		feats, err := features.New(ctx, sqldb)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := feats.SetOn(ctx, "asof", true); err != nil {
-			return nil, nil, err
-		}
-		cache, err := memory.NewAsOfCache(tmp, memory.AsOfBuild{Prepare: tasks.Migrate, Tasks: tasks.Index{Me: book.Me}})
-		if err != nil {
-			return nil, nil, err
-		}
-		cfg.Features, cfg.AsOf = feats, cache
-		c.asof.cache, c.asof.store, c.asof.zone = cache, store, loc
-	}
 	srv, err := mcp.New(cfg)
 	if err != nil {
 		return nil, nil, err
@@ -424,9 +394,6 @@ func openCopy(ctx context.Context, c config, tmp string, now time.Time, vecs *ve
 			r.Header.Set("Authorization", "Bearer "+cfg.Token)
 			handler.ServeHTTP(w, r)
 		}), func() {
-			if c.asof != nil {
-				c.asof.cache.Close()
-			}
 			sqldb.Close()
 		}, nil
 }
@@ -452,7 +419,7 @@ func copyFile(from, to string) error {
 // answers, so its fallback (the search's nearest three when recall finds nothing relevant) is in the answer, and
 // scored as «nearest» after the pages.
 func ask(h http.Handler, q recalleval.Question, mode string, c config) Asked {
-	args := protocol.MemoryRecall{Query: q.Q, Mode: mode, Budget: c.budget, AsOf: c.asOf}
+	args := protocol.MemoryRecall{Query: q.Q, Mode: mode, Budget: c.budget}
 	if mode == recalleval.ModeSearch {
 		args.Limit = c.limit
 	}

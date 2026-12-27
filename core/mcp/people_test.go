@@ -200,16 +200,16 @@ func TestPeopleEntryOfTheRegistry(t *testing.T) {
 func TestPeopleInstructionReachesACloudClientAndOnlyIt(t *testing.T) {
 	r, _ := peopleRig(t, "English")
 	const says = "Work out who is speaking"
-	on := features.Set("people,reminders")
+	on := features.Set("people,otherwise")
 	for who, p := range map[string]*policy{"owner": nil, "cloud": cloudPolicy, "phone, read only": composed[scopeKey{levelRead, true}], "phone, inbox": composed[scopeKey{levelInbox, true}]} {
 		if got := r.srv.instructionsWith(p, on); !strings.Contains(got, says) {
 			t.Errorf("%s is not told: %q", who, got)
 		}
 	}
-	if got := r.srv.instructionsWith(cloudPolicy, on); strings.Contains(got, "While reminders is on") {
-		t.Errorf("a cloud client is told of reminders: %q", got)
+	if got := r.srv.instructionsWith(cloudPolicy, on); strings.Contains(got, "While otherwise is on") {
+		t.Errorf("a cloud client is told of otherwise: %q", got)
 	}
-	if got, plain := r.srv.instructionsWith(cloudPolicy, features.Set("reminders,updates")), r.srv.instructionsFor(cloudPolicy); got != plain {
+	if got, plain := r.srv.instructionsWith(cloudPolicy, features.Set("otherwise")), r.srv.instructionsFor(cloudPolicy); got != plain {
 		t.Errorf("with people off a cloud client's instructions changed: %q", got)
 	}
 	for who, p := range map[string]*policy{"upkeep": upkeepPolicy, "ingest": ingestPolicy} {

@@ -308,9 +308,6 @@ func forgetOutside(data string, out io.Writer) {
 	if total == 0 {
 		fmt.Fprintln(out, "  no copy found in the data folder")
 	}
-	if files, _ := filepath.Glob(filepath.Join(data, "asof", "*.db")); len(files) > 0 {
-		fmt.Fprintf(out, "  %d temporary snapshots of past days in %s, deleted by the running core within the hour\n", len(files), filepath.Join(data, "asof"))
-	}
 	fmt.Fprintln(out, "  a running core writes its activity log once a minute: run this again in a minute to catch a late question")
 	fmt.Fprintln(out, "  make a new copy, then delete the old ones by hand; the same for copies in a -backup-dir only the core is told of, copies on an S3 store and exported folders")
 }
