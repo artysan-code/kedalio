@@ -6,9 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -55,15 +52,6 @@ func runPair(ctx context.Context, args []string, out io.Writer, tty bool) error 
 	publicURL := fs.String("public-url", env("PUBLIC_URL", ""), "the origin the core is reached at, to say where to type the code")
 	if err := fs.Parse(args); err != nil {
 		return err
-	}
-	given := os.Getenv("KEDALIO_CORE_DATA") != ""
-	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "data" })
-	if !given && !exists(filepath.Join(*data, "core.db")) { // not a server's folder: the memory of this computer
-		home, _ := os.UserHomeDir()
-		cfg, _ := os.UserConfigDir()
-		if own, err := defaultDataDir(runtime.GOOS, home, cfg, os.Getenv("XDG_DATA_HOME")); err == nil && exists(filepath.Join(own, "core.db")) {
-			*data = own
-		}
 	}
 	if !identity.ValidScope(*scope) {
 		return errors.New("-scope is read, inbox or full")

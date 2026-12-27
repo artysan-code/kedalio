@@ -243,9 +243,11 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core online` lets Claude on the web reach the memory on this computer (docs/online.md)
-	if len(os.Args) > 1 && os.Args[1] == "online" {
-		if err := runOnline(context.Background(), os.Args[2:], realOnlineEnv()); err != nil {
+	// `kedalio-core pack|unpack FILE` carries the whole memory to another computer (docs/local.md)
+	if len(os.Args) > 1 && (os.Args[1] == "pack" || os.Args[1] == "unpack") {
+		// what a person reads here is written for them
+		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
+		if err := runCarry(context.Background(), os.Args[1], os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}
