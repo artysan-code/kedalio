@@ -191,6 +191,11 @@ func (s *Server) taskTools() []*tool {
 				// it takes from what the memory has
 				if s.webWriter(ctx) {
 					ctx = tasks.ForWeb(ctx)
+					q.Find, q.Replace = tasks.OneBreak(q.Find), tasks.OneBreak(q.Replace)
+					if q.Notes != nil {
+						notes := tasks.OneBreak(*q.Notes)
+						q.Notes = &notes
+					}
 					if err := s.webFields(ctx, q); err != nil {
 						return nil, err
 					}

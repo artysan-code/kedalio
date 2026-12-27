@@ -79,11 +79,14 @@ func StripMarks(s string) string {
 	return string(out)
 }
 
-// Excerpt is the characters from..to of a text, marked when the cut falls after the mark of the line it starts in.
-func Excerpt(text string, from, to int) string {
-	r := []rune(text)
-	piece := string(r[from:to])
-	start := len(string(r[:from]))
+// MarkCut is a piece cut from a text at its character from, marked when the cut falls after the mark of the line it
+// starts in: the words it begins with are the web's still.
+func MarkCut(text, piece string, from int) string {
+	start := 0
+	for range from {
+		_, n := utf8.DecodeRuneInString(text[start:])
+		start += n
+	}
 	line := strings.LastIndexByte(text[:start], '\n') + 1
 	rest, _, _ := strings.Cut(text[line:], "\n")
 	if i := strings.Index(rest, memory.WebTag); i >= 0 && start > line+i {
@@ -112,6 +115,10 @@ type webKey struct{}
 func ForWeb(ctx context.Context) context.Context { return context.WithValue(ctx, webKey{}, true) }
 
 func isWeb(ctx context.Context) bool { return ctx.Value(webKey{}) != nil }
+
+// OneBreak is a text with every break of a line made the one the notes are read by: what a chat on the web writes, so
+// that no step hides inside a line.
+func OneBreak(s string) string { return otherBreaks.Replace(s) }
 
 var otherBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 

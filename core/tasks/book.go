@@ -533,8 +533,8 @@ func (b *Book) write(ctx context.Context, given Task, addLog []string) (Task, er
 		if err != nil {
 			return t, err
 		}
-		// the lines are broken the one way, and the marks are the server's to put back
-		t.Notes, _ = Tidy(otherBreaks.Replace(t.Notes))
+		// the marks are the server's to put back
+		t.Notes, _ = Tidy(t.Notes)
 		if err := markWeb(old, &t); err != nil {
 			return t, err
 		}

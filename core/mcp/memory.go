@@ -572,7 +572,7 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		r := []rune(shown)
 		from, to := excerptSpan(len(r), len([]rune(shown[:at])))
 		// cut in the stored text, then marked when the cut fell after the mark of its line
-		excerpt := tasks.Excerpt(shown, from, to)
+		excerpt := tasks.MarkCut(shown, string(r[from:to]), from)
 		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: h.Title,
 			Excerpt: strings.Join(strings.Fields(excerpt), " ")})
 	}
@@ -838,6 +838,7 @@ func pieceOf(body string, a protocol.MemoryRead) (string, *bodyCut, error) {
 		room = max(*a.MaxChars, 0)
 	}
 	piece, c := clip.WindowJSON(src, a.Offset, room)
+	piece = tasks.MarkCut(src, piece, c.Offset)
 	if !c.Cut && a.Offset == 0 && section == "" {
 		return piece, nil, nil
 	}
