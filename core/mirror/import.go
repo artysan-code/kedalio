@@ -26,10 +26,14 @@ const (
 type Sink struct {
 	Check func(ctx context.Context, page, body string) (State, []string, error)
 	Write func(ctx context.Context, page, body string) (State, []string, error)
+	// Secrets says why a page Check refused holds what looks like a secret, and the name to tell it by, which is not the
+	// path when the secret is there. Such a page is left out and told, and does not stop the rest. Nil: it does.
+	Secrets func(page, body string) (name string, reasons []string)
 	// CheckProjects judges projects.json with the rules of the tools that write those entries (projects_link,
 	// settings_set), returns the reasons it is refused, and replaces the entries it normalises (a repository address, a
-	// setting's value) with what those tools would have stored. Nil: nothing is checked.
-	CheckProjects func(pj *Projects) []string
+	// setting's value) with what those tools would have stored. An entry with what looks like a secret it takes out, and
+	// says so in leftOut. Nil: nothing is checked.
+	CheckProjects func(pj *Projects) (refused, leftOut []string)
 	// Prepare runs once, after every check has passed and before the first write: what must change in the database for
 	// the pages to be written (the language) and must not change if the import is refused. Nil: nothing.
 	Prepare func(ctx context.Context) error
@@ -51,12 +55,16 @@ type Report struct {
 	Skipped []string
 	// Refused are the pages the memory's rules refuse, with the reasons; when any, nothing is written.
 	Refused map[string][]string
+	// LeftOut are the pages and project entries that hold what looks like a secret, each with why, never the secret.
+	LeftOut []string
 	// Projects counts the places, settings and ignored folders written.
 	Projects int
 }
 
 // Clean says whether everything in the folder is now in the database as it was in the folder.
-func (r Report) Clean() bool { return len(r.Skipped) == 0 && len(r.Refused) == 0 }
+func (r Report) Clean() bool {
+	return len(r.Skipped) == 0 && len(r.Refused) == 0 && len(r.LeftOut) == 0
+}
 
 // ReadFolder verifies a folder against its manifest (every listed file present with its sha256, nothing else there)
 // and returns the manifest and the pages by path. A folder that fails is not read at all.
@@ -128,17 +136,30 @@ func Import(ctx context.Context, d *sql.DB, dir string, sink Sink, now time.Time
 		byFold[strings.ToLower(p)] = p
 	}
 	// every check, of pages, projects and settings, before the first write: a refusal writes nothing
+	kept := names[:0:0]
 	for _, p := range names {
-		if _, reasons, err := sink.Check(ctx, p, pages[p]); err != nil {
+		_, reasons, err := sink.Check(ctx, p, pages[p])
+		if err != nil {
 			return rep, fmt.Errorf("%s: %w", p, err)
-		} else if len(reasons) > 0 {
+		}
+		if len(reasons) > 0 && sink.Secrets != nil {
+			if name, why := sink.Secrets(p, pages[p]); len(why) > 0 {
+				rep.LeftOut = append(rep.LeftOut, name+": "+strings.Join(why, "; "))
+				continue
+			}
+		}
+		if len(reasons) > 0 {
 			rep.Refused[p] = append(rep.Refused[p], reasons...)
 		}
+		kept = append(kept, p)
 	}
+	names = kept
 	if sink.CheckProjects != nil {
-		if reasons := sink.CheckProjects(&pj); len(reasons) > 0 {
+		reasons, leftOut := sink.CheckProjects(&pj)
+		if len(reasons) > 0 {
 			rep.Refused[ProjectsRefusal] = reasons
 		}
+		rep.LeftOut = append(rep.LeftOut, leftOut...)
 	}
 	if len(rep.Refused) > 0 {
 		return rep, nil

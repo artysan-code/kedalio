@@ -32,7 +32,8 @@ var errImportIncomplete = errors.New("import finished with pages or project entr
 // runImport is `kedalio-core import [-data dir] <folder>`, the inverse of export: the folder of a plain-text copy goes
 // into the database of -data. The folder is checked against its manifest first (a changed, missing, extra or unknown
 // format file refuses the whole import); the database takes the manifest's language; every page then goes through the
-// rules memory_write applies (mcp.ImportPage), and when any page is refused nothing is written. A page that is there
+// rules memory_write applies (mcp.ImportPage), and when any page is refused nothing is written; a page that holds what
+// looks like a secret is left out and listed instead, and the rest goes in. A page that is there
 // with other text is left as it is and listed, and the command ends with an error: there is no overwrite. The core
 // must not be running on the data: the import holds the database exclusively, so a running core is refused. The
 // instance must have started once (it needs its key file); the pages' own timestamps are not in an export, so a page
@@ -125,6 +126,7 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 			st, r, err := srv.ImportCheck(ctx, page, body)
 			return mirror.State(st), r, err
 		},
+		Secrets:       srv.ImportSecrets,
 		CheckProjects: srv.ImportCheckProjects,
 		// the language is switched only when everything has been checked: a refused import leaves the database as it was
 		Prepare: func(ctx context.Context) error {
@@ -157,8 +159,14 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 	for _, s := range rep.Skipped {
 		fmt.Fprintf(out, "skipped %s\n", s)
 	}
-	fmt.Fprintf(out, "imported %d pages and %d project entries from %s (%d pages were there already, %d skipped)\n",
-		len(rep.Written), rep.Projects, dir, len(rep.Same), len(rep.Skipped))
+	if len(rep.LeftOut) > 0 {
+		fmt.Fprintf(out, "Left out because they hold what looks like a secret, which Kedalio never keeps (%d; the secret is not shown). Take it out of the page in your memory and export again, or write the page again without it:\n", len(rep.LeftOut))
+		for _, s := range rep.LeftOut {
+			fmt.Fprintf(out, "left out %s\n", s)
+		}
+	}
+	fmt.Fprintf(out, "imported %d pages and %d project entries from %s (%d pages were there already, %d skipped, %d left out)\n",
+		len(rep.Written), rep.Projects, dir, len(rep.Same), len(rep.Skipped), len(rep.LeftOut))
 	if !rep.Clean() {
 		return errImportIncomplete
 	}

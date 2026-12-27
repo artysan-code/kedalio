@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"kedalio/core/mirror"
@@ -40,6 +42,23 @@ func (s *Server) secretReasons(body string) []string {
 		reasons = append(reasons, "it contains what looks like a credential ("+strings.Join(names, ", ")+" with a value)")
 	}
 	return reasons
+}
+
+// ImportSecrets is why a page of an export is left out of an import: what looks like a secret in its text or its path.
+// name is what to tell it by: the path, or only its area when the secret is in the path.
+func (s *Server) ImportSecrets(path, body string) (name string, reasons []string) {
+	name = path
+	if s.pathSecret(path) {
+		name, reasons = "a page", append(reasons, pathSecretShort)
+		if area := areaOf(path); area != "" && !s.pathSecret(area) {
+			name = "a page under " + area + "/"
+		}
+	}
+	reasons = append(reasons, s.secretReasons(body)...)
+	if len(reasons) == 0 && !bookOwned(path) && newSpokenSecret("", body) {
+		reasons = append(reasons, "it says what looks like a password or a code: never in the memory")
+	}
+	return name, reasons
 }
 
 // ImportJudge judges a page of an export as memory_write op write would, as if no page of that path were there, and
@@ -78,23 +97,40 @@ func (s *Server) ImportCheck(ctx context.Context, path, body string) (ImportStat
 
 // ImportCheckProjects judges the entries of an export's projects.json with the rules of the tools that write them: a
 // project path as projects_link has it, a repository place as an https address and a branch name, a folder place as
-// SameDir, only the settings settings_set knows, each with the value it accepts, and no secret in any text. It
-// replaces the entries it normalises with what those tools store, and returns the reasons the file is refused.
-func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
-	var reasons []string
+// SameDir, only the settings settings_set knows, each with the value it accepts. It replaces the entries it normalises
+// with what those tools store, and returns the reasons the file is refused. An entry with what looks like a secret is
+// taken out of pj and told in leftOut: it does not stop the rest.
+func (s *Server) ImportCheckProjects(pj *mirror.Projects) (reasons, leftOut []string) {
 	no := func(format string, a ...any) { reasons = append(reasons, fmt.Sprintf(format, a...)) }
-	secret := func(what, text string) {
-		for _, r := range s.secretReasons(text) {
-			no("%s: %s", what, r)
+	out := func(what, why string) { leftOut = append(leftOut, what+": "+why) }
+	secret := func(what, text string) bool {
+		why := s.secretReasons(text)
+		if len(why) > 0 {
+			out(what, strings.Join(why, "; "))
 		}
+		return len(why) > 0
 	}
-	for i := range pj.Projects {
-		pr := &pj.Projects[i]
+	kept := pj.Projects[:0:0]
+	for i, pr := range pj.Projects {
 		// before any message that names the project: a refusal never echoes what it refuses
 		if s.pathSecret(pr.Path) {
-			no("project %d: %s", i+1, pathSecretShort)
+			out(fmt.Sprintf("project %d", i+1), pathSecretShort)
 			continue
 		}
+		pr.Places = slices.DeleteFunc(slices.Clone(pr.Places), func(pl mirror.Place) bool {
+			return secret(fmt.Sprintf("place %s of %s", pl.Kind, pr.Path), pl.Value+"\n"+pl.Branch)
+		})
+		pr.Settings = maps.Clone(pr.Settings)
+		for _, name := range slices.Sorted(maps.Keys(pr.Settings)) {
+			if secret(fmt.Sprintf("setting %s of %s", name, pr.Path), string(pr.Settings[name])) {
+				delete(pr.Settings, name)
+			}
+		}
+		kept = append(kept, pr)
+	}
+	pj.Projects = kept
+	for i := range pj.Projects {
+		pr := &pj.Projects[i]
 		if !projects.Name.MatchString(pr.Path) {
 			no("project %q: not a project path (lower case segments of a-z, 0-9, dot, dash, underscore)", pr.Path)
 			continue
@@ -102,7 +138,6 @@ func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
 		for j := range pr.Places {
 			pl := &pr.Places[j]
 			what := fmt.Sprintf("place %s of %s", pl.Kind, pr.Path)
-			secret(what, pl.Value+"\n"+pl.Branch)
 			switch pl.Kind {
 			case projects.KindFolder:
 				if pl.Value = projects.SameDir(pl.Value); pl.Value == "" || pl.Branch != "" {
@@ -123,7 +158,6 @@ func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
 		}
 		for name, raw := range pr.Settings {
 			what := fmt.Sprintf("setting %s of %s", name, pr.Path)
-			secret(what, string(raw))
 			var clean json.RawMessage
 			var err error
 			switch name {
@@ -142,17 +176,23 @@ func (s *Server) ImportCheckProjects(pj *mirror.Projects) []string {
 			pr.Settings[name] = clean
 		}
 	}
+	ignored := pj.Ignored[:0:0]
 	for i, dir := range pj.Ignored {
 		what := fmt.Sprintf("ignored folder %d", i+1)
+		if s.pathSecret(dir) {
+			out(what, pathSecretShort)
+			continue
+		}
+		if secret(what, dir) {
+			continue
+		}
 		if projects.SameDir(dir) == "" {
 			no("%s: empty", what)
 		}
-		if s.pathSecret(dir) {
-			no("%s: %s", what, pathSecretShort)
-		}
-		secret(what, dir)
+		ignored = append(ignored, dir)
 	}
-	return reasons
+	pj.Ignored = ignored
+	return reasons, leftOut
 }
 
 // ImportPage writes a page of an export if ImportCheck finds it new and without reasons against it. It returns the

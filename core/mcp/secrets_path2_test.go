@@ -76,11 +76,15 @@ func TestImportJudgeRefusesASecretPathOfABookPage(t *testing.T) {
 	}
 }
 
+func importSays(refused, leftOut []string) string {
+	return strings.Join(append(refused, leftOut...), "|")
+}
+
 func TestImportCheckProjectsRefusesASecretPathWithoutEchoingIt(t *testing.T) {
 	r := newRig(t, swordfishMask)
 	pj := &mirror.Projects{Projects: []mirror.Project{{Path: ghpFake}, {Path: "work/b"}},
 		Ignored: []string{"/srv/example/" + ghpFake}}
-	out := strings.Join(r.srv.ImportCheckProjects(pj), "|")
+	out := importSays(r.srv.ImportCheckProjects(pj))
 	if !strings.Contains(out, "project 1") || !strings.Contains(out, "ignored folder 1") || strings.Contains(out, "ghp_") {
 		t.Errorf("reasons: %s", out)
 	}

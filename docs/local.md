@@ -180,7 +180,8 @@ collections and revisions are not in it.
 the database exclusively and refuses while a core runs), and start it once before (a new instance needs its key file). The
 export is checked against its manifest before anything is read: a changed, missing or extra file, or a format this version
 does not know, refuses the whole import. The database takes the export's language. Every page then passes the rules a memory
-write applies (no secrets, the title and length rules, the diary's names); if any page is refused, nothing is written. A page
+write applies (the title and length rules, the diary's names); if any page is refused, nothing is written. A page or a project
+entry that holds what looks like a secret is left out and listed, without showing the secret, and the rest goes in. A page
 that exists with other text is left as it is and listed, and the command ends with an error: there is no overwrite. One that
 exists with the same text is nothing to do. Places, settings and ignored folders of `projects.json` are added the same way.
 An export (format 2) keeps each page's created and updated dates and its author in the manifest, and an import writes

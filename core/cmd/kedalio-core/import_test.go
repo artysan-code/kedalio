@@ -194,19 +194,60 @@ func TestImportTakesTheLanguageFromTheManifest(t *testing.T) {
 	}
 }
 
+// A secret in one page does not keep the rest of a memory out: that page is left out and named, the secret is not shown,
+// and the exit code says that something is missing.
+func TestImportLeavesOutWhatHoldsASecretAndBringsTheRest(t *testing.T) {
+	const word, key = "hunter2hunter2", "ghp_" + "0123456789abcdefghijABCDEFGHIJ012345"
+	dst := t.TempDir()
+	started(t, testOptions(dst))
+	dir := handWith(t, map[string]string{
+		"notes/fine.md":        "# Fine\n\nA harmless note.\n",
+		"notes/router.md":      "# Router\n\nThe login.\n\npassword = " + word + "\n",
+		"notes/alarm.md":       "# Alarm\n\nThe alarm code is 4471.\n",
+		"notes/" + key + ".md": "# A name\n\nNothing to hide in the text.\n",
+	}, "English", mirror.Projects{FormatVersion: mirror.ProjectsFormatVersion, Projects: []mirror.Project{
+		{Path: "work/site", Places: []mirror.Place{{Kind: "folder", Value: "/home/alice/site"}}, Settings: map[string]json.RawMessage{
+			"session": json.RawMessage(`{"start":["export password = ` + word + `"]}`)}},
+	}, Ignored: []string{"/home/alice/scratch"}})
+	var out bytes.Buffer
+	if err := runImport(context.Background(), []string{"-data", dst, dir}, &out); !errors.Is(err, errImportIncomplete) {
+		t.Fatalf("err %v, output:\n%s", err, out.String())
+	}
+	got := out.String()
+	for _, want := range []string{"left out notes/router.md", "left out notes/alarm.md", "left out a page under notes/", "left out setting session of work/site", "4 left out"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is not said:\n%s", want, got)
+		}
+	}
+	for _, secret := range []string{word, key, "4471"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("the secret is shown:\n%s", got)
+		}
+	}
+	if pageBody(t, dst, "notes/fine.md") == nil || pageBody(t, dst, "notes/router.md") != nil || pageBody(t, dst, "notes/alarm.md") != nil || pageBody(t, dst, "notes/"+key+".md") != nil {
+		t.Error("not the page without a secret and that one alone")
+	}
+	if n := countRows(t, dst, "select count(*) from project_places"); n != 1 {
+		t.Errorf("%d places, want the one of work/site", n)
+	}
+	if n := countRows(t, dst, "select count(*) from project_settings"); n != 0 {
+		t.Errorf("%d settings, want none", n)
+	}
+}
+
 func TestImportRefusesWhatMemoryWriteRefusesAndWritesNothing(t *testing.T) {
 	dst := t.TempDir()
 	started(t, testOptions(dst))
 	dir := hand(t, map[string]string{
-		"notes/fine.md":   "# Fine\n\nA harmless note.\n",
-		"notes/secret.md": "# Secret\n\nThe login.\n\npassword = hunter2hunter2\n",
+		"notes/fine.md":     "# Fine\n\nA harmless note.\n",
+		"notes/untitled.md": "No title here.\n",
 	}, "English")
 	var out bytes.Buffer
 	err := runImport(context.Background(), []string{"-data", dst, dir}, &out)
-	if err == nil || !strings.Contains(out.String(), "refused notes/secret.md") || !strings.Contains(out.String(), "credential") {
+	if err == nil || !strings.Contains(out.String(), "refused notes/untitled.md") {
 		t.Fatalf("err %v, output:\n%s", err, out.String())
 	}
-	if pageBody(t, dst, "notes/fine.md") != nil || pageBody(t, dst, "notes/secret.md") != nil {
+	if pageBody(t, dst, "notes/fine.md") != nil || pageBody(t, dst, "notes/untitled.md") != nil {
 		t.Fatal("a refused import wrote a page")
 	}
 }
@@ -343,7 +384,6 @@ func TestImportRefusesProjectsTheToolsWouldRefuseAndWritesNothing(t *testing.T) 
 		"unknown key":  {Path: "work/a", Settings: map[string]json.RawMessage{"agent": json.RawMessage(`"x"`)}},
 		"session":      {Path: "work/a", Settings: map[string]json.RawMessage{"session": json.RawMessage(`{"mode":"root"}`)}},
 		"environments": {Path: "work/a", Settings: map[string]json.RawMessage{"environments": json.RawMessage(`[{"name":"x","kind":"staging"}]`)}},
-		"secret":       {Path: "work/a", Settings: map[string]json.RawMessage{"session": json.RawMessage(`{"start":["export password = hunter2hunter2"]}`)}},
 	}
 	for name, bad := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -397,8 +437,8 @@ func TestRefusedImportLeavesTheLanguageAndTheSeededViewsAlone(t *testing.T) {
 	views := "select count(*) from docs where deleted = 0 and path like 'views/%'"
 	before := countRows(t, dst, views)
 	dir := hand(t, map[string]string{
-		"notes/uno.md":    "# Uno\n\nUna nota.\n",
-		"notes/secret.md": "# Secret\n\nThe login.\n\npassword = hunter2hunter2\n",
+		"notes/uno.md":      "# Uno\n\nUna nota.\n",
+		"notes/untitled.md": "Senza titolo.\n",
 	}, "Italian")
 	refusedImport(t, dst, dir)
 	d, err := openData(dst)
