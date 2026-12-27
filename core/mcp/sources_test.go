@@ -68,10 +68,18 @@ func TestSourcesSaveAddListSearchRecallAndDelete(t *testing.T) {
 		t.Fatalf("recall %v", recall)
 	}
 
-	if rm := mustCall(t, s, "memory_delete", map[string]any{"what": "document", "collection": id, "id": pdf["id"]}); rm["removed"] != "safety.txt" {
+	stays := func(out map[string]any) bool {
+		say, _ := out["still_there"].(string)
+		return strings.Contains(say, "backup copies") && strings.Contains(say, "no command yet")
+	}
+	if rm := mustCall(t, s, "memory_delete", map[string]any{"what": "document", "collection": id, "id": pdf["id"]}); rm["removed"] != "safety.txt" || !stays(rm) {
 		t.Fatalf("removed %v", rm)
 	}
-	del := mustCall(t, s, "memory_delete", map[string]any{"what": "collection", "id": id})["deleted"].(map[string]any)
+	gone := mustCall(t, s, "memory_delete", map[string]any{"what": "collection", "id": id})
+	if !stays(gone) {
+		t.Errorf("a collection deleted: %v", gone)
+	}
+	del := gone["deleted"].(map[string]any)
 	if del["name"] != "Kettle Manual" || del["documents"] != float64(1) {
 		t.Fatalf("deleted %v", del)
 	}

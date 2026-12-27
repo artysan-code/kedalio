@@ -20,14 +20,6 @@ func TestWhatTheWebWroteIsMarkedInEveryAnswer(t *testing.T) {
 			t.Errorf("%v: the upkeep reads it: %s", args, text)
 		}
 	}
-	// a line on a page the owner opened, saved again at home: the page's author does not tell
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "edit", "path": "people/bob/plan.md", "find": "One chapter", "replace": "Zanzibar, one chapter"})
-	mustCall(t, local, "memory_write", map[string]any{"op": "edit", "path": "people/bob/plan.md", "find": "and when.", "replace": "and how."})
-	for _, args := range []map[string]any{{"query": "zanzibar chapter"}, {"query": "zanzibar chapter", "mode": "search"}} {
-		if text := toJSON(mustCall(t, local, "memory_recall", args)); !strings.Contains(text, "people/bob/plan.md holds lines said in a web chat") {
-			t.Errorf("%v: not marked: %s", args, text)
-		}
-	}
 }
 
 // A page a web chat was told to write says a question's words as often as it likes: the owner's answer keeps its place.

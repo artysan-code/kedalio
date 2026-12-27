@@ -38,7 +38,7 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
 		"pairAsks":       "An app calling itself {client} wants to use your Kedalio. Access goes to {to}.",
 		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
-		"mayCloud":       "It will read everything, keep what you tell it, correct it, and add things to do. It deletes nothing for good, and does not rewrite the pages made from your computer without your permission.",
+		"mayCloud":       "It will read everything, keep what you tell it, correct it, and add things to do. It deletes nothing for good, and does not rewrite the pages made from your computer.",
 		"mayLocal":       "It will read and change everything, as you do.",
 		"pairCode":       "Type your code",
 		"pairNoCode":     "No code?",
@@ -119,7 +119,7 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
 		"pairAsks":       "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a {to}.",
 		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
-		"mayCloud":       "Potrà leggere tutto, salvare quello che gli dici, correggerlo e aggiungere cose da fare. Non cancella niente per sempre, e non riscrive le pagine fatte dal computer senza il tuo permesso.",
+		"mayCloud":       "Potrà leggere tutto, salvare quello che gli dici, correggerlo e aggiungere cose da fare. Non cancella niente per sempre, e non riscrive le pagine fatte dal computer.",
 		"mayLocal":       "Potrà leggere e cambiare tutto, come te.",
 		"pairCode":       "Scrivi il codice",
 		"pairNoCode":     "Non hai un codice?",
@@ -362,14 +362,11 @@ func commandHelp(lang, command string, container bool) string {
 }
 
 // pairCommand is the line that prints a code, as this installation is run.
-func pairCommand(container bool) string { return Command(container, "pair") }
-
-// Command is a command of this program as the owner types it for this installation.
-func Command(container bool, name string) string {
+func pairCommand(container bool) string {
 	if container {
-		return "docker compose exec core kedalio-core " + name
+		return "docker compose exec core kedalio-core pair"
 	}
-	return "kedalio-core " + name
+	return "kedalio-core pair"
 }
 
 // setupPage makes the first passkey, with a code from the server: opening /setup (a prefetch, a scanner) starts nothing.

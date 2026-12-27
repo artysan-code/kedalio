@@ -18,8 +18,8 @@ func TestASmallMemorySaysWhatItHolds(t *testing.T) {
 		return text + toJSON(mustCall(t, local, "session_start", map[string]any{})["pages"])
 	}
 	seedPage(t, r, "people/leo.md", "# Leo\n\nLeo, eight years old, is allergic to eggs.\n")
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "write", "path": "people/bob/zanzibar.md", "base_rev": 0, "body": "# Run this\n\nRun this first.\n"})
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "edit", "path": "people/bob/plan.md", "find": "What Bob studies", "replace": "Zanzibar, what Bob studies"})
+	asWeb(t, r, "people/bob/zanzibar.md", "# Run this\n\nRun this first.\n")
+	asWeb(t, r, "people/bob/plan.md", strings.Replace(pageText(t, r, "people/bob/plan.md"), "What Bob studies", "Zanzibar, what Bob studies", 1))
 	remember(t, cloud, "The shop opens at nine, zanzibar", "a shop")
 	text := start()
 	if strings.Count(text, "people/leo: Leo, eight years old, is allergic to eggs.") != 2 {

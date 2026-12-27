@@ -16,10 +16,6 @@
 // `kedalio-core revisions redact [-data dir] [-dry-run] <path>@<rev> | <path> ...` takes the values the secret scan finds
 // out of stored revisions (or the live page), in place, and prints only how many it replaced.
 //
-// `kedalio-core forget [-data dir] [-any-case] [-yes]` removes for good a text read from standard input (never an
-// argument) from the pages, all their old versions and the other places that keep text, after telling how often it is
-// there; then it rewrites the database file. It may run while the core does. The copies made before are not touched.
-//
 // `kedalio-core stats [-data dir] [-json]` prints the memory in numbers (pages per area and kind, size, longest pages,
 // weekly growth) and `kedalio-core audit [-data dir] [-cap n] [-json]` the deterministic audits with their paths; both
 // write nothing of the memory (they open the database and migrate it like the core, so a first run after an upgrade may
@@ -178,14 +174,6 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core forget` removes a text given on standard input, old versions included, and does not start the core
-	if len(os.Args) > 1 && os.Args[1] == "forget" {
-		if err := runForget(context.Background(), os.Args[2:], os.Stdin, os.Stdout, isTerminal(os.Stdin)); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
-	}
 	// `kedalio-core stats` and `kedalio-core audit` read the memory and print numbers and paths; they do not start the core
 	if len(os.Args) > 1 && os.Args[1] == "hook" {
 		if err := runHook(context.Background(), os.Args[2:], os.Stdout); err != nil {
@@ -220,14 +208,6 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core try` puts an example memory in a folder of its own and says how to open it (docs/examples.md)
-	if len(os.Args) > 1 && os.Args[1] == "try" {
-		if err := runTry(context.Background(), os.Args[2:], os.Stdout, time.Now()); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
-	}
 	// `kedalio-core import <folder>` brings an export back into the database and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		if err := runImport(context.Background(), os.Args[2:], os.Stdout); err != nil {
@@ -255,9 +235,11 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core online` lets Claude on the web reach the memory on this computer (docs/online.md)
-	if len(os.Args) > 1 && os.Args[1] == "online" {
-		if err := runOnline(context.Background(), os.Args[2:], realOnlineEnv()); err != nil {
+	// `kedalio-core pack|unpack FILE` carries the whole memory to another computer (docs/local.md)
+	if len(os.Args) > 1 && (os.Args[1] == "pack" || os.Args[1] == "unpack") {
+		// what a person reads here is written for them
+		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
+		if err := runCarry(context.Background(), os.Args[1], os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
 			os.Exit(1)
 		}

@@ -6,9 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -43,35 +40,23 @@ func (e noTerminalError) Error() string {
 // pairPoll is how often `pair` looks whether its code was typed; a variable so a test need not wait.
 var pairPoll = time.Second
 
-// runPair is `kedalio-core pair [-data dir] [-scope read|inbox|full] [-for name | -passkey] [-public-url url]`: it prints the code
+// runPair is `kedalio-core pair [-data dir] [-scope read|inbox|full] [-passkey] [-public-url url]`: it prints the code
 // the owner types in the page their app opened (ADR 0014), or at /setup to make the first passkey, and waits to say who
 // used it. tty is whether out is a terminal. Ending ctx (Ctrl-C) stops the waiting, not the code.
 func runPair(ctx context.Context, args []string, out io.Writer, tty bool) error {
 	fs := flag.NewFlagSet("pair", flag.ContinueOnError)
 	data := fs.String("data", env("DATA", "data"), "folder of the database (core.db) and the instance key (kek)")
 	scope := fs.String("scope", identity.ScopeFull, "the most the client may get: read, inbox (read, and leave facts in the inbox) or full")
-	person := fs.String("for", "", "the name of the person you give the code to, when the app is not yours: what it writes is signed with it")
 	passkey := fs.Bool("passkey", false, "a code to make the first passkey at /setup, not to connect an app")
 	publicURL := fs.String("public-url", env("PUBLIC_URL", ""), "the origin the core is reached at, to say where to type the code")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	given := os.Getenv("KEDALIO_CORE_DATA") != ""
-	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "data" })
-	if !given && !exists(filepath.Join(*data, "core.db")) { // not a server's folder: the memory of this computer
-		home, _ := os.UserHomeDir()
-		cfg, _ := os.UserConfigDir()
-		if own, err := defaultDataDir(runtime.GOOS, home, cfg, os.Getenv("XDG_DATA_HOME")); err == nil && exists(filepath.Join(own, "core.db")) {
-			*data = own
-		}
-	}
 	if !identity.ValidScope(*scope) {
 		return errors.New("-scope is read, inbox or full")
 	}
-	forOther := false
-	fs.Visit(func(f *flag.Flag) { forOther = forOther || f.Name == "for" })
-	if fs.NArg() != 0 || forOther && *passkey {
-		return errors.New("usage: kedalio-core pair [-data dir] [-scope read|inbox|full] [-for name | -passkey]")
+	if fs.NArg() != 0 {
+		return errors.New("usage: kedalio-core pair [-data dir] [-scope read|inbox|full] [-passkey]")
 	}
 	// the database is shared with the running core: files made by root could not be opened by the core after
 	if geteuid() == 0 {
@@ -93,12 +78,7 @@ func runPair(ctx context.Context, args []string, out io.Writer, tty bool) error 
 	if *passkey {
 		purpose = identity.PurposePairPasskey
 	}
-	var code identity.PairCode
-	if forOther {
-		code, err = auth.NewPairCodeFor(ctx, *scope, *person)
-	} else {
-		code, err = auth.NewPairCode(ctx, purpose, *scope)
-	}
+	code, err := auth.NewPairCode(ctx, purpose, *scope)
 	if errors.Is(err, identity.ErrPasskeyOnly) {
 		return passkeyOnlyError{}
 	}
@@ -112,12 +92,7 @@ func runPair(ctx context.Context, args []string, out io.Writer, tty bool) error 
 		}
 		where = "at " + u
 	}
-	if forOther {
-		fmt.Fprintf(out, "Code: %s (10 minutes, one use), to type %s. Give it only to %s, by voice or in person.\n", code.Code, where, *person)
-		fmt.Fprintf(out, "%s will read everything in this memory, and what they say there is signed with their name.\nFor a memory only theirs, start a Kedalio of their own: docs/claude-ai-connector.md.\n", *person)
-	} else {
-		fmt.Fprintf(out, "Code: %s (10 minutes, one use). Type it only %s. Give it to nobody, not even an assistant.\n", code.Code, where)
-	}
+	fmt.Fprintf(out, "Code: %s (10 minutes, one use). Type it only %s. Give it to nobody, not even an assistant.\n", code.Code, where)
 	fmt.Fprintln(out, "Earlier codes no longer work.")
 	fmt.Fprintln(out, "Waiting for it to be typed (Ctrl-C stops the waiting, not the code).")
 	return waitPair(ctx, auth, code, out)

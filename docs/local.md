@@ -216,5 +216,19 @@ the server's data folder and start `kedalio-core` there as in the [README](../RE
 with it, so nothing needs unlocking. With `-public-url` set, you connect clients with a code from the server
 or make a passkey at `/setup` ([install.md](install.md#36-connect-your-first-client)). The reverse works too: a server's data folder copied to the computer opens with `stdio`.
 
+One command carries the whole memory, pages with their history, tasks, documents, passkeys and connected apps, and
+counts it on both sides. The package holds the key of your memory, so a pipe over ssh, which leaves no file behind, is
+best:
+
+```sh
+kedalio-core pack - | ssh you@server '~/.local/bin/kedalio-core unpack -'
+```
+
+Without ssh: `kedalio-core pack memory.kedalio`, carry the file yourself, `kedalio-core unpack memory.kedalio` there, and
+delete that file on both sides. Without `-data` both take the folder Claude uses on that computer. `unpack` never writes
+over a memory that is already there, nor beside what is left of one (`core.db-wal`, `core.db-shm`, `core.db-journal`): it
+stops, and takes nothing away. The recovery code does not travel and is shown only once: if the old folder still holds
+`first-run.txt`, copy the code from it.
+
 A folder that has `core.db` but no `kek` does not open in stdio mode; put the key file back, or start a server on it and
 unlock with the recovery code (`POST` it to `/unlock`, as in [troubleshooting.md](troubleshooting.md#the-core-is-locked)).

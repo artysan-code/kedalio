@@ -1,4 +1,6 @@
-package online
+// Package carry moves a whole memory to another computer: one package with the database and its key, counted on both
+// sides.
+package carry
 
 import (
 	"archive/tar"
@@ -29,9 +31,6 @@ type Manifest struct {
 	Format  int       `json:"format"`
 	Version string    `json:"version"`
 	Made    time.Time `json:"made"`
-	// Address is the public address the memory had, "" when it never had one: passkeys and connected apps belong to it.
-	Address string `json:"address,omitempty"`
-	Way     string `json:"way,omitempty"`
 	// Rows is how many rows each table has.
 	Rows map[string]int64 `json:"rows"`
 	// Sum is the sha256 of each file.
@@ -105,11 +104,6 @@ func Pack(ctx context.Context, data, version string, w io.Writer) (Manifest, err
 		return m, err
 	}
 	defer d.Close()
-	set, err := Load(data)
-	if err != nil {
-		return m, err
-	}
-	m.Address, m.Way = set.Address, set.Way
 
 	// in the data folder: the copy is as private as the database, and /tmp may be small or shared
 	tmp, err := os.MkdirTemp(data, ".pack-")
@@ -266,9 +260,6 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 	// a Ctrl-C here would call a whole copy broken
 	if err := whole(context.WithoutCancel(ctx), data, m); err != nil {
 		return m, fmt.Errorf("the copy in %s is not whole, keep the old one, and take core.db and kek out of there before you try again: %w", data, err)
-	}
-	if m.Address != "" {
-		return m, (&Settings{Address: m.Address, Way: m.Way}).Save(data)
 	}
 	return m, nil
 }
