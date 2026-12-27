@@ -208,14 +208,6 @@ func main() {
 		}
 		return
 	}
-	// `kedalio-core try` puts an example memory in a folder of its own and says how to open it (docs/examples.md)
-	if len(os.Args) > 1 && os.Args[1] == "try" {
-		if err := runTry(context.Background(), os.Args[2:], os.Stdout, time.Now()); err != nil {
-			fmt.Fprintln(os.Stderr, "kedalio-core:", err)
-			os.Exit(1)
-		}
-		return
-	}
 	// `kedalio-core import <folder>` brings an export back into the database and does not start the core
 	if len(os.Args) > 1 && os.Args[1] == "import" {
 		if err := runImport(context.Background(), os.Args[2:], os.Stdout); err != nil {

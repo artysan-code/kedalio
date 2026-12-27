@@ -9,18 +9,23 @@ yours. Everybody in it is invented. It goes into a folder of its own, so it neve
 
 ## Try it
 
-You need `kedalio-core` ([install.md](install.md)). One command makes an empty folder, brings the example in with its dates
-moved to this week, and prints the line that opens it:
+You need `kedalio-core` ([install.md](install.md)). Take the examples, make an empty memory, bring the example in:
 
 ```sh
-kedalio-core try
+curl -fsSL https://github.com/artysan-code/kedalio/archive/refs/heads/release.tar.gz | tar -xz --strip-components=1 kedalio-release/examples
+kedalio-core stdio -data ~/kedalio-example < /dev/null
+kedalio-core import -data ~/kedalio-example examples/freelance
 ```
 
-The folder is `kedalio-example` in your home (`-data` names another); one that holds something is refused, never
-overwritten. When you have seen enough, delete it.
+The second line is the first start: it makes the key that the import needs. The third ends with `imported 16 pages`.
+Now open an assistant on that folder. With Claude Code, for this conversation only:
 
-The same example is a plain export folder, [examples/freelance](../examples/freelance), that `kedalio-core import` takes
-too, with the dates of its release.
+```sh
+claude --strict-mcp-config --mcp-config "{\"mcpServers\":{\"kedalio\":{\"command\":\"kedalio-core\",\"args\":[\"stdio\",\"-data\",\"$HOME/kedalio-example\"]}}}"
+```
+
+For another app, use its snippet in [clients.md](clients.md) with `"args": ["stdio", "-data", "/home/alice/kedalio-example"]`.
+When you have seen enough, delete the folder `kedalio-example`.
 
 ## Ten things to say to it
 
@@ -48,8 +53,8 @@ worth one sentence each: they are what an assistant cannot guess.
 
 ## The dates
 
-`try` moves every date by whole weeks to the week you run it in. The folder in the repository keeps the dates of its
-release; whoever edits a page there gives it its new line in the manifest, and moves the dates too, with
+The example is dated for the week of its release. Taken much later, its tasks are overdue, and the answers say so. Whoever
+works on this repository moves every date to the current week, and gives an edited page its new line in the manifest, with
 
 ```sh
 go test ./core/cmd/kedalio-core -run TestExamples -redate
