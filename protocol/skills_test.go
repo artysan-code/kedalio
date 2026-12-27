@@ -71,8 +71,13 @@ func TestTheFirstRunSavesAMemoryFirstAndAsksNothingAboutFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
+	// a language to change is said before anything is saved, while a new folder costs nothing
+	if i := strings.Index(s, "before anything is saved"); i < 0 || i > strings.Index(s, "## 2. A second assistant") {
+		t.Error("the first message does not offer another language before saving")
+	}
 	at := 0
-	for _, step := range []string{"## 1. The first memory, before anything else", "## 2. A second assistant", "## 3. What to bring in"} {
+	for _, step := range []string{"## 1. The first memory, before anything else", "## 2. A second assistant", "## 3. Language", "## 4. What to bring in",
+		"## 5. Alone, or with others?"} {
 		i := strings.Index(s, step)
 		if i < at {
 			t.Fatalf("%q is missing or out of order", step)

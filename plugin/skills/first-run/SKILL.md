@@ -1,6 +1,6 @@
 ---
 name: first-run
-description: Use when the person has just installed Kedalio, asks to set it up or get started ("set up Kedalio with me", "first time", "bring my memories from ChatGPT or Claude"), or the memory is brand new. Saves a first memory that a second assistant can read, then offers to bring in what other apps know and asks two short questions (alone or with others, language).
+description: Use when the person has just installed Kedalio, asks to set it up or get started ("set up Kedalio with me", "first time", "bring my memories from ChatGPT or Claude"), or the memory is brand new. Saves a first memory that a second assistant can read, asks the language, offers to bring in what other apps know, then asks whether alone or with others.
 ---
 
 # First run
@@ -19,6 +19,10 @@ same message ask for the first memory: nothing else comes before it.
 
 ## 1. The first memory, before anything else
 
+When the person writes in a language that is not the one the memory answers in (its instructions say which), say so in
+that same first message and let them choose before anything is saved: the language is fixed when the database is made,
+and with nothing saved a new folder costs nothing (the way is in section 3). Otherwise go on.
+
 Ask: tell me one thing you want every assistant to know about you, or what you are working on this week. Save it in their
 words on the page that is about them: look first (`memory_list` of their area, `me` in English), and add to an «About me»
 page an earlier conversation made, never a second one. With no such page, `memory_write` `op`
@@ -34,9 +38,15 @@ me?» finds little on a small memory, and the second assistant can then be told 
 If it is not connected yet, help: the configuration for each is in `docs/clients.md`, with the full path of
 `kedalio-core`.
 
-## 3. What to bring in
+## 3. Language
 
-Only now, with the first memory saved and tried. Ask: do you use ChatGPT or Claude (or another app) and want to bring
+Say which language the memory answers in and ask if it is the right one. It is fixed when the database is made. If they
+want another, the way is in `docs/local.md` (the plugin's `language` option and a new empty data folder, where the
+first memory is saved again); never delete a data folder yourself.
+
+## 4. What to bring in
+
+Only now, with the first memory saved and tried and the language settled. Ask: do you use ChatGPT or Claude (or another app) and want to bring
 what it already knows about you? Both, one, or none.
 
 For each, tell them where to ask for their data (`docs/import-chat.md`, «Get your data»): the app's data export (a zip,
@@ -74,7 +84,7 @@ Then run the command, which is the program's own, from a terminal:
 5. If the preview said lines are waiting, run the same command with `-write` again now that there is room, and repeat
    from 4; stop when the person has had enough: it can be done any day, and a line already brought never comes twice.
 
-## 4. Alone, or with others?
+## 5. Alone, or with others?
 
 Ask: only on this computer, or also from the phone, another computer, or with someone else?
 
@@ -85,12 +95,6 @@ Ask: only on this computer, or also from the phone, another computer, or with so
 - **Another person**: Kedalio is one person's memory. A second person has an account of their own with the assistant (Claude's
   terms forbid sharing one, families included) and a Kedalio of their own: another folder and address on the same server is
   enough, and the two see nothing of each other. Never suggest signing in with somebody else's account.
-
-## 5. Language
-
-Say which language the memory answers in and ask if it is the right one. It is fixed when the database is made. If they
-want another, the way is in `docs/local.md` (the plugin's `language` option and a new empty data folder, where the
-first memory is saved again); never delete a data folder yourself.
 
 ## Closing
 
