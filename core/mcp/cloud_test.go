@@ -334,6 +334,8 @@ func taskID(saved map[string]any) string {
 func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
 	_, cloud, local, _ := cloudRig(t)
 	today := time.Now().UTC().Format("2006-01-02") // the server's day is UTC, as in server_test.go
+	// a web chat names only a project there is
+	mustCall(t, local, "tasks_save", map[string]any{"title": "Tidy the desk", "project": "elsewhere", "labels": []any{"home"}})
 	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Wire the money", "priority": 1, "due": today, "project": "elsewhere"}))
 	shown := func(tool string) bool {
 		b, _ := json.Marshal(mustCall(t, local, tool, map[string]any{}))

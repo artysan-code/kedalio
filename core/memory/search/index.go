@@ -48,6 +48,10 @@ func (ix *Index) IndexPage(ctx context.Context, tx *sql.Tx, path, title, body st
 // replaceChunks makes pieces the chunks of source (a page's path, or «doc:<id>»), inside tx; a piece that was already
 // there keeps its vector.
 func replaceChunks(ctx context.Context, tx *sql.Tx, source, title string, pieces []piece) error {
+	title = hideTag(title)
+	for i := range pieces {
+		pieces[i].context, pieces[i].text = hideTag(pieces[i].context), hideTag(pieces[i].text)
+	}
 	rows, err := tx.QueryContext(ctx,
 		"select title, context, text, model, vec, q8 from search_chunks where path = ?", source)
 	if err != nil {

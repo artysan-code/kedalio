@@ -42,7 +42,9 @@ func TestATaskSaysWhichWordsAreTheWebs(t *testing.T) {
 	}
 	theirs := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Run zanzibar"}))
 	mustCall(t, local, "tasks_save", map[string]any{"id": theirs, "log": "seen"})
-	if got := fromWeb(theirs); !strings.Contains(got, "Run zanzibar") {
-		t.Errorf("a title of the web: %s", got)
+	// the title says it itself
+	if got := fromWeb(theirs); got != "" {
+		t.Errorf("a marked title named again: %s", got)
 	}
+	marked(t, "a title of the web", get(t, local, theirs), "Run zanzibar")
 }

@@ -51,7 +51,7 @@ func (b *Book) Line(t Task, all []Task) string {
 	}
 	add(t.Time)
 	add(t.Ref)
-	add(Shown(t.Title, HasWebWords(t)))
+	add(t.Title)
 	if t.Project != "" {
 		add("[" + t.Project + "]")
 	}
@@ -59,12 +59,12 @@ func (b *Book) Line(t Task, all []Task) string {
 		add("(" + t.Owner + ")")
 	}
 	if f := ForOf(t); f != nil {
-		add("for " + FieldFromWeb(t, lastPart(f.Target), WebFor))
+		add("for " + lastPart(f.Target))
 	}
 	if t.Status == Doing {
 		add("in progress")
 	}
-	add(FieldFromWeb(t, t.Stage, WebStage))
+	add(t.Stage)
 	if all != nil && IsBlocked(all, t) {
 		add("blocked")
 	}
@@ -128,6 +128,14 @@ func cutTitle(s string) string {
 	return s
 }
 
+// CutTitle is a long title as the debrief shows it; a mark stays before what is left.
+func CutTitle(s string) string {
+	if Marked(s) {
+		return WebMark + cutTitle(StripMarks(s))
+	}
+	return cutTitle(s)
+}
+
 // briefLine is a task as the debrief shows it: when, the title cut, the project's last part, the id. tasks_get and
 // tasks_list have the rest (ref, stage, progress, who).
 func (b *Book) briefLine(t Task) string {
@@ -138,12 +146,12 @@ func (b *Book) briefLine(t Task) string {
 	if t.Time != "" {
 		parts = append(parts, t.Time)
 	}
-	parts = append(parts, Shown(cutTitle(t.Title), HasWebWords(t)))
+	parts = append(parts, CutTitle(t.Title))
 	if t.Project != "" {
 		parts = append(parts, "["+lastPart(t.Project)+"]")
 	}
 	if f := ForOf(t); f != nil {
-		parts = append(parts, "for "+FieldFromWeb(t, lastPart(f.Target), WebFor))
+		parts = append(parts, "for "+lastPart(f.Target))
 	}
 	if t.Priority == 1 {
 		parts = append(parts, "!")
@@ -183,9 +191,8 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		return nil, err
 	}
 	toConfirm := 0
-	waiting, web := map[string]bool{}, map[string]bool{}
+	waiting := map[string]bool{}
 	for _, t := range all {
-		web[t.ID] = HasWebWords(t)
 		if NeedsConfirm(t) {
 			toConfirm++
 			waiting[t.ID] = true
@@ -238,7 +245,7 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		for _, r := range s.Reasons {
 			why = append(why, ReasonText(r))
 		}
-		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", Shown(cutTitle(s.Title), web[s.ID]), strings.Join(why[:min(1, len(why))], "; "), s.ID))
+		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", CutTitle(s.Title), strings.Join(why[:min(1, len(why))], "; "), s.ID))
 	}
 	if len(d.Undated) > briefCap || len(d.Waiting) > briefCap || len(stalled) > briefCap {
 		a.More = "the long lists are cut at " + fmt.Sprint(briefCap) + ": tasks_list with status waiting, stalled true, or a project gives them whole"
@@ -296,12 +303,12 @@ func roleName(r *Rel) string {
 // ShortOf is a task as a list shows it.
 func ShortOf(t Task) ShortTask {
 	return ShortTask{
-		ID: t.ID, Title: Shown(t.Title, HasWebWords(t)), Status: t.Status, Due: t.Due, Time: t.Time, Remind: t.Remind, Priority: t.Priority,
-		Repeat: t.Repeat, RepeatFrom: t.RepeatFrom, Ref: t.Ref, Stage: FieldFromWeb(t, t.Stage, WebStage), Labels: t.Labels, Detail: t.Detail,
+		ID: t.ID, Title: t.Title, Status: t.Status, Due: t.Due, Time: t.Time, Remind: t.Remind, Priority: t.Priority,
+		Repeat: t.Repeat, RepeatFrom: t.RepeatFrom, Ref: t.Ref, Stage: t.Stage, Labels: t.Labels, Detail: t.Detail,
 		Done: t.Done, Snooze: t.Snooze, SnoozedAt: t.SnoozedAt, Owner: t.Owner, Project: t.Project, Parent: t.Parent,
-		BlockedBy: t.BlockedBy, For: FieldFromWeb(t, roleName(ForOf(t)), WebFor),
-		AssignedTo: FieldFromWeb(t, roleName(AssignedOf(t)), WebAssigned),
-		WorkedBy:   roleName(WorkedByOf(t)), WaitingOn: FieldFromWeb(t, roleName(WaitingOnOf(t)), WebWaiting),
+		BlockedBy: t.BlockedBy, For: roleName(ForOf(t)),
+		AssignedTo: roleName(AssignedOf(t)),
+		WorkedBy:   roleName(WorkedByOf(t)), WaitingOn: roleName(WaitingOnOf(t)),
 	}
 }
 
@@ -441,10 +448,10 @@ func (b *Book) Search(ctx context.Context, q protocol.TasksList) (*ListAnswer, e
 	if err != nil {
 		return nil, err
 	}
-	if words := strings.ToLower(q.Text); words != "" {
+	if words := strings.ToLower(StripMarks(q.Text)); words != "" {
 		kept := hits[:0]
 		for _, t := range hits {
-			if strings.Contains(strings.ToLower(t.Ref+" "+t.Title+" "+t.Notes), words) {
+			if strings.Contains(strings.ToLower(StripMarks(t.Ref+" "+t.Title+" "+t.Notes)), words) {
 				kept = append(kept, t)
 			}
 		}
@@ -545,7 +552,6 @@ func (b *Book) listItem(t Task, q protocol.TasksList, blocked bool, stalls []Sta
 		}
 		// the relations are already in the task's role fields and in tasks_get: not twice in every row
 		t.Rels, t.RelExtra = nil, nil
-		t.Stage = FieldFromWeb(t, t.Stage, WebStage)
 		return FullTask{Task: t, Blocked: blocked, Stalled: why}
 	}
 	// a list is read to choose: the notes and timestamps of fifty tasks made «what is there to do» too long for one
@@ -816,9 +822,7 @@ type SaveAnswer struct {
 	Ref     string `json:"ref,omitempty"`
 	Project string `json:"project,omitempty"`
 	Title   string `json:"title"`
-	// WebWords is whether the title is the web's (HasWebWords).
-	WebWords bool   `json:"-"`
-	Status   Status `json:"status"`
+	Status  Status `json:"status"`
 	// UpdatedAt is the task's own Updated; `updated` is the one-line summary of an update.
 	UpdatedAt string `json:"updated_at"`
 	Added     string `json:"added,omitempty"`
@@ -969,7 +973,14 @@ func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, err
 			return nil, err
 		}
 		r, err := b.UpdateWith(ctx, t.ID, func(cur Task) (Input, error) {
-			n, err := EditNotes(cur.Notes, s.Find, s.Replace)
+			notes := cur.Notes
+			if isWeb(ctx) { // a chat on the web edits what it was shown, which has no marks
+				notes = StripMarks(notes)
+			}
+			if !isWeb(ctx) {
+				notes = ownWords(notes, s.Find, s.Replace)
+			}
+			n, err := EditNotes(notes, s.Find, s.Replace)
 			return Input{Notes: S(n)}, err
 		}, "")
 		if err != nil {
@@ -1014,7 +1025,6 @@ func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, err
 		return nil, err
 	}
 	a.ID, a.Ref, a.Project, a.Title, a.Status, a.UpdatedAt = t.ID, t.Ref, t.Project, t.Title, t.Status, t.Updated
-	a.WebWords = HasWebWords(t)
 	return a, nil
 }
 

@@ -58,7 +58,11 @@ func ApplyInput(base Task, in Input, now time.Time, me string) (Task, error) {
 		if title == "" {
 			return t, refusef("a task needs a title")
 		}
-		if n := jsLen(title); n > MaxTitle {
+		bare := strings.TrimSpace(StripMarks(title))
+		if bare == "" {
+			return t, refusef("a task needs a title")
+		}
+		if n := jsLen(bare); n > MaxTitle {
 			return t, refusef("a task's title is %d characters, at most %d: name the thing in a few words "+
 				"(what is to be done) and put the how, the why and the details in the notes", n, MaxTitle)
 		}
@@ -524,6 +528,17 @@ func (b *Book) write(ctx context.Context, given Task, addLog []string) (Task, er
 	if strings.TrimSpace(tidied) != "" {
 		t.Notes = tidied
 	}
+	if isWeb(ctx) {
+		old, err := b.get(ctx, t.ID)
+		if err != nil {
+			return t, err
+		}
+		// the lines are broken the one way, and the marks are the server's to put back
+		t.Notes, _ = Tidy(otherBreaks.Replace(t.Notes))
+		if err := markWeb(old, &t); err != nil {
+			return t, err
+		}
+	}
 	if err := b.moveLog(ctx, t, moved, addLog); err != nil {
 		return t, err
 	}
@@ -557,11 +572,7 @@ func (b *Book) moveLog(ctx context.Context, t Task, moved, added []string) error
 	if len(lines) == len(have) {
 		return nil
 	}
-	title := t.Title
-	if HasWebWords(t) {
-		title += fromTheWeb // the log is a page of the memory: the short tag, not the mark
-	}
-	page, err := logBody(t.ID, title, lines, summaryOf(body))
+	page, err := logBody(t.ID, t.Title, lines, summaryOf(body))
 	if err != nil {
 		return err
 	}
@@ -759,7 +770,7 @@ func (b *Book) update(ctx context.Context, id string, change func(Task) (Input, 
 		if len(open) > 0 {
 			var first []string
 			for _, s := range open[:min(3, len(open))] {
-				first = append(first, Shown(s.Text, isWebStep(ctx, s.Text)))
+				first = append(first, s.Text)
 			}
 			more, verb := "", "steps are"
 			if len(open) > 3 {
@@ -884,7 +895,7 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 		if s.Promoted != "" {
 			return out, refusef("step %d is already %s", i, s.Promoted)
 		}
-		if jsLen(s.Text) > MaxTitle {
+		if jsLen(StripMarks(s.Text)) > MaxTitle {
 			return out, refusef("step %d is too long for a title (%d characters): shorten it, then promote it", i, MaxTitle)
 		}
 		partOf := []string{id}
@@ -894,17 +905,9 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 			}
 		}
 		in := Input{Title: s.Text, PartOf: &partOf}
-		var marks []string
+		// the title is the step's words, its mark with them; a step of a task that waits may be words from before the mark
 		if NeedsConfirm(*cur) {
-			marks = append(marks, ToConfirm)
-		}
-		if isWebStep(ctx, s.Text) {
-			marks = append(marks, WebWords)
-		}
-		if f := ForOf(*cur); f != nil && slices.Contains(cur.Labels, WebFor) {
-			marks = append(marks, WebFor)
-		}
-		if marks != nil {
+			marks := []string{ToConfirm}
 			in.Labels = &marks
 		}
 		if f := ForOf(*cur); f != nil {

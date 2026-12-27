@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// fromTheWeb follows a title of the web where the mark has no room: the feed, the heading of a log page.
+// fromTheWeb follows a title of the web in the calendar feed, which people read: the mark has no room there.
 const fromTheWeb = " (from the web)"
 
 // Due is an open task that has a due day, as much of it as the calendar feed may tell.
@@ -32,7 +32,7 @@ func (b *Book) OpenDue(ctx context.Context, from, to string) ([]Due, error) {
 		}
 		title := t.Title
 		if HasWebWords(t) {
-			title += fromTheWeb
+			title = StripMarks(title) + fromTheWeb
 		}
 		out = append(out, Due{ID: t.ID, Title: title, Day: t.Due, Time: t.Time})
 	}

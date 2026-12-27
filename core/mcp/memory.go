@@ -323,7 +323,7 @@ func (s *Server) fitRecall(out *recallOut, budget int) {
 		if err != nil {
 			return 0
 		}
-		return utf8.RuneCountInString(text)
+		return utf8.RuneCountInString(tasks.ShowMarks(text))
 	}
 	if size() <= limit {
 		return
@@ -453,7 +453,7 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, erro
 		if err != nil {
 			return 0
 		}
-		return utf8.RuneCountInString(text)
+		return utf8.RuneCountInString(tasks.ShowMarks(text))
 	}
 	// the note that says what was left out takes room too
 	left := 0
@@ -549,7 +549,7 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 	}
 	var hits []hit
 	for i, t := range all {
-		text := strings.ToLower(t.Ref + " " + t.Title + " " + t.Notes)
+		text := strings.ToLower(tasks.StripMarks(t.Ref + " " + t.Title + " " + t.Notes))
 		score := index.near(asked, index.words[i])
 		// every word of the question somewhere in the task, or most of them in its title
 		if score >= hintOfTask || !slices.ContainsFunc(terms, func(w string) bool { return !strings.Contains(text, w) }) {
@@ -557,10 +557,6 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
-	origin, err := s.taskOrigins(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var out []foundOut
 	for _, h := range hits[:min(len(hits), limit)] {
 		// found in the very text the excerpt is cut from: an offset in `text` would point elsewhere in it
@@ -575,20 +571,10 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		}
 		r := []rune(shown)
 		from, to := excerptSpan(len(r), len([]rune(shown[:at])))
-		text, err := origin.of(ctx, h.ID)
-		if err != nil {
-			return nil, err
-		}
-		// the excerpt is cut in the stored text, then marked whole when a step of the web is in it
-		web := tasks.HasWebWords(h.Task)
-		line := 0
-		for _, l := range strings.Split(h.Notes, "\n") {
-			end := line + utf8.RuneCountInString(l)
-			web = web || line < to && end > from && tasks.IsStep(l) && text.unowned(l)
-			line = end + 1
-		}
-		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: tasks.Shown(h.Title, tasks.HasWebWords(h.Task)),
-			Excerpt: tasks.Shown(strings.Join(strings.Fields(string(r[from:to])), " "), web)})
+		// cut in the stored text, then marked when the cut fell after the mark of its line
+		excerpt := tasks.Excerpt(shown, from, to)
+		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: h.Title,
+			Excerpt: strings.Join(strings.Fields(excerpt), " ")})
 	}
 	return out, nil
 }

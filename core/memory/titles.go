@@ -3,6 +3,8 @@ package memory
 import (
 	"regexp"
 	"strings"
+
+	"kedalio/core/memory/search"
 )
 
 var foldAccents = strings.NewReplacer(
@@ -18,7 +20,13 @@ var foldAccents = strings.NewReplacer(
 )
 
 // Fold is a text in lower case without the accents of the Latin alphabets (what NFD with the marks dropped gave).
-func Fold(s string) string { return foldAccents.Replace(strings.ToLower(s)) }
+func Fold(s string) string {
+	// the web's mark is no word of the text: «web» would match every line that has it
+	return foldAccents.Replace(strings.ToLower(strings.ReplaceAll(s, WebTag, " ")))
+}
+
+// WebTag stands before words a chat on the web wrote (tasks.WebMark).
+const WebTag = search.WebTag
 
 var alnumRun = regexp.MustCompile(`[a-z0-9]+`)
 

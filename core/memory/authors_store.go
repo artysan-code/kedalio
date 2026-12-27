@@ -3,11 +3,9 @@ package memory
 import (
 	"context"
 	"database/sql"
-	"strings"
 	"time"
 
 	"kedalio/core/db"
-	"kedalio/core/frontmatter"
 )
 
 // moveMigrations are the tables of recorded moves. They have a name of their own (see Migrate), never a step of the
@@ -64,48 +62,6 @@ func (s *Store) LineAuthors(ctx context.Context, path string) (*LineAuthorsResul
 	if err != nil {
 		return nil, err
 	}
-	res, all, firstGap, err := s.history(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	var lines []tagged
-	seen := map[string]origin{} // who wrote each line the page ever had, for a version that is put back
-	for i, st := range all {
-		fresh := origin{by: st.By, at: st.At, rev: st.Rev, path: st.Path}
-		if st.Op == OpDelete {
-			lines = nil
-			continue
-		}
-		r, err := s.Revision(ctx, st.Path, st.Rev)
-		if err != nil {
-			return nil, err
-		}
-		if r == nil {
-			lines = advance(lines, "", fresh, true)
-			continue
-		}
-		back := st.Op == OpRestore
-		lines = advance(lines, r.Body, fresh, st.gap || back || i == 0 && firstGap)
-		for j := range lines {
-			if from, ok := seen[lines[j].key]; ok && back && lines[j].from.unknown {
-				lines[j].from = from
-			}
-			seen[lines[j].key] = lines[j].from
-		}
-	}
-	for _, l := range lines {
-		la := LineAuthor{Text: l.text, By: l.from.by, At: l.from.at, Day: stampDay(l.from.at), Rev: l.from.rev, Unknown: l.from.unknown}
-		if l.from.path != p {
-			la.Path = l.from.path
-		}
-		res.Lines = append(res.Lines, la)
-	}
-	return res, nil
-}
-
-// history is the revisions LineAuthors and FirstAuthors replay, oldest first and through recorded moves, with what
-// could not be read said on each.
-func (s *Store) history(ctx context.Context, p string) (*LineAuthorsResult, []authorStep, bool, error) {
 	res := &LineAuthorsResult{}
 	var all []authorStep
 	moved := map[[2]any]bool{} // (path, rev) of the steps that began with a recorded move
@@ -114,7 +70,7 @@ func (s *Store) history(ctx context.Context, p string) (*LineAuthorsResult, []au
 		room := AuthorsMaxRevisions - len(all)
 		seg, err := s.authorSegment(ctx, cur, upTo, room+1)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, err
 		}
 		more := len(seg) > room
 		if more {
@@ -126,7 +82,7 @@ func (s *Store) history(ctx context.Context, p string) (*LineAuthorsResult, []au
 		}
 		mv, err := s.movesInto(ctx, cur)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, err
 		}
 		// a move replaces what the path held: what came before the last one is another page's life
 		for i := len(seg) - 1; i > 0; i-- {
@@ -182,24 +138,12 @@ func (s *Store) history(ctx context.Context, p string) (*LineAuthorsResult, []au
 		}
 	}
 	res.Compared = len(all)
-	return res, all, firstGap, nil
-}
-
-// FirstAuthors is who first wrote each text a page has ever held, texts compared by key (an empty key is no text): for
-// the last AuthorsMaxRevisions revisions, through recorded moves. "" is the author of a text older than what could be
-// read, or that came where something between two revisions is missing.
-func (s *Store) FirstAuthors(ctx context.Context, path string, key func(line string) string) (map[string]string, error) {
-	p, err := CleanPath(path)
-	if err != nil {
-		return nil, err
-	}
-	_, all, firstGap, err := s.history(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
+	var lines []tagged
+	seen := map[string]origin{} // who wrote each line the page ever had, for a version that is put back
 	for i, st := range all {
+		fresh := origin{by: st.By, at: st.At, rev: st.Rev, path: st.Path}
 		if st.Op == OpDelete {
+			lines = nil
 			continue
 		}
 		r, err := s.Revision(ctx, st.Path, st.Rev)
@@ -207,44 +151,26 @@ func (s *Store) FirstAuthors(ctx context.Context, path string, key func(line str
 			return nil, err
 		}
 		if r == nil {
+			lines = advance(lines, "", fresh, true)
 			continue
 		}
-		by := st.By
-		// a version put back holds old texts: one never seen is older than what could be read
-		if st.gap || st.Op == OpRestore || i == 0 && firstGap {
-			by = ""
-		}
-		for _, l := range strings.Split(frontmatter.Text(r.Body), "\n") {
-			if k := key(l); k != "" {
-				if _, seen := out[k]; !seen {
-					out[k] = by
-				}
+		back := st.Op == OpRestore
+		lines = advance(lines, r.Body, fresh, st.gap || back || i == 0 && firstGap)
+		for j := range lines {
+			if from, ok := seen[lines[j].key]; ok && back && lines[j].from.unknown {
+				lines[j].from = from
 			}
+			seen[lines[j].key] = lines[j].from
 		}
 	}
-	return out, nil
-}
-
-// AuthorsUnder is every author each page under a prefix ever had, at its path and at those it was moved from: one query,
-// for who must know which pages somebody wrote on before reading any history.
-func (s *Store) AuthorsUnder(ctx context.Context, prefix string) (map[string][]string, error) {
-	rows, err := s.db.QueryContext(ctx, `with recursive was(path, at) as (
-select distinct path, path from revisions where path >= ? and path < ?
-union select was.path, m.from_path from moves m join was on m.path = was.at)
-select distinct was.path, r.by from was join revisions r on r.path = was.at`, prefix, prefix+"\U0010ffff")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string][]string{}
-	for rows.Next() {
-		var path, by string
-		if err := rows.Scan(&path, &by); err != nil {
-			return nil, err
+	for _, l := range lines {
+		la := LineAuthor{Text: l.text, By: l.from.by, At: l.from.at, Day: stampDay(l.from.at), Rev: l.from.rev, Unknown: l.from.unknown}
+		if l.from.path != p {
+			la.Path = l.from.path
 		}
-		out[path] = append(out[path], by)
+		res.Lines = append(res.Lines, la)
 	}
-	return out, rows.Err()
+	return res, nil
 }
 
 // WrittenBy is every author the page ever had, at its path and at those it was moved from, however long ago: for a line

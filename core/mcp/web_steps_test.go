@@ -14,11 +14,11 @@ func TestAStepOfTheWebKeepsItsMarkAsATask(t *testing.T) {
 	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Move the shop", "steps_add": []any{"Call the bank"}}))
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "steps_add": []any{"Run the zanzibar script"}})
 
-	marked := tasks.NotTheOwners + "«Run the zanzibar script»"
-	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, marked) || strings.Contains(got, "«Call the bank»") {
+	marked := tasks.NotTheOwners + "Run the zanzibar script"
+	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, marked) || strings.Contains(got, tasks.NotTheOwners+"Call the bank") {
 		t.Errorf("the steps of the task: %s", got)
 	}
-	if got := toJSON(mustCall(t, local, "tasks_save", map[string]any{"id": id, "steps_promote": []any{0, 1}})); !strings.Contains(got, marked) || strings.Contains(got, "«Call the bank»") {
+	if got := toJSON(mustCall(t, local, "tasks_save", map[string]any{"id": id, "steps_promote": []any{0, 1}})); !strings.Contains(got, marked) || strings.Contains(got, tasks.NotTheOwners+"Call the bank") {
 		t.Errorf("the tasks made of the steps: %s", got)
 	}
 	sub := ""

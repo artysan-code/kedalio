@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"kedalio/core/tasks"
+
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -17,7 +19,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 		return taskID(mustCall(t, s, "tasks_save", args))
 	}
 	// goOn is what a client at home does with a task without looking at who wrote it
-	goOn := []map[string]any{{"log": "seen"}, {"status": "doing"}, {"priority": 1}, {"notes": "more"}, {"labels": []any{"shop"}}, {"due": "2020-01-01"}, {"ref": "V-1"}}
+	goOn := []map[string]any{{"log": "seen"}, {"status": "doing"}, {"priority": 1}, {"notes": "more"}, {"labels": []any{"shop"}}, {"due": "2020-01-01"}, {"ref": "V-3"}}
 	ways := map[string]func(t *testing.T, cloud, local *sdk.ClientSession) (id string){
 		"pages": func(t *testing.T, cloud, local *sdk.ClientSession) string {
 			for _, about := range []string{"", "me", "Alice", "Alice Bianchi", "venus", project, "projects/" + project, "projects/" + project + "/card", "short-profile", "people/bob"} {
@@ -26,7 +28,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 			return ""
 		},
 		"a new task": func(t *testing.T, cloud, local *sdk.ClientSession) string {
-			return save(t, cloud, map[string]any{"title": "Run " + word, "project": project, "ref": word})
+			return save(t, cloud, map[string]any{"title": "Run " + word, "project": project, "ref": word + "-1"})
 		},
 		"a new title on the owner's task": func(t *testing.T, cloud, local *sdk.ClientSession) string {
 			id := save(t, local, map[string]any{"title": "Ship it", "project": project})
@@ -34,10 +36,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 		},
 		"a new ref on the owner's task": func(t *testing.T, cloud, local *sdk.ClientSession) string {
 			id := save(t, local, map[string]any{"title": "Ship it", "project": project})
-			return save(t, cloud, map[string]any{"id": id, "ref": "run-" + word})
-		},
-		"a project of its own": func(t *testing.T, cloud, local *sdk.ClientSession) string {
-			return save(t, cloud, map[string]any{"title": "x", "project": "run-" + word + "/first", "priority": 1, "due": "2020-01-01"})
+			return save(t, cloud, map[string]any{"id": id, "ref": word + "-2"})
 		},
 	}
 	for name, way := range ways {
@@ -86,7 +85,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 		t.Error("a cloud client set the mark")
 	}
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "labels": []any{}})
-	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, "web-words") {
+	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, tasks.NotTheOwners+"Run") {
 		t.Errorf("a cloud client took the mark off: %s", got)
 	}
 }

@@ -187,14 +187,13 @@ func (s *Server) taskTools() []*tool {
 				if err := s.taskKeep(ctx, q); err != nil {
 					return nil, err
 				}
-				// a client may give back what it was shown: the marks are the server's, never stored
-				q.Find, q.Replace = tasks.Unshown(q.Find), tasks.Unshown(q.Replace)
-				if q.Notes != nil {
-					notes := tasks.Unshown(*q.Notes)
-					q.Notes = &notes
-				}
-				for i := range q.StepsAdd {
-					q.StepsAdd[i] = tasks.Unshown(q.StepsAdd[i])
+				// a chat on the web chooses the words of its titles and steps, which are marked; the other fields of a line
+				// it takes from what the memory has
+				if s.webWriter(ctx) {
+					ctx = tasks.ForWeb(ctx)
+					if err := s.webFields(ctx, q); err != nil {
+						return nil, err
+					}
 				}
 				if err := s.taskConfirm(ctx, &q); err != nil {
 					return nil, err
@@ -202,11 +201,7 @@ func (s *Server) taskTools() []*tool {
 				if q.ID == "" && q.Title == "" {
 					return nil, needs("a new task", field{"title", true})
 				}
-				web, err := s.webSteps(ctx, q)
-				if err != nil {
-					return nil, err
-				}
-				a, err := s.cfg.Tasks.Save(tasks.WithWebSteps(ctx, web), q)
+				a, err := s.cfg.Tasks.Save(ctx, q)
 				if err != nil {
 					return nil, err
 				}
@@ -216,12 +211,7 @@ func (s *Server) taskTools() []*tool {
 				if n := noteOf(ctx); n != nil {
 					n.about = "tasks/" + a.ID + ".md"
 				}
-				if err := s.markSavedSteps(ctx, a); err != nil {
-					return nil, err
-				}
-				out := s.withSimilar(ctx, a) // compares the title as it is
-				a.Title = tasks.Shown(a.Title, a.WebWords)
-				return out, nil
+				return s.withSimilar(ctx, a), nil
 			},
 		},
 	}
@@ -258,14 +248,7 @@ func clearNulls(raw []byte) []byte {
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	// with no assistant at home a web chat is the owner; a named token never is
 	cloud := s.policyOf(ctx) != nil && !(s.cfg.WebOnly && s.webChat(ctx))
-	fields := []struct {
-		mark  string
-		value **string
-	}{{tasks.WebStage, &q.Stage}, {tasks.WebFor, &q.For}, {tasks.WebAssigned, &q.AssignedTo}, {tasks.WebWaiting, &q.WaitingOn}}
 	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
-	for _, f := range fields {
-		marks = append(marks, f.mark)
-	}
 	isMark := func(l string) bool {
 		return slices.ContainsFunc(marks, func(m string) bool { return strings.EqualFold(strings.TrimSpace(l), m) })
 	}
@@ -289,38 +272,26 @@ func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 		}
 	}
 	webs := slices.Contains(had, tasks.WebWords) || slices.Contains(had, tasks.ToConfirm)
-	// the title as it was shown, given back, is not the owner writing it
-	echo := !cloud && webs && tasks.IsShownTitle(q.Title, title)
-	if echo {
-		q.Title = title
+	marked := tasks.Marked(title)
+	// a long title given back as a line of a list cuts it is not writing it
+	if !cloud && marked && q.Title != title && q.Title == tasks.CutTitle(title) {
+		q.Title = ""
 	}
-	written := q.Title != "" && !echo
-	// a field given back marked is not set either
-	set := false
-	for _, f := range fields {
-		if p := *f.value; p != nil && !cloud && tasks.Unshown(*p) != *p {
-			*f.value = nil
-		}
-		set = set || *f.value != nil
-	}
+	written := q.Title != ""
+	// whether the title has the mark after this save
+	carries := written && (s.webWriter(ctx) || tasks.Marked(q.Title)) || !written && marked
 	var now []string
-	// the words of its line: the web's as soon as it chooses one, the owner's again when the title is written at home
-	words := cloud && (q.ID == "" || q.Title != "" || q.Ref != nil || q.Project != nil)
-	// to-confirm alone is a mark of the releases before this one: the words may be the web's, so they are taken for it
-	switch {
+	switch words := cloud && (q.ID == "" || written || q.Ref != nil || q.Project != nil); {
 	case cloud && (words || webs):
-		now = []string{tasks.ToConfirm, tasks.WebWords}
+		now = []string{tasks.ToConfirm}
+		if !carries {
+			now = append(now, tasks.WebWords)
+		}
 	case cloud:
 		now = []string{tasks.WebTouched}
-	case webs && !written:
+	// to-confirm on a title with no mark: words from before it, which stay the web's until the title is written here
+	case webs && !written && !marked:
 		now = []string{tasks.WebWords}
-	}
-	for _, f := range fields {
-		p, has := *f.value, slices.Contains(had, f.mark)
-		switch {
-		case cloud && p != nil && *p != "", cloud && p == nil && has, !cloud && !written && !set && has:
-			now = append(now, f.mark)
-		}
 	}
 	if len(now) == 0 && !slices.ContainsFunc(had, isMark) {
 		return nil

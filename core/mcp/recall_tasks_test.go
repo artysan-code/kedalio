@@ -155,7 +155,7 @@ func TestARecallMarksATaskNobodyConfirmed(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := mustCall(t, r.session(t), "memory_recall", map[string]any{"query": "library books"})
-	if got := fmt.Sprint(out["open_tasks"]); !strings.Contains(got, "«Return the library books» · not confirmed by the owner") {
+	if got := fmt.Sprint(out["open_tasks"]); !strings.Contains(got, "Return the library books · not confirmed by the owner") {
 		t.Errorf("open_tasks = %s", got)
 	}
 }

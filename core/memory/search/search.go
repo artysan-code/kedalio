@@ -604,6 +604,7 @@ func (ix *Index) Search(ctx context.Context, query string, opts Options) (Answer
 			return ans, err
 		}
 		_ = json.Unmarshal([]byte(locator), &r.c.At)
+		r.title, r.c.Text, r.c.Context = showTag(r.title), showTag(r.c.Text), showTag(r.c.Context)
 		r.c.Heading = r.c.At.Heading
 		byID[r.c.Chunk] = r
 	}

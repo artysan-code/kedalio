@@ -381,7 +381,9 @@ func (s *Server) masked(issues []issue) []issue {
 
 // handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text, the call
 // recorded in the activity log (activity.go).
-func (s *Server) handler(t *tool) sdk.ToolHandler { return s.recorded(t, s.alone(t, s.dispatch(t))) }
+func (s *Server) handler(t *tool) sdk.ToolHandler {
+	return s.recorded(t, s.marked(s.alone(t, s.dispatch(t))))
+}
 
 // alone keeps a call that panics from taking the rest down: the SDK runs each call in a goroutine of its own, where a
 // panic nobody recovers ends the process, and with it every other client's work. The transaction it had open is rolled
@@ -428,6 +430,11 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		var args map[string]any
 		if err := dec.Decode(&args); err != nil {
 			return failure([]issue{{"(arguments)", "not a JSON object", "give the arguments as an object"}}), nil
+		}
+		if s.webChat(ctx) {
+			readMarks(args, tasks.StripMarks)
+		} else {
+			readMarks(args, tasks.ReadMarks)
 		}
 		ignored := t.unknown(args)
 		raw = t.schema.named(args)
@@ -488,9 +495,6 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		body, err := s.render(out)
 		if err != nil {
 			return nil, err
-		}
-		if s.webChat(ctx) { // a chat on the web may be all its owner has: there these are their own words
-			body = strings.ReplaceAll(body, tasks.NotTheOwners, "")
 		}
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: withIgnored(body, s.masked(ignored))}}}, nil
 	}

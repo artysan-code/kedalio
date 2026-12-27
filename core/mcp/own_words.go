@@ -2,13 +2,25 @@ package mcp
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
 	"kedalio/core/clip"
-	"kedalio/core/frontmatter"
+	"kedalio/core/memory"
 	"kedalio/core/tasks"
 )
+
+// webChatAuthor is whether an author is a person in a web chat: a client whose name ends with where it runs.
+func webChatAuthor(by string) bool {
+	return strings.HasPrefix(by, "oauth:") && strings.HasSuffix(by, "]")
+}
+
+// notOwners is whether what an author writes is somebody else's than the owner's. With no assistant at home the web chats
+// are the owner; a named token and any other author never are.
+func (s *Server) notOwners(by string) bool {
+	return !memory.OwnerAuthor(by, s.cfg.By) && by != upkeepAuthor && !(s.cfg.WebOnly && webChatAuthor(by))
+}
 
 // withoutOthers is a text of a page without the lines that somebody else than the owner wrote on it: a client on the web,
 // a named token. It is for what is put before a conversation with nobody asking (session_start, the plugin's hook), where
@@ -17,12 +29,13 @@ import (
 // name: it goes only from a page where others wrote, there or where the page was before.
 func (s *Server) withoutOthers(ctx context.Context, path, text string) (string, error) {
 	theirs, err := s.linesOfOthers(ctx, path)
-	if err != nil || len(theirs) == 0 {
+	if err != nil || len(theirs) == 0 && !tasks.Marked(text) {
 		return text, err
 	}
 	var kept []string
 	for _, l := range strings.Split(text, "\n") {
-		if !theirs[strings.TrimSpace(l)] {
+		// a line with the web's mark is the web's, whoever wrote the page last (a diary line naming a task)
+		if !theirs[strings.TrimSpace(l)] && !tasks.Marked(l) {
 			kept = append(kept, l)
 		}
 	}
@@ -55,18 +68,11 @@ func (s *Server) linesOfOthers(ctx context.Context, path string) (map[string]boo
 // maxFromWeb is how many lines of others an answer names.
 const maxFromWeb = 10
 
-// sayFromWeb puts on a task the words of it the owner did not write. They were asked for, so they stay; but a line that
-// asks for something is taken for the owner's by whoever reads it, unless it says whose it is.
+// sayFromWeb puts on a task the words of it the owner did not write and no mark says so: the free lines of its notes and
+// log, and the words from before the mark. They were asked for, so they stay; but a line that asks for something is taken
+// for the owner's by whoever reads it, unless it says whose it is.
 func (s *Server) sayFromWeb(ctx context.Context, a *tasks.GetAnswer) error {
-	o, err := s.taskOrigins(ctx)
-	if err != nil {
-		return err
-	}
-	text, err := o.of(ctx, a.Task.ID)
-	if err != nil {
-		return err
-	}
-	words, err := s.webWordsOf(ctx, a.Task, text)
+	words, err := s.webWordsOf(ctx, a.Task)
 	if err != nil {
 		return err
 	}
@@ -76,44 +82,20 @@ func (s *Server) sayFromWeb(ctx context.Context, a *tasks.GetAnswer) error {
 	}
 	for _, n := range a.Log.Last {
 		for l := range log { // in the page the line has its day before it
-			if n.Text != "" && strings.HasSuffix(l, n.Text) {
+			if n.Text != "" && !tasks.Marked(n.Text) && strings.HasSuffix(l, n.Text) {
 				words = append(words, clip.Words(n.Text, 40))
 				break
 			}
 		}
 	}
 	a.FromWeb = fromWeb(words)
-	markWeb(a, text)
 	return nil
-}
-
-// markWeb puts the mark of the web in the title, the steps, the notes and the fields themselves (tasks.Shown).
-func markWeb(a *tasks.GetAnswer, text taskText) {
-	// the arrow of a step proves nothing: whose the words are is in the page's history
-	for i := range a.Steps {
-		a.Steps[i].Text = tasks.Shown(a.Steps[i].Text, text.web(a.Steps[i].Text))
-	}
-	t := a.Task
-	marks := map[string]string{"for": tasks.WebFor, "assigned_to": tasks.WebAssigned, "waiting_on": tasks.WebWaiting}
-	for _, r := range a.Relations {
-		for i := range r.Targets {
-			r.Targets[i] = tasks.FieldFromWeb(t, r.Targets[i], marks[r.Name])
-		}
-	}
-	// notes with no `## Steps` section carry their checkboxes still
-	a.Task.Notes = tasks.MarkBody(a.Task.Notes, t, text.unowned)
-	a.Task.Stage = tasks.FieldFromWeb(t, t.Stage, tasks.WebStage)
-	a.Task.Title = tasks.Shown(t.Title, tasks.HasWebWords(t))
 }
 
 // sayFromWebInList is sayFromWeb for a list that carries the notes.
 func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) error {
-	o, err := s.taskOrigins(ctx)
-	if err != nil {
-		return err
-	}
 	var words []string
-	for i, x := range l.Tasks {
+	for _, x := range l.Tasks {
 		var t tasks.Task
 		switch x := x.(type) {
 		case tasks.ShortTask:
@@ -121,22 +103,9 @@ func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) erro
 		case tasks.FullTask:
 			t = x.Task
 		}
-		text, err := o.of(ctx, t.ID)
+		of, err := s.webWordsOf(ctx, t)
 		if err != nil {
 			return err
-		}
-		of, err := s.webWordsOf(ctx, t, text)
-		if err != nil {
-			return err
-		}
-		switch item := x.(type) {
-		case tasks.ShortTask: // its title and fields are marked already (tasks.ShortOf)
-			item.Notes = tasks.MarkBody(item.Notes, tasks.Task{Labels: t.Labels}, text.unowned)
-			l.Tasks[i] = item
-		case tasks.FullTask:
-			item.Notes = tasks.MarkBody(item.Notes, t, text.unowned)
-			item.Title = tasks.Shown(item.Title, tasks.HasWebWords(t))
-			l.Tasks[i] = item
 		}
 		for _, w := range of {
 			words = append(words, t.ID+": "+w)
@@ -146,28 +115,20 @@ func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) erro
 	return nil
 }
 
-// webWordsOf is the title and the lines of the notes of a task that the owner did not write.
-func (s *Server) webWordsOf(ctx context.Context, t tasks.Task, text taskText) ([]string, error) {
+// webWordsOf is the title and the lines of a task's page that the owner did not write and that carry no mark.
+func (s *Server) webWordsOf(ctx context.Context, t tasks.Task) ([]string, error) {
 	var words []string
-	if tasks.HasWebWords(t) && !strings.HasPrefix(t.Title, tasks.NotTheOwners) { // a line of a list has it already
+	if tasks.HasWebWords(t) && !tasks.Marked(t.Title) {
 		words = append(words, t.Title)
 	}
-	if text.first == nil {
-		return words, nil
+	theirs, err := s.linesOfOthers(ctx, "tasks/"+t.ID+".md")
+	if err != nil {
+		return nil, err
 	}
-	doc, err := s.cfg.Memory.Get(ctx, "tasks/"+t.ID+".md")
-	if err != nil || doc == nil {
-		return words, err
-	}
-	var lines []string
-	for _, l := range strings.Split(frontmatter.Text(doc.Body), "\n") {
-		if l = strings.TrimSpace(l); l != "" && text.web(l) {
-			lines = append(lines, l)
+	for _, l := range slices.Sorted(maps.Keys(theirs)) {
+		if l != "" && !tasks.Marked(l) {
+			words = append(words, clip.Words(l, 40))
 		}
-	}
-	slices.Sort(lines)
-	for _, l := range slices.Compact(lines) {
-		words = append(words, clip.Words(l, 40))
 	}
 	return words, nil
 }
