@@ -11,7 +11,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - Kedalio on your computer no longer runs without backups: it keeps five daily encrypted copies in `daily-backups` in its data folder; `-backup-dir none` turns them off.
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
-- A page with an empty heading that ends in a space no longer stops the whole core.
+- A page with an empty heading that ends in a space no longer stops the whole core, and a call that fails badly fails alone.
 - Backups no longer stop without a word when the folder holds a copy dated in the future.
 - With Claude Code, the first answer of a session no longer comes several seconds late.
 - A memory whose database is missing no longer starts empty: Kedalio stops and says where the copies are.
