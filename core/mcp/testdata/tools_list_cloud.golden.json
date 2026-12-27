@@ -477,7 +477,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "The user still has something to do beside what they ask of you now, has an appointment, or asks you to note one: add it (title, due), after a look in tasks_list, where it may be already. A plan, a list or a message they ask you to write or work out is not one: do it and add nothing. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
+    "description": "The user says they still have something to do, beside what they ask of you now: add it (title, due), after a look in tasks_list, where it may be already. A plan, a list or a message they ask you to write or work out is not one: do it and add nothing. What they ask you to note or remember is one, an appointment too. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
     "inputSchema": {
       "properties": {
         "about": {

@@ -223,8 +223,8 @@ const (
 	// with the case a small model misses: what is said in passing.
 	howToSave = "How to save: in the same turn, also when they say it in passing while they ask for something else. " +
 		"A lasting fact, preference or decision: memory_write op remember, always with about (who or what it is on, me for the owner); op edit when it makes a line there untrue. " +
-		"A thing they still have to do beside what they ask of you, an appointment, or what they ask you to note: tasks_save, after a look in tasks_list, where it may be already. " +
-		"A plan, a list or a message they ask you to write is not one: do it and add nothing. " +
+		"A thing they say they still have to do, beside what they ask of you: tasks_save, after a look in tasks_list. " +
+		"An appointment, a plan, a list or a message they ask you to write or work out is not one: do it and add nothing. What they ask you to note is. " +
 		"When they say that something is done, close its task. " +
 		"Say in a few words what you saved. Never a password or code."
 )
