@@ -80,16 +80,11 @@ func (f *firstRun) setRecovery(code string) error {
 	if f.stdio {
 		text += "\nThere is no passkey in stdio mode. If the key file (kek, in this folder) is lost or the folder is moved without it,\nthe recovery code is what unlocks the database.\n"
 	}
-	// write through a fresh file: one an earlier run left may have a looser mode, and a mode is never widened
-	tmp := f.path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o600); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, f.path); err != nil {
-		return err
+	if err := writeWhole(f.path, text); err != nil {
+		// on Windows a file a sibling holds open cannot be replaced: with the code already in it, it is delivered
+		if b, rerr := os.ReadFile(f.path); rerr != nil || !strings.Contains(string(b), recoveryLabel+code+"\n") {
+			return err
+		}
 	}
 	if !f.told && f.stdio {
 		f.told = true
@@ -101,6 +96,24 @@ func (f *firstRun) setRecovery(code string) error {
 		fmt.Fprintf(os.Stderr, "kedalio-core: the recovery code is in %s: read it, copy it somewhere safe, then delete the file.\n", f.path)
 	}
 	return nil
+}
+
+// writeWhole writes through a fresh file of its own (0600): one an earlier run left may have a looser mode, and two
+// processes at their first start must not share it.
+func writeWhole(path, text string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // nothing to remove once renamed
+	_, err = tmp.WriteString(text)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // remove deletes the file; a missing one is fine.

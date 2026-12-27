@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // The database is encrypted with a key derived from the instance key (the KEK), not from a data key: a database made
@@ -31,39 +32,85 @@ func KeyFromCode(code string) ([]byte, bool) {
 
 // HostKey is the instance key kept in dir, needed before the database that it unlocks can be opened. With none there and
 // create set, a new one is made (the first start of an instance); with none and create unset, nil: the database already
-// has an instance and waits for its recovery code. Open then finds the file and adopts it.
+// has an instance and waits for its recovery code. Open then finds the file and adopts it. Processes started together
+// all get the same key: the first published one.
 func HostKey(dir string, create bool) ([]byte, error) {
 	path := filepath.Join(dir, "kek")
-	raw, err := os.ReadFile(path)
+	raw, err := readKey(path)
 	switch {
-	case err == nil:
-		if len(raw) != keyBytes {
-			return nil, fmt.Errorf("%s is not a key of %d bytes", path, keyBytes)
-		}
-		return raw, nil
 	case !errors.Is(err, os.ErrNotExist):
-		return nil, err
+		return raw, err
 	case !create:
 		return nil, nil
 	}
-	raw = random(keyBytes)
-	if err := writeKey(path, raw, false); err != nil {
+	if err := publishKey(path, random(keyBytes)); err != nil {
 		return nil, err
+	}
+	return readKey(path) // ours or a sibling's: whichever got there first
+}
+
+func readKey(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) != keyBytes {
+		return nil, fmt.Errorf("%s is not a key of %d bytes", path, keyBytes)
 	}
 	return raw, nil
 }
 
-// writeKey puts a key in a file only the owner reads, flushed to disk before anything relies on it: the database is
-// encrypted under it, so a key lost to a power cut loses the instance. With replace the file is swapped whole, so a crash
-// leaves the old key or the new, never half of one; without, an existing file is an error.
-func writeKey(path string, raw []byte, replace bool) error {
-	target, flag := path, os.O_EXCL
-	if replace {
-		target, flag = path+".new", os.O_TRUNC
-	}
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|flag, 0o600)
+var linkKey = os.Link
+
+// publishKey puts raw at path unless a key is there already, which it leaves alone. The file appears complete or not at
+// all: it is written aside and then given its name by a hard link, which never overwrites.
+func publishKey(path string, raw []byte) error {
+	tmp, err := tempKey(path, raw)
 	if err != nil {
 		return err
+	}
+	defer os.Remove(tmp)
+	err = linkKey(tmp, path)
+	if err == nil || errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	return renameKeyLocked(tmp, path)
+}
+
+// renameKeyLocked is publishKey where there are no hard links (FAT, exFAT, some network shares): a rename would
+// overwrite, so only who holds the lock file does it, and only while there is no key.
+func renameKeyLocked(tmp, path string) error {
+	lock := path + ".lock"
+	for wait := time.Millisecond; ; wait = min(2*wait, 100*time.Millisecond) {
+		f, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			f.Close()
+			defer os.Remove(lock)
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return os.Rename(tmp, path)
+		}
+		if _, serr := os.Lstat(path); serr == nil {
+			return nil
+		}
+		// never taken over: two doing that at once could end with two keys. A file being removed answers «access denied»
+		// on Windows, so any error is tried again for a while.
+		if wait == 100*time.Millisecond {
+			if i, serr := os.Stat(lock); serr != nil || time.Since(i.ModTime()) > 5*time.Second {
+				return fmt.Errorf("the key cannot be made, remove %s if no Kedalio is starting: %w", lock, err)
+			}
+		}
+		time.Sleep(wait)
+	}
+}
+
+// tempKey writes a key to a new file beside path that only the owner reads, flushed to disk before anything relies on
+// it: the database is encrypted under it, so a key lost to a power cut loses the instance.
+func tempKey(path string, raw []byte) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".new-*")
+	if err != nil {
+		return "", err
 	}
 	_, err = f.Write(raw)
 	if err == nil {
@@ -72,11 +119,22 @@ func writeKey(path string, raw []byte, replace bool) error {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil && replace {
-		err = os.Rename(target, path)
-	}
 	if err != nil {
-		os.Remove(target)
+		os.Remove(f.Name())
+		return "", err
 	}
-	return err
+	return f.Name(), nil
+}
+
+// replaceKey swaps the key file whole, so a crash leaves the old key or the new, never half of one.
+func replaceKey(path string, raw []byte) error {
+	tmp, err := tempKey(path, raw)
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }

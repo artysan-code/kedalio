@@ -156,12 +156,19 @@ func CopyTime(name string) (time.Time, bool) {
 	return t, err == nil
 }
 
+// FromTheFuture tells a copy dated after now: it was made while the clock was wrong. It is kept, but it never passes for
+// the newest one and takes no good copy's place.
+func FromTheFuture(name string, now time.Time) bool {
+	t, ok := CopyTime(name)
+	return ok && t.After(now)
+}
+
 // LastCopy is when the newest copy in dir was made, the zero time when there is none. A copy dated after now was made
 // while the clock was wrong: taken at its word it would stop the copies until that day comes.
 func LastCopy(dir string, now time.Time) (time.Time, error) {
 	copies, err := Copies(dir)
 	for _, c := range slices.Backward(copies) {
-		if t, ok := CopyTime(c); ok && !t.After(now) {
+		if t, ok := CopyTime(c); ok && !FromTheFuture(c, now) {
 			return t, err
 		}
 	}
@@ -180,7 +187,7 @@ func Rotate(dir string, keep int, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	copies = slices.DeleteFunc(copies, func(c string) bool { t, _ := CopyTime(c); return t.After(now) })
+	copies = slices.DeleteFunc(copies, func(c string) bool { return FromTheFuture(c, now) })
 	for len(copies) > keep {
 		if err := os.Remove(copies[0]); err != nil {
 			return err

@@ -78,15 +78,28 @@ func (v *Vault) load(ctx context.Context) error {
 	}
 	if known == "" {
 		// a key made just now, or before the database existed (HostKey): its code has not been shown yet
-		if err := v.setSetting(ctx, "kek_id", k.id); err != nil {
-			return err
-		}
-		if err := v.setSetting(ctx, "kek_recovery_shown", "0"); err != nil {
+		if err := v.adopt(ctx, k.id); err != nil {
 			return err
 		}
 	}
 	v.kek = k
 	return nil
+}
+
+// adopt records the key of an instance that had none. Both rows go in together, so a sibling starting at the same moment
+// never sees the id without its row, and neither row is overwritten: the sibling may have shown the code already.
+func (v *Vault) adopt(ctx context.Context, id string) error {
+	tx, err := v.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, row := range [][2]string{{"kek_id", id}, {"kek_recovery_shown", "0"}} {
+		if _, err := tx.ExecContext(ctx, "insert into vault_settings (k, v) values (?, ?) on conflict (k) do nothing", row[0], row[1]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Locked reports whether the vault waits for the owner's recovery code.
@@ -113,7 +126,7 @@ func (v *Vault) Unlock(ctx context.Context, code string) (bool, error) {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if err := writeKey(v.keyFile(), raw, true); err != nil {
+	if err := replaceKey(v.keyFile(), raw); err != nil {
 		return false, err
 	}
 	if err := v.setSetting(ctx, "kek_recovery_shown", "1"); err != nil { // the owner had it in hand

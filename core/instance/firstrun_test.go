@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -156,5 +157,32 @@ func TestStartKeepsTheRecoveryCodeOutOfTheTerminalAndInTheFirstRunFile(t *testin
 	b, err := os.ReadFile(filepath.Join(dir, firstRunFile))
 	if err != nil || !strings.Contains(string(b), code) {
 		t.Errorf("first-run file: %v %s", err, b)
+	}
+}
+
+// Two clients at the first start write the same code at once: neither fails, so neither prints it to the log instead.
+func TestFirstRunFileWrittenByTwoAtOnce(t *testing.T) {
+	data := t.TempDir()
+	var wg sync.WaitGroup
+	errs := make([]error, 8)
+	for i := range errs {
+		wg.Go(func() {
+			for range 50 {
+				f := newFirstRun(data)
+				f.told = true
+				if err := f.setRecovery("the-code"); err != nil {
+					errs[i] = err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := newFirstRun(data).recovery; got != "the-code" {
+		t.Fatalf("recovery %q", got)
 	}
 }
