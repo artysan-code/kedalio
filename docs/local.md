@@ -155,8 +155,8 @@ folder on a network drive: SQLite's locking does not hold there.
 
 If `core.db` is missing but copies of it, or its `core.db-wal` or `core.db-journal`, are still there, Kedalio does not
 start an empty memory: it stops, and its message (in the client's log) says where the newest copy is. It looks in `-backup-dir`, `daily-backups` and
-`before-migration` in the data folder, on this computer only. To start empty on purpose, move the copies somewhere else
-and use a new, empty data folder.
+`before-migration` in the data folder, on this computer only. To start empty on purpose, use a new data
+folder, and a `-backup-dir` that holds no copies.
 
 The copies are files `core-<time>.db`, in `daily-backups` or in your `-backup-dir`. To go back to one, close every client,
 make a new, empty folder (files left by an older database, `core.db-wal`, `-shm` or `-journal`, would spoil the copy), copy

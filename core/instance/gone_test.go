@@ -95,6 +95,17 @@ func TestAMemoryThatIsGoneDoesNotStartEmpty(t *testing.T) {
 	}
 }
 
+// A copy dated in the future was made while the clock was wrong: following the message would bring old work back.
+func TestTheCopyToGoBackToIsNotOneFromTheFuture(t *testing.T) {
+	o, copied := lost(t, OwnBackupsDir)
+	for _, name := range []string{"core-20200101T000000Z.db", "core-21000101T000000Z.db"} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(copied), name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuses(t, o, "The newest copy is "+copied+".")
+}
+
 // The message says to copy the newest copy back: doing just that brings the memory back.
 func TestACopyPutBackByHandStarts(t *testing.T) {
 	o, copied := lost(t, OwnBackupsDir)
