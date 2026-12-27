@@ -523,6 +523,9 @@ func (b *Book) write(ctx context.Context, given Task, addLog []string) (Task, er
 	}
 	t := given
 	t.Rels = rels
+	if isWeb(ctx) {
+		given.Notes = webNotes(given.Notes)
+	}
 	tidied, moved := Tidy(given.Notes)
 	t.Notes = ""
 	if strings.TrimSpace(tidied) != "" {
@@ -536,6 +539,9 @@ func (b *Book) write(ctx context.Context, given Task, addLog []string) (Task, er
 		// the marks are the server's to put back
 		t.Notes, _ = Tidy(t.Notes)
 		if err := markWeb(old, &t); err != nil {
+			return t, err
+		}
+		if err := readsBack(t, b.Me); err != nil {
 			return t, err
 		}
 	}
