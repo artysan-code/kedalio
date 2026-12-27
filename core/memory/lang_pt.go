@@ -14,5 +14,9 @@ func init() {
 		Done:      "concluída", Dropped: "descartada", DonePl: "concluídas", DroppedPl: "descartadas",
 		Closed:   "{n} tarefas fechadas: ",
 		Inferred: "deduzido",
+		Common: `o a os as um uma uns umas e ou mas nem que como onde quando qual quais quem quanto quanta quantos quantas por para com sem sobre de do da
+			dos das em no na nos nas ao aos num numa pelo pela pelos pelas desde ate entre contra durante eu tu ele ela nos eles elas voce voces me te se lhe lhes
+			meu minha meus minhas teu tua seu sua seus suas nosso nossa e sao era eram foi foram ser estar esta estao estava ha tem tenho pode posso deve devo
+			nao sim ja ainda tambem muito mais menos este esta estes estas esse essa isso isto aquele porque alguem algo todo toda todos todas`,
 	})
 }

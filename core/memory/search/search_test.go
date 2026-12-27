@@ -31,7 +31,7 @@ func TestMatchExpression(t *testing.T) {
 		"tabletop":              `"tabletop"*`,
 		"  ?! ":                 "",
 	} {
-		if got := matchExpression(in, nil); got != want {
+		if got := matchExpression(in); got != want {
 			t.Errorf("matchExpression(%q) = %q, want %q", in, got, want)
 		}
 	}
@@ -286,7 +286,7 @@ func TestSearchAPageWithMoreMatchingChunksThanTheWindowDoesNotHideTheNextPage(t 
 	}
 	ix.page(t, "long.md", "Long", strings.Join(sections, "\n\n"))
 	ix.page(t, "short.md", "Short", "one note about tyres and a few other words around it to rank lower than the long page")
-	ids, err := ix.byWords(context.Background(), "tyres", nil, Options{})
+	ids, err := ix.byWords(context.Background(), "tyres", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,5 +345,11 @@ func TestSearchAPageNamedForOnlyOneWordOfALongQueryDoesNotLeadThePageThatCoversM
 	ix.page(t, "notes/field.md", "Field notes", "The kestrel nests in the old barn at the edge of the field, and the barn roof is low.")
 	if got := paths(search(t, ix, "kestrel nests barn", Options{})); !slices.Equal(got, []string{"notes/field.md", "notes/kestrel.md"}) {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAWordSaidAgainIsAskedForAFewTimes(t *testing.T) {
+	if got := matchExpression(strings.Repeat("noce ", 5000)); strings.Count(got, "noce") != wordAgain {
+		t.Errorf("one word asked for %d times", strings.Count(got, "noce"))
 	}
 }

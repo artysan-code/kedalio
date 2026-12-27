@@ -14,7 +14,7 @@ func TestRarityAWordOnFewPiecesWeighsMoreAnUnknownOneAsOneOnASinglePiece(t *test
 		}
 		ix.page(t, "notes/"+p+".md", "Page "+p, body)
 	}
-	got, err := ix.Rarity(context.Background(), []string{"garden", "boilers", "carbonara"}, nil)
+	got, err := ix.Rarity(context.Background(), []string{"garden", "boilers", "carbonara"})
 	if err != nil {
 		t.Fatal(err)
 	}

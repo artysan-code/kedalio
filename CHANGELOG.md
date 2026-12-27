@@ -40,7 +40,6 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `memory_upkeep` is listed only on a server that has the nightly upkeep.
 - The diary names the tasks closed together, and the activity log the project a session opened and the task a call changed.
 - A new project no longer makes the assistant ask you about its environments; they stay a setting for who wants them.
-- `memory_recall` finds a fact asked in another form of its words, also with no embedding model: "allergies" finds "allergic", in all six languages.
 - `memory_recall` shows the words that match the question, a short page whole and a longer one by its passage: the answer is there far more often.
 - `memory_recall` shows, of a page it has to cut, also a later line that says as much of the question: what replaced a fact is often there.
 - `memory_recall` shows a long page whole, up to about 500 words, when no other page needs the room: what changed at its end is no longer cut away.

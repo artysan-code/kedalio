@@ -14,5 +14,6 @@ func init() {
 		Done:      "done", Dropped: "dropped", DonePl: "done", DroppedPl: "dropped",
 		Closed:   "closed {n} tasks: ",
 		Inferred: "inferred",
+		Common:   `the an of to on for and or with my is are what who how where when which about`,
 	})
 }

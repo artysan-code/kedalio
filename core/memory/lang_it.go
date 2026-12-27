@@ -14,5 +14,8 @@ func init() {
 		Done:      "completata", Dropped: "lasciata cadere", DonePl: "completate", DroppedPl: "lasciate cadere",
 		Closed:   "chiuse {n} task: ",
 		Inferred: "dedotto",
+		Common: `il lo la i gli le un uno una di a da in con su per tra fra e ed o ma che chi cosa come dove quando quale quali mi ti ci si me te mio mia
+			miei mie suo sua del dello della dei degli delle al allo alla ai agli alle dal dalla nel nella nei nelle sul sulla non ho ha sono dell all nell
+			sull dall quell`,
 	})
 }
