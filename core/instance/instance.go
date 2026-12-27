@@ -194,6 +194,8 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		}
 	}()
 
+	sweepAsOf(o.Data)
+
 	before := o.BackupDir
 	if o.OwnBackups {
 		before = "" // before-migration/ keeps its three upgrades, and a folder that cannot be written does not stop the start
