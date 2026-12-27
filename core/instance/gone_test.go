@@ -167,3 +167,23 @@ func TestADatabaseBeingMadeByAnotherProcessIsNotGone(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A copy a little ahead may be the newest one under a clock that is wrong: the message names it too.
+func TestACopyALittleAheadIsNamedBesideTheOneToGoBackTo(t *testing.T) {
+	data := t.TempDir()
+	dir := filepath.Join(data, OwnBackupsDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stamp := func(at time.Time) string { return "core-" + at.UTC().Format("20060102T150405Z") + ".db" }
+	old, ahead := stamp(time.Now().Add(-24*time.Hour)), stamp(time.Now().Add(3*time.Hour))
+	for _, n := range []string{old, ahead} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := Options{Data: data}.gone()
+	if err == nil || !strings.Contains(err.Error(), old) || !strings.Contains(err.Error(), ahead) || !strings.Contains(err.Error(), "clock") {
+		t.Fatal(err)
+	}
+}

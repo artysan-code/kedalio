@@ -162,7 +162,8 @@ type RestoreOptions struct {
 // maxTag is the most a tag may weigh: a real one is a few hundred bytes.
 const maxTag = 64 << 10
 
-// Restore downloads a copy (the newest that is not from the future when name is empty) into dataDir as core.db, ready for kedalio-core to start on:
+// Restore downloads a copy (the newest when name is empty; see db.ClockInDoubt and
+// db.FromTheFuture for one dated after this clock) into dataDir as core.db, ready for kedalio-core to start on:
 // it is still encrypted, so the core starts locked and the recovery code opens it. It refuses a folder that has a
 // database already or an older one's -wal, -shm or -journal, a download whose size is not the store's, and a copy whose
 // tag does not verify (altered, cut, renamed or of another instance). A copy older than the newest verified tag in the
@@ -193,6 +194,7 @@ func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOp
 	now := time.Now()
 	var want *Object
 	var skipped []string // copies from the future, only chosen by name
+	var doubtful string  // the newest one a little ahead of this clock: then nothing is chosen
 	tags := map[string]bool{}
 	for i := len(objects) - 1; i >= 0; i-- {
 		if copyName, ok := strings.CutSuffix(objects[i].Name, ".tag"); ok {
@@ -202,6 +204,10 @@ func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOp
 			continue
 		}
 		switch {
+		case name == "" && db.ClockInDoubt(objects[i].Name, now):
+			if doubtful == "" {
+				doubtful = objects[i].Name
+			}
 		case name == "" && db.FromTheFuture(objects[i].Name, now):
 			skipped = append(skipped, objects[i].Name)
 		case want == nil && (name == "" || objects[i].Name == name):
@@ -211,6 +217,17 @@ func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOp
 	// newest first, as the loop found them
 	future := fmt.Sprintf("dated in the future (made while a clock was wrong, or this computer's clock is behind): %s; "+
 		"to restore one, pass -name <its name>", strings.Join(skipped, ", "))
+	if doubtful != "" {
+		at, _ := db.CopyTime(doubtful)
+		other := "there is no other one that is not"
+		if want != nil {
+			t, _ := db.CopyTime(want.Name)
+			other = fmt.Sprintf("the newest one that is not is %s (%s), which also needs -allow-older", want.Name, t.Format(time.RFC3339))
+		}
+		return "", fmt.Errorf("no copy is chosen: the newest, %s (%s), is dated after this computer's clock (%s); %s. "+
+			"This computer's clock or the one that wrote the copy may be wrong: correct it, or pass -name <the one you want>",
+			doubtful, at.Format(time.RFC3339), now.UTC().Format(time.RFC3339), other)
+	}
 	if want == nil {
 		if len(skipped) > 0 {
 			return "", fmt.Errorf("no copy is chosen: all %d are %s", len(skipped), future)
@@ -294,7 +311,7 @@ func verify(ctx context.Context, c Source, name, path string, objects []Object, 
 	for i := len(objects) - 1; i >= 0; i-- {
 		copyName, ok := strings.CutSuffix(objects[i].Name, ".tag")
 		// nor does a copy from the future make an older one a rollback: it is not the newest (db.FromTheFuture)
-		if !ok || copyName <= name || db.FromTheFuture(copyName, time.Now()) {
+		if now := time.Now(); !ok || copyName <= name || db.FromTheFuture(copyName, now) && !db.ClockInDoubt(copyName, now) {
 			continue
 		}
 		t, err := fetchTag(ctx, c, copyName, tags)

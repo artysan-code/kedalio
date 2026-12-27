@@ -298,7 +298,7 @@ BACKUP_S3_ACCESS_KEY=... BACKUP_S3_SECRET_KEY=... KEDALIO_RECOVERY_CODE=... \
   kedalio-restore -endpoint https://<account>.r2.cloudflarestorage.com -bucket kedalio-backups -to ./data -list
 ```
 
-Drop `-list` to fetch the newest backup (`-name` picks another; one dated in the future is only fetched by name). `-prefix` and `-region` must match the core's
+Drop `-list` to fetch the newest backup (`-name` picks another; when the newest is dated up to 48 hours after this computer's clock nothing is chosen and `-name` is asked for; one further ahead is only fetched by name). `-prefix` and `-region` must match the core's
 `-backup-s3-prefix` and `-backup-s3-region` if you changed them. It needs the recovery code in `KEDALIO_RECOVERY_CODE`
 to check the tag. A backup older than the newest verified one is refused unless you pass `-allow-older`; a backup with
 no tag (made before backups were signed) unless you pass `-allow-unsigned`. Both flags mean you vouch that the backup

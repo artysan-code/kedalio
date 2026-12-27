@@ -156,11 +156,25 @@ func CopyTime(name string) (time.Time, bool) {
 	return t, err == nil
 }
 
-// FromTheFuture tells a copy dated after now: it was made while the clock was wrong. It is kept, but it never passes for
-// the newest one and takes no good copy's place.
+// Two clocks rarely agree to the second: a copy dated up to clockSlack ahead is counted as any other. Up to clockDoubt
+// ahead, the clock that reads may as well be the wrong one.
+const (
+	clockSlack = 10 * time.Minute
+	clockDoubt = 48 * time.Hour
+)
+
+// FromTheFuture tells a copy dated more than clockSlack after now: it was made while the clock was wrong. It is kept, but
+// it never passes for the newest one and takes no good copy's place.
 func FromTheFuture(name string, now time.Time) bool {
 	t, ok := CopyTime(name)
-	return ok && t.After(now)
+	return ok && t.After(now.Add(clockSlack))
+}
+
+// ClockInDoubt tells a copy dated after now by so little that either clock, the one that wrote it or this one, may be
+// wrong: a choice of which copy to go back to is then the owner's.
+func ClockInDoubt(name string, now time.Time) bool {
+	t, ok := CopyTime(name)
+	return ok && t.After(now) && !t.After(now.Add(clockDoubt))
 }
 
 // LastCopy is when the newest copy in dir was made, the zero time when there is none. A copy dated after now was made

@@ -59,7 +59,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
 - A task closed from the web says so in the diary.
 - A plan, a list or a message you ask the assistant to write is no longer added to your tasks.
-- A backup dated in the future (made while the clock was wrong) no longer passes for the newest in the external store; `kedalio-restore` without `-name` skips it and says so.
+- A backup dated in the future (made while the clock was wrong) no longer passes for the newest in the external store; `kedalio-restore` without `-name` asks you to choose when it is up to 48 hours ahead of the computer's clock, and skips it, saying so, when it is further.
 - Several assistants started at the same moment on a new install now all start, instead of some failing with `kek: file exists`.
 - A long text pasted as the question no longer keeps `memory_recall` busy for minutes.
 - The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
