@@ -50,7 +50,7 @@ installing again with `--config`:
 | `embed_url`, `embed_model`    | an OpenAI-compatible embeddings server and its model; both are needed                                                                              | search by words alone                  |
 | `embed_api_key`               | key for a server that wants one; secret, kept in the system credential store                                                                       | no key sent                            |
 | `backup_dir`                  | folder for encrypted copies of the database (`-backup-dir`), ideally another disk; `none`: no copies                                               | `daily-backups` in the data folder     |
-| `backup_every`, `backup_keep` | how often (`24h`, `30m`) and how many copies are kept; used only with `backup_dir`                                                                 | `24h` and `14`                         |
+| `backup_every`, `backup_keep` | how often (`24h`, `30m`) and how many copies are kept; in `daily-backups` five at most                                                             | `24h` and `14`                         |
 
 The plugin gives these to the core as environment variables (`KEDALIO_CORE_DATA`, `KEDALIO_CORE_EMBED_URL`,
 `KEDALIO_CORE_BACKUP_DIR`, ...), never as arguments, so the embeddings key (`KEDALIO_EMBED_API_KEY`) does not show in a
@@ -149,16 +149,22 @@ Stdout carries the protocol only; every log line goes to stderr.
 
 Claude Desktop and Claude Code (or two windows) each start their own process on the same folder. SQLite serializes
 their writes (a write waits up to 5 seconds for the other) and the first start of a new folder is safe with several
-processes. The one cost is duplicated optional work: with `-backup-dir` or `-embed-url` set, each process checks on its
-own, so a copy may be made twice in the same minute. There are no lock files. Do not point two _different computers_ at a
+processes. The one cost is duplicated optional work: with `-embed-url` set, each process checks on its own. When a copy is
+due, one process makes it. There are no lock files. Do not point two _different computers_ at a
 folder on a network drive: SQLite's locking does not hold there.
 
 ## Restoring a backup
 
-With `-backup-dir`, the backups are files `core-<time>.db`. To restore one, close every client, make a new folder, copy
+If `core.db` is missing but copies of it, or its `core.db-wal` or `core.db-journal`, are still there, Kedalio does not
+start an empty memory: it stops, and its message (in the client's log) says where the newest copy is. It looks in `-backup-dir`, `daily-backups` and
+`before-migration` in the data folder, on this computer only. To start empty on purpose, use a new data
+folder, and a `-backup-dir` that holds no copies.
+
+The copies are files `core-<time>.db`, in `daily-backups` or in your `-backup-dir`. To go back to one, close every client,
+make a new, empty folder (files left by an older database, `core.db-wal`, `-shm` or `-journal`, would spoil the copy), copy
 the backup into it as `core.db` and the `kek` file of the old folder beside it, and start on that folder
 (`-data <folder>`). The `/unlock` step is for a server only: a folder with `core.db` and no `kek` does not open in
-stdio mode (see below). Copying a file from `-backup-dir` is not verified: only `kedalio-restore` checks a backup's tag, and
+stdio mode (see below). Copying a file by hand is not verified: only `kedalio-restore` checks a backup's tag, and
 `kedalio-restore -from <the backup folder> -to <new folder>` does it without any store (it needs the recovery code in
 `KEDALIO_RECOVERY_CODE`; the folder it makes starts locked and is opened with `/unlock`). Details and the restore from an S3 store: [README](../README.md#backups-and-restore).
 

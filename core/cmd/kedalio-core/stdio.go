@@ -37,14 +37,20 @@ func defaultDataDir(goos, home, configDir, xdgDataHome string) (string, error) {
 	return filepath.Join(home, ".local", "share", "kedalio"), nil
 }
 
-// ownBackupsDir is the folder in the data folder where a local install keeps its copies when the owner named none, and
-// ownCopies how many: beside the data they take the same disk's space. Whoever starts Kedalio from a client sees no log,
-// so a warning that nothing copies the database would reach no one. There a damaged file, a bad import or a wrong
-// deletion does not reach them; a lost disk does, and only a folder elsewhere covers that.
-const (
-	ownBackupsDir = "daily-backups"
-	ownCopies     = 5
-)
+// ownCopies is how many copies a local install keeps when the owner named no folder: they take the data's own disk.
+const ownCopies = 5
+
+// keepOwnCopies settles where the copies of a local install go: the folder that was asked for, none, or Kedalio's own
+// beside the data. Whoever starts Kedalio from a client sees no log, so a warning that nothing copies the database would
+// reach no one. A damaged file or a wrong deletion does not reach them there; a lost disk does.
+func keepOwnCopies(o *instance.Options) {
+	switch o.BackupDir {
+	case "":
+		o.BackupDir, o.BackupKeep, o.OwnBackups = filepath.Join(o.Data, instance.OwnBackupsDir), min(o.BackupKeep, ownCopies), true
+	case "none":
+		o.BackupDir = ""
+	}
+}
 
 // runStdio is `kedalio-core stdio`: the core as an MCP server over stdin and stdout, for a client on the same computer
 // (Claude Code, Claude Desktop) that starts it. Whoever runs the process is the owner, so there is no listener, token or
@@ -107,15 +113,6 @@ func runStdio(ctx context.Context, args []string) error {
 		return err
 	}
 	return nil
-}
-
-// keepOwnCopies settles where the copies of a memory on somebody's computer go: the folder that was asked for, none, or
-// Kedalio's own beside the data. The same for every program that keeps such a memory open.
-func keepOwnCopies(o *instance.Options) {
-	if o.BackupDir == "" {
-		o.BackupDir, o.BackupKeep, o.OwnBackups = filepath.Join(o.Data, ownBackupsDir), min(o.BackupKeep, ownCopies), true
-	}
-	o.BackupDir = backupDir(o.BackupDir)
 }
 
 func exists(file string) bool {

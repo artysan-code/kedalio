@@ -157,13 +157,20 @@ const maxTag = 64 << 10
 
 // Restore downloads a copy (the newest when name is empty) into dataDir as core.db, ready for kedalio-core to start on:
 // it is still encrypted, so the core starts locked and the recovery code opens it. It refuses a folder that has a
-// database already, a download whose size is not the store's, and a copy whose tag does not verify (altered, cut, renamed
-// or of another instance). A copy older than the newest verified tag in the store is a rollback and is refused too. The
-// two waivers are the owner's to give: an unsigned copy (opts.AllowUnsigned) and an older one (opts.AllowOlder).
+// database already or an older one's -wal, -shm or -journal, a download whose size is not the store's, and a copy whose
+// tag does not verify (altered, cut, renamed or of another instance). A copy older than the newest verified tag in the
+// store is a rollback and is refused too. The two waivers are the owner's to give: an unsigned copy (opts.AllowUnsigned)
+// and an older one (opts.AllowOlder).
 func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOptions) (string, error) {
 	target := filepath.Join(dataDir, "core.db")
 	if _, err := os.Stat(target); err == nil {
 		return "", fmt.Errorf("%s exists already: restore into an empty data folder", target)
+	}
+	// left by an older database, they would be read over the copy and spoil it
+	for _, rest := range []string{"-wal", "-shm", "-journal"} {
+		if _, err := os.Lstat(target + rest); err == nil {
+			return "", fmt.Errorf("%s is left of an older database and would spoil the copy: restore into a new, empty folder", target+rest)
+		}
 	}
 	if opts.Key == nil {
 		return "", errors.New("the recovery code is needed to check the copy's tag")

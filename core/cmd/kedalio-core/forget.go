@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"kedalio/core/db"
+	"kedalio/core/instance"
 	"kedalio/core/memory"
 	"kedalio/core/memory/search"
 	"kedalio/core/tasks"
@@ -288,7 +289,7 @@ func forgetTable(f memory.Forgotten, out io.Writer) {
 // forgetOutside tells what the removal cannot reach. It deletes nothing.
 func forgetOutside(data string, out io.Writer) {
 	fmt.Fprintln(out, "out of reach:")
-	dirs := []string{backupDir(env("BACKUP_DIR", "")), filepath.Join(data, ownBackupsDir), filepath.Join(data, db.FallbackCopyDirName)}
+	dirs := []string{backupDir(env("BACKUP_DIR", "")), filepath.Join(data, instance.OwnBackupsDir), filepath.Join(data, db.FallbackCopyDirName)}
 	seen := map[string]bool{"": true}
 	total := 0
 	for _, dir := range dirs {

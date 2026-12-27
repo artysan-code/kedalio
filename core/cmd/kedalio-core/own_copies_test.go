@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"kedalio/core/instance"
 	"kedalio/core/online"
 )
 
@@ -30,7 +31,7 @@ func TestTheOnlineServerKeepsTheDailyCopies(t *testing.T) {
 	}
 	var copies []string
 	for range 200 {
-		if copies, _ = filepath.Glob(filepath.Join(data, ownBackupsDir, "*.db")); len(copies) > 0 {
+		if copies, _ = filepath.Glob(filepath.Join(data, instance.OwnBackupsDir, "*.db")); len(copies) > 0 {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)

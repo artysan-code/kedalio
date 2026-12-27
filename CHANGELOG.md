@@ -10,7 +10,6 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### New
 
 - `kedalio-core forget` removes a text you choose for good, old versions included, after showing how often it is there.
-- Kedalio on your computer keeps five daily encrypted copies by itself, in `daily-backups` in its data folder; `-backup-dir none` turns them off.
 - From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there.
 - `kedalio-core try` opens an example memory in a folder of its own, dated today: a freelancer's four clients, with ten things to say to it ([docs/examples.md](docs/examples.md)).
@@ -53,8 +52,6 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Fixed
 
 - Security: a document that expands beyond a limit is refused instead of tiring the server.
-- What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
-- Backups no longer stop without a word when the folder holds a copy dated in the future.
 - Security: more keys, private keys and passwords in addresses are refused, and many passwords and codes said in words («the alarm code is 4471»). Not every one is recognized.
 - A command run on a folder where Kedalio never started says so, instead of asking for a recovery code.
 - A wrong date in a task, like 30 February, is refused, and one already on a page no longer gets in the way of the day's brief.
@@ -63,7 +60,6 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - A search showed the start of the page it found and not the line that matched.
 - Two assistants that add to the diary or the inbox at the same moment are no longer told to read the page again.
 - A task closed from the web says so in the diary.
-- A page with an empty heading that ends in a space no longer stops the whole core.
 - A long text pasted as the question no longer keeps `memory_recall` busy for minutes.
 - The nightly upkeep no longer folds a live page into its archived copy: archived pages are left alone, and of two doubles the more linked one stays.
 - The nightly upkeep no longer splits a page just because it passed 500 words: it makes room only near the 800 a page may hold.
@@ -75,6 +71,20 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
 - A connected claude.ai or ChatGPT starts writing on its own pages, under `web/`. To keep notes only, lower it to `inbox` at `/access`.
 - Tokens with policy `cloud` still leave notes in the inbox only.
+
+## 1.14.1 (2026-12-27)
+
+In short: what you save survives a power cut, a missing memory no longer starts empty, and Kedalio on your computer keeps daily copies.
+
+### Fixed
+
+- Kedalio on your computer no longer runs without backups: it keeps five daily encrypted copies in `daily-backups` in its data folder; `-backup-dir none` turns them off.
+- What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
+- A page with an empty heading that ends in a space no longer stops the whole core, and a call that fails badly fails alone.
+- Backups no longer stop without a word when the folder holds a copy dated in the future.
+- With Claude Code, the first answer of a session no longer comes several seconds late.
+- A memory whose database is missing no longer starts empty: Kedalio stops and says where the copies are.
+- `kedalio-restore` refuses a folder with files left by an older database, which would spoil the restored copy.
 
 ## 1.14.0 (2026-12-22)
 

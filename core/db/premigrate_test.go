@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func preKey() []byte { return []byte(strings.Repeat("k", 32)) }
@@ -127,5 +128,35 @@ func TestCopyBeforeMigratingFailureStopsTheMigration(t *testing.T) {
 	var n int
 	if err := d.QueryRow("select count(*) from sqlite_master where name = 'b'").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the step ran although the copy failed (%d, %v)", n, err)
+	}
+}
+
+// Two processes at the same upgrade: the second waits for the first one's copy, then makes its own and goes on.
+func TestAnUpgradeWaitsForAnotherProcessesCopy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "core.db")
+	existing(t, path)
+	d, err := OpenEncrypted(path, preKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	bdir := filepath.Join(dir, "copies")
+	if err := os.MkdirAll(bdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(bdir, partialPrefix+"other")
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ArmCopyBeforeMigrating(t.Context(), d, dir, bdir, preKey(), nil); err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(250*time.Millisecond, func() { os.Remove(other) })
+	if err := Migrate(t.Context(), d, "one", []string{"create table a (x)", "create table b (x)"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := Copies(bdir); len(c) != 1 {
+		t.Fatalf("copies %v", c)
 	}
 }

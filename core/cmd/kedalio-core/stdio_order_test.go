@@ -201,3 +201,62 @@ func TestStdioEOFGraceBoundsAHeldBackCall(t *testing.T) {
 	fastTool(srv)
 	runStdioBatch(t, srv, stdioInit, stdioInited, stdioCall(2, "block"), stdioCall(3, "fast"))
 }
+
+const stdioListen = `{"jsonrpc":"2.0","id":2,"method":"subscriptions/listen","params":{"notifications":{"toolsListChanged":true}}}`
+
+// Claude Code opens subscriptions/listen at start and it is answered only when the session ends: a call sent after it
+// must not wait for that answer, and neither must EOF.
+func TestStdioDoesNotWaitForASubscriptionThatStaysOpen(t *testing.T) {
+	srv := sdk.NewServer(&sdk.Implementation{Name: "t", Version: "1"}, nil)
+	sdk.AddTool(srv, &sdk.Tool{Name: "get"}, func(context.Context, *sdk.CallToolRequest, noArgs) (*sdk.CallToolResult, noArgs, error) {
+		return textResult("ok"), noArgs{}, nil
+	})
+	in, send := io.Pipe()
+	recv, out := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- srv.Run(context.Background(), stdioTransport(in, out)) }()
+	answered := make(chan string, 8)
+	go func() {
+		for s := bufio.NewScanner(recv); s.Scan(); {
+			var m struct {
+				ID json.RawMessage `json:"id"`
+			}
+			if json.Unmarshal(s.Bytes(), &m) == nil && len(m.ID) > 0 {
+				answered <- string(m.ID)
+			}
+		}
+	}()
+	go io.WriteString(send, strings.Join([]string{stdioInit, stdioInited, stdioListen, stdioCall(3, "get")}, "\n")+"\n")
+	for _, want := range []string{"1", "3"} {
+		select {
+		case got := <-answered:
+			if got != want {
+				t.Fatalf("answer %s, want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no answer %s while the subscription is open", want)
+		}
+	}
+	send.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server waited for the subscription after stdin closed")
+	}
+}
+
+// A subscription cancelled while it still waits for its turn must not reach the SDK after its cancellation, or it would
+// stay open with nobody to close it.
+func TestTrackerDropsAQueuedSubscriptionThatIsCancelled(t *testing.T) {
+	tr := &tracker{changed: make(chan struct{}, 1), pending: map[string]bool{}, running: map[string]bool{}}
+	tr.feed([]byte(stdioCall(1, "slow")+"\n"), true)
+	tr.release()
+	tr.feed([]byte(stdioListen+"\n"), true)
+	tr.release() // waits behind the running call
+	tr.feed([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}`+"\n"), true)
+	got := string(tr.release())
+	tr.feed([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`+"\n"), false)
+	if got += string(tr.release()); strings.Contains(got, "subscriptions/listen") {
+		t.Errorf("the cancelled subscription was handed on: %s", got)
+	}
+}

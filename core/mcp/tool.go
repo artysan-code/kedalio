@@ -402,8 +402,8 @@ func (s *Server) alone(t *tool, dispatch sdk.ToolHandler) sdk.ToolHandler {
 			if n := noteOf(ctx); n != nil {
 				n.core = true
 			}
-			res, err = s.refused([]issue{{"(call)", "the call failed inside the core and nothing was saved",
-				"do not repeat it as it is: change the text (its headings, its links) and try again; the owner finds the cause in the core's log"}}), nil
+			res, err = s.refused([]issue{{"(call)", "the call failed inside the core: what it was saving may be missing",
+				"read whether it was saved; if not, change the text (its headings, its links) and try again; the owner finds the cause in the core's log"}}), nil
 		}()
 		return dispatch(ctx, req)
 	}

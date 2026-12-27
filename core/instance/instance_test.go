@@ -429,3 +429,32 @@ func TestBackgroundWorkThatPanicsEndsAlone(t *testing.T) {
 		t.Error("the other work did not run")
 	}
 }
+
+// The copy an upgrade makes stays apart from the daily ones, which would push it out in five days; a folder the owner
+// named holds both.
+func TestTheCopyBeforeAnUpgradeStaysApartFromTheDailyOnes(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		o := testOptions(t.TempDir())
+		started(t, o)
+		raw, _ := vault.HostKey(o.Data, false)
+		key, _ := vault.DatabaseKey(raw)
+		d, err := db.OpenEncrypted(filepath.Join(o.Data, "core.db"), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// the database of a Kedalio from before the activity log
+		if _, err := d.Exec("drop table activity; drop table activity_settings; delete from schema_versions where name = 'activity'"); err != nil {
+			t.Fatal(err)
+		}
+		d.Close()
+		o.BackupDir, o.OwnBackups = filepath.Join(o.Data, OwnBackupsDir), own
+		inst, err := boot(t, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readMarker(t, inst)
+		if apart, _ := db.Copies(filepath.Join(o.Data, db.FallbackCopyDirName)); (len(apart) == 1) != own {
+			t.Errorf("own folder %v: %d copies in %s", own, len(apart), db.FallbackCopyDirName)
+		}
+	}
+}

@@ -24,7 +24,7 @@ var eofGrace = 30 * time.Second
 //
 // The SDK also runs every call in a goroutine of its own, so calls sent back to back were answered out of order and a read
 // could run before the write sent just before it. Here a call is handed to the SDK only when the one before it is answered
-// (or cancelled); notifications/cancelled go through at once.
+// (or cancelled); notifications/cancelled go through at once, and nothing waits for subscriptions/listen.
 func stdioTransport(in io.ReadCloser, out io.WriteCloser) sdk.Transport {
 	t := &tracker{changed: make(chan struct{}, 1), pending: map[string]bool{}, running: map[string]bool{}}
 	r := &trackedReader{in: in, t: t}
@@ -35,9 +35,9 @@ func stdioTransport(in io.ReadCloser, out io.WriteCloser) sdk.Transport {
 // held is one input line waiting for its turn.
 type held struct {
 	line   []byte
-	id     string
-	call   bool // a request: waits until the one before it is answered
-	cancel bool // notifications/cancelled: never waits, or it could not stop the request it is for
+	id     string // of a request
+	call   bool   // a request: waits until the one before it is answered
+	cancel bool   // notifications/cancelled: never waits, or it could not stop the request it is for
 	// ordered is a call or a notification: it keeps its place in the queue. The client's answers to requests of the server
 	// (roots/list, sampling) and lines that are not JSON-RPC never wait: the call before them may be waiting for them.
 	ordered bool
@@ -112,7 +112,10 @@ func (t *tracker) feed(b []byte, incoming bool) {
 		if json.Unmarshal((*buf)[:i], &m) == nil {
 			switch {
 			case len(m.ID) > 0 && string(m.ID) != "null":
-				if incoming && m.Method != "" {
+				if incoming && m.Method == "subscriptions/listen" {
+					// answered when the session ends: it keeps its place, but neither the next call nor EOF waits for it
+					h.id, h.ordered = canonID(m.ID), true
+				} else if incoming && m.Method != "" {
 					t.pending[canonID(m.ID)] = true
 					h.id, h.call, h.ordered = canonID(m.ID), true, true
 				} else if !incoming && m.Method == "" {
@@ -123,7 +126,7 @@ func (t *tracker) feed(b []byte, incoming bool) {
 				id := canonID(m.Params.RequestID)
 				delete(t.pending, id)
 				delete(t.running, id) // it may never be answered, and the next call must not wait for that
-				t.queue = slices.DeleteFunc(t.queue, func(q held) bool { return q.call && q.id == id })
+				t.queue = slices.DeleteFunc(t.queue, func(q held) bool { return q.id != "" && q.id == id })
 				h.cancel = true
 			case incoming && m.Method != "":
 				h.ordered = true // a notification keeps its place among the calls

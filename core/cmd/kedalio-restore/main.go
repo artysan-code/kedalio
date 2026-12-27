@@ -50,7 +50,7 @@ func run(args []string) error {
 	fs.StringVar(&c.Bucket, "bucket", env("BUCKET", ""), "the bucket")
 	fs.StringVar(&c.Region, "region", env("REGION", "auto"), "the store's region (auto for Cloudflare R2)")
 	fs.StringVar(&c.Prefix, "prefix", env("PREFIX", offsite.DefaultPrefix), "the folder in the bucket the core writes to")
-	to := fs.String("to", "", "the new data folder; it must have no core.db")
+	to := fs.String("to", "", "the data folder to restore into: a new, empty one")
 	name := fs.String("name", "", "the copy to fetch (core-<time>.db); the newest when empty")
 	allowUnsigned := fs.Bool("allow-unsigned", false, "accept a copy that has no tag (made before copies were signed); it is not checked")
 	allowOlder := fs.Bool("allow-older", false, "accept a copy older than the newest one the store holds a valid tag for (a possible rollback)")

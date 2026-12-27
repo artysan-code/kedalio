@@ -26,8 +26,8 @@ func TestACallThatPanicsFailsAlone(t *testing.T) {
 		{"a value that quotes the memory", func() { panic("Alice's number is 333") }, "string"},
 	} {
 		log.Reset()
-		h := r.srv.alone(&tool{name: "memory_write"}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) { c.value(); return nil, nil })
-		res, err := h(context.Background(), &sdk.CallToolRequest{})
+		h := r.srv.handler(&tool{name: "memory_write", run: func(context.Context, []byte) (any, error) { c.value(); return nil, nil }})
+		res, err := h(context.Background(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: "memory_write"}})
 		if err != nil || res == nil || !res.IsError {
 			t.Fatalf("%s: %v %v", c.what, res, err)
 		}
