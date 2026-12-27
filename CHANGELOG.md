@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: what you save survives a power cut, a missing memory no longer starts empty, and Kedalio on your computer keeps daily copies.
+
 ### Fixed
 
 - Kedalio on your computer no longer runs without backups: it keeps five daily encrypted copies in `daily-backups` in its data folder; `-backup-dir none` turns them off.
