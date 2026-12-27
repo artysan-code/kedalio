@@ -127,3 +127,92 @@ func flip(b []byte) []byte {
 	b[len(b)-4096] ^= 1
 	return b
 }
+
+func packed(t *testing.T) []byte {
+	t.Helper()
+	var pkg bytes.Buffer
+	if _, err := Pack(t.Context(), memoryAt(t), "test", &pkg); err != nil {
+		t.Fatal(err)
+	}
+	return pkg.Bytes()
+}
+
+// A folder that lost its memory still holds its copies and its recovery code: a new memory there would rotate them away.
+func TestUnpackRefusesWhatALostMemoryLeft(t *testing.T) {
+	pkg := packed(t)
+	for _, name := range []string{"daily-backups/core-20260101T000000Z.db", "before-migration/core-20260101T000000Z.db", "backups/core-20260101T000000Z.db", "first-run.txt"} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := Unpack(t.Context(), bytes.NewReader(pkg), dir)
+		if err == nil || !strings.Contains(err.Error(), strings.Split(name, "/")[0]) || !strings.Contains(err.Error(), "another folder") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "core.db")); err == nil {
+			t.Errorf("%s: a memory was put beside it", name)
+		}
+	}
+	// an empty folder of copies holds nothing to lose
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Unpack(t.Context(), bytes.NewReader(pkg), dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The database takes its name first, so a crash never leaves a key alone; and only what this run placed is taken back.
+func TestUnpackTakesBackOnlyWhatItPlaced(t *testing.T) {
+	pkg := packed(t)
+	defer func() { placing = func(string) {} }()
+	theirs := func(dir string, names ...string) {
+		for _, n := range names {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte("theirs "+n), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	left := func(dir string) (out []string) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+			out = append(out, string(b))
+		}
+		return out
+	}
+	// a core makes its key while ours takes its names
+	dir := t.TempDir()
+	placing = func(name string) {
+		if name == "kek" {
+			if _, err := os.Stat(filepath.Join(dir, "core.db")); err != nil {
+				t.Error("the key is placed before the database")
+			}
+			theirs(dir, "kek")
+		}
+	}
+	if _, err := Unpack(t.Context(), bytes.NewReader(pkg), dir); !errors.Is(err, ErrNotEmpty) {
+		t.Fatal(err)
+	}
+	if got := left(dir); len(got) != 1 || got[0] != "theirs kek" {
+		t.Errorf("left %d files", len(got))
+	}
+	// a whole core started before the first name was taken
+	dir = t.TempDir()
+	placing = func(name string) {
+		if name == "core.db" {
+			theirs(dir, "core.db", "kek")
+		}
+	}
+	if _, err := Unpack(t.Context(), bytes.NewReader(pkg), dir); !errors.Is(err, ErrNotEmpty) {
+		t.Fatal(err)
+	}
+	if got := left(dir); len(got) != 2 || got[0] != "theirs core.db" || got[1] != "theirs kek" {
+		t.Errorf("left %d files", len(got))
+	}
+}

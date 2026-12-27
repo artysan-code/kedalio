@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"kedalio/core/db"
+	"kedalio/core/instance"
 	"kedalio/core/vault"
 )
 
@@ -249,11 +250,24 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 
 	// neither takes the place of a file that is there: a core may have started in this folder meanwhile, and its
 	// database would be pulled from under it
-	if err := place(filepath.Join(tmp, "kek"), filepath.Join(data, "kek")); err != nil {
+	// the database first: a crash between the two leaves a core that asks for the recovery code, where a key alone would
+	// make an empty memory under it
+	db1 := filepath.Join(data, "core.db")
+	ours, err := os.Stat(filepath.Join(tmp, "core.db"))
+	if err != nil {
 		return m, err
 	}
-	if err := place(filepath.Join(tmp, "core.db"), filepath.Join(data, "core.db")); err != nil {
-		os.Remove(filepath.Join(data, "kek")) // the one put there a moment ago: a key alone would make the next try refuse
+	os.SameFile(ours, ours) // Windows reads a file's identity from its path, which is about to change
+	placing("core.db")
+	if err := place(filepath.Join(tmp, "core.db"), db1); err != nil {
+		return m, err
+	}
+	placing("kek")
+	if err := place(filepath.Join(tmp, "kek"), filepath.Join(data, "kek")); err != nil {
+		// taken back so that the next try does not refuse, and only if it is still the file of this run
+		if there, serr := os.Lstat(db1); serr == nil && os.SameFile(ours, there) {
+			os.Remove(db1)
+		}
 		return m, err
 	}
 	placed()
@@ -266,6 +280,9 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 
 // placed runs between the files taking their names and their last count: a test spoils them there.
 var placed = func() {}
+
+// placing runs before a file takes its name: a test stands for a core that starts there.
+var placing = func(string) {}
 
 // whole opens the memory in dir with its key and counts it against the package's manifest.
 func whole(ctx context.Context, dir string, m Manifest) error {
@@ -307,7 +324,8 @@ func place(from, to string) error {
 	return nil
 }
 
-// empty refuses a folder with a memory or the rest of one: SQLite would play an old core.db-wal into the new database.
+// empty refuses a folder with a memory or the rest of one: SQLite would play an old core.db-wal into the new database,
+// and the copies of a lost memory would be rotated away by the new one's, its recovery code passing for the new one's.
 func empty(data string) error {
 	for _, name := range []string{"core.db", "kek", "core.db-wal", "core.db-shm", "core.db-journal"} {
 		if _, err := os.Lstat(filepath.Join(data, name)); err == nil {
@@ -315,6 +333,26 @@ func empty(data string) error {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+	}
+	var left []string
+	// «backups» is where a server's copies go (compose.yaml)
+	for _, dir := range []string{instance.OwnBackupsDir, db.FallbackCopyDirName, "backups"} {
+		copies, err := db.Copies(filepath.Join(data, dir))
+		if err != nil {
+			return err
+		}
+		if len(copies) > 0 {
+			left = append(left, "copies in "+dir+"/")
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(data, "first-run.txt")); err == nil {
+		left = append(left, "first-run.txt")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(left) > 0 {
+		return fmt.Errorf("%s still holds what is left of a memory (%s): use another folder, or move them out first; nothing was changed",
+			data, strings.Join(left, ", "))
 	}
 	return nil
 }
