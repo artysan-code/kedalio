@@ -24,9 +24,9 @@ const hookReminder = "Kedalio is this person's memory and tasks, shared by all t
 
 // hookSave comes last, after what the memory holds. Said only before it, a small model used what was there and saved half as
 // much of what it was told: 9 times in 24 against 18 with no memory in the context, and 17 with this line at the end.
-const hookSave = "In every reply, also when they ask for something else: if they tell you a fact, a change, a preference or something they still have to do beside what they ask of you now, " +
+const hookSave = "In every reply, also when they ask for something else: if they tell you a fact, a change, a preference, an appointment or something they still have to do beside what they ask of you now, " +
 	"save it in Kedalio in the same turn (memory_write, tasks_save); when it changes a line above, edit that line. " +
-	"An appointment, a plan, a list or a message they ask you to write or work out is not a to-do: do it and add nothing. What is above does not count as saved news."
+	"A plan, a list or a message they ask you to write or work out is not a to-do: do it and add nothing. What is above does not count as saved news."
 
 // runHook is `kedalio-core hook`: the line of JSON a Claude Code SessionStart hook prints, with what the memory holds for the
 // session's folder. The hook asks instead of the assistant, which skips the call when a request looks small. It makes no
