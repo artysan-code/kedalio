@@ -13,7 +13,7 @@ import (
 // Several clients of a local install start in the same instant on a new folder: all of them start, on one key, and the
 // recovery code goes to first-run.txt, never to stderr for want of the file.
 func TestClientsStartedAtOnceOnANewFolderAllStart(t *testing.T) {
-	for round := range 15 {
+	for round := range 6 { // a second each: the clients wait for one another
 		data := filepath.Join(t.TempDir(), "data")
 		if err := os.MkdirAll(data, 0o700); err != nil {
 			t.Fatal(err)

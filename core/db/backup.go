@@ -170,11 +170,11 @@ func FromTheFuture(name string, now time.Time) bool {
 	return ok && t.After(now.Add(clockSlack))
 }
 
-// ClockInDoubt tells a copy dated after now by so little that either clock, the one that wrote it or this one, may be
-// wrong: a choice of which copy to go back to is then the owner's.
+// ClockInDoubt tells a copy from the future (FromTheFuture) dated after now by so little that either clock, the one that
+// wrote it or this one, may be wrong: a choice of which copy to go back to is then the owner's.
 func ClockInDoubt(name string, now time.Time) bool {
-	t, ok := CopyTime(name)
-	return ok && t.After(now) && !t.After(now.Add(clockDoubt))
+	t, _ := CopyTime(name)
+	return FromTheFuture(name, now) && !t.After(now.Add(clockDoubt))
 }
 
 // LastCopy is when the newest copy in dir was made, the zero time when there is none. A copy dated after now was made

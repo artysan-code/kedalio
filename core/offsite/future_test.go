@@ -122,7 +122,7 @@ func aheadStore(t *testing.T, ahead time.Duration) (src Source, old, last string
 
 // A newest copy a little ahead of this computer's clock is most likely good and the clock wrong: nothing is chosen.
 func TestARestoreAsksWhenTheNewestCopyIsAheadOfThisClock(t *testing.T) {
-	for _, ahead := range []time.Duration{90 * time.Second, 3 * time.Hour, 47 * time.Hour} {
+	for _, ahead := range []time.Duration{11 * time.Minute, 3 * time.Hour, 47 * time.Hour} {
 		src, old, last := aheadStore(t, ahead)
 		to := filepath.Join(t.TempDir(), "new")
 		opts := RestoreOptions{Key: tagKey}
@@ -142,6 +142,10 @@ func TestARestoreAsksWhenTheNewestCopyIsAheadOfThisClock(t *testing.T) {
 		if name, err := Restore(context.Background(), src, last, to, opts); err != nil || name != last {
 			t.Fatalf("%v ahead: by name %s %v", ahead, name, err)
 		}
+	}
+	src, _, last := aheadStore(t, 90*time.Second) // two clocks that differ a little: it is simply the newest
+	if name, err := Restore(context.Background(), src, "", t.TempDir(), RestoreOptions{Key: tagKey}); err != nil || name != last {
+		t.Fatalf("90 s ahead: %s %v", name, err)
 	}
 	src, old, _ := aheadStore(t, 49*time.Hour)
 	if name, err := Restore(context.Background(), src, "", t.TempDir(), RestoreOptions{Key: tagKey}); err != nil || name != old {
