@@ -74,9 +74,9 @@ var at = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 func TestAMemoryThatIsGoneDoesNotStartEmpty(t *testing.T) {
 	for name, c := range map[string]struct{ in, backupDir string }{
 		"the folder of -backup-dir":           {"", "same"},
-		"the daily copies of a local install": {"backups", "same"},
-		"local copies, -backup-dir now none":  {"backups", ""},
-		"local copies, -backup-dir now moved": {"backups", "other"},
+		"the daily copies of a local install": {OwnBackupsDir, "same"},
+		"local copies, -backup-dir now none":  {OwnBackupsDir, ""},
+		"local copies, -backup-dir now moved": {OwnBackupsDir, "other"},
 		"the copy taken before a migration":   {"before-migration", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestAMemoryThatIsGoneDoesNotStartEmpty(t *testing.T) {
 
 // The message says to copy the newest copy back: doing just that brings the memory back.
 func TestACopyPutBackByHandStarts(t *testing.T) {
-	o, copied := lost(t, "backups")
+	o, copied := lost(t, OwnBackupsDir)
 	b, err := os.ReadFile(copied)
 	if err != nil {
 		t.Fatal(err)

@@ -98,7 +98,7 @@ func beforeStep(ctx context.Context, d *sql.DB) error {
 	g.done = true
 	guards.Delete(d)
 	if g.keep > 0 {
-		if err := Rotate(g.dir, g.keep, path); err != nil {
+		if err := Rotate(g.dir, g.keep, time.Now()); err != nil {
 			slog.Warn("rotating the copies made before migrations", "dir", g.dir, "err", err)
 		}
 	}

@@ -7,12 +7,9 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
-### New
-
-- Kedalio on your computer keeps five daily encrypted copies by itself, in `backups` in its data folder; `-backup-dir none` turns them off.
-
 ### Fixed
 
+- Kedalio on your computer no longer runs without backups: it keeps five daily encrypted copies in `daily-backups` in its data folder; `-backup-dir none` turns them off.
 - What an assistant says it saved is on the disk: a power cut no longer takes away the last writes.
 - A page with an empty heading that ends in a space no longer stops the whole core.
 - Backups no longer stop without a word when the folder holds a copy dated in the future.

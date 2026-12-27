@@ -37,20 +37,19 @@ func defaultDataDir(goos, home, configDir, xdgDataHome string) (string, error) {
 	return filepath.Join(home, ".local", "share", "kedalio"), nil
 }
 
-// ownCopies is how many copies the folder nobody chose keeps: beside the data they take the same disk's space.
+// ownCopies is how many copies a local install keeps when the owner named no folder: they take the data's own disk.
 const ownCopies = 5
 
-// localCopies is where the copies go and how many stay. Whoever starts Kedalio from a client sees no log, so a warning
-// that nothing copies the database would reach no one: without a folder they go beside the data, where a damaged file, a
-// bad import or a wrong deletion does not reach them. A lost disk does: only a folder elsewhere covers that.
-func localCopies(dir, data string, keep int) (string, int) {
-	switch dir {
+// keepOwnCopies settles where the copies of a local install go: the folder that was asked for, none, or Kedalio's own
+// beside the data. Whoever starts Kedalio from a client sees no log, so a warning that nothing copies the database would
+// reach no one. A damaged file or a wrong deletion does not reach them there; a lost disk does.
+func keepOwnCopies(o *instance.Options) {
+	switch o.BackupDir {
 	case "":
-		return filepath.Join(data, "backups"), min(keep, ownCopies)
+		o.BackupDir, o.BackupKeep, o.OwnBackups = filepath.Join(o.Data, instance.OwnBackupsDir), min(o.BackupKeep, ownCopies), true
 	case "none":
-		return "", keep
+		o.BackupDir = ""
 	}
-	return dir, keep
 }
 
 // runStdio is `kedalio-core stdio`: the core as an MCP server over stdin and stdout, for a client on the same computer
@@ -71,7 +70,7 @@ func runStdio(ctx context.Context, args []string) error {
 	fs.StringVar(&o.EmbedURL, "embed-url", env("EMBED_URL", ""), "base URL of an OpenAI-compatible embeddings server; empty: search by words alone")
 	fs.StringVar(&o.EmbedModel, "embed-model", env("EMBED_MODEL", ""), "the embedding model")
 	o.EmbedAPIKey = os.Getenv("KEDALIO_EMBED_API_KEY") // the environment only, never a flag
-	fs.StringVar(&o.BackupDir, "backup-dir", env("BACKUP_DIR", ""), "folder for the encrypted copies of the database, ideally on another disk; empty: `backups` in the data folder; none: no copies")
+	fs.StringVar(&o.BackupDir, "backup-dir", env("BACKUP_DIR", ""), "folder for the encrypted copies of the database, ideally on another disk; empty: `daily-backups` in the data folder; none: no copies")
 	fs.DurationVar(&o.BackupEvery, "backup-every", envDuration("BACKUP_EVERY", 24*time.Hour, &badEnv), "how often a copy is made")
 	fs.IntVar(&o.BackupKeep, "backup-keep", envInt("BACKUP_KEEP", db.DefaultKeep, &badEnv), "how many copies the folder keeps (the oldest go first)")
 	if err := fs.Parse(args); err != nil {
@@ -91,7 +90,7 @@ func runStdio(ctx context.Context, args []string) error {
 			return err
 		}
 	}
-	o.BackupDir, o.BackupKeep = localCopies(o.BackupDir, o.Data, o.BackupKeep)
+	keepOwnCopies(&o)
 	if err := os.MkdirAll(o.Data, 0o700); err != nil {
 		return err
 	}

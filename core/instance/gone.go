@@ -9,45 +9,43 @@ import (
 	"kedalio/core/db"
 )
 
+// OwnBackupsDir is the folder in the data folder where a local install keeps its daily copies when the owner named none.
+// Not «backups»: that is a server's folder (compose.yaml), and a rotation at the local number would eat its copies.
+const OwnBackupsDir = "daily-backups"
+
 // gone refuses to start an empty memory where one was: the person would see nothing of theirs, and the copies of the
 // empty one would in time rotate the good ones away. Signs are copies of a database or a log left beside it; the key
-// alone is not one, it may be there before the first start. Without core.db and without any of them it gives nil, and so
-// does a folder whose only copies are off this disk: finding those would take the network at every start.
+// alone is not one, it may be there before the first start. Copies that are only in the S3 store are not seen: that would
+// take the network at every first start (docs/install.md says so).
 func (o Options) gone() error {
-	var where, newest string
-	n := 0
-	for _, dir := range []string{o.BackupDir, filepath.Join(o.Data, "backups"), filepath.Join(o.Data, db.FallbackCopyDirName)} {
-		if dir == "" {
-			continue
-		}
+	var newest, left string
+	for _, dir := range []string{o.BackupDir, filepath.Join(o.Data, OwnBackupsDir), filepath.Join(o.Data, db.FallbackCopyDirName)} {
 		copies, err := db.Copies(dir)
 		if err != nil {
-			return fmt.Errorf("there is no core.db and %s cannot be read for copies of it: %w", dir, err)
+			return fmt.Errorf("Kedalio did not start: there is no memory in %s, and the folder of its copies cannot be read: %w", o.Data, err)
 		}
-		if len(copies) > 0 && filepath.Base(copies[len(copies)-1]) > newest {
-			where, newest, n = dir, filepath.Base(copies[len(copies)-1]), len(copies)
+		if len(copies) > 0 && (newest == "" || filepath.Base(copies[len(copies)-1]) > filepath.Base(newest)) {
+			newest = copies[len(copies)-1]
 		}
 	}
-	var left string
 	for _, name := range []string{"core.db-wal", "core.db-journal"} {
 		if _, err := os.Lstat(filepath.Join(o.Data, name)); err == nil {
 			left = name
 		}
 	}
+	file := filepath.Join(o.Data, "core.db")
 	if newest == "" && left == "" {
 		return nil
 	}
 	// another process making the first database has its log, and soon its copies, only after core.db: look once more
-	if _, err := os.Stat(filepath.Join(o.Data, "core.db")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if newest == "" {
-		return fmt.Errorf("the memory in %s is gone: core.db is missing but %s is still there. Nothing was started or changed. "+
-			"Put core.db back, or restore a copy into a new, empty folder (docs/local.md, «Restoring a backup»). "+
-			"To start an empty memory on purpose, use a new, empty data folder", o.Data, left)
+		return fmt.Errorf("Kedalio did not start: the file of its memory, %s, is missing, but %s is still beside it. Nothing was changed. "+
+			"Put core.db back if you have it. To start with an empty memory instead, use a new, empty data folder", file, left)
 	}
-	return fmt.Errorf("the memory in %s is gone: core.db is missing. Nothing was started or changed. "+
-		"Encrypted copies of it (%d) are in %s, the newest is %s. To get it back: move any core.db-wal, core.db-shm and core.db-journal "+
-		"out of %s, copy that file there as core.db, leave the kek file where it is, and start again (docs/local.md, «Restoring a backup»). "+
-		"To start an empty memory on purpose, first move the copies somewhere else", o.Data, n, where, newest, o.Data)
+	return fmt.Errorf("Kedalio did not start: the file of its memory, %s, is missing. Nothing was changed. The newest copy is %s. "+
+		"To get the memory back: move core.db-wal, core.db-shm and core.db-journal elsewhere if they are there, copy that file to %s, "+
+		"leave the file kek where it is, and start again. To start with an empty memory instead, move the copies elsewhere first", file, newest, file)
 }

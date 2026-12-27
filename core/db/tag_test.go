@@ -123,7 +123,7 @@ func TestRotateRemovesTheTagsOfTheCopiesItRemoves(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Rotate(dir, 2, ""); err != nil {
+	if err := Rotate(dir, 2, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	tags, _ := filepath.Glob(filepath.Join(dir, "*.tag"))

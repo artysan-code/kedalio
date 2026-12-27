@@ -157,9 +157,10 @@ const maxTag = 64 << 10
 
 // Restore downloads a copy (the newest when name is empty) into dataDir as core.db, ready for kedalio-core to start on:
 // it is still encrypted, so the core starts locked and the recovery code opens it. It refuses a folder that has a
-// database already or an older one's -wal, -shm or -journal, a download whose size is not the store's, and a copy whose tag does not verify (altered, cut, renamed
-// or of another instance). A copy older than the newest verified tag in the store is a rollback and is refused too. The
-// two waivers are the owner's to give: an unsigned copy (opts.AllowUnsigned) and an older one (opts.AllowOlder).
+// database already or an older one's -wal, -shm or -journal, a download whose size is not the store's, and a copy whose
+// tag does not verify (altered, cut, renamed or of another instance). A copy older than the newest verified tag in the
+// store is a rollback and is refused too. The two waivers are the owner's to give: an unsigned copy (opts.AllowUnsigned)
+// and an older one (opts.AllowOlder).
 func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOptions) (string, error) {
 	target := filepath.Join(dataDir, "core.db")
 	if _, err := os.Stat(target); err == nil {

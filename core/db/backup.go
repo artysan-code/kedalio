@@ -37,7 +37,7 @@ var ErrCopying = errors.New("another copy is being written")
 // partialPrefix names a copy that is not whole yet; one not written to for partialAge was left by a crash.
 const (
 	partialPrefix = ".partial-"
-	partialAge    = 2 * time.Minute
+	partialAge    = 30 * time.Second
 )
 
 func inProgress(dir string) bool {
@@ -61,15 +61,24 @@ func Backup(ctx context.Context, d *sql.DB, dir string, key []byte, now time.Tim
 	}
 	stamp := now.UTC().Format(stampLayout)
 	final := filepath.Join(dir, backupPrefix+stamp+backupSuffix)
-	if _, err := os.Stat(final); err == nil {
-		return "", fmt.Errorf("%s exists already", final)
-	}
 	// a name a rotation does not count, so a crash leaves nothing that looks like a copy
 	partial := filepath.Join(dir, partialPrefix+stamp)
 	if inProgress(dir) {
 		return "", ErrCopying
 	}
-	os.Remove(partial)
+	// whoever makes the file makes the copy: SQLite writes into an empty one
+	if f, err := os.OpenFile(partial, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); errors.Is(err, os.ErrExist) {
+		return "", ErrCopying
+	} else if err != nil {
+		return "", err
+	} else if err := f.Close(); err != nil {
+		return "", err
+	}
+	// looked for once the place is taken: another may have ended its copy in this same second just before
+	if _, err := os.Stat(final); err == nil {
+		os.Remove(partial)
+		return "", ErrCopying
+	}
 	target := "file:" + uriPath.Replace(partial)
 	if key != nil {
 		target += "?vfs=adiantum&hexkey=" + hex.EncodeToString(key)
@@ -161,8 +170,9 @@ func LastCopy(dir string, now time.Time) (time.Time, error) {
 
 // Rotate removes the oldest copies in dir beyond keep, and the leftovers of a backup that was interrupted. Only files that
 // are named like copies are touched: whatever else the owner keeps in the folder stays. It is called after a good backup,
-// so a failing one never eats the copies that are left; made, the copy just written, stays whatever its name says.
-func Rotate(dir string, keep int, made string) error {
+// so a failing one never eats the copies that are left. A copy dated after now was made while the clock was wrong: it is
+// not counted, or it would stand for the newest one and each rotation would remove a good copy in its place.
+func Rotate(dir string, keep int, now time.Time) error {
 	if keep < 1 {
 		return errors.New("a backup folder keeps at least one copy")
 	}
@@ -170,19 +180,13 @@ func Rotate(dir string, keep int, made string) error {
 	if err != nil {
 		return err
 	}
-	over := len(copies) - keep
-	for _, c := range copies {
-		if over <= 0 {
-			break
-		}
-		if c == made {
-			continue
-		}
-		if err := os.Remove(c); err != nil {
+	copies = slices.DeleteFunc(copies, func(c string) bool { t, _ := CopyTime(c); return t.After(now) })
+	for len(copies) > keep {
+		if err := os.Remove(copies[0]); err != nil {
 			return err
 		}
-		os.Remove(TagPath(c))
-		over--
+		os.Remove(TagPath(copies[0]))
+		copies = copies[1:]
 	}
 	// a tag whose copy is gone (a crash between the two, or a copy the owner deleted)
 	tags, _ := filepath.Glob(filepath.Join(dir, backupPrefix+"*"+backupSuffix+tagSuffix))
