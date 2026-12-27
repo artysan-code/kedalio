@@ -143,3 +143,16 @@ func TestAFirstInstallStillStarts(t *testing.T) {
 		}
 	}
 }
+
+// Two clients opened together on a new folder: the second may see no core.db, then the first one's log beside it.
+func TestADatabaseBeingMadeByAnotherProcessIsNotGone(t *testing.T) {
+	o := testOptions(t.TempDir())
+	for _, name := range []string{"core.db", "core.db-wal"} {
+		if err := os.WriteFile(filepath.Join(o.Data, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := o.gone(); err != nil {
+		t.Fatal(err)
+	}
+}

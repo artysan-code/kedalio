@@ -194,3 +194,10 @@ func TestChunkTakesAnyText(t *testing.T) {
 		}()
 	}
 }
+
+// A blank line with a space before the heading does not hide that the piece begins with it: it is not written twice.
+func TestChunkAHeadingAfterABlankLineWithASpaceIsNotRepeated(t *testing.T) {
+	if got := texts(chunk("intro\n\n \n## One\n\nfirst", defaultSize, "")); !reflect.DeepEqual(got, []string{"intro", "## One\n\nfirst"}) {
+		t.Fatalf("got %q", got)
+	}
+}
