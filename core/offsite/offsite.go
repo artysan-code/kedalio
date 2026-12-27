@@ -50,7 +50,8 @@ func (u *Uploader) State() State {
 }
 
 // Sync uploads the copies in dir the store lacks and then removes the store's oldest beyond Keep, counting only files
-// named like copies under the prefix: whatever else the owner keeps there stays. Deleting comes after every upload went
+// named like copies under the prefix: whatever else the owner keeps there stays. A copy from the future (db.FromTheFuture)
+// is sent but not counted and never removed, as db.Rotate does with the local ones. Deleting comes after every upload went
 // through, so a failing store never costs a copy. It gives the number uploaded.
 func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err error) {
 	defer func() {
@@ -71,6 +72,7 @@ func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err erro
 	if err != nil {
 		return 0, err
 	}
+	now := time.Now()
 	have := map[string]bool{}
 	haveTag := map[string]bool{}
 	var all []string
@@ -80,15 +82,20 @@ func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err erro
 		}
 		if _, ok := db.CopyTime(o.Name); ok {
 			have[o.Name] = true
-			all = append(all, o.Name)
-			u.sawCopy(o.Name)
+			if !db.FromTheFuture(o.Name, now) {
+				all = append(all, o.Name)
+				u.sawCopy(o.Name)
+			}
 		}
 	}
+	var ahead []string // the local copies from the future
 	paths := map[string]string{}
 	for _, p := range local {
 		name := filepath.Base(p)
 		paths[name] = p
-		if !have[name] {
+		if db.FromTheFuture(name, now) {
+			ahead = append(ahead, name)
+		} else if !have[name] {
 			all = append(all, name)
 		}
 	}
@@ -97,7 +104,7 @@ func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err erro
 	if len(all) > u.Keep {
 		all = all[len(all)-u.Keep:]
 	}
-	for _, name := range all {
+	for _, name := range slices.Concat(all, ahead) {
 		// the tag goes first: a copy that reaches the store always has its tag, never the other way round
 		if p, ok := paths[name]; ok && !haveTag[name] {
 			if _, err := os.Stat(db.TagPath(p)); err == nil {
@@ -118,7 +125,7 @@ func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err erro
 	for _, o := range remote {
 		// a tag goes with its copy; one whose copy is newer than what is kept stays, it is how a missing copy shows
 		name, isTag := strings.CutSuffix(o.Name, ".tag")
-		if _, ok := db.CopyTime(name); !ok || slices.Contains(all, name) || (isTag && !(len(all) > 0 && name < all[0])) {
+		if _, ok := db.CopyTime(name); !ok || db.FromTheFuture(name, now) || slices.Contains(all, name) || (isTag && !(len(all) > 0 && name < all[0])) {
 			continue
 		}
 		if err := u.Client.Delete(ctx, o.Name); err != nil {
@@ -130,7 +137,7 @@ func (u *Uploader) Sync(ctx context.Context, dir string) (uploaded int, err erro
 
 func (u *Uploader) sawCopy(name string) {
 	t, ok := db.CopyTime(name)
-	if !ok {
+	if !ok || db.FromTheFuture(name, time.Now()) {
 		return
 	}
 	u.mu.Lock()
@@ -155,7 +162,7 @@ type RestoreOptions struct {
 // maxTag is the most a tag may weigh: a real one is a few hundred bytes.
 const maxTag = 64 << 10
 
-// Restore downloads a copy (the newest when name is empty) into dataDir as core.db, ready for kedalio-core to start on:
+// Restore downloads a copy (the newest that is not from the future when name is empty) into dataDir as core.db, ready for kedalio-core to start on:
 // it is still encrypted, so the core starts locked and the recovery code opens it. It refuses a folder that has a
 // database already or an older one's -wal, -shm or -journal, a download whose size is not the store's, and a copy whose
 // tag does not verify (altered, cut, renamed or of another instance). A copy older than the newest verified tag in the
@@ -183,18 +190,35 @@ func Restore(ctx context.Context, c Source, name, dataDir string, opts RestoreOp
 	if err != nil {
 		return "", err
 	}
+	now := time.Now()
 	var want *Object
+	var skipped []string // copies from the future, only chosen by name
 	tags := map[string]bool{}
 	for i := len(objects) - 1; i >= 0; i-- {
 		if copyName, ok := strings.CutSuffix(objects[i].Name, ".tag"); ok {
 			tags[copyName] = true
 		}
-		if _, ok := db.CopyTime(objects[i].Name); ok && want == nil && (name == "" || objects[i].Name == name) {
+		if _, ok := db.CopyTime(objects[i].Name); !ok {
+			continue
+		}
+		switch {
+		case name == "" && db.FromTheFuture(objects[i].Name, now):
+			skipped = append(skipped, objects[i].Name)
+		case want == nil && (name == "" || objects[i].Name == name):
 			want = &objects[i]
 		}
 	}
+	// newest first, as the loop found them
+	future := fmt.Sprintf("dated in the future (made while a clock was wrong, or this computer's clock is behind): %s; "+
+		"to restore one, pass -name <its name>", strings.Join(skipped, ", "))
 	if want == nil {
+		if len(skipped) > 0 {
+			return "", fmt.Errorf("no copy is chosen: all %d are %s", len(skipped), future)
+		}
 		return "", errors.New("the store has no such copy")
+	}
+	if len(skipped) > 0 {
+		warn(fmt.Sprintf("skipped %d copies %s", len(skipped), future))
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return "", err
@@ -269,7 +293,8 @@ func verify(ctx context.Context, c Source, name, path string, objects []Object, 
 	// rollback: the newest copy the store holds a valid tag for, found from the newest tag down
 	for i := len(objects) - 1; i >= 0; i-- {
 		copyName, ok := strings.CutSuffix(objects[i].Name, ".tag")
-		if !ok || copyName <= name {
+		// nor does a copy from the future make an older one a rollback: it is not the newest (db.FromTheFuture)
+		if !ok || copyName <= name || db.FromTheFuture(copyName, time.Now()) {
 			continue
 		}
 		t, err := fetchTag(ctx, c, copyName, tags)
