@@ -267,11 +267,6 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 	inst.store = store
 	store.Areas = memory.LanguageNamed(language).Areas
 	book := tasks.NewBook(store, sqldb, "owner", loc, "owner")
-	// on every start: a view the owner deleted keeps its page row, so only the ones never made are written
-	if err := book.EnsureViews(ctx); err != nil {
-		return nil, err
-	}
-
 	if err := projects.Migrate(ctx, sqldb); err != nil {
 		return nil, err
 	}

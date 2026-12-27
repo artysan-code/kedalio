@@ -177,8 +177,6 @@ type TasksList struct {
 	BlockedBy  string `json:"blocked_by,omitempty"`
 	Blocks     string `json:"blocks,omitempty"`
 	Stalled    bool   `json:"stalled,omitempty"`
-	View       string `json:"view,omitempty"`
-	Views      bool   `json:"views,omitempty"` // list the saved views instead
 	Notes      bool   `json:"notes,omitempty"`
 	Full       bool   `json:"full,omitempty"`
 	Limit      int    `json:"limit,omitempty"` // 1–500

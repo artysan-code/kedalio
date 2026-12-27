@@ -25,8 +25,8 @@ Enforced in the core (`core/mcp/policy.go`), not only asked of the model:
 - It may not restore anything, and may not write task pages (`tasks/t-….md`, which belong to the tasks tools), but it may
   edit a task's `log.md` to put a summary above its entries. It cannot edit or rewrite the inbox or diary days (they are
   only added to); the inbox is emptied only through `memory_upkeep`, once the entry stands on another page.
-- It never writes project cards, the owner's own pages (the Self area) or `views/`: no write, remember or delete, and
-  no move that would relink them.
+- It never writes project cards or the owner's own pages (the Self area): no write, remember or delete, and no
+  move that would relink them.
 - At most 200 writes in 24 hours, counted from the database, so a new run or a restart does not reset it. A move counts
   the pages it relinks.
 - The hubs job offers only pages over 700 words (a page may hold 800) with at least two sections that the upkeep did not

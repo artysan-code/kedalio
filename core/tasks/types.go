@@ -1,5 +1,5 @@
 // Package tasks is the account's tasks: one Markdown page each under tasks/ in the memory, with refs, relations,
-// recurrence, stalled detection and saved views.
+// recurrence and stalled detection.
 //
 // The page is the truth. The tables of index.go are derived from it inside the page's own write transaction (the
 // memory.TaskIndexer hook), so filters and views never parse hundreds of pages.

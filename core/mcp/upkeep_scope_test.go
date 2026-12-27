@@ -9,7 +9,7 @@ import (
 )
 
 // The upkeep writes only where its jobs are: never a project card, the owner's own page or a saved view.
-func TestUpkeepCannotWriteCardsOwnerPageOrViews(t *testing.T) {
+func TestUpkeepCannotWriteCardsOrOwnerPage(t *testing.T) {
 	for name, areas := range map[string]memory.Areas{"en": memory.AreasEN, "it": memory.AreasIT} {
 		t.Run(name, func(t *testing.T) {
 			r, _ := upkeepRigIn(t, false, areas)
@@ -23,7 +23,6 @@ func TestUpkeepCannotWriteCardsOwnerPageOrViews(t *testing.T) {
 				"card page odd": {"op": "edit", "path": strings.ToUpper(proj) + "//demo/Card.md", "find": "a", "replace": "b"},
 				"owner page":    {"op": "write", "path": self + "/profile.md", "body": body},
 				"owner edit":    {"op": "edit", "path": self + "/profile.md", "find": "a", "replace": "b"},
-				"view":          {"op": "write", "path": "views/today.md", "body": body},
 				"move onto":     {"op": "move", "from": "notes/x.md", "to": self + "/profile.md"},
 				"move from":     {"op": "move", "from": proj + "/demo/card.md", "to": "notes/y.md"},
 			} {
@@ -99,13 +98,13 @@ func TestUpkeepMoveCountsTheBacklinksItRewritesAgainstTheCap(t *testing.T) {
 func TestUpkeepCannotReachProtectedPagesByRememberDeleteOrMove(t *testing.T) {
 	r, _ := upkeepRig(t, false)
 	self, proj := r.srv.areas.Self, r.srv.areas.Projects
-	card, owner, view := proj+"/demo/card.md", self+"/profile.md", "views/today.md"
-	for _, p := range []string{card, owner, view} {
+	card, owner := proj+"/demo/card.md", self+"/profile.md"
+	for _, p := range []string{card, owner} {
 		if _, err := r.srv.cfg.Memory.Write(ctx, p, "# Profile\n\nAlice keeps this.\n", "owner"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.srv.cfg.Memory.Write(ctx, "notes/linker.md", "# Linker\n\nSee [[profile]] and [[today]] and [[demo]].\n", "owner"); err != nil {
+	if _, err := r.srv.cfg.Memory.Write(ctx, "notes/linker.md", "# Linker\n\nSee [[profile]] and [[demo]].\n", "owner"); err != nil {
 		t.Fatal(err)
 	}
 	same := func(p string) string {
@@ -115,7 +114,7 @@ func TestUpkeepCannotReachProtectedPagesByRememberDeleteOrMove(t *testing.T) {
 		}
 		return d.Body
 	}
-	before := map[string]string{card: same(card), owner: same(owner), view: same(view)}
+	before := map[string]string{card: same(card), owner: same(owner)}
 	up := r.upkeepSession(t)
 	check := func(name, tool string, args map[string]any) {
 		t.Helper()
@@ -133,13 +132,11 @@ func TestUpkeepCannotReachProtectedPagesByRememberDeleteOrMove(t *testing.T) {
 		"remember about path":  {"op": "remember", "text": "Alice likes tea", "about": owner},
 		"remember about name":  {"op": "remember", "text": "Alice likes tea", "about": "profile"},
 		"remember about card":  {"op": "remember", "text": "Alice likes tea", "about": card},
-		"remember about view":  {"op": "remember", "text": "Alice likes tea", "about": view},
 		"remember new in self": {"op": "remember", "text": "Alice likes tea", "about": self + "/fresh"},
-		"remember new view":    {"op": "remember", "text": "Alice likes tea", "about": "views/fresh"},
 	} {
 		check(name, "memory_write", args)
 	}
-	for name, p := range map[string]string{"delete card": card, "delete owner": owner, "delete view": view} {
+	for name, p := range map[string]string{"delete card": card, "delete owner": owner} {
 		check(name, "memory_delete", map[string]any{"what": "page", "path": p})
 	}
 	// a move that would relink a protected page is refused whole

@@ -11,7 +11,7 @@ be asked for again at any time.
 
 ## Is it new?
 
-Call `memory_list` with `what` `stats`. A new memory has only the five pages of the area `views` and no tasks. If it is
+Call `memory_list` with `what` `stats`. A new memory has no pages and no tasks. If it is
 not new and the person did not ask for the walk, do not start it; say once, in a line, that you can do it if they want.
 
 Start with one sentence: what Kedalio is (one memory that every assistant on this computer reads and writes), and that

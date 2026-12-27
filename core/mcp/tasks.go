@@ -52,7 +52,7 @@ func (s *Server) taskTools() []*tool {
 		{
 			name: protocol.ToolTasksList, kind: read, upFront: true,
 			scope: flat(levelRead), cloud: true, upkeep: true,
-			description: "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
+			description: "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving.",
 			schema: object(nil,
 				choice("status", append([]string{"open", "all"}, statuses...)),
 				choice("group", append([]string{"all"}, groups...)),
@@ -73,8 +73,6 @@ func (s *Server) taskTools() []*tool {
 				str("blocked_by", "tasks waiting for this id"),
 				str("blocks", "tasks this id waits for"),
 				boolean("stalled"),
-				str("view", "replaces the other filters"),
-				boolean("views"),
 				boolean("notes"),
 				boolean("full"),
 				integer("limit", 1, 500),
@@ -83,9 +81,6 @@ func (s *Server) taskTools() []*tool {
 				q, err := decode[protocol.TasksList](raw)
 				if err != nil {
 					return nil, err
-				}
-				if q.Views {
-					return s.cfg.Tasks.Views(ctx)
 				}
 				// «open» and «all» are said of the status and of the group alike: a third of a month's refusals were
 				// one word in the other argument
@@ -104,17 +99,17 @@ func (s *Server) taskTools() []*tool {
 						return nil, err
 					}
 				}
-				out, err := s.cfg.Tasks.ListOf(ctx, q)
+				out, err := s.cfg.Tasks.Search(ctx, q)
 				if err != nil {
 					return nil, err
 				}
-				if l, ok := out.(*tasks.ListAnswer); ok && (q.Notes || q.Full) {
-					if err := s.sayFromWebInList(ctx, l); err != nil {
+				if q.Notes || q.Full {
+					if err := s.sayFromWebInList(ctx, out); err != nil {
 						return nil, err
 					}
 				}
-				if l, ok := out.(*tasks.ListAnswer); ok && l.Count == 0 && q.Project != "" && len(fits) != 1 {
-					return noProject(l, q.Project, fits), nil
+				if out.Count == 0 && q.Project != "" && len(fits) != 1 {
+					return noProject(out, q.Project, fits), nil
 				}
 				return s.withOpen(ctx, q, out)
 			},

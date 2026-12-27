@@ -10,7 +10,7 @@ goes next, [0009](adr/0009-a-memory-that-learns.md); ADRs 0001 to 0004 are kept 
 | Folder          | What it is                                                                                                                                    |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `core/memory`   | Markdown pages with revisions, links, collections of documents, search by words and by meaning (`search/`).                                   |
-| `core/tasks`    | Tasks with refs, steps, repeats, relations and saved views; closing one leaves a line in the diary.                                           |
+| `core/tasks`    | Tasks with refs, steps, repeats and relations; closing one leaves a line in the diary.                                                        |
 | `core/projects` | Which folder and which repository belong to which project, and the project's settings.                                                        |
 | `core/mcp`      | The connector: the tools below, over Streamable HTTP at `/mcp`, stateless; `/health`.                                                         |
 | `core/identity` | OAuth for MCP clients (discovery, registration, token) and connecting new clients by a code from the server, or by passkey once there is one. |

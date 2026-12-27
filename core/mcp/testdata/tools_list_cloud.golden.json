@@ -367,7 +367,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
+    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -457,13 +457,6 @@
         "to": {
           "description": "due until",
           "type": "string"
-        },
-        "view": {
-          "description": "replaces the other filters",
-          "type": "string"
-        },
-        "views": {
-          "type": "boolean"
         },
         "waiting_on": {
           "type": "string"

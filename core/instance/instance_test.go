@@ -366,25 +366,9 @@ func waitFor(t *testing.T, ok func() bool) {
 	t.Fatal("the condition did not come true")
 }
 
-func TestStartSeedsTheDefaultViewsOnceADeletedOneStaysDeleted(t *testing.T) {
+// Nothing is seeded any more, and the view pages an earlier version wrote stay as they were.
+func TestStartLeavesTheOldViewPagesAlone(t *testing.T) {
 	o := testOptions(t.TempDir())
-	started(t, o)
-	names := func(inst *Instance) string {
-		rows, err := inst.DB.Query("select path from docs where path like 'views/%' and deleted = 0 order by path")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var p string
-			if err := rows.Scan(&p); err != nil {
-				t.Fatal(err)
-			}
-			out = append(out, p)
-		}
-		return strings.Join(out, ",")
-	}
 	open := func() (*Instance, func()) {
 		ctx, stop := context.WithCancel(context.Background())
 		inst, err := o.Start(ctx)
@@ -398,23 +382,21 @@ func TestStartSeedsTheDefaultViewsOnceADeletedOneStaysDeleted(t *testing.T) {
 			}
 		}
 	}
-	const all = "views/board.md,views/days.md,views/others.md,views/stalled.md,views/today.md"
 	inst, done := open()
-	if got := names(inst); got != all {
-		t.Fatalf("fresh start: %s", got)
+	var n int
+	if err := inst.DB.QueryRow("select count(*) from docs").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a fresh start holds %d pages %v", n, err)
 	}
-	if _, err := inst.DB.Exec("update docs set deleted = 1 where path = 'views/board.md'"); err != nil {
+	old := "---\nkind: concept\nlayout: list\n---\n\n# Today\n\nThe open tasks due today or earlier.\n"
+	if _, err := inst.store.Write(t.Context(), "views/today.md", old, "kedalio"); err != nil {
 		t.Fatal(err)
 	}
 	done()
 	inst, done = open()
 	defer done()
-	if got := names(inst); got != strings.Replace(all, "views/board.md,", "", 1) {
-		t.Fatalf("after restart: %s", got)
-	}
-	var n int
-	if err := inst.DB.QueryRow("select count(*) from docs where path like 'views/%'").Scan(&n); err != nil || n != 5 {
-		t.Fatalf("rows %d %v", n, err)
+	doc, err := inst.store.Get(t.Context(), "views/today.md")
+	if err != nil || doc == nil || doc.Rev != 1 || !strings.Contains(doc.Body, "due today or earlier") {
+		t.Fatalf("after restart: %+v %v", doc, err)
 	}
 }
 

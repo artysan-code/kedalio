@@ -41,16 +41,3 @@ func CheckTaskPage(path, body string) []string {
 	}
 	return reasons
 }
-
-// CheckViewPage judges a saved view that comes from outside as the views code reads it: the path is views/<name>.md
-// with a name a view can have, and the page parses as a view query.
-func CheckViewPage(path, body string) []string {
-	name := strings.TrimSuffix(strings.TrimPrefix(path, "views/"), ".md")
-	if !strings.HasPrefix(path, "views/") || !strings.HasSuffix(path, ".md") || !viewNameRe.MatchString(name) {
-		return []string{"not a view page path: a view is views/<name>.md with a lower-case name"}
-	}
-	if _, err := ParseView(name, body); err != nil {
-		return []string{err.Error()}
-	}
-	return nil
-}

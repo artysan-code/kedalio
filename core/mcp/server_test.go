@@ -350,9 +350,6 @@ func TestTasksAddGetListBrief(t *testing.T) {
 	if b, _ := json.Marshal(brief); !strings.Contains(string(b), "#"+id) {
 		t.Errorf("brief does not hold %s: %v", id, brief)
 	}
-	if v := mustCall(t, s, "tasks_list", map[string]any{"views": true}); v["views"] == nil {
-		t.Errorf("views = %v", v)
-	}
 
 	// done closes it; null clears a field
 	mustCall(t, s, "tasks_save", map[string]any{"id": id, "due": nil, "log": "bought"})

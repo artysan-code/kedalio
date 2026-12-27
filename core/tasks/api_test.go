@@ -400,28 +400,6 @@ func TestGetShowsTheLastLogLinesOnlyUnlessAskedForMore(t *testing.T) {
 	eq(t, len(must(b.GetOf(ctx, protocol.TasksGet{ID: tk.ID, Log: 500})).Log.Last), a.Log.Total)
 }
 
-func TestListViewRunsASavedViewAndAnswersItsGroupsAndViewsListsThem(t *testing.T) {
-	f := fixture(t)
-	v := must(f.b.Views(ctx))
-	eq(t, strings.Join(viewNames(v.Views), ","), "board,days,per-altri,stalled,today")
-	board := asMap(t, must(f.b.ListOf(ctx, protocol.TasksList{View: "board"})))
-	if !reflect.DeepEqual(board["view"], map[string]any{"name": "board", "title": "Board", "layout": "board", "group_by": "status"}) {
-		t.Errorf("%v", board["view"])
-	}
-	groups := board["groups"].([]any)
-	var names []string
-	for _, g := range groups {
-		names = append(names, g.(map[string]any)["group"].(string))
-	}
-	eq(t, strings.Join(names, ","), "todo,doing,waiting")
-	eq(t, groups[0].(map[string]any)["tasks"].([]any)[0].(map[string]any)["title"], any("Due today"))
-	_, err := f.b.ListOf(ctx, protocol.TasksList{View: "nope"})
-	wantErr(t, err, "there are: board, days, per-altri, stalled, today")
-	list := must(f.b.ListOf(ctx, protocol.TasksList{}))
-	_, ok := list.(*ListAnswer)
-	eq(t, ok, true)
-}
-
 func TestBriefTheDebriefHasLinesEndingInIdsAndTheStalledOnes(t *testing.T) {
 	f := fixture(t)
 	d := asMap(t, must(f.b.BriefOf(ctx)))
@@ -456,7 +434,7 @@ func TestBriefLineKeepsWhenTitleProjectAndIdOnly(t *testing.T) {
 func TestOnlyTheBriefCarriesTheClock(t *testing.T) {
 	f := fixture(t)
 	for name, v := range map[string]any{
-		"list": must(f.b.ListOf(ctx, protocol.TasksList{})),
+		"list": must(f.b.Search(ctx, protocol.TasksList{})),
 		"get":  must(f.b.GetOf(ctx, protocol.TasksGet{ID: f.a.ID})),
 		"save": must(f.b.Save(ctx, protocol.TasksSave{Title: "New"})),
 	} {
@@ -472,7 +450,7 @@ func TestOnlyTheBriefCarriesTheClock(t *testing.T) {
 func TestAFullListDoesNotEmbedTheRelations(t *testing.T) {
 	b := newBook(t)
 	mustAdd(t, b, Input{Title: "T", For: S("bob"), About: L("progetti/kedalio")})
-	a := asMap(t, must(b.ListOf(ctx, protocol.TasksList{Full: true})))
+	a := asMap(t, must(b.Search(ctx, protocol.TasksList{Full: true})))
 	tk := a["tasks"].([]any)[0].(map[string]any)
 	_, rels := tk["rels"]
 	eq(t, rels, false)
@@ -708,3 +686,25 @@ func TestGetSectionStepsAnswersWithTheStepsList(t *testing.T) {
 
 // BriefOf is the debrief of every project, seen from today.
 func (b *Book) BriefOf(ctx context.Context) (*BriefAnswer, error) { return b.BriefFor(ctx, "", "") }
+
+// seededBook is a book with a few tasks of each kind, at 2026-10-26.
+type seededBook struct {
+	b                *Book
+	a, t, n, u, done Task
+}
+
+func fixture(t *testing.T) seededBook {
+	b := newBook(t)
+	write(t, b, "persone/bob.md", page("Bob"))
+	write(t, b, "progetti/kedalio.md", page("Kedalio"))
+	b.clockAt("2026-10-20T10:00:00")
+	f := seededBook{b: b}
+	f.a = mustAdd(t, b, Input{Title: "Late one", Due: S("2026-10-20"), Priority: N(3), Project: S("work/acme")})
+	f.t = mustAdd(t, b, Input{Title: "Due today", Due: S("2026-10-26"), Priority: N(1), Project: S("work/acme"), About: L("progetti/kedalio")})
+	f.n = mustAdd(t, b, Input{Title: "Next week", Due: S("2026-11-03"), For: S("persone/bob"), About: L("progetti/kedalio", "persone/bob")})
+	f.u = mustAdd(t, b, Input{Title: "No date", Status: Doing, Project: S("personal/blog")})
+	f.done = mustAdd(t, b, Input{Title: "Finished", Due: S("2026-10-26")})
+	mustUpdate(t, b, f.done.ID, Input{Status: Done})
+	b.clockAt("2026-10-26T10:00:00")
+	return f
+}

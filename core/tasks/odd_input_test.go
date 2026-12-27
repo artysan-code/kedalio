@@ -46,11 +46,7 @@ func TestAPageWithADayThatDoesNotExistStopsNothing(t *testing.T) {
 			t.Error("the brief lost the good task")
 		}
 		must(b.StalledNow(ctx, b.now()))
-		for _, by := range []string{"due-week", "day", "status", "person", "for", "about", "project"} {
-			v := must(ParseView("x", "---\nstatus: all\ngroup_by: "+by+"\n---\n\n# X\n"))
-			must(b.RunView(ctx, v, b.now()))
-		}
-		must(b.ListOf(ctx, protocol.TasksList{Stalled: true}))
+		must(b.Search(ctx, protocol.TasksList{Stalled: true}))
 	}
 	for _, id := range ids {
 		must(b.GetOf(ctx, protocol.TasksGet{ID: id}))
@@ -62,15 +58,6 @@ func TestAPageWithADayThatDoesNotExistStopsNothing(t *testing.T) {
 		}
 	}
 	must(b.Update(ctx, good.ID, Input{Status: Done}, ""))
-}
-
-// A view that is not there is the caller's to correct: it is told which there are.
-func TestAViewThatIsNotThereIsARefusal(t *testing.T) {
-	_, err := newBook(t).ViewOf(ctx, "nowhere")
-	var no *RefusedError
-	if !errors.As(err, &no) || !strings.Contains(err.Error(), "nowhere") {
-		t.Errorf("%T %v", err, err)
-	}
 }
 
 func TestAListOfACallHasALimit(t *testing.T) {
