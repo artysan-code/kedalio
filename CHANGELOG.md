@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.14.1 (2026-12-27)
+
 In short: what you save survives a power cut, a missing memory no longer starts empty, and Kedalio on your computer keeps daily copies.
 
 ### Fixed
