@@ -610,7 +610,7 @@ func (a *Auth) Bearer(ctx context.Context, token string) bool {
 }
 
 // ClientOf is the registered name of the client behind an access token, "client" when it has none, and whether the
-// client is remote: registered with a redirect off this machine (claude.ai, ChatGPT) or connected for another person, so it runs where no local hook
+// client is remote: registered with a redirect off this machine (claude.ai, ChatGPT), so it runs where no local hook
 // guards what it writes. The name is the client's own choice; the redirect is not, for a code only ever goes back to
 // a registered one.
 func (a *Auth) ClientOf(ctx context.Context, token string) (name string, remote bool) {
@@ -630,9 +630,7 @@ func (a *Auth) ClientOf(ctx context.Context, token string) (name string, remote 
 	if name == "" {
 		name = "client"
 	}
-	// an app connected for somebody else is no program of the owner's, wherever it runs: on its own computer it comes back
-	// to a loopback address, and would pass for one. An app that names itself so is only narrowed
-	return name, isRemote(list) || strings.Contains(name, personMark)
+	return name, isRemote(list)
 }
 
 // ScopeOf is the scope of the client behind an access token, as stored. An error is a database that could not be read,

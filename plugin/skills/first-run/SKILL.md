@@ -27,10 +27,7 @@ Ask: only on this computer, or also from the phone, another computer, or with so
   now; offer a task (`tasks_save`) to do it later.
 - **Another person**: Kedalio is one person's memory. A second person has an account of their own with the assistant (Claude's
   terms forbid sharing one, families included) and a Kedalio of their own: another folder and address on the same server is
-  enough, and the two see nothing of each other. The way is «A second person» in `docs/claude-ai-connector.md`. If they
-  want one memory for two on purpose, the same page says how to connect the other person's app
-  (`kedalio-core pair -for <name>`) and what that means: whoever is connected reads everything. Never suggest signing in
-  with somebody else's account.
+  enough, and the two see nothing of each other. Never suggest signing in with somebody else's account.
 
 ## 2. Language
 

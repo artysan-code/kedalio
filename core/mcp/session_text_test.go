@@ -51,10 +51,10 @@ func TestTheHookNamesWhatIsLateAndDueToday(t *testing.T) {
 
 // A page the web wrote on stays so when it is moved at home, also to a path that held another page before.
 func TestAMovedPageKeepsTheWebsLinesOut(t *testing.T) {
-	r, cloud, local, _ := webRig(t, true)
+	r, _, local, _ := webRig(t, true)
 	mustCall(t, local, "memory_write", map[string]any{"op": "write", "path": "projects/work/sun.md", "base_rev": 0, "body": "# Sun\n\nThe old site.\n"})
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "projects/work/sun.md", "to": "projects/work/old-sun.md"})
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "write", "path": "people/bob/sunny.md", "base_rev": 0, "body": "# Sunny\n\nzanzibar said on the web.\n"})
+	asWeb(t, r, "people/bob/sunny.md", "# Sunny\n\nzanzibar said on the web.\n")
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "people/bob/sunny.md", "to": "projects/work/sun.md"})
 	mustCall(t, local, "projects_link", map[string]any{"op": "create", "dir": "/home/alice/work/sun", "name": "work/sun"})
 	text, err := r.srv.SessionText(ctx, "/home/alice/work/sun")

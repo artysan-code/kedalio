@@ -116,8 +116,7 @@ struct as the upkeep's (`core/mcp/policy.go`):
   server, `getServer` picks it); the others are refused all the same if called by name;
 - `tasks_save`: everything but `repeat` and `worked_by`;
 - `memory_write` writes for real on the web's own pages only (`web/people/bob.web` beside `people/bob`): `remember` puts a
-  line there, `edit`, `write` and `restore` work there; on a person's pages the owner opened (`web:` on who-is-speaking,
-  while `people` is on) they work as from home. Everything else is refused, whatever the spelling of the path. Why and what
+  line there, `edit`, `write` and `restore` work there. Everything else is refused, whatever the spelling of the path. Why and what
   it closes: [0015](adr/0015-the-web-writes-beside.md);
 - the upkeep is kept from those pages: they are of kind `source`, it recalls none, and a call that names one is refused;
 - `append` to the inbox, and every fact of a client narrowed to `inbox`, waits for the owner as before: the entry carries

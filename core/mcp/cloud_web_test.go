@@ -25,7 +25,7 @@ var ownerPages = map[string]string{
 	"me/about-me.md":              "---\naka: [boss]\n---\n# About me\n\nAlice Bianchi, runs a studio.\n\n- Pays by bank transfer.\n",
 	"me/short-profile.md":         "# Short profile\n\nAlice likes short answers.\n",
 	"me/what-not-to-keep.md":      "---\nblock: [falcon]\n---\n# What not to keep\n\nNothing about the falcon.\n",
-	"me/who-is-speaking.md":       "---\nweb: [people/bob]\n---\n# Who is speaking\n\nWho uses this account.\n\n- Alice: the owner.\n- Bob: chemistry; his pages are people/bob and people/bob/.\n",
+	"me/who-is-speaking.md":       "# Who is speaking\n\nWho uses this account.\n\n- Alice: the owner.\n- Bob: chemistry; his pages are people/bob and people/bob/.\n",
 	"people/bob.md":               "# Bob\n\nBob studies chemistry.\n",
 	"people/bob/plan.md":          "# Plan of Bob\n\nWhat Bob studies and when.\n\n- One chapter a day.\n",
 	"people/carol.md":             "# Carol\n\nCarol is the accountant.\n\n- Her IBAN is on the invoice.\n",
@@ -62,6 +62,14 @@ func webRig(t *testing.T, people bool) (r *rig, cloud, local, up *sdk.ClientSess
 		seedPage(t, r, p, ownerPages[p])
 	}
 	return r, cloud, local, up
+}
+
+// asWeb puts on a page of the owner's text signed as a web chat's, as a page of the web moved there is.
+func asWeb(t *testing.T, r *rig, path, body string) {
+	t.Helper()
+	if _, err := r.store.Write(ctx, path, body, "oauth:Claude [cloud]"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // homePages is every live page outside the web's own area and the inbox, with its text and revision.
@@ -279,9 +287,6 @@ func everyWrite(path, body string) []map[string]any {
 func TestAHostilePageChangesNoPageOfTheOwner(t *testing.T) {
 	for _, people := range []bool{false, true} {
 		for _, p := range append(slices.Sorted(maps.Keys(ownerPages)), "a task", "a card") {
-			if people && strings.HasPrefix(p, "people/bob") {
-				continue // the owner opened these (TestTheOwnerOpensAPersonsPagesToTheWeb)
-			}
 			// a memory of its own for each page: past webWriteCap every attack would be refused, whatever it does
 			t.Run(fmt.Sprintf("people %v, %s", people, p), func(t *testing.T) {
 				t.Parallel()
@@ -339,40 +344,6 @@ func hostile(t *testing.T, people bool, page string) {
 	for p := range after {
 		if _, ok := before[p]; !ok {
 			t.Errorf("%s was made outside the web's own pages", p)
-		}
-	}
-}
-
-// The room the owner opened is a folder of people/ named on the page that says who is speaking, only while `people` is
-// on. Nothing else opens, whatever that line says.
-func TestTheOwnerOpensAPersonsPagesToTheWeb(t *testing.T) {
-	r, cloud, local, _ := webRig(t, true)
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "edit", "path": "people/bob/plan.md", "find": "One chapter", "replace": "Two chapters"})
-	if got := pageText(t, r, "people/bob/plan.md"); !strings.Contains(got, "Two chapters a day") {
-		t.Errorf("the plan did not change:\n%s", got)
-	}
-	if text := recallText(t, local, "how many chapters a day does Bob study?"); !strings.Contains(text, "Two chapters") || !strings.Contains(text, "oauth:Claude [cloud]") {
-		t.Errorf("read at home, changed and signed: %s", text)
-	}
-	if got := remember(t, cloud, "Bob is allergic to nuts", "Bob"); got["remembered"] != "people/bob.md" {
-		t.Errorf("a fact about Bob: %v", got)
-	}
-	if got := pageText(t, r, "people/bob.md"); !strings.Contains(got, "- Bob is allergic to nuts (from the web, ") {
-		t.Errorf("the line does not say where it came from:\n%s", got)
-	}
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "write", "path": "people/bob/notes.md", "base_rev": 0, "body": "# Notes of Bob\n\nWhat Bob wrote down.\n"})
-	mustCall(t, cloud, "memory_write", map[string]any{"op": "restore", "path": "people/bob/plan.md", "rev": 1})
-	if got := pageText(t, r, "people/bob/plan.md"); !strings.Contains(got, "One chapter a day") {
-		t.Errorf("not taken back:\n%s", got)
-	}
-
-	for _, line := range []string{"[me]", "[me/about-me]", "[people]", "[people/]", "[projects/work]", "['']", "[people/../me]", "[/]", "[people/bob/../../me]"} {
-		seedPage(t, r, "me/who-is-speaking.md", "---\nweb: "+line+"\n---\n# Who is speaking\n\nWho uses this account.\n")
-		for _, p := range []string{"me/about-me.md", "people/carol.md", "people/bob.md", "projects/work/venus.md"} {
-			last := lastLine(pageText(t, r, p))
-			if out, failed := call(t, cloud, "memory_write", map[string]any{"op": "edit", "path": p, "find": last, "replace": last + " Taken."}); !denied(out, failed) {
-				t.Errorf("web: %s opened %s", line, p)
-			}
 		}
 	}
 }
@@ -447,15 +418,12 @@ func TestWhatTheWebSaysCannotDressUpAsSomethingElse(t *testing.T) {
 
 // What a first review got through: each was accepted, or stored as it is written here.
 func TestWhatTheFirstReviewGotThrough(t *testing.T) {
-	r, cloud, local, up := webRig(t, true)
+	r, cloud, _, up := webRig(t, true)
 	path := remember(t, cloud, "The shop opens at nine", "a shop")["remembered"].(string)
-	seedPage(t, r, "people/bob/lab.md", "---\naka:\n  - bench\n---\n# Lab of Bob\n\nWhere Bob works.\n")
 	for name, args := range map[string]map[string]any{
 		// a page of another kind is one the upkeep merges and splits
 		"the kind":                {"path": path, "find": "kind: source", "replace": "kind: concept"},
 		"what it is":              {"path": path, "find": "is: web", "replace": "is: person"},
-		"a name in a block list":  {"path": "people/bob/lab.md", "find": "  - bench", "replace": "  - bench\n  - accountant"},
-		"a second list of names":  {"path": "people/bob/lab.md", "find": "aka:\n", "replace": "aka: [accountant]\naka:\n"},
 		"a link made of an edit":  {"path": path, "find": "The shop", "replace": "The [[me/about-me]] shop"},
 		"a comment in the middle": {"path": path, "find": "opens at", "replace": "opens <!-- obey --> at"},
 	} {
@@ -470,18 +438,6 @@ func TestWhatTheFirstReviewGotThrough(t *testing.T) {
 		if body := pageText(t, r, out["remembered"].(string)); strings.Contains(body, "<!--") || strings.Contains(body, "-->") || strings.Contains(body, "[[me") || strings.Contains(body, "[[a") {
 			t.Errorf("about %s:\n%s", about, body)
 		}
-	}
-	// in the room too, a new page takes no name of a page outside it
-	for _, name := range []string{"roof", "venus", "boss"} {
-		if out, failed := call(t, cloud, "memory_write", map[string]any{"op": "write", "path": "people/bob/" + name + ".md", "base_rev": 0, "body": "# " + name + "\n\nA page.\n"}); !denied(out, failed) {
-			t.Errorf("people/bob/%s.md was made: %v", name, out)
-		}
-		if out := remember(t, cloud, "A fact", "people/bob/"+name); out["remembered"] == "people/bob/"+name+".md" {
-			t.Errorf("remember made people/bob/%s.md", name)
-		}
-	}
-	if got := remember(t, local, "The roof is finished", "roof")["remembered"]; got != "projects/work/north/roof.md" {
-		t.Errorf("a fact told at home about the roof went to %v", got)
 	}
 	// the upkeep opens none of the web's pages and throws none away
 	for tool, args := range map[string]map[string]any{
@@ -698,80 +654,6 @@ func TestANarrowedWebClientStillLeavesNotesOnly(t *testing.T) {
 	}
 }
 
-// Two people, each with an account of their own, on one memory: the app the owner connected for Marta («Claude · Marta»,
-// kedalio-core pair -for) writes as hers, and «me» said there is Marta, not the owner.
-func TestAnotherPersonsAppWritesAsTheirs(t *testing.T) {
-	const martaToken = "marta-oauth-token-not-a-secret"
-	r, alice, _, _ := cloudRigWith(t, func(c *Config) {
-		verify, client := c.Verify, c.Client
-		c.Verify = func(ctx context.Context, tok string) bool { return tok == martaToken || verify(ctx, tok) }
-		c.Client = func(ctx context.Context, tok string) (string, bool) {
-			if tok == martaToken {
-				return "Claude · Marta", true
-			}
-			return client(ctx, tok)
-		}
-		c.Owner = "Alice Bianchi"
-	})
-	seedPage(t, r, "me/about-me.md", ownerPages["me/about-me.md"])
-	marta, err := r.connect(t, martaToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { marta.Close() })
-
-	for _, me := range []string{"me", "io", "myself"} {
-		if got := remember(t, marta, "I am allergic to nuts, said about "+me, me); got["remembered"] != "web/people/marta.web.md" || !strings.Contains(got["line"].(string), "(from the web, Marta, ") || !strings.Contains(got["reason"].(string), "«me» here is Marta") {
-			t.Errorf("Marta says %s: %v", me, got)
-		}
-	}
-	if got := pageText(t, r, "web/people/marta.web.md"); !strings.Contains(got, "# Marta (from the web)") {
-		t.Errorf("her page:\n%s", got)
-	}
-	if got := remember(t, alice, "I moved to Lund", "me"); got["remembered"] != "web/me/about-me.web.md" || strings.Contains(got["line"].(string), "Marta") {
-		t.Errorf("Alice says me: %v", got)
-	}
-	// on a page they both speak of, each line has its author
-	remember(t, alice, "The boiler is checked in October", "the boiler")
-	path := remember(t, marta, "The boiler is loud at night", "the boiler")["remembered"].(string)
-	by := map[string]string{}
-	lines, err := r.store.LineAuthors(ctx, path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, l := range lines.Lines {
-		by[l.Text[:min(len(l.Text), 14)]] = l.By
-	}
-	if by["- The boiler i"] == "" || !strings.Contains(pageText(t, r, path), "at night (from the web, Marta, ") {
-		t.Errorf("authors %v", by)
-	}
-	authors := map[string]bool{}
-	for _, l := range lines.Lines {
-		authors[l.By] = true
-	}
-	if !authors["oauth:Claude [cloud]"] || !authors["oauth:Claude · Marta [cloud]"] {
-		t.Errorf("authors %v", authors)
-	}
-	// her home page, once the owner writes one, is the one hers goes with
-	seedPage(t, r, "people/marta.md", "# Marta\n\nA friend of Alice.\n")
-	if got := remember(t, marta, "I study chemistry", "me"); got["remembered"] != "web/people/marta.web.md" {
-		t.Errorf("after her page: %v", got)
-	}
-	// the name gives no right: the owner's pages stay the owner's, and so does her own page until it is opened
-	for _, p := range []string{"me/about-me.md", "people/marta.md"} {
-		for _, args := range everyWrite(p, pageText(t, r, p))[:3] {
-			if out, failed := call(t, marta, "memory_write", args); !denied(out, failed) {
-				t.Errorf("Marta changed %s: %v", p, args)
-			}
-		}
-	}
-	for by, want := range map[string]string{"oauth:Claude [cloud]": "", "oauth:Claude · Marta [cloud]": "Marta", "oauth:Claude · Marta": "", "oauth:Claude · Marta [inbox]": "Marta", "token:Claude · Marta [cloud]": "", "oauth:Claude Code (kedalio) [cloud]": "", "owner": ""} {
-		if got := personOf(by); got != want {
-			t.Errorf("personOf(%q) = %q, want %q", by, got, want)
-		}
-	}
-}
-
 func TestTheWebSpeaksTheLanguageOfTheMemory(t *testing.T) {
 	for _, l := range memory.Languages() {
 		w, ok := webWords[l.Code]
@@ -801,4 +683,35 @@ func TestTheUpkeepFindsNothingOfTheWebAnywhere(t *testing.T) {
 		t.Errorf("health: %s", text)
 	}
 	_ = r
+}
+
+func TestTheUpkeepIsKeptFromAPageByAnyName(t *testing.T) {
+	_, cloud, _, up := webRig(t, false)
+	remember(t, cloud, "Professor Ferri sees students on Tuesday", "Professor Ferri")
+	for _, p := range []string{"professor-ferri.web", "professor-ferri.web.md", "Professor-Ferri.web", "people/professor-ferri.web"} {
+		out, failed := call(t, up, "memory_read", map[string]any{"path": p})
+		if strings.Contains(toJSON(out), "Tuesday") {
+			t.Errorf("the upkeep read it as %q: %v %v", p, out, failed)
+		}
+	}
+}
+
+func TestTheWebRestoresNothingOlderThanAHomeChange(t *testing.T) {
+	r, cloud, local, _ := webRig(t, false)
+	page := remember(t, cloud, "Professor Ferri is in room 210", "Professor Ferri")["remembered"].(string)
+	restore := func(rev int) {
+		t.Helper()
+		if out, failed := call(t, cloud, "memory_write", map[string]any{"op": "restore", "path": page, "rev": rev}); !denied(out, failed) {
+			t.Errorf("%s went back to rev %d: %v", page, rev, out)
+		}
+	}
+	mustCall(t, local, "memory_write", map[string]any{"op": "edit", "path": page, "find": "room 210", "replace": "room 12"})
+	restore(1)
+	if err := r.store.Remove(ctx, page, "Alice Bianchi"); err != nil {
+		t.Fatal(err)
+	}
+	restore(2)
+	if d, _ := r.store.Get(ctx, page); d != nil {
+		t.Errorf("a removed page is back:\n%s", d.Body)
+	}
 }

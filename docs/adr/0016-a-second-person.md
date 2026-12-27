@@ -1,6 +1,6 @@
 # 0016 — A second person has a Kedalio of their own
 
-- Status: proposed (built on a branch; accepted when the owner merges it)
+- Status: postponed (one memory for two is not built)
 - Date: 2026-12-24
 - Keeps «one owner per instance» ([0006](0006-public-release.md)). Takes away the case [0011](0011-who-is-speaking.md) was
   made for: two people on one assistant account.

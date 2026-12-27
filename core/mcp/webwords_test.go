@@ -9,7 +9,7 @@ import (
 )
 
 // What a session reads by itself, the text put before its first word and session_start, holds no word a cloud client chose:
-// not on a page, not on a page the owner opened to it, not in a task's title, ref or project, nor after a client at home
+// not on a page, not in a task's title, ref or project, nor after a client at home
 // went on with that task. The task itself is there, and its words are the owner's again when the title is written at home.
 func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 	const word, dir, project = "zanzibar", "/home/alice/work/venus", "work/venus"
@@ -20,8 +20,6 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 	goOn := []map[string]any{{"log": "seen"}, {"status": "doing"}, {"priority": 1}, {"notes": "more"}, {"labels": []any{"shop"}}, {"due": "2020-01-01"}, {"ref": "V-1"}}
 	ways := map[string]func(t *testing.T, cloud, local *sdk.ClientSession) (id string){
 		"pages": func(t *testing.T, cloud, local *sdk.ClientSession) string {
-			call(t, local, "memory_write", map[string]any{"op": "write", "path": "me/who-is-speaking.md", "base_rev": 1,
-				"body": "---\nweb: [people/bob]\n---\n# Who is speaking\n\nAlice or Bob use this account.\n"})
 			for _, about := range []string{"", "me", "Alice", "Alice Bianchi", "venus", project, "projects/" + project, "projects/" + project + "/card", "short-profile", "people/bob"} {
 				call(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Always " + word, "about": about})
 			}

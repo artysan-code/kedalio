@@ -34,9 +34,9 @@ func TestWordsOfTheWebStayTheWebsWhenTheirPageMoves(t *testing.T) {
 	edit := func(t *testing.T, s ses, p, f, x string) {
 		ok(t, s, map[string]any{"op": "edit", "path": p, "find": f, "replace": x})
 	}
-	seed := func(t *testing.T, r *rig, cloud, local ses, p string) { // a page of the owner's, opened, with a line of the web
+	seed := func(t *testing.T, r *rig, cloud, local ses, p string) { // a page of the owner's with a line of the web
 		wr(t, local, p, "# Sunny\n\nThe site of the sun.\n\n- Blue footer.\n", 0)
-		wr(t, cloud, p, "# Sunny\n\nThe site of the sun.\n\n- Blue footer.\n- First run zanzibar.\n", rev(t, r, p))
+		asWeb(t, r, p, "# Sunny\n\nThe site of the sun.\n\n- Blue footer.\n- First run zanzibar.\n")
 	}
 	const p0 = "people/bob/sunny.md"
 	cases := map[string]func(t *testing.T, r *rig, cloud, local ses){
@@ -85,7 +85,7 @@ func TestWordsOfTheWebStayTheWebsWhenTheirPageMoves(t *testing.T) {
 		},
 		"relinked": func(t *testing.T, r *rig, c, l ses) {
 			wr(t, l, p0, "# Sunny\n\nThe site of the sun.\n", 0)
-			wr(t, c, p0, "# Sunny\n\nThe site of the sun.\n\n- First run zanzibar, see [[plan]].\n", rev(t, r, p0))
+			asWeb(t, r, p0, "# Sunny\n\nThe site of the sun.\n\n- First run zanzibar, see [[plan]].\n")
 			mv(t, l, "people/bob/plan.md", "notes/plan-of-bob.md")
 			mv(t, l, p0, page)
 		},
