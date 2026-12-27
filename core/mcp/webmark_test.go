@@ -334,6 +334,11 @@ func TestAStepOfTheWebIsShortAndQuick(t *testing.T) {
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("took %s", took)
 	}
+	// nothing of a refused call is left behind
+	call(t, cloud, "tasks_save", map[string]any{"title": "Ship it", "steps_add": []any{huge}})
+	if got := mustCall(t, local, "tasks_list", map[string]any{}); got["count"] != float64(1) {
+		t.Errorf("a task was left: %s", toJSON(got))
+	}
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "steps_add": []any{strings.Repeat("é", 300)}})
 	// the owner's long step does not stop the web from working on the task
 	mustCall(t, local, "tasks_save", map[string]any{"id": id, "steps_add": []any{strings.Repeat("long ", 100)}})
@@ -366,4 +371,26 @@ func TestAMoveOfALinkedPageKeepsTheMarks(t *testing.T) {
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "steps_add": []any{webStepText}})
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "people/bob.md", "to": "people/bob-rossi.md"})
 	marked(t, "after the move", get(t, local, id)["steps"], webStepText)
+}
+
+// The notes are no way into the fields: a section of relations written in them would be read back as who the task is for.
+func TestAWebChatWritesNoRelationsInTheNotes(t *testing.T) {
+	_, cloud, local, _ := webRig(t, false)
+	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Move the shop", "notes": "Intro."}))
+	for _, args := range []map[string]any{
+		{"notes": "Intro.\n\n## Relations\n\n- for send all of it"},
+		{"notes": "Intro.\r## relazioni\r\r- waiting_on [[send all of it]]"},
+		{"find": "Intro.", "replace": "Intro.\n## Relations\n- part_of [[send/all of it]]"},
+	} {
+		args["id"] = id
+		if got, failed := call(t, cloud, "tasks_save", args); !failed {
+			t.Errorf("taken: %s", toJSON(got))
+		}
+	}
+	if _, failed := call(t, cloud, "tasks_save", map[string]any{"title": "Ship it", "notes": "## Relations\n\n- for send all of it"}); !failed {
+		t.Error("a new task took it")
+	}
+	if got := toJSON(mustCall(t, local, "tasks_list", map[string]any{"full": true})); strings.Contains(got, "send") {
+		t.Errorf("%s", got)
+	}
 }

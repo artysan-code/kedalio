@@ -57,6 +57,9 @@ func (s *Server) webWriter(ctx context.Context) bool { return s.webChat(ctx) && 
 
 // webFields refuses what a web chat would put in a field of a task's line that the memory does not have already.
 func (s *Server) webFields(ctx context.Context, q protocol.TasksSave) error {
+	if err := tasks.CheckWebSteps(q.StepsAdd); err != nil {
+		return err
+	}
 	field, err := s.cfg.Tasks.NewToTheMemory(ctx, q)
 	if err != nil {
 		return err

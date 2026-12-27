@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -23,6 +24,18 @@ const NotTheOwners = "[from the web: said there by the owner, or copied there fr
 
 // maxWebStep is the most characters a chat on the web puts in one step.
 const maxWebStep = 300
+
+var errLongStep = refusef("a step from a web chat is at most %d characters: say the thing in a few words and put the rest in `log`", maxWebStep)
+
+// CheckWebSteps refuses a step too long for a chat on the web before anything of the call is written.
+func CheckWebSteps(steps []string) error {
+	for _, s := range steps {
+		if utf8.RuneCountInString(strings.TrimSpace(s)) > maxWebStep {
+			return errLongStep
+		}
+	}
+	return nil
+}
 
 // the long sentence as a client may give it back, wrapped again or with its last space lost
 var sentenceRe = regexp.MustCompile(strings.Join(quotedWords(NotTheOwners), `\s+`) + `[ \t]*`)
@@ -156,6 +169,10 @@ func markWeb(old, t *Task) error {
 		}
 	}
 	lines := strings.Split(t.Notes, "\n")
+	// the relations are read back from their section: written in the notes it would set any field to any words
+	if slices.ContainsFunc(lines, relHeadRe.MatchString) {
+		return refusef("a web chat writes no «## Relations» section in the notes: set the fields, or say it in `log`")
+	}
 	steps := map[int]bool{}
 	for _, i := range stepLines(lines) {
 		steps[i] = true
@@ -167,7 +184,7 @@ func markWeb(old, t *Task) error {
 		case owners[full] > 0:
 			owners[full]--
 		case !known[full] && utf8.RuneCountInString(full) > maxWebStep:
-			return refusef("a step from a web chat is at most %d characters: say the thing in a few words and put the rest in `log`", maxWebStep)
+			return errLongStep
 		default:
 			body = WebMark + body
 		}
