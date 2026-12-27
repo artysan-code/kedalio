@@ -121,3 +121,12 @@ func TestTheHookEndsWithWhatToSave(t *testing.T) {
 		t.Errorf("the hook says %q", text)
 	}
 }
+
+// The line the session starts with takes only what the owner still has to do for a to-do, not what they ask for.
+func TestTheSessionLineAsksForNoToDoOutOfAskedWork(t *testing.T) {
+	for _, want := range []string{"something they still have to do beside what they ask of you now,", "is not a to-do: do it and add nothing."} {
+		if !strings.Contains(hookSave, want) {
+			t.Errorf("hookSave lacks %q", want)
+		}
+	}
+}
