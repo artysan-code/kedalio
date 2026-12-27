@@ -248,7 +248,9 @@ func (s *Server) deleteSource(ctx context.Context, a protocol.MemoryDelete) (any
 		if err != nil {
 			return refusedOrFailed(err)
 		}
-		return map[string]any{"removed": title}, nil
+		out := map[string]any{"removed": title}
+		s.sayStillHeld(ctx, out, "the backup copies still hold the text")
+		return out, nil
 	}
 	if err := needs("what collection", f("id", a.ID)); err != nil {
 		return nil, err
@@ -257,7 +259,9 @@ func (s *Server) deleteSource(ctx context.Context, a protocol.MemoryDelete) (any
 	if err != nil {
 		return refusedOrFailed(err)
 	}
-	return map[string]any{"deleted": map[string]any{"name": name, "documents": n}}, nil
+	out := map[string]any{"deleted": map[string]any{"name": name, "documents": n}}
+	s.sayStillHeld(ctx, out, "the backup copies still hold the text")
+	return out, nil
 }
 
 // locatorOut is where a passage sits in its source, as a citation tells it.

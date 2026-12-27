@@ -360,8 +360,6 @@ the version and exits (it is not in `-h`). `kedalio-core stdio` takes only `-dat
 `kedalio-core export [-data dir] -out <folder>` (every page as a Markdown file, with `projects.json` and a manifest of
 sha256 sums, into a new or empty folder with owner-only permissions; it may run while the core runs, and the copy is plain
 text: keep it as you keep the data),
-`kedalio-core forget [-data dir] [-any-case] [-yes]` (takes a text, given on standard input, out for good, old versions
-included; without `-yes` it only counts),
 `kedalio-core pack [-data dir] FILE` and `kedalio-core unpack [-data dir] FILE` (carry the whole memory, key included,
 to [another computer](docs/local.md#moving-to-a-server-later)),
 `kedalio-core import [-data dir] <folder>` (the inverse: an export goes into the database of a stopped core; it checks the

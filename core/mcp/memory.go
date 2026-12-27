@@ -1241,14 +1241,19 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	return out, nil
 }
 
-// sayItStays tells, where something was taken out, that the old versions still have it, and how the owner ends that: «delete
-// it everywhere» was answered with «done» while anyone could read it back. Only the owner's own clients take things out.
+// sayItStays tells, where something was taken out of a page, that its old versions and the copies still have it: «delete
+// it everywhere» was answered with «done» while anyone could read it back.
 func (s *Server) sayItStays(ctx context.Context, out map[string]any) {
-	if s.cfg.Forget == "" || s.policyOf(ctx) != nil || s.by(ctx) == upkeepAuthor {
+	s.sayStillHeld(ctx, out, "the old versions of the page and the backup copies still hold the text")
+}
+
+// sayStillHeld adds what still holds a text that was taken out. Only the owner's own clients take things out.
+func (s *Server) sayStillHeld(ctx context.Context, out map[string]any, where string) {
+	if s.policyOf(ctx) != nil || s.by(ctx) == upkeepAuthor {
 		return
 	}
-	out["still_there"] = "the old versions keep it and can be read. If the owner wanted it gone for good, do not say that it is: tell them this, and give them " +
-		"the command to run themselves in a terminal, which asks for the text, says how often it is there and asks for their yes: " + s.cfg.Forget
+	out["still_there"] = where + ", so it can be brought back, and Kedalio has no command yet that removes it for good. " +
+		"If the owner wanted it gone for good, do not say that it is: tell them this."
 }
 
 func (s *Server) movePage(ctx context.Context, a protocol.MemoryWrite) (any, error) {

@@ -41,12 +41,11 @@ created by a newer Kedalio`), so it never runs with a narrowed client widened to
 copy the core takes before it migrates (in `-backup-dir`, else the `before-migration` folder beside the data) with the 1.2.x binary;
 what was written after the upgrade is lost, and the clients are as they were before it.
 
-## Removing a text for good
+## What is removed stays
 
-`kedalio-core forget` takes a text given on standard input out of the pages, all their old versions, the documents of
-collections and the activity log, then rewrites the database file. It does not reach copies made before (backup folder,
-S3 store, exports), what a client or an assistant already read, page paths, files that are not text, or settings and
-keys; it tells the counts, so delete or rename those yourself.
+A page or a line taken out stays in the old versions of the page and in the copies of the database, and a document
+deleted stays in the copies made before: whoever has the memory or a copy can bring it back. Kedalio has no command yet
+that removes a text for good. `kedalio-core revisions redact` covers only the values the secret scan finds.
 
 ## Telemetry and outgoing calls
 
