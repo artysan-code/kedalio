@@ -34,6 +34,10 @@ type Language struct {
 	Closed            string // a grouped closure's head, with {n}: «closed {n} tasks: »
 
 	Inferred string // the word of a line's «(inferred)» mark: what the owner did not say, the assistant concluded
+
+	// Common are the words that say nothing of a question's subject: articles, prepositions, pronouns, the verbs «be» and
+	// «have». Without accents, «ß» as «ss».
+	Common string
 }
 
 var languages = map[string]*Language{}

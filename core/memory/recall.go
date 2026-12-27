@@ -13,13 +13,13 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"kedalio/core/frontmatter"
 	"kedalio/core/memory/search"
-	"kedalio/core/memory/words"
 )
 
 // Recall is everything the memory holds about a subject, in one call and within a budget. The hybrid search's pages are the seeds; a personalized PageRank spreads from
@@ -222,13 +222,13 @@ const (
 )
 
 // stopwords say nothing about the subject of a question, Italian and English.
-var stopwords = func() map[string]bool {
+var stopwords = sync.OnceValue(func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields(words.Languages["it"].Common + " " + words.Languages["en"].Common) {
+	for _, w := range strings.Fields(languages["it"].Common + " " + languages["en"].Common) {
 		m[w] = true
 	}
 	return m
-}()
+})
 
 // utf16Len is a string's length in UTF-16 units, which the tokens are counted and cut in (the clients measure them so).
 func utf16Len(s string) int {
@@ -562,7 +562,7 @@ func contentTerms(q string) []string {
 		if len(out) == questionTerms {
 			break
 		}
-		if utf16Len(w) > 1 && !stopwords[w] && !seen[w] {
+		if utf16Len(w) > 1 && !stopwords()[w] && !seen[w] {
 			seen[w] = true
 			out = append(out, w)
 		}
@@ -572,11 +572,12 @@ func contentTerms(q string) []string {
 
 // content is the terms without the common words of the memory's own language; contentTerms knows the Italian and English ones.
 func (s *Store) content(terms []string) []string {
-	code := LanguageOf(s.Areas).Code
-	if code == "it" || code == "en" {
+	l := LanguageOf(s.Areas)
+	if l.Code == "it" || l.Code == "en" {
 		return terms // contentTerms took theirs out as they are written: without its accent «tè» would be one of them
 	}
-	return slices.DeleteFunc(terms, func(t string) bool { return words.Common(code, words.Fold(t)) })
+	common := strings.Fields(l.Common)
+	return slices.DeleteFunc(terms, func(t string) bool { return slices.Contains(common, strings.ReplaceAll(Fold(t), "ß", "ss")) })
 }
 
 // QuestionTerms are a question's content words with accents folded, to match text that is no page (what waits in the
@@ -591,27 +592,12 @@ func QuestionTerms(q string) []string {
 	return out
 }
 
-// Holds is how many of QuestionTerms' terms the text holds, in any form of theirs (package words): the text is no page, so no
-// index says which forms the memory knows.
-func Holds(text string, terms []string) int {
-	n, said := 0, wordsOf(Fold(text))
-	exact := coveredTerms(Fold(text), terms)
-	for _, t := range terms {
-		if exact[t] || slices.ContainsFunc(said, func(w string) bool { return words.Related(words.Fold(t), words.Fold(w)) }) {
-			n++
-		}
-	}
-	return n
-}
+// Holds is how many of QuestionTerms' terms the text holds, matched as recall matches them.
+func Holds(text string, terms []string) int { return coverage(Fold(text), terms) }
 
 // coveredTerms are the terms the text holds; a long term also matches the words that start with it less its last
 // letter (gioca, giocare).
 func coveredTerms(text string, terms []string) map[string]bool {
-	return coveredForms(text, terms, nil)
-}
-
-// coveredForms is coveredTerms with, for some terms, the other forms of them to count as said (search.Index.Forms).
-func coveredForms(text string, terms []string, forms map[string][]string) map[string]bool {
 	said := wordsOf(text)
 	out := map[string]bool{}
 	for _, t := range terms {
@@ -621,7 +607,7 @@ func coveredForms(text string, terms []string, forms map[string][]string) map[st
 			stem = t[:len(t)-w]
 		}
 		for _, w := range said {
-			if w == t || (stem != "" && strings.HasPrefix(w, stem)) || len(forms[t]) > 0 && slices.Contains(forms[t], Fold(w)) {
+			if w == t || (stem != "" && strings.HasPrefix(w, stem)) {
 				out[t] = true
 				break
 			}
@@ -1010,7 +996,7 @@ func (run *recallRun) nothingHere(cover map[int]int) (bool, error) {
 	if len(terms) <= shortQuestion {
 		for _, i := range run.seeds.keys {
 			path := run.g.nodes[i]
-			if float64(cover[i]) >= w.FloorWords*float64(len(terms)) || len(run.covered(namesOf(path, run.titleOf[path]))) > 0 {
+			if float64(cover[i]) >= w.FloorWords*float64(len(terms)) || len(coveredTerms(namesOf(path, run.titleOf[path]), run.terms)) > 0 {
 				return false, nil
 			}
 		}
@@ -1030,8 +1016,7 @@ func (w RecallWeights) farFrom(cosine, share, near float64) bool {
 // (a common word that a page holds by chance says little), and whether a page is named by one of the question's rare words.
 func (run *recallRun) rareShare() (share float64, named bool, err error) {
 	terms := run.s.content(QuestionTerms(run.asked))
-	forms := run.forms
-	rarity, err := run.opts.Index.Rarity(run.ctx, terms, forms)
+	rarity, err := run.opts.Index.Rarity(run.ctx, terms)
 	if err != nil {
 		return 0, false, err
 	}
@@ -1052,14 +1037,14 @@ func (run *recallRun) rareShare() (share float64, named bool, err error) {
 		if d == nil {
 			continue
 		}
-		held, says := 0.0, coveredForms(Fold(d.Title+"\n"+d.Body), terms, forms)
+		held, says := 0.0, coveredTerms(Fold(d.Title+"\n"+d.Body), terms)
 		for _, t := range terms {
 			if says[t] {
 				held += rarity[t]
 			}
 		}
 		share = math.Max(share, held/total)
-		for t := range coveredForms(Fold(namesOf(path, d.Title)), terms, forms) {
+		for t := range coveredTerms(Fold(namesOf(path, d.Title)), terms) {
 			named = named || rarity[t] >= rareName*rarest
 		}
 	}
@@ -1520,9 +1505,6 @@ type recallRun struct {
 	// today is the day a page's until is compared with: one that ended before it weighs as a superseded page does
 	today string
 	terms []string
-	// forms are, for a term the memory does not hold as it is written, the other forms of it that it does; looked for once,
-	// since each word reads a part of the memory's vocabulary
-	forms map[string][]string
 
 	kindOf    map[string]Kind
 	titleOf   map[string]string
@@ -1628,15 +1610,6 @@ func (run *recallRun) seedsFromQuestion() error {
 	if run.opts.Index == nil {
 		return errNoIndex
 	}
-	var err error
-	if run.forms, err = run.opts.Index.Forms(run.ctx, run.terms); err != nil {
-		return err
-	}
-	for _, t := range run.terms {
-		if f, ok := run.forms[t]; ok {
-			run.forms[Fold(t)] = f // rareShare asks for its words without accents
-		}
-	}
 	if err := run.searchSeeds(); err != nil {
 		return err
 	}
@@ -1666,11 +1639,6 @@ func (run *recallRun) seedStage(name string, f func() error) error {
 	return err
 }
 
-// covered are the question's words a text holds, in the forms the memory knows them in.
-func (run *recallRun) covered(text string) map[string]bool {
-	return coveredForms(text, run.terms, run.forms)
-}
-
 // coverOf is how many of the query's words the page holds.
 func (run *recallRun) coverOf(i int) (int, error) {
 	if c, ok := run.held[i]; ok {
@@ -1682,7 +1650,7 @@ func (run *recallRun) coverOf(i int) (int, error) {
 	}
 	c := 0
 	if d != nil {
-		c = len(run.covered(d.Title + "\n" + d.Body))
+		c = len(coveredTerms(d.Title+"\n"+d.Body, run.terms))
 	}
 	run.held[i] = c
 	return c, nil
@@ -1700,7 +1668,7 @@ func (run *recallRun) said(i int) (map[string]bool, error) {
 	}
 	m := map[string]bool{}
 	if d != nil {
-		m = run.covered(d.Title + "\n" + linkText.ReplaceAllString(d.Body, " "))
+		m = coveredTerms(d.Title+"\n"+linkText.ReplaceAllString(d.Body, " "), run.terms)
 	}
 	run.saidCache[i] = m
 	return m, nil
@@ -1715,14 +1683,14 @@ func (run *recallRun) akaOf(hub int) (map[string]bool, error) {
 	if err != nil || d == nil {
 		return nil, err
 	}
-	return inheritedTerms(Aka(d.Body), run.terms, run.forms), nil
+	return inheritedTerms(Aka(d.Body), run.terms), nil
 }
 
 // inheritedTerms are the query's terms that a hub's aka holds (as coveredTerms reads a page).
-func inheritedTerms(hubAka []string, terms []string, forms map[string][]string) map[string]bool {
+func inheritedTerms(hubAka []string, terms []string) map[string]bool {
 	out := map[string]bool{}
 	for _, a := range hubAka {
-		for t := range coveredForms(a, terms, forms) {
+		for t := range coveredTerms(a, terms) {
 			out[t] = true
 		}
 	}
@@ -1741,7 +1709,7 @@ func (run *recallRun) saidN(i int) (int, error) { m, err := run.said(i); return 
 func (run *recallRun) searchSeeds() error {
 	w, g := run.w, run.g
 	found, err := run.opts.Index.Search(run.ctx, run.asked, search.Options{
-		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout, Forms: run.forms,
+		Limit: w.Seeds, Embedder: run.opts.Embedder, Citations: 1, Timeout: meaningTimeout,
 	})
 	if err != nil {
 		return err
@@ -1815,7 +1783,7 @@ func (run *recallRun) searchSeeds() error {
 		}
 		p := PassageOf(r, r.Citations[0], passageTokens)
 		if len(terms) >= 2 && r.Score < bestHit &&
-			float64(len(run.covered(p.Title+"\n"+p.Text))) < docFloorWords*float64(len(terms)) {
+			float64(len(coveredTerms(p.Title+"\n"+p.Text, run.terms))) < docFloorWords*float64(len(terms)) {
 			continue
 		}
 		run.documents = append(run.documents, *p)
@@ -2147,7 +2115,7 @@ func (run *recallRun) windowSeeds() error {
 			continue
 		}
 		title := run.titleOf[path]
-		if h := len(run.covered(title)); h > 0 {
+		if h := len(coveredTerms(title, run.terms)); h > 0 {
 			named = append(named, titled{i, h, utf16Len(title)})
 		}
 	}
@@ -2259,7 +2227,7 @@ func (run *recallRun) rank() ([]int, error) {
 		// the page the question is about carries its subject in the title: a hub, a person, over a sub-page, a log or a
 		// note that only says the words more often
 		if len(queryTerms) > 0 {
-			f += w.TitleBonus * float64(len(run.covered(run.titleOf[path]))) / float64(len(queryTerms))
+			f += w.TitleBonus * float64(len(coveredTerms(run.titleOf[path], run.terms))) / float64(len(queryTerms))
 		}
 		if w.SeedBoost > 0 && run.seeds.has(i) {
 			f *= 1 + w.SeedBoost*math.Min(1, run.seeds.w[i])
@@ -2486,7 +2454,7 @@ func (run *recallRun) passageLookup(hubs map[string]string) func(path string) ([
 			return nil, nil
 		}
 		found, err := run.opts.Index.Search(run.ctx, run.q, search.Options{
-			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2, Forms: run.forms,
+			Limit: passagesMax + len(run.documents), Embedder: run.opts.Embedder, Citations: 2,
 			Scope: search.Scope{Kind: search.ScopeCollections, IDs: []string{id}},
 		})
 		if err != nil {
@@ -2578,7 +2546,7 @@ func (run *recallRun) fullPages(order []int, hubs map[string]string, passagesOf 
 			tr.add("full", g.nodes[i], "stopped", "does not fit the budget: %d tokens, %d left of the full share", size, room)
 			break
 		}
-		cutBody, wasCut := excerpt(body, run.cited[g.nodes[i]], run.terms, run.forms, min(run.pageRoom(), max(room, 200)*4))
+		cutBody, wasCut := excerpt(body, run.cited[g.nodes[i]], run.terms, min(run.pageRoom(), max(room, 200)*4))
 		passages, err := passagesOf(d.Path)
 		if err != nil {
 			return nil, nil, 0, err
@@ -2630,7 +2598,7 @@ func (run *recallRun) roomLeft(pages []RecallPage, used int) (int, error) {
 		body, history = withoutHistory(body)
 	}
 	was := sentTokens(pages[0].Body)
-	pages[0].Body, pages[0].Cut = excerpt(body, run.cited[d.Path], run.terms, run.forms, room)
+	pages[0].Body, pages[0].Cut = excerpt(body, run.cited[d.Path], run.terms, room)
 	pages[0].Cut = pages[0].Cut || history // what held before is on the page and not here
 	run.opts.Trace.add("full", d.Path, "full", "%d characters, with the room the other pages left", sentLen(pages[0].Body))
 	return used + sentTokens(pages[0].Body) - was, nil
@@ -2689,7 +2657,7 @@ func (run *recallRun) nearPages(order []int, pages []RecallPage, shown map[int]b
 		if n := sentLen(body); n > run.w.WholeChars || words+n+(run.w.PassageMax-near-1)*run.w.PassageChars > run.w.NearChars {
 			cut, body = true, LedeOf(d.Body)
 			if c, ok := run.cited[path]; ok {
-				body = underHeading(c, window(c.Text, run.terms, run.forms, run.w.PassageChars))
+				body = underHeading(c, window(c.Text, run.terms, run.w.PassageChars))
 			}
 			body = opening(body, run.pageRoom())
 		}
@@ -2804,15 +2772,15 @@ func sentTokens(s string) int { return (sentLen(s) + 3) / 4 }
 // excerpt is a page's text as the pack shows it within max characters as sent, and whether it is a part of it: whole when
 // it fits, else its opening and, after a gap, the best passage the search found past the opening. The passage has a fifth
 // of the room: with more, as many answers were lost at the end of a shorter opening as were won.
-func excerpt(body string, best search.Citation, terms []string, forms map[string][]string, max int) (string, bool) {
+func excerpt(body string, best search.Citation, terms []string, max int) (string, bool) {
 	if sentLen(body) <= max {
 		return body, false
 	}
 	head := opening(body, max)
-	text, later := window(best.Text, terms, forms, max/5), false
+	text, later := window(best.Text, terms, max/5), false
 	if text != "" && !strings.Contains(oneLine(head), oneLine(text)) {
 		text = underHeading(best, text)
-	} else if text, later = laterLine(head, body[len(head):], terms, forms, max/5), true; text == "" {
+	} else if text, later = laterLine(head, body[len(head):], terms, max/5), true; text == "" {
 		return head, true
 	}
 	tail := "\n\n" + gap + "\n\n" + text
@@ -2821,7 +2789,7 @@ func excerpt(body string, best search.Citation, terms []string, forms map[string
 		return head, true
 	}
 	short := opening(body, max-sentLen(tail))
-	if later && len(coveredForms(head[len(short):], terms, forms)) > 0 {
+	if later && len(coveredTerms(head[len(short):], terms)) > 0 {
 		return head, true // what would leave the opening may be the answer
 	}
 	return short + tail, true
@@ -2830,12 +2798,12 @@ func excerpt(body string, best search.Citation, terms []string, forms map[string
 // laterLine is the line past the opening that says as much of the question as any line of it, the last of those that say the
 // most, under its heading, or nothing: a page grows at its end, so what replaced a fact is often past the cut, and the old one shown alone reads
 // as the answer. One word in common says too little, unless it is all the question has.
-func laterLine(head, rest string, terms []string, forms map[string][]string, room int) string {
+func laterLine(head, rest string, terms []string, room int) string {
 	held := func(line string) int {
 		if strings.HasPrefix(line, "#") {
 			return 0
 		}
-		return len(coveredForms(line, terms, forms))
+		return len(coveredTerms(line, terms))
 	}
 	most := min(2, len(terms))
 	for line := range strings.SplitSeq(head, "\n") {
@@ -2861,7 +2829,7 @@ func laterLine(head, rest string, terms []string, forms map[string][]string, roo
 			found, under, most = line, heading, n
 		}
 	}
-	text := window(found, terms, forms, room)
+	text := window(found, terms, room)
 	if text == "" || under == "" {
 		return text
 	}
@@ -2918,7 +2886,7 @@ var partEnd = regexp.MustCompile(`\n+|[.!?;]["')\]*_]*\s+`)
 
 // window is the part of a passage, at most max characters, that holds most of the question's words: whole lines and
 // sentences, the first such part when several hold as many (so a passage only the meaning found opens at its start).
-func window(text string, terms []string, forms map[string][]string, max int) string {
+func window(text string, terms []string, max int) string {
 	text = strings.TrimSpace(text)
 	if utf8.RuneCountInString(text) <= max {
 		return text
@@ -2932,7 +2900,7 @@ func window(text string, terms []string, forms map[string][]string, max int) str
 	parts = append(parts, text[at:])
 	lens, says := make([]int, len(parts)), make([]map[string]bool, len(parts))
 	for i, p := range parts {
-		lens[i], says[i] = utf8.RuneCountInString(p), coveredForms(p, terms, forms)
+		lens[i], says[i] = utf8.RuneCountInString(p), coveredTerms(p, terms)
 	}
 	from, to, bestHeld := 0, 0, -1
 	for i := range parts {

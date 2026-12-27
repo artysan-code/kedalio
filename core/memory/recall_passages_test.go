@@ -76,11 +76,11 @@ func TestRecallAPagePastTheOnesInFullBringsThePassageTheSearchFound(t *testing.T
 
 func TestExcerptIsTheWholePageWhenItFitsAndRepeatsNothingOfItsOpening(t *testing.T) {
 	short := pageOf("Orto", "Le rose vanno potate a febbraio.")
-	if got, cut := excerpt(short, search.Citation{}, nil, nil, 1500); got != short || cut {
+	if got, cut := excerpt(short, search.Citation{}, nil, 1500); got != short || cut {
 		t.Errorf("a page that fits: %q, cut %v", got, cut)
 	}
 	long := pageOf("Orto", "Le rose vanno potate a febbraio.\n\n"+filler("orto", 80))
-	got, cut := excerpt(long, search.Citation{Text: "Le rose vanno potate a febbraio."}, []string{"rose"}, nil, 1500)
+	got, cut := excerpt(long, search.Citation{Text: "Le rose vanno potate a febbraio."}, []string{"rose"}, 1500)
 	if !cut || strings.Count(got, "potate a febbraio") != 1 || strings.Contains(got, gap) {
 		t.Errorf("a passage the opening already holds is said once, with no gap: cut %v\n%s", cut, got)
 	}
@@ -89,7 +89,7 @@ func TestExcerptIsTheWholePageWhenItFitsAndRepeatsNothingOfItsOpening(t *testing
 func TestExcerptHoldsItsLengthAsSentWhateverTheTextIsMadeOf(t *testing.T) {
 	// a quote, a newline and an accent take more room as sent than they do on the page
 	noisy := pageOf("Tabella", strings.Repeat("| \"è\" | <b> |\n", 400)+"\n## Prezzi\n\nIl vaso grande costa 14 euro.")
-	got, _ := excerpt(noisy, search.Citation{Heading: "Prezzi", Text: "## Prezzi\n\nIl vaso grande costa 14 euro."}, []string{"vaso"}, nil, 1500)
+	got, _ := excerpt(noisy, search.Citation{Heading: "Prezzi", Text: "## Prezzi\n\nIl vaso grande costa 14 euro."}, []string{"vaso"}, 1500)
 	if sent, _ := json.Marshal(got); len(sent)-2 > 1500 {
 		t.Errorf("%d characters as sent, want at most 1500", len(sent)-2)
 	}
@@ -101,14 +101,14 @@ func TestExcerptHoldsItsLengthAsSentWhateverTheTextIsMadeOf(t *testing.T) {
 func TestWindowIsThePartOfAPassageThatHoldsMostOfTheQuestionsWords(t *testing.T) {
 	text := "Prima frase che parla del tempo. " + strings.Repeat("Una frase qualunque sul giardino. ", 20) +
 		"La chiave della serra sta sotto il vaso rosso. " + strings.Repeat("Altra frase di contorno. ", 20)
-	got := window(text, []string{"chiave", "serra"}, nil, 200)
+	got := window(text, []string{"chiave", "serra"}, 200)
 	if !strings.Contains(got, "sotto il vaso rosso") || len([]rune(got)) > 200 {
 		t.Errorf("window = %q (%d characters)", got, len([]rune(got)))
 	}
-	if got := window(text, nil, nil, 100); !strings.HasPrefix(got, "Prima frase") {
+	if got := window(text, nil, 100); !strings.HasPrefix(got, "Prima frase") {
 		t.Errorf("with no word to look for it opens at the start, got %q", got)
 	}
-	if got := window(strings.Repeat("parola ", 100), []string{"parola"}, nil, 50); len([]rune(got)) > 50 || got == "" {
+	if got := window(strings.Repeat("parola ", 100), []string{"parola"}, 50); len([]rune(got)) > 50 || got == "" {
 		t.Errorf("one long sentence is cut at a word: %q", got)
 	}
 }
@@ -202,7 +202,7 @@ func TestExcerptEndsAndHoldsItsLengthWhateverThePageIsMadeOf(t *testing.T) {
 		"no room":                           {pageOf("Titolo", line), search.Citation{Text: "trovato"}, 1},
 	} {
 		inTime(t, name, func() {
-			got, cut := excerpt(c.body, c.cite, []string{"trovato"}, nil, c.max)
+			got, cut := excerpt(c.body, c.cite, []string{"trovato"}, c.max)
 			if n := sentLen(got); n > c.max || !cut {
 				t.Errorf("%s: %d characters as sent, at most %d; cut %v", name, n, c.max, cut)
 			}
@@ -211,7 +211,7 @@ func TestExcerptEndsAndHoldsItsLengthWhateverThePageIsMadeOf(t *testing.T) {
 }
 
 func TestExcerptOpensALongLineInsteadOfLeavingTheHeadingAlone(t *testing.T) {
-	got, _ := excerpt("# Contratto\n\n"+strings.Repeat("Una clausola dopo l'altra, tutta su una riga. ", 45), search.Citation{}, nil, nil, 1500)
+	got, _ := excerpt("# Contratto\n\n"+strings.Repeat("Una clausola dopo l'altra, tutta su una riga. ", 45), search.Citation{}, nil, 1500)
 	if n := sentLen(got); n < 1200 || !strings.HasPrefix(got, "# Contratto\n\nUna clausola") {
 		t.Errorf("%d characters of the 1500 there is room for: %.80q", n, got)
 	}
@@ -239,20 +239,20 @@ func TestRecallACutPageShowsALaterLineThatSaysAsMuch(t *testing.T) {
 	}
 	terms := []string{"production", "server"}
 	page := "# Shop\n\nThe production server is in Frankfurt.\n" + notes(0, 12) + "\n## Discarded\n\n- A production server in Milan.\n" + notes(12, 40)
-	if got, _ := excerpt(page, search.Citation{}, terms, nil, 700); !strings.HasSuffix(got, "## Discarded\n\n- A production server in Milan.") {
+	if got, _ := excerpt(page, search.Citation{}, terms, 700); !strings.HasSuffix(got, "## Discarded\n\n- A production server in Milan.") {
 		t.Errorf("the line is without the heading that says what it is:\n%s", got)
 	}
 	// what leaves the opening for the line may be the answer: with a word of the question in it, it stays
 	page = strings.Replace(page, "number 8, that", "number 8 on the server, that", 1)
-	if got, _ := excerpt(page, search.Citation{}, terms, nil, 700); strings.Contains(got, "Milan") || !strings.Contains(got, "number 8 on the server") {
+	if got, _ := excerpt(page, search.Citation{}, terms, 700); strings.Contains(got, "Milan") || !strings.Contains(got, "number 8 on the server") {
 		t.Errorf("the end of the opening gave way:\n%s", got)
 	}
 	// the opening may end inside a line, whose rest is no line of its own
-	if got := laterLine("- The production", " server of the production.\n- Nothing.\n", terms, nil, 200); got != "" {
+	if got := laterLine("- The production", " server of the production.\n- Nothing.\n", terms, 200); got != "" {
 		t.Errorf("the rest of a line shown: %q", got)
 	}
 	// a line that says less of the question than the one shown takes no room from the opening
-	if got := laterLine("- The production server is in Frankfurt.", "- A server.\n- Production of milk.\n", terms, nil, 200); got != "" {
+	if got := laterLine("- The production server is in Frankfurt.", "- A server.\n- Production of milk.\n", terms, 200); got != "" {
 		t.Errorf("%q", got)
 	}
 }
