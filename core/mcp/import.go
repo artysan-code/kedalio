@@ -24,10 +24,10 @@ const (
 	ImportDiffers
 )
 
-// bookOwned is a page the tasks tools write, not memory_write: a task, and a saved view. They carry the task book's own
+// bookOwned is a page the tasks tools write, not memory_write: a task. It carries the task book's own
 // front matter, so the rules about a note's title and lede do not apply; they are judged by the task book's reading.
 func bookOwned(path string) bool {
-	return (isTaskPath(path) && !tasks.IsLogPath(path)) || strings.HasPrefix(path, "views/")
+	return isTaskPath(path) && !tasks.IsLogPath(path)
 }
 
 // secretReasons is what the memory's write says about a text that holds a secret or a credential.
@@ -43,17 +43,11 @@ func (s *Server) secretReasons(body string) []string {
 }
 
 // ImportJudge judges a page of an export as memory_write op write would, as if no page of that path were there, and
-// writes nothing. The pages the tasks tools own (a task, a saved view) are judged by the task book's own reading of
-// them, not by the note rules, and a task or view that does not read is refused, as it would not work once written.
+// writes nothing. A task is judged by the task book's own reading of it,
+// not by the note rules, and one that does not read is refused, as it would not work once written.
 func (s *Server) ImportJudge(ctx context.Context, path, body string) ([]string, error) {
 	if bookOwned(path) {
-		var reasons []string
-		switch {
-		case strings.HasPrefix(path, "views/"):
-			reasons = tasks.CheckViewPage(path, body)
-		default:
-			reasons = tasks.CheckTaskPage(path, body)
-		}
+		reasons := tasks.CheckTaskPage(path, body)
 		if s.pathSecret(path) {
 			reasons = append(reasons, pathSecretReason)
 		}

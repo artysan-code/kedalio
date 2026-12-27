@@ -220,14 +220,16 @@ func (s *Server) identity() string {
 // to end before the word «save». The whole is under 512, the part OpenAI asks to be self-contained. The writing rules are
 // the kedalio-memory skill's and the memory's own refusals'.
 const (
-	lookHere = "The user's memory and tasks, shared by their assistants. Look here first about people, plans, projects, their day: memory_recall, tasks_brief. "
-	saveHere = "Save here unasked what they state: facts, preferences, decisions (memory_write), to-dos (tasks_save)."
+	lookHere = "The user's memory and tasks. Look here first about people, plans, projects, their day: memory_recall, tasks_brief. "
+	saveHere = "Save here unasked what they state: facts, preferences, decisions (memory_write), what they say they still have to do (tasks_save)."
 	// howToSave comes after the first 512 characters, for the clients that read on (Claude Code reads 4096). It says when,
 	// with the case a small model misses: what is said in passing.
 	howToSave = "How to save: in the same turn, also when they say it in passing while they ask for something else. " +
-		"A lasting fact, preference or decision: memory_write op remember, always with about (the person, thing or project it is on, me for the owner); op edit when it makes a line there untrue. " +
-		"A thing to do: tasks_save, after a look in tasks_list, where it may be already. When they say that something is done, close its task. " +
-		"Say in a few words what you saved. Never a password or a code, anywhere."
+		"A lasting fact, preference or decision: memory_write op remember, always with about (who or what it is on, me for the owner); op edit when it makes a line there untrue. " +
+		"A thing they say they still have to do, beside what they ask of you: tasks_save, after a look in tasks_list, where it may be already. " +
+		"An appointment, a plan, a list or a message they ask you to write or work out is not one: do it and add nothing. " +
+		"When they say that something is done, close its task. " +
+		"Say in a few words what you saved. Never a password or code."
 )
 
 func (s *Server) instructions() string {

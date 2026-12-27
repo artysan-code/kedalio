@@ -412,8 +412,9 @@ not run this command yourself. Tell them that this way the token is saved in pla
 2. Tell the person to run `/reload-plugins --force` or start a new Claude Code session (tools load at the start of one)
    and ask "where were we?". Claude should call `session_start`; a new memory answers that it is empty.
 3. Then "Remember that I prefer short answers." and, in another new session, "How do I like answers?".
-4. A new memory also offers a first-run walk (the plugin's `first-run` skill: alone or with others, language, what to bring
-   in from ChatGPT or Claude, the first memory). Tell the person they can ask for it: "set up Kedalio with me".
+4. A new memory also offers a first-run walk (the plugin's `first-run` skill: the first memory and a second assistant
+   that reads it, then what to bring in from ChatGPT or Claude, alone or with others, language). Tell the person they
+   can ask for it: "set up Kedalio with me".
    [import-chat.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/import-chat.md) has the import by itself.
 
 Finish with a short summary for the person:

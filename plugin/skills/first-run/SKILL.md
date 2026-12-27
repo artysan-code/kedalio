@@ -1,6 +1,6 @@
 ---
 name: first-run
-description: Use when the person has just installed Kedalio, asks to set it up or get started ("set up Kedalio with me", "first time", "bring my memories from ChatGPT or Claude"), or the memory is brand new. Walks them through a few questions (alone or with others, language, what to bring in, which features to turn on) and saves a first memory that a second assistant can read.
+description: Use when the person has just installed Kedalio, asks to set it up or get started ("set up Kedalio with me", "first time", "bring my memories from ChatGPT or Claude"), or the memory is brand new. Saves a first memory that a second assistant can read, then offers to bring in what other apps know and asks two short questions (alone or with others, language).
 ---
 
 # First run
@@ -11,36 +11,33 @@ be asked for again at any time.
 
 ## Is it new?
 
-Call `memory_list` with `what` `stats`. A new memory has only the five pages of the area `views` and no tasks. If it is
+Call `memory_list` with `what` `stats`. A new memory has no pages and no tasks. If it is
 not new and the person did not ask for the walk, do not start it; say once, in a line, that you can do it if they want.
 
-Start with one sentence: what Kedalio is (one memory that every assistant on this computer reads and writes), and that
-you will ask four short things.
+Start with one sentence: what Kedalio is (one memory that every assistant on this computer reads and writes), and in the
+same message ask for the first memory: nothing else comes before it.
 
-## 1. Alone, or with others?
+## 1. The first memory, before anything else
 
-Ask: only on this computer, or also from the phone, another computer, or with someone else?
+Ask: tell me one thing you want every assistant to know about you, or what you are working on this week. Save it in their
+words on the page that is about them: look first (`memory_list` of their area, `me` in English), and add to an «About me»
+page an earlier conversation made, never a second one. With no such page, `memory_write` `op`
+`remember` with `about` `me` makes it (or `op` `write`, a path like `me/about-<name>.md`, a title, a sentence, their
+words). Then read it back with `memory_recall` and tell them where it was kept.
 
-- **Only this computer** (the usual answer): nothing to do. Every assistant started on this computer shares the same
-  memory; connecting another one is in `docs/clients.md`.
-- **Phone, other computers**: that needs Kedalio on a server, section 3 of `docs/install.md`. Say so and do not start it
-  now; offer a task (`tasks_save`) to do it later.
-- **Another person**: Kedalio is one person's memory. A second person has an account of their own with the assistant (Claude's
-  terms forbid sharing one, families included) and a Kedalio of their own: another folder and address on the same server is
-  enough, and the two see nothing of each other. The way is «A second person» in `docs/claude-ai-connector.md`. If they
-  want one memory for two on purpose, the same page says how to connect the other person's app
-  (`kedalio-core pair -for <name>`) and what that means: whoever is connected reads everything. Never suggest signing in
-  with somebody else's account.
+## 2. A second assistant
 
-## 2. Language
-
-Say which language the memory answers in and ask if it is the right one. It is fixed when the database is made. If they
-want another and nothing has been saved yet, the way is in `docs/local.md` (the plugin's `language` option and a new
-empty data folder); never delete a data folder yourself.
+The check that matters, in the next message: ask them to open a **second assistant** (another assistant on this
+computer, for instance Claude Desktop or a new Claude Code session) and ask it about the memory in a way that is near
+what was saved («how does Mara like her answers?», with their own name and subject): a general «what do you know about
+me?» finds little on a small memory, and the second assistant can then be told to read the page, `me/about-<name>.md`.
+If it is not connected yet, help: the configuration for each is in `docs/clients.md`, with the full path of
+`kedalio-core`.
 
 ## 3. What to bring in
 
-Ask: do you use ChatGPT or Claude (or another app) and want to bring what it already knows about you? Both, one, or none.
+Only now, with the first memory saved and tried. Ask: do you use ChatGPT or Claude (or another app) and want to bring
+what it already knows about you? Both, one, or none.
 
 For each, tell them where to ask for their data (`docs/import-chat.md`, «Get your data»): the app's data export (a zip,
 which arrives by e-mail) and, because ChatGPT's export does not carry its saved memories, the list of memories copied
@@ -77,28 +74,26 @@ Then run the command, which is the program's own, from a terminal:
 5. If the preview said lines are waiting, run the same command with `-write` again now that there is room, and repeat
    from 4; stop when the person has had enough: it can be done any day, and a line already brought never comes twice.
 
-## 4. Which features to turn on
+## 4. Alone, or with others?
 
-Call `settings_get` with `key` `features`. It answers `{<name>: {on, line}}`: each optional feature with a line that says
-what it does. All are off until the person turns them on. Tell them in plain words what each does and, when it uses the
-network, runs by itself or changes who sees what, say that first. Ask one by one, yes or no. Then call `settings_set` with
-`key` `features` and `{"<name>": true}` for those they accepted (several names go in one call, and either all are set or
-none). If the list is empty, say there is nothing to turn on for now; memory, tasks and projects are always on. Do not
-list features from memory: only what `settings_get` shows exists.
+Ask: only on this computer, or also from the phone, another computer, or with someone else?
 
-## 5. The first memory
+- **Only this computer** (the usual answer): nothing to do. Every assistant started on this computer shares the same
+  memory; connecting another one is in `docs/clients.md`.
+- **Phone, other computers**: that needs Kedalio on a server, section 3 of `docs/install.md`. Say so and do not start it
+  now; offer a task (`tasks_save`) to do it later.
+- **Another person**: Kedalio is one person's memory. A second person has an account of their own with the assistant (Claude's
+  terms forbid sharing one, families included) and a Kedalio of their own: another folder and address on the same server is
+  enough, and the two see nothing of each other. The way is «A second person» in `docs/claude-ai-connector.md`. If they
+  want one memory for two on purpose, the same page says how to connect the other person's app
+  (`kedalio-core pair -for <name>`) and what that means: whoever is connected reads everything. Never suggest signing in
+  with somebody else's account.
 
-Ask: tell me one thing you want every assistant to know about you, or what you are working on this week. Save it in their
-words on the page that is about them: look first (`memory_list` of their area, `me` in English), and add to the page of
-step 3 or to an «About me» page an earlier conversation made, never a second one. With no such page, `memory_write` `op`
-`remember` with `about` `me` makes it (or `op` `write`, a path like `me/about-<name>.md`, a title, a sentence, their
-words). Then read it back with `memory_recall` and tell them where it was kept.
+## 5. Language
 
-Then the check that matters: ask them to open a **second assistant** (another one on this computer: Claude Desktop, Cursor,
-Gemini CLI, Codex, a new Claude Code session) and ask it about the memory in a way that is near what was saved («how does
-Mara like her answers?», with their own name and subject): a general «what do you know about me?» finds little on a small
-memory, and the second assistant can then be told to read the page, `me/about-<name>.md`. If it is not connected yet,
-help: the configuration for each is in `docs/clients.md`, with the full path of `kedalio-core`.
+Say which language the memory answers in and ask if it is the right one. It is fixed when the database is made. If they
+want another, the way is in `docs/local.md` (the plugin's `language` option and a new empty data folder, where the
+first memory is saved again); never delete a data folder yourself.
 
 ## Closing
 

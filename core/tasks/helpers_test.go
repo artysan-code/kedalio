@@ -111,14 +111,6 @@ func write(t *testing.T, b *Book, path, body string) {
 	}
 }
 
-func titles(ts []Task) []string {
-	out := []string{}
-	for _, t := range ts {
-		out = append(out, t.Title)
-	}
-	return out
-}
-
 func idsList(ts []Task) []string {
 	out := []string{}
 	for _, t := range ts {

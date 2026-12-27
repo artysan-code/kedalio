@@ -170,7 +170,7 @@ func ledeOf(body string) string {
 	return ""
 }
 
-// knownWords is the most words of the owner's page session_start hands over, and of a project's that cannot come whole.
+// knownWords is the most words of a project's page that cannot come whole.
 const knownWords = 300
 
 // maxSessionText is the most characters of SessionText. Of a hook that says more than 10,000 Claude Code shows the first 2,000
@@ -198,7 +198,11 @@ func (s *Server) knownForSession(ctx context.Context, project string, out map[st
 		if err != nil || text == "" {
 			return err
 		}
-		out[key] = map[string]any{"page": d.Path, "text": cut(text, knownWords), "note": note}
+		n := knownWords
+		if key == "owner" { // a page as long as the rules let one be comes whole
+			n = hardWords * 11 / 10
+		}
+		out[key] = map[string]any{"page": d.Path, "text": cut(text, n), "note": note}
 		return nil
 	}
 	// with `people` on, whoever speaks may not be the owner: their page would pass for the speaker's
@@ -319,6 +323,7 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		text string
 	}
 	var shorter []short
+	var owner *short // gives way after every other one
 	page := func(key, field, head string) {
 		m, _ := start[key].(map[string]any)
 		text, _ := m[field].(string)
@@ -341,6 +346,9 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 			text = ""
 		}
 		if text = strings.TrimSpace(text); text != "" {
+			if key == "owner" {
+				owner = &short{len(parts), head + "\n" + asksFirst(text, knownWords)}
+			}
 			if key == "facts" {
 				shorter = append(shorter, short{len(parts), head + "\n" + bothEnds(text, knownWords)})
 			}
@@ -392,6 +400,9 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 	}
 	if _, asks := start["folder"].(map[string]any); asks {
 		parts = append(parts, "This folder is of no project yet. When work begins here, call session_start with its path: it says what to ask.")
+	}
+	if owner != nil {
+		shorter = append(shorter, *owner)
 	}
 	text := strings.Join(parts, "\n\n")
 	for _, x := range shorter {

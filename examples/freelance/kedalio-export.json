@@ -70,8 +70,8 @@
     },
     {
       "path": "projects.json",
-      "size": 400,
-      "sha256": "b07cacd8c218af88b003f841cf9219ef9775874f1485b737d091fb84aa519bba"
+      "size": 44,
+      "sha256": "8ac9ca80005b2145e5ce9adb1cf04009676eeb5525ddfeac4f2e4ad62578fd47"
     },
     {
       "path": "tasks/t-20261123-2b3ba2.md",
@@ -136,46 +136,6 @@
       "created": "2026-12-18T09:00:00Z",
       "updated": "2026-12-18T09:00:00Z",
       "by": "claude-code"
-    },
-    {
-      "path": "views/board.md",
-      "size": 151,
-      "sha256": "13f8b190408772ebe314260714eb34c686255041590407e77dc6ea1ed2ac9b4a",
-      "created": "2026-11-23T09:00:00Z",
-      "updated": "2026-11-23T09:00:00Z",
-      "by": "kedalio"
-    },
-    {
-      "path": "views/days.md",
-      "size": 192,
-      "sha256": "530af7667e50392c819081fa6f33854fa83471e5223553ff287c128499e9c9ec",
-      "created": "2026-11-23T09:00:00Z",
-      "updated": "2026-11-23T09:00:00Z",
-      "by": "kedalio"
-    },
-    {
-      "path": "views/others.md",
-      "size": 211,
-      "sha256": "61e0acc15233c6b03ca5ac25d6dbb58ac1e5c4e4c94dedb6aab082585f38b487",
-      "created": "2026-11-23T09:00:00Z",
-      "updated": "2026-11-23T09:00:00Z",
-      "by": "kedalio"
-    },
-    {
-      "path": "views/stalled.md",
-      "size": 146,
-      "sha256": "00a0dd23977f4b156cab59abaab9ad85a6101a9dde8fd979875d738b3725f301",
-      "created": "2026-11-23T09:00:00Z",
-      "updated": "2026-11-23T09:00:00Z",
-      "by": "kedalio"
-    },
-    {
-      "path": "views/today.md",
-      "size": 136,
-      "sha256": "4364dc22a20865888f528a8b1b035a6c50e60746649ff5f70eeecd4d7dd2a904",
-      "created": "2026-11-23T09:00:00Z",
-      "updated": "2026-11-23T09:00:00Z",
-      "by": "kedalio"
     }
   ]
 }

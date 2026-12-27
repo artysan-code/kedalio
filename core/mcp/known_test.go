@@ -53,12 +53,20 @@ func TestSessionStartKeepsWhatALongPageAsksFor(t *testing.T) {
 	if w := mustCall(t, s, "memory_write", map[string]any{"op": "write", "path": "me/about-me.md", "base_rev": 0, "body": page}); w["written"] == nil {
 		t.Fatalf("the page was not written: %v", w)
 	}
-	out := mustCall(t, s, "session_start", map[string]any{"dir": "/home/alice/work/heron-shop"})
-	text := fmt.Sprint(out["owner"].(map[string]any)["text"])
+	owners := func() string {
+		out := mustCall(t, s, "session_start", map[string]any{"dir": "/home/alice/work/heron-shop"})
+		return fmt.Sprint(out["owner"].(map[string]any)["text"])
+	}
+	if text := owners(); !strings.Contains(text, "swimming") {
+		t.Errorf("a page within the limit did not come whole: %s", text)
+	}
+	// a page longer than the rules let one be
+	seedPage(t, r, "me/about-me.md", page+strings.Repeat("- In another week she went swimming again and came home early. (2026-11-06)\n", 30))
+	text := owners()
 	if !strings.Contains(text, "three options") || !strings.Contains(text, "A. Merel") || !strings.Contains(text, "web shops") {
 		t.Errorf("a preference was cut off: %s", text)
 	}
-	if strings.Contains(text, "swimming") || len(strings.Fields(text)) > knownWords+10 {
+	if strings.Contains(text, "swimming") || len(strings.Fields(text)) > hardWords*11/10+10 {
 		t.Errorf("what asks for nothing is left on the page: %s", text)
 	}
 }

@@ -367,7 +367,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving. view: a saved view; views lists them.",
+    "description": "Search tasks, open unless status or group given. Cut at max_chars (says how many are missing); notes, full add more. stalled: stopped moving.",
     "inputSchema": {
       "properties": {
         "about": {
@@ -458,13 +458,6 @@
           "description": "due until",
           "type": "string"
         },
-        "view": {
-          "description": "replaces the other filters",
-          "type": "string"
-        },
-        "views": {
-          "type": "boolean"
-        },
         "waiting_on": {
           "type": "string"
         },
@@ -484,7 +477,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "The user has something to do: add it (title, due), after a look in tasks_list, where it may be already. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
+    "description": "The user says they still have something to do, beside what they ask of you now: add it (title, due), after a look in tasks_list, where it may be already. An appointment, a plan, a list or a message they ask you to write or work out is not one: do it and add nothing. They did it, moved it or changed it: change that task (id): status done, due, log, decision, steps, together in one call. done needs its open steps ticked: steps_check in the same call. An empty value clears a field.",
     "inputSchema": {
       "properties": {
         "about": {

@@ -373,8 +373,6 @@ func TestImportRefusesTaskAndViewPagesTheBookWouldNotRead(t *testing.T) {
 		"id of another":   {"tasks/t-abc.md": "---\nkind: task\nid: t-other\ntitle: \"X\"\nstatus: todo\n---\n# X\n"},
 		"bad status":      {"tasks/t-abc.md": "---\nkind: task\nid: t-abc\ntitle: \"X\"\nstatus: sleeping\n---\n# X\n"},
 		"odd task path":   {"tasks/whatever.md": "---\nkind: task\nid: t-abc\ntitle: \"X\"\nstatus: todo\n---\n# X\n"},
-		"bad view":        {"views/mine.md": "---\ntitle: Mine\nstatus: sleeping\n---\n"},
-		"bad view name":   {"views/My View.md": "---\ntitle: x\n---\n"},
 	}
 	for name, pages := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -395,11 +393,9 @@ func TestImportRefusesTaskAndViewPagesTheBookWouldNotRead(t *testing.T) {
 func TestRefusedImportLeavesTheLanguageAndTheSeededViewsAlone(t *testing.T) {
 	dst := t.TempDir()
 	started(t, testOptions(dst))
+	seedOldView(t, dst)
 	views := "select count(*) from docs where deleted = 0 and path like 'views/%'"
 	before := countRows(t, dst, views)
-	if before == 0 {
-		t.Skip("this start seeds no views")
-	}
 	dir := hand(t, map[string]string{
 		"notes/uno.md":    "# Uno\n\nUna nota.\n",
 		"notes/secret.md": "# Secret\n\nThe login.\n\npassword = hunter2hunter2\n",
@@ -577,5 +573,18 @@ func TestImportReadsAFormat1ExportAndDatesPagesByTheImport(t *testing.T) {
 	at, err := time.Parse(time.RFC3339Nano, c)
 	if err != nil || time.Since(at) > time.Minute {
 		t.Errorf("created %q is not the import's time", c)
+	}
+}
+
+// seedOldView writes a view page as the first start of an earlier version did.
+func seedOldView(t *testing.T, data string) {
+	t.Helper()
+	d, err := openData(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := memory.New(d, nil).Write(t.Context(), "views/today.md", "# Today\n\nThe open tasks due today.\n", "kedalio"); err != nil {
+		t.Fatal(err)
 	}
 }

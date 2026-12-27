@@ -32,7 +32,7 @@ func TestStatsAndAuditPrintNumbersAndPathsOfAMadeUpMemory(t *testing.T) {
 	if err := runStats(context.Background(), []string{"-data", dir}, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"pages: 7,", "notes", "largest pages:", "growth"} {
+	for _, want := range []string{"pages: 2,", "notes", "largest pages:", "growth"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("stats lacks %q:\n%s", want, out.String())
 		}

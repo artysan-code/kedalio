@@ -85,6 +85,10 @@ func forgetLocale(t *testing.T, o Options) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// such a database has pages: an empty one is a new one
+	if _, err := inst.store.Write(ctx, "notes/old.md", "# Old\n\nA page from before.\n", "owner"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := inst.DB.Exec("delete from memory_meta where k in ('language', 'zone')"); err != nil {
 		t.Fatal(err)
 	}

@@ -16,8 +16,8 @@ import (
 const upkeepWriteCap = 200
 
 // upkeepWrite is the upkeep's judgement of a memory_write: it works on notes, logs, hubs and week pages, never on what
-// every session reads first (a project card, the owner's own page) or on a saved view, and it makes a bounded number
-// of writes per run.
+// every session reads first (a project card, the owner's own page), and it makes a bounded number of
+// writes per run.
 func (s *Server) upkeepWrite(ctx context.Context, a protocol.MemoryWrite) error {
 	paths := []string{a.Path, a.From, a.To, a.About}
 	if a.Card != "" {
@@ -68,8 +68,6 @@ func (s *Server) upkeepKeepsOut(path string) string {
 		p = strings.ToLower(strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "/"))
 		parts := strings.Split(p, "/")
 		switch {
-		case parts[0] == "views":
-			return "saved views"
 		case parts[0] == strings.ToLower(s.areas.Self):
 			return "the owner's page"
 		case parts[0] == strings.ToLower(s.areas.Projects) && parts[len(parts)-1] == "card.md":

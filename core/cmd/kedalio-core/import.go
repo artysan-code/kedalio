@@ -166,8 +166,8 @@ func runImport(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // planImportLanguage decides the database's language for an import, which is the export's (the area names of its pages
-// are in it), and which seeded views the switch removes, without changing anything. A database that holds only what
-// the first start wrote (the saved views, by «kedalio» and never edited) can be switched: those views are removed so
+// are in it), and which view pages an earlier version seeded the switch removes, without changing anything. A database that holds only what
+// the first start of an earlier version wrote (its view pages, by «kedalio» and never edited) can be switched: those views are removed so
 // that the export's own, in its language, take their place. One that holds other pages keeps its language, and an
 // export of another one is refused. An export that names no language leaves it as it is. applyImportLanguage does it.
 func planImportLanguage(ctx context.Context, d *sql.DB, want string) (language string, seeded []string, switching bool, err error) {

@@ -1,26 +1,4 @@
 {
   "format_version": 1,
-  "projects": [],
-  "views": [
-    {
-      "name": "board",
-      "page": "views/board.md"
-    },
-    {
-      "name": "days",
-      "page": "views/days.md"
-    },
-    {
-      "name": "others",
-      "page": "views/others.md"
-    },
-    {
-      "name": "stalled",
-      "page": "views/stalled.md"
-    },
-    {
-      "name": "today",
-      "page": "views/today.md"
-    }
-  ]
+  "projects": []
 }
