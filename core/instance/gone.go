@@ -24,7 +24,7 @@ func (o Options) gone() error {
 	for _, dir := range []string{o.BackupDir, filepath.Join(o.Data, OwnBackupsDir), filepath.Join(o.Data, db.FallbackCopyDirName)} {
 		copies, err := db.Copies(dir)
 		if err != nil {
-			return fmt.Errorf("Kedalio did not start: there is no memory in %s, and the folder of its copies cannot be read: %w", o.Data, err)
+			return fmt.Errorf("not started: there is no memory in %s, and the folder of its copies cannot be read: %w", o.Data, err)
 		}
 		for _, c := range copies {
 			t, _ := db.CopyTime(c)
@@ -50,10 +50,10 @@ func (o Options) gone() error {
 		return nil
 	}
 	if newest == "" {
-		return fmt.Errorf("Kedalio did not start: the file of its memory, %s, is missing, but %s is still beside it. Nothing was changed. "+
+		return fmt.Errorf("not started: the file of the memory, %s, is missing, but %s is still beside it. Nothing was changed. "+
 			"Put core.db back if you have it. To start with an empty memory instead, use a new data folder", file, left)
 	}
-	return fmt.Errorf("Kedalio did not start: the file of its memory, %s, is missing. Nothing was changed. The newest copy is %s. "+
+	return fmt.Errorf("not started: the file of the memory, %s, is missing. Nothing was changed. The newest copy is %s. "+
 		"To get the memory back: move core.db-wal, core.db-shm and core.db-journal elsewhere if they are there, copy that file to %s, "+
 		"leave the file kek where it is, and start again. If kek is missing too, the recovery code opens the copy (docs/troubleshooting.md). "+
 		"To start with an empty memory instead, use a new data folder, and a backup folder that holds no copies", file, newest, file)
