@@ -51,7 +51,7 @@ func (b *Book) Line(t Task, all []Task) string {
 	}
 	add(t.Time)
 	add(t.Ref)
-	add(t.Title)
+	add(Shown(t.Title, HasWebWords(t)))
 	if t.Project != "" {
 		add("[" + t.Project + "]")
 	}
@@ -135,7 +135,7 @@ func (b *Book) briefLine(t Task) string {
 	if t.Time != "" {
 		parts = append(parts, t.Time)
 	}
-	parts = append(parts, cutTitle(t.Title))
+	parts = append(parts, Shown(cutTitle(t.Title), HasWebWords(t)))
 	if t.Project != "" {
 		parts = append(parts, "["+lastPart(t.Project)+"]")
 	}
@@ -180,8 +180,9 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		return nil, err
 	}
 	toConfirm := 0
-	waiting := map[string]bool{}
+	waiting, web := map[string]bool{}, map[string]bool{}
 	for _, t := range all {
+		web[t.ID] = HasWebWords(t)
 		if NeedsConfirm(t) {
 			toConfirm++
 			waiting[t.ID] = true
@@ -234,7 +235,7 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		for _, r := range s.Reasons {
 			why = append(why, ReasonText(r))
 		}
-		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", cutTitle(s.Title), strings.Join(why[:min(1, len(why))], "; "), s.ID))
+		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", Shown(cutTitle(s.Title), web[s.ID]), strings.Join(why[:min(1, len(why))], "; "), s.ID))
 	}
 	if len(d.Undated) > briefCap || len(d.Waiting) > briefCap || len(stalled) > briefCap {
 		a.More = "the long lists are cut at " + fmt.Sprint(briefCap) + ": tasks_list with status waiting, stalled true, or a project gives them whole"
@@ -292,7 +293,7 @@ func roleName(r *Rel) string {
 // ShortOf is a task as a list shows it.
 func ShortOf(t Task) ShortTask {
 	return ShortTask{
-		ID: t.ID, Title: t.Title, Status: t.Status, Due: t.Due, Time: t.Time, Remind: t.Remind, Priority: t.Priority,
+		ID: t.ID, Title: Shown(t.Title, HasWebWords(t)), Status: t.Status, Due: t.Due, Time: t.Time, Remind: t.Remind, Priority: t.Priority,
 		Repeat: t.Repeat, RepeatFrom: t.RepeatFrom, Ref: t.Ref, Stage: t.Stage, Labels: t.Labels, Detail: t.Detail,
 		Done: t.Done, Snooze: t.Snooze, SnoozedAt: t.SnoozedAt, Owner: t.Owner, Project: t.Project, Parent: t.Parent,
 		BlockedBy: t.BlockedBy, For: roleName(ForOf(t)), AssignedTo: roleName(AssignedOf(t)),
@@ -884,7 +885,9 @@ type SaveAnswer struct {
 	Ref     string `json:"ref,omitempty"`
 	Project string `json:"project,omitempty"`
 	Title   string `json:"title"`
-	Status  Status `json:"status"`
+	// WebWords is whether the title is the web's (HasWebWords).
+	WebWords bool   `json:"-"`
+	Status   Status `json:"status"`
 	// UpdatedAt is the task's own Updated; `updated` is the one-line summary of an update.
 	UpdatedAt string `json:"updated_at"`
 	Added     string `json:"added,omitempty"`
@@ -1080,6 +1083,7 @@ func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, err
 		return nil, err
 	}
 	a.ID, a.Ref, a.Project, a.Title, a.Status, a.UpdatedAt = t.ID, t.Ref, t.Project, t.Title, t.Status, t.Updated
+	a.WebWords = HasWebWords(t)
 	return a, nil
 }
 

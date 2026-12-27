@@ -59,7 +59,9 @@ type Options struct {
 	// TrustedProxies: see identity.IPSource.
 	TrustedProxies []netip.Prefix
 	// Label is a word the deployment gives this core ("trial"), told to MCP clients with its address.
-	Label                 string
+	Label string
+	// WebOnly: the owner has no assistant at home, so what the web writes is their own word (mcp.Config.WebOnly).
+	WebOnly               bool
 	Owner, Language, Zone string
 	EmbedURL, EmbedModel  string
 	// EmbedAPIKey is the embeddings server's key, from the environment only; memory refuses to keep it.
@@ -304,7 +306,7 @@ func (o Options) open(ctx context.Context, raw []byte, code string) (_ *Instance
 		// this is about not being a free oracle and not letting the hash work be a load
 		AuthFailures: identity.NewBuckets(20, 3*time.Second),
 		ClientIP:     identity.IPSource{Header: o.ClientIPHeader, Trusted: o.TrustedProxies}.ClientIP,
-		Token:        o.Token, Owner: o.Owner, Language: language, Zone: loc, PublicURL: o.PublicURL, Label: o.Label,
+		Token:        o.Token, Owner: o.Owner, Language: language, Zone: loc, PublicURL: o.PublicURL, Label: o.Label, WebOnly: o.WebOnly,
 		// the notice of a newer release (feature updates): nothing is asked of the network until the owner turns it on
 		Updates: update.NewNotice(sqldb, o.Version, o.Stdio, update.Source{}),
 		// told to every client at initialize: without it the server says 0.0.0, whatever build it is

@@ -122,6 +122,15 @@ func TestEnvNumbersFailOnAnUnparsableValueAndNameTheVariable(t *testing.T) {
 		t.Errorf("BACKUP_KEEP = %d, want 7 from the environment", n)
 	}
 	envInt("BACKUP_S3_KEEP", 3, &bad)
+	t.Setenv("KEDALIO_CORE_WEB_ONLY", "1")
+	if !envBool("WEB_ONLY", &bad) || strings.Contains(bad.Error(), "WEB_ONLY") {
+		t.Errorf("WEB_ONLY=1 is not on: %v", bad)
+	}
+	t.Setenv("KEDALIO_CORE_WEB_ONLY", "sometimes")
+	envBool("WEB_ONLY", &bad)
+	if !strings.Contains(bad.Error(), "KEDALIO_CORE_WEB_ONLY") {
+		t.Errorf("err = %v, want WEB_ONLY named", bad)
+	}
 	if bad == nil || !strings.Contains(bad.Error(), "KEDALIO_CORE_BACKUP_EVERY") || !strings.Contains(bad.Error(), "KEDALIO_CORE_BACKUP_S3_KEEP") {
 		t.Errorf("err = %v, want both variables named", bad)
 	}

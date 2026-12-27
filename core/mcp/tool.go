@@ -489,6 +489,9 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err != nil {
 			return nil, err
 		}
+		if s.policyOf(ctx) != nil { // a chat on the web may be all its owner has: there these are their own words
+			body = strings.ReplaceAll(body, tasks.NotTheOwners, "")
+		}
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: withIgnored(body, s.masked(ignored))}}}, nil
 	}
 }

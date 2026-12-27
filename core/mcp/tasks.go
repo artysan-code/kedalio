@@ -198,7 +198,11 @@ func (s *Server) taskTools() []*tool {
 				if q.ID == "" && q.Title == "" {
 					return nil, needs("a new task", field{"title", true})
 				}
-				a, err := s.cfg.Tasks.Save(ctx, q)
+				web, err := s.webSteps(ctx, q)
+				if err != nil {
+					return nil, err
+				}
+				a, err := s.cfg.Tasks.Save(tasks.WithWebSteps(ctx, web), q)
 				if err != nil {
 					return nil, err
 				}
@@ -208,7 +212,9 @@ func (s *Server) taskTools() []*tool {
 				if n := noteOf(ctx); n != nil {
 					n.about = "tasks/" + a.ID + ".md"
 				}
-				return s.withSimilar(ctx, a), nil
+				out := s.withSimilar(ctx, a) // compares the title as it is
+				a.Title = tasks.Shown(a.Title, a.WebWords)
+				return out, nil
 			},
 		},
 	}
@@ -243,7 +249,7 @@ func clearNulls(raw []byte) []byte {
 // a task of the owner it updates (any change could put text in front of the owner as his), and its edits cannot take it
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
-	cloud := s.policyOf(ctx) != nil
+	cloud := s.policyOf(ctx) != nil && !s.cfg.WebOnly
 	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
 	isMark := func(l string) bool {
 		return slices.ContainsFunc(marks, func(m string) bool { return strings.EqualFold(strings.TrimSpace(l), m) })

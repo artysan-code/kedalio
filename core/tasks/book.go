@@ -888,8 +888,15 @@ func (b *Book) Promote(ctx context.Context, id string, indexes []int) (Promoted,
 			}
 		}
 		in := Input{Title: s.Text, PartOf: &partOf}
+		var marks []string
 		if NeedsConfirm(*cur) {
-			in.Labels = &[]string{ToConfirm}
+			marks = append(marks, ToConfirm)
+		}
+		if slices.Contains(webSteps(ctx), i) {
+			marks = append(marks, WebWords)
+		}
+		if marks != nil {
+			in.Labels = &marks
 		}
 		if f := ForOf(*cur); f != nil {
 			in.For = S(f.Target)

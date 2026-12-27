@@ -28,6 +28,8 @@ services:
       - KEDALIO_CORE_TRUSTED_PROXIES=${KEDALIO_TRUSTED_PROXIES:-}
       # a word clients read beside the address (set KEDALIO_CORE_LABEL, e.g. staging): empty says nothing
       - KEDALIO_CORE_LABEL=${KEDALIO_CORE_LABEL:-}
+      # true when nobody uses this Kedalio from a computer: what is said on the web then waits for no yes
+      - KEDALIO_CORE_WEB_ONLY=${KEDALIO_CORE_WEB_ONLY:-false}
       # language and time zone are a database's own, fixed when it is made (kept inside it): these two only matter for a
       # database that does not exist yet (empty: English, and the server's zone, UTC here) and, for the zone, as an
       # override for this run.

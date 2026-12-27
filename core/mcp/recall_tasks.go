@@ -56,7 +56,7 @@ func (s *Server) tasksFor(ctx context.Context, query string, wide bool) []string
 	}
 	var out []string
 	for _, t := range named {
-		line := taskLine(tasks.Task{ID: t.ID, Title: t.Title, Due: t.Due, Time: t.Time}, true)
+		line := taskLine(tasks.Task{ID: t.ID, Title: tasks.Shown(t.Title, t.Unconfirmed), Due: t.Due, Time: t.Time}, true)
 		if t.Unconfirmed {
 			line += unconfirmedMark
 		}
@@ -143,8 +143,20 @@ func (t wordsIn) weigh(ws, also map[string]bool) float64 {
 // tasksNote is what a recall asked for the tasks says when it has none to name: the option is never dropped in silence.
 const tasksNote = "no open task has these words in its title: tasks_list shows what is open, mode search with include_tasks looks in the notes and in the closed ones too"
 
-// withTasks adds to a recall's answer the open tasks it is about. The pages stay as they are.
+// withTasks adds to a recall's answer the open tasks it is about, and puts the web's mark on the title of a task's page
+// that came from there. The other pages stay as they are.
 func (s *Server) withTasks(ctx context.Context, query string, asked bool, out *recallOut) {
+	for i, p := range out.Pages {
+		id, isTask := strings.CutPrefix(strings.TrimSuffix(p.Path, ".md"), "tasks/")
+		if !isTask || strings.Contains(id, "/") {
+			continue
+		}
+		if t, err := s.cfg.Tasks.Find(ctx, id, ""); err == nil && tasks.HasWebWords(t) {
+			shown := tasks.Shown(p.Title, true)
+			out.Pages[i].Body = strings.Replace(p.Body, "# "+p.Title+"\n", "# "+shown+"\n", 1)
+			out.Pages[i].Title = shown
+		}
+	}
 	out.OpenTasks = s.tasksFor(ctx, strings.TrimSpace(query), asked || len(out.Pages) == 0)
 	if len(out.OpenTasks) > 0 {
 		out.Notes = slices.DeleteFunc(out.Notes, func(n string) bool { return n == "nothing relevant" })

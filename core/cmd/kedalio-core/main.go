@@ -81,7 +81,7 @@ func backupDir(given string) string {
 	return given
 }
 
-// envDuration and envInt read the environment twin of a numeric flag. A value that does not parse is not replaced by the
+// envDuration, envInt and envBool read the environment twin of a numeric flag. A value that does not parse is not replaced by the
 // default: the owner set it on purpose and would run with something else without knowing, so the problem is added to
 // bad and the caller refuses to start once the flags are defined.
 func envDuration(name string, def time.Duration, bad *error) time.Duration {
@@ -95,6 +95,18 @@ func envDuration(name string, def time.Duration, bad *error) time.Duration {
 		return def
 	}
 	return d
+}
+
+func envBool(name string, bad *error) bool {
+	v := os.Getenv("KEDALIO_CORE_" + name)
+	if v == "" {
+		return false
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		*bad = errors.Join(*bad, fmt.Errorf("KEDALIO_CORE_%s=%q is not true or false", name, v))
+	}
+	return on
 }
 
 func envInt(name string, def int, bad *error) int {
@@ -343,6 +355,7 @@ func run() error {
 	zone := env("TIMEZONE", env("ZONE", ""))
 	flag.StringVar(&o.Zone, "timezone", zone, "the time zone (IANA name): of a NEW database, else its own; for this run when it is set. Empty: the host's (TZ)")
 	flag.StringVar(&o.Zone, "zone", zone, "the same as -timezone")
+	flag.BoolVar(&o.WebOnly, "web-only", envBool("WEB_ONLY", &badEnv), "nobody uses this Kedalio from a computer: what is said on the web is the owner's own word, and nothing waits for a yes")
 	flag.StringVar(&o.EmbedURL, "embed-url", env("EMBED_URL", ""), "base URL of an OpenAI-compatible embeddings server; empty: search by words alone")
 	flag.StringVar(&o.EmbedModel, "embed-model", env("EMBED_MODEL", ""), "the embedding model")
 	flag.StringVar(&o.BackupDir, "backup-dir", env("BACKUP_DIR", ""), "folder for the encrypted copies of the database, ideally another disk or machine; empty: no backups")

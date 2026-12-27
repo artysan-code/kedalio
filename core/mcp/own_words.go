@@ -9,6 +9,7 @@ import (
 	"kedalio/core/clip"
 	"kedalio/core/memory"
 	"kedalio/core/tasks"
+	"kedalio/protocol"
 )
 
 // withoutOthers is a text of a page without the lines that somebody else than the owner wrote on it: a client on the web,
@@ -32,6 +33,9 @@ func (s *Server) withoutOthers(ctx context.Context, path, text string) (string, 
 
 // linesOfOthers is the lines of a page the owner is not known to have written, where somebody else wrote.
 func (s *Server) linesOfOthers(ctx context.Context, path string) (map[string]bool, error) {
+	if s.cfg.WebOnly {
+		return nil, nil
+	}
 	res, err := s.cfg.Memory.LineAuthors(ctx, path)
 	if err != nil {
 		return nil, err
@@ -77,13 +81,66 @@ func (s *Server) sayFromWeb(ctx context.Context, a *tasks.GetAnswer) error {
 		}
 	}
 	a.FromWeb = fromWeb(words)
+	return s.markWeb(ctx, a)
+}
+
+// markWeb puts the mark of the web in the title and in the steps themselves (tasks.Shown).
+func (s *Server) markWeb(ctx context.Context, a *tasks.GetAnswer) error {
+	theirs, err := s.linesOfOthers(ctx, "tasks/"+a.Task.ID+".md")
+	if err != nil {
+		return err
+	}
+	for i := range a.Steps {
+		web := isTheirs(theirs, a.Steps[i].Text)
+		if id := a.Steps[i].Promoted; id != "" && !web { // the arrow to the task was written at home, the words were not
+			t, err := s.cfg.Tasks.GetOf(ctx, protocol.TasksGet{ID: id})
+			if err != nil {
+				return err
+			}
+			web = tasks.HasWebWords(t.Task)
+		}
+		a.Steps[i].Text = tasks.Shown(a.Steps[i].Text, web)
+	}
+	a.Task.Title = tasks.Shown(a.Task.Title, tasks.HasWebWords(a.Task))
 	return nil
+}
+
+func isTheirs(theirs map[string]bool, text string) bool {
+	for l := range theirs {
+		if strings.HasSuffix(l, "] "+text) {
+			return true
+		}
+	}
+	return false
+}
+
+// webSteps is which of the steps about to become tasks were written from the web: the title of each stays the web's
+// (tasks.WithWebSteps).
+func (s *Server) webSteps(ctx context.Context, q protocol.TasksSave) ([]int, error) {
+	if q.ID == "" || len(q.StepsPromote) == 0 {
+		return nil, nil
+	}
+	a, err := s.cfg.Tasks.GetOf(ctx, protocol.TasksGet{ID: q.ID, Project: derefString(q.Project)})
+	if err != nil {
+		return nil, nil // Save says what is wrong with the id
+	}
+	theirs, err := s.linesOfOthers(ctx, "tasks/"+a.Task.ID+".md")
+	if err != nil {
+		return nil, err
+	}
+	var web []int
+	for _, i := range q.StepsPromote {
+		if i >= 0 && i < len(a.Steps) && isTheirs(theirs, a.Steps[i].Text) {
+			web = append(web, i)
+		}
+	}
+	return web, nil
 }
 
 // sayFromWebInList is sayFromWeb for a list that carries the notes.
 func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) error {
 	var words []string
-	for _, x := range l.Tasks {
+	for i, x := range l.Tasks {
 		var t tasks.Task
 		switch x := x.(type) {
 		case tasks.ShortTask:
@@ -94,6 +151,10 @@ func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) erro
 		of, err := s.webWordsOf(ctx, t)
 		if err != nil {
 			return err
+		}
+		if full, ok := x.(tasks.FullTask); ok {
+			full.Title = tasks.Shown(full.Title, tasks.HasWebWords(t))
+			l.Tasks[i] = full
 		}
 		for _, w := range of {
 			words = append(words, t.ID+": "+w)
@@ -106,7 +167,7 @@ func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) erro
 // webWordsOf is the title and the lines of the notes of a task that the owner did not write.
 func (s *Server) webWordsOf(ctx context.Context, t tasks.Task) ([]string, error) {
 	var words []string
-	if tasks.HasWebWords(t) {
+	if tasks.HasWebWords(t) && !strings.HasPrefix(t.Title, tasks.NotTheOwners) { // a line of a list has it already
 		words = append(words, t.Title)
 	}
 	notes, err := s.linesOfOthers(ctx, "tasks/"+t.ID+".md")

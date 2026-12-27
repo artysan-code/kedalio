@@ -108,6 +108,9 @@ type Config struct {
 	// PublicURL is the address the core is reached at; Label is a word the deployment gives it («trial»). Both are told
 	// to clients at initialize, so that a session with two Kedalio connectors knows which one it is talking to.
 	PublicURL, Label string
+	// WebOnly: the owner has no assistant at home. What the web writes is then all they say, and nobody could confirm it,
+	// so nothing is marked as the web's.
+	WebOnly bool
 }
 
 // FailureLimit counts failures per key: Blocked is 0, or the seconds until the key may try again, without counting; Take

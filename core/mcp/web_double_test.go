@@ -15,7 +15,7 @@ func TestATaskOfTheWebIsNoDoubleOfOneMadeAtHome(t *testing.T) {
 	if out := mustCall(t, local, "tasks_save", map[string]any{"title": "Pay the plumber"}); out["similar_open"] != nil {
 		t.Errorf("named: %v", out)
 	}
-	if out := toJSON(mustCall(t, local, "tasks_list", map[string]any{"text": "idraulico"})); strings.Contains(out, "zanzibar") && !strings.Contains(out, "zanzibar · not confirmed by the owner") {
+	if out := toJSON(mustCall(t, local, "tasks_list", map[string]any{"text": "idraulico"})); strings.Contains(out, "zanzibar") && !strings.Contains(out, "zanzibar now» · not confirmed by the owner") {
 		t.Errorf("not marked: %s", out)
 	}
 }
