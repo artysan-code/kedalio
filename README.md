@@ -133,8 +133,8 @@ A line that ends with `Installed …` or `Updated …` means it worked; if you s
 `curl` or certificate store looks like silence under `| sh`), and `kedalio-core version` tells what you have. On Windows the
 programs go in `%LOCALAPPDATA%\Programs\Kedalio`.
 
-"Set up Kedalio with me" is for Claude Code with the plugin: a few short questions (language, what to
-bring from ChatGPT or Claude, the first memory). With another assistant, give it the link to the
+"Set up Kedalio with me" is for Claude Code with the plugin: first one thing to remember, read back by a
+second assistant, then what to bring from ChatGPT or Claude and two short questions. With another assistant, give it the link to the
 [first-run guide](plugin/skills/first-run/SKILL.md) and the same sentence. Not a developer?
 [docs/local.md](docs/local.md#claude-desktop) has the steps for Claude Desktop with the line to paste.
 

@@ -62,3 +62,26 @@ func TestPluginSkillsNameOnlyRealTools(t *testing.T) {
 		t.Fatal("no skill found under plugin/skills")
 	}
 }
+
+// The guided setup gives the thing itself first: something remembered and read by a second assistant, before any import,
+// and no tour of the optional features.
+func TestTheFirstRunSavesAMemoryFirstAndAsksNothingAboutFeatures(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "plugin", "skills", "first-run", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	at := 0
+	for _, step := range []string{"## 1. The first memory, before anything else", "## 2. A second assistant", "## 3. What to bring in"} {
+		i := strings.Index(s, step)
+		if i < at {
+			t.Fatalf("%q is missing or out of order", step)
+		}
+		at = i
+	}
+	for _, gone := range []string{ToolSettingsGet, ToolSettingsSet, "features to turn on", "ChatGPT, "} {
+		if strings.Contains(s, gone) {
+			t.Errorf("the walk still says %q", gone)
+		}
+	}
+}
