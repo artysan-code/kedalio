@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -106,6 +107,7 @@ func Pack(ctx context.Context, data, version string, w io.Writer) (Manifest, err
 	}
 	defer d.Close()
 
+	sweep(data)
 	// in the data folder: the copy is as private as the database, and /tmp may be small or shared
 	tmp, err := os.MkdirTemp(data, ".pack-")
 	if err != nil {
@@ -180,6 +182,25 @@ func sumFile(path string) (string, int64, error) {
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
 
+// workDir is the name of a folder Pack and Unpack work in; leftoverAge is when one is surely no run's any more.
+var workDir = regexp.MustCompile(`^\.(pack|unpack)-[0-9]+$`)
+
+const leftoverAge = 24 * time.Hour
+
+// sweep removes the work folders a killed run left: each may hold a whole copy of the memory. A link is not a folder here,
+// so it is never followed.
+func sweep(data string) {
+	entries, _ := os.ReadDir(data)
+	for _, e := range entries {
+		if !e.IsDir() || !workDir.MatchString(e.Name()) {
+			continue
+		}
+		if i, err := e.Info(); err == nil && time.Since(i.ModTime()) > leftoverAge {
+			os.RemoveAll(filepath.Join(data, e.Name()))
+		}
+	}
+}
+
 // ErrNotEmpty: Unpack never writes over a memory.
 var ErrNotEmpty = errors.New("there is already a memory in this folder, or what is left of one (core.db, kek, core.db-wal, core.db-shm, core.db-journal): nothing was changed")
 
@@ -193,6 +214,7 @@ func Unpack(ctx context.Context, r io.Reader, data string) (Manifest, error) {
 	if err := os.MkdirAll(data, 0o700); err != nil {
 		return m, err
 	}
+	sweep(data)
 	tmp, err := os.MkdirTemp(data, ".unpack-")
 	if err != nil {
 		return m, err

@@ -63,6 +63,9 @@ func pack(ctx context.Context, data, file string) error {
 		w = f
 	} else if st, _ := os.Stdout.Stat(); st != nil && st.Mode()&os.ModeCharDevice != 0 {
 		return errors.New("the package holds the key of your memory: send it into a pipe or name a file")
+	} else {
+		// a reader that goes away would kill the process by signal, and leave the copy of the database behind
+		signal.Ignore(syscall.SIGPIPE)
 	}
 	m, err := carry.Pack(ctx, data, version, w)
 	if f != nil {

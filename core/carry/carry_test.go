@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"kedalio/core/instance"
 )
@@ -215,4 +217,53 @@ func TestUnpackTakesBackOnlyWhatItPlaced(t *testing.T) {
 	if got := left(dir); len(got) != 2 || got[0] != "theirs core.db" || got[1] != "theirs kek" {
 		t.Errorf("left %d files", len(got))
 	}
+}
+
+// A killed pack or unpack leaves its folder: the next one removes it after a day, and nothing else.
+func TestAKilledRunsLeftoversAreSwept(t *testing.T) {
+	pkg := packed(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "keep"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-25 * time.Hour)
+	seed := func(dir string) {
+		for _, name := range []string{".pack-123", ".unpack-456", ".pack-789", ".pack-mine"} {
+			if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name, "core.db"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if name != ".pack-789" {
+				os.Chtimes(filepath.Join(dir, name), old, old)
+			}
+		}
+		if err := os.Symlink(outside, filepath.Join(dir, ".pack-111")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(dir string) {
+		t.Helper()
+		for name, stays := range map[string]bool{".pack-123": false, ".unpack-456": false, ".pack-789": true, ".pack-mine": true, ".pack-111": true} {
+			if _, err := os.Lstat(filepath.Join(dir, name)); (err == nil) != stays {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(outside, "keep")); err != nil {
+			t.Error("removed through a link")
+		}
+	}
+	dir := memoryAt(t)
+	seed(dir)
+	if _, err := Pack(t.Context(), dir, "test", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	check(dir)
+	dir = t.TempDir()
+	seed(dir)
+	if _, err := Unpack(t.Context(), bytes.NewReader(pkg), dir); err != nil {
+		t.Fatal(err)
+	}
+	check(dir)
 }
