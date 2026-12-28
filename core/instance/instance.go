@@ -58,9 +58,7 @@ type Options struct {
 	// TrustedProxies: see identity.IPSource.
 	TrustedProxies []netip.Prefix
 	// Label is a word the deployment gives this core ("trial"), told to MCP clients with its address.
-	Label string
-	// WebOnly: the owner has no assistant at home, so what the web writes is their own word (mcp.Config.WebOnly).
-	WebOnly               bool
+	Label                 string
 	Owner, Language, Zone string
 	EmbedURL, EmbedModel  string
 	// EmbedAPIKey is the embeddings server's key, from the environment only; memory refuses to keep it.

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -133,5 +134,17 @@ func TestEnvNumbersFailOnAnUnparsableValueAndNameTheVariable(t *testing.T) {
 	}
 	if bad == nil || !strings.Contains(bad.Error(), "KEDALIO_CORE_BACKUP_EVERY") || !strings.Contains(bad.Error(), "KEDALIO_CORE_BACKUP_S3_KEEP") {
 		t.Errorf("err = %v, want both variables named", bad)
+	}
+}
+
+// -web-only was for who used Kedalio from the web alone: a client on the web at full is now the owner, so a server set up
+// with it starts as before and says once that it can go.
+func TestWebOnlyIsAcceptedAndOnlyLogged(t *testing.T) {
+	for on, want := range map[bool]int{true: 1, false: 0} {
+		var out strings.Builder
+		noteWebOnly(slog.New(slog.NewTextHandler(&out, nil)), on)
+		if n := strings.Count(out.String(), "web-only is no longer needed"); n != want {
+			t.Errorf("on=%v: %q", on, out.String())
+		}
 	}
 }

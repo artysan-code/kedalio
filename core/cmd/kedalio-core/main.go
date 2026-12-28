@@ -322,6 +322,13 @@ func checkToken(t string) error {
 	return nil
 }
 
+// noteWebOnly says that -web-only does nothing any more: it stays accepted so that a server set up with it starts.
+func noteWebOnly(log *slog.Logger, on bool) {
+	if on {
+		log.Info("-web-only is no longer needed and is ignored (KEDALIO_CORE_WEB_ONLY): a client on the web at full is the owner")
+	}
+}
+
 func run() error {
 	var o instance.Options
 	o.Version = version
@@ -337,7 +344,7 @@ func run() error {
 	zone := env("TIMEZONE", env("ZONE", ""))
 	flag.StringVar(&o.Zone, "timezone", zone, "the time zone (IANA name): of a NEW database, else its own; for this run when it is set. Empty: the host's (TZ)")
 	flag.StringVar(&o.Zone, "zone", zone, "the same as -timezone")
-	flag.BoolVar(&o.WebOnly, "web-only", envBool("WEB_ONLY", &badEnv), "nobody uses this Kedalio from a computer: what is said on the web is the owner's own word, and nothing waits for a yes")
+	webOnly := flag.Bool("web-only", envBool("WEB_ONLY", &badEnv), "deprecated and ignored: a client on the web at full is the owner")
 	flag.StringVar(&o.EmbedURL, "embed-url", env("EMBED_URL", ""), "base URL of an OpenAI-compatible embeddings server; empty: search by words alone")
 	flag.StringVar(&o.EmbedModel, "embed-model", env("EMBED_MODEL", ""), "the embedding model")
 	flag.StringVar(&o.BackupDir, "backup-dir", env("BACKUP_DIR", ""), "folder for the encrypted copies of the database, ideally another disk or machine; empty: no backups")
@@ -358,6 +365,7 @@ func run() error {
 	if badEnv != nil {
 		return badEnv
 	}
+	noteWebOnly(slog.Default(), *webOnly)
 
 	o.BackupDir = backupDir(o.BackupDir)
 	o.Offsite.AccessKey, o.Offsite.SecretKey = os.Getenv("BACKUP_S3_ACCESS_KEY"), os.Getenv("BACKUP_S3_SECRET_KEY")

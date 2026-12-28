@@ -6,6 +6,20 @@ import (
 	"testing"
 )
 
+// A client on the web at full is the owner: the page says it, what tells its writes apart, and where to give it less.
+func TestThePagesSayAWebClientDoesEverythingAndCanBeNarrowed(t *testing.T) {
+	for lang, want := range map[string][]string{
+		"en": {"read and change everything", "on your computer", "signed as coming from the web", "/access"},
+		"it": {"leggere e cambiare tutto", "sul tuo computer", "firmato come venuto dal web", "/access"},
+	} {
+		for _, w := range want {
+			if got := t_(lang, "mayCloud"); !strings.Contains(got, w) {
+				t.Errorf("%s does not say %q: %s", lang, w, got)
+			}
+		}
+	}
+}
+
 // Before saying yes the owner reads, in plain words, what the client will be able to do; it depends on where it runs.
 func TestThePagesSayWhatAClientMayDo(t *testing.T) {
 	remote := url.Values{"redirect_uri": {"https://claude.ai/api/mcp/auth_callback"}}
@@ -24,7 +38,10 @@ func TestThePagesSayWhatAClientMayDo(t *testing.T) {
 		}
 	}
 	got := accessPage("en", []ClientInfo{{ID: "a", Name: "Claude", Remote: true, Scope: ScopeFull}, {ID: "b", Name: "Claude Code", Scope: ScopeFull}, {ID: "c", Name: "Phone", Remote: true, Scope: ScopeInbox}})
-	for _, want := range []string{"full: reads everything, writes on its own pages", "full: reads and changes everything", "inbox: reads, leaves notes"} {
+	if n := strings.Count(got, "full: reads and changes everything"); n != 2 {
+		t.Errorf("/access says it of %d clients at full, want both", n)
+	}
+	for _, want := range []string{"full: reads and changes everything", "inbox: reads, leaves notes"} {
 		if !strings.Contains(strings.ReplaceAll(got, "&#39;", "'"), want) {
 			t.Errorf("/access does not say %q", want)
 		}

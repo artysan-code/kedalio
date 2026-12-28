@@ -38,15 +38,14 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "It says it is {client}; Kedalio cannot check this. If you connect, this browser goes to {to}. Connect only if you started this yourself, just now.",
 		"pairAsks":       "An app calling itself {client} wants to use your Kedalio. Access goes to {to}.",
 		"pairAsksLocal":  "An app calling itself {client} wants to use your Kedalio. Access goes to a program on this computer.",
-		"mayCloud":       "It will read everything, keep what you tell it, correct it, and add or change things to do: on a computer, the titles and steps it writes are marked as coming from the web. It deletes nothing for good, and does not rewrite the pages made from your computer.",
+		"mayCloud":       "It will read and change everything, as an assistant on your computer does, deletes included. What it writes is signed as coming from the web. To give it less (only leave notes, or only read), lower it at /access once connected.",
 		"mayLocal":       "It will read and change everything, as you do.",
 		"pairCode":       "Type your code",
 		"pairNoCode":     "No code?",
 		"pairYours":      "Did you install it?",
 		"pairProof":      "It prints a code, which shows that this server is yours.",
 		"pairNotYours":   "Did somebody else install this Kedalio? Ask them for one: it lives ten minutes.",
-		"canCloudFull":   "reads everything, writes on its own pages",
-		"canLocalFull":   "reads and changes everything",
+		"canFull":        "reads and changes everything",
 		"canInbox":       "reads, leaves notes",
 		"canRead":        "only reads",
 		"pairWarn":       "Continue only if you started this just now, by pressing Connect in your app. If you got here from a link in a message, close this page.",
@@ -119,15 +118,14 @@ var texts = map[string]map[string]string{
 		"consentCheck":   "Dice di essere {client}; Kedalio non può verificarlo. Se colleghi, questo browser va a {to}. Collega solo se l’hai avviato tu, proprio ora.",
 		"pairAsks":       "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a {to}.",
 		"pairAsksLocal":  "Un'app che dice di chiamarsi {client} vuole usare il tuo Kedalio. L'accesso va a un programma su questo computer.",
-		"mayCloud":       "Potrà leggere tutto, salvare quello che gli dici, correggerlo e aggiungere o modificare cose da fare: dal computer, i titoli e i passi che scrive sono segnati come venuti dal web. Non cancella niente per sempre, e non riscrive le pagine fatte dal computer.",
+		"mayCloud":       "Potrà leggere e cambiare tutto, come un assistente sul tuo computer, cancellazioni comprese. Quello che scrive è firmato come venuto dal web. Per dargli meno (solo lasciare note, o solo leggere), abbassalo su /access dopo il collegamento.",
 		"mayLocal":       "Potrà leggere e cambiare tutto, come te.",
 		"pairCode":       "Scrivi il codice",
 		"pairNoCode":     "Non hai un codice?",
 		"pairYours":      "L'hai installato tu?",
 		"pairProof":      "Stampa un codice, che dimostra che il server è tuo.",
 		"pairNotYours":   "Questo Kedalio l'ha installato un altro? Chiediglielo: vale dieci minuti.",
-		"canCloudFull":   "legge tutto, scrive su pagine sue",
-		"canLocalFull":   "legge e cambia tutto",
+		"canFull":        "legge e cambia tutto",
 		"canInbox":       "legge, lascia note",
 		"canRead":        "legge soltanto",
 		"pairWarn":       "Continua solo se hai iniziato tu, adesso, premendo Collega nella tua app. Se ci arrivi da un link in un messaggio, chiudi la pagina.",
@@ -378,8 +376,8 @@ func setupPage(lang string, container bool) string {
 			`</section><section id="done" class="hidden"><p>`+t(lang, "setupDone", nil)+`</p></section>`, nil)
 }
 
-// mayDo is what a client will be able to do, in plain words, before the owner says yes: a remote one (claude.ai) writes
-// only on the web's own pages, one on this computer is the owner.
+// mayDo is what a client will be able to do, in plain words, before the owner says yes: both kinds are the owner at full,
+// and a remote one (claude.ai) is also told how its writes are signed and where to give it less.
 func mayDo(lang string, redirects []string) string {
 	key := "mayCloud"
 	if len(redirects) > 0 && isLoopback(redirects[0]) {
@@ -535,17 +533,15 @@ func accessPage(lang string, clients []ClientInfo) string {
 	return page(lang, "access", `<h1>`+t(lang, "accessTitle", nil)+`</h1>`, b.String(), nil)
 }
 
-// canDo is the text that says what a client's scope means for the kind of client it is.
+// canDo is the text that says what a client's scope means.
 func canDo(c ClientInfo) string {
 	switch s := shownScope(c.Scope); {
 	case s == ScopeInbox:
 		return "canInbox"
 	case s == ScopeRead:
 		return "canRead"
-	case c.Remote:
-		return "canCloudFull"
 	}
-	return "canLocalFull"
+	return "canFull"
 }
 
 // shownScope is the scope as the connector reads it: anything stored that is not one of the three is read.
