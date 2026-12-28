@@ -7,6 +7,8 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+## 1.15.0 (2026-12-28)
+
 In short: a conversation starts knowing what the memory holds, and what you say on the web is kept at once. What a task says from there is marked, and waits for your yes before it is done.
 
 ### New
