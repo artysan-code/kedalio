@@ -8,7 +8,7 @@ import (
 // The plugin's hook tells the assistant that session_start is done: who may be speaking, what never to keep and what waits
 // for the owner must be in it, and no word of the web.
 func TestWhatComesBeforeAConversationMissesNothingAndNamesNoWebText(t *testing.T) {
-	r, cloud, local, _ := webRig(t, true)
+	r, cloud, local, _ := ownerRig(t, true)
 	rent := mustCall(t, local, "tasks_save", map[string]any{"title": "Pay the rent", "status": "doing"})
 	mustCall(t, cloud, "tasks_save", map[string]any{"title": "zanzibar one", "priority": 1, "due": "2026-01-01"})
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": rent["id"], "title": "zanzibar two"})
@@ -51,7 +51,7 @@ func TestTheHookNamesWhatIsLateAndDueToday(t *testing.T) {
 
 // A page the web wrote on stays so when it is moved at home, also to a path that held another page before.
 func TestAMovedPageKeepsTheWebsLinesOut(t *testing.T) {
-	r, _, local, _ := webRig(t, true)
+	r, _, local, _ := ownerRig(t, true)
 	mustCall(t, local, "memory_write", map[string]any{"op": "write", "path": "projects/work/sun.md", "base_rev": 0, "body": "# Sun\n\nThe old site.\n"})
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "projects/work/sun.md", "to": "projects/work/old-sun.md"})
 	asOther(t, r, "people/bob/sunny.md", "# Sunny\n\nzanzibar said on the web.\n")

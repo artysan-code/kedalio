@@ -9,7 +9,7 @@ import (
 // «What do I cook for the children?» names neither Leo nor his allergy, so no search starts from it. While the memory is
 // small a session start says what is in it, one line a page; a large one is not listed, it is searched.
 func TestASmallMemorySaysWhatItHolds(t *testing.T) {
-	r, cloud, local, _ := webRig(t, true)
+	r, cloud, local, _ := ownerRig(t, true)
 	start := func() string {
 		text, err := r.srv.SessionText(ctx, "")
 		if err != nil {

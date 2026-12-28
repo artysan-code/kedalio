@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"strings"
 
 	"kedalio/protocol"
 )
@@ -23,8 +22,6 @@ type policy struct {
 	// inbox for the owner, marked as its own (remember, append to the inbox), and the nightly upkeep does not place it
 	level level
 	waits bool
-	// web: a cloud client at full, which writes for real on the web's own pages (cloud.go)
-	web bool
 	// write and task, when set, judge memory_write and tasks_save before they run: nil lets everything through
 	write func(s *Server, ctx context.Context, a protocol.MemoryWrite) error
 	// source judges memory_sources before it runs (ingest only: the other policies may call it whole or not at all)
@@ -70,14 +67,6 @@ func (s *Server) policyOf(ctx context.Context) *policy {
 func (s *Server) waitsForOwner(ctx context.Context) bool {
 	p := s.policyOf(ctx)
 	return p != nil && p.waits
-}
-
-// webChat is whether the caller is a person in a web chat, who writes on the web's own pages (cloud.go). A named token
-// bound to «cloud» is a program with nobody talking: what it leaves goes on waiting in the inbox. A client picks its
-// name, but its author always starts with «oauth:».
-func (s *Server) webChat(ctx context.Context) bool {
-	p := s.policyOf(ctx)
-	return p != nil && p.web && !strings.HasPrefix(s.by(ctx), namedAuthorPrefix)
 }
 
 // allowed is the policy's refusal of a call to a tool, nil when it may make it.

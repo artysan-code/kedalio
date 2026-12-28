@@ -432,11 +432,7 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err := dec.Decode(&args); err != nil {
 			return failure([]issue{{"(arguments)", "not a JSON object", "give the arguments as an object"}}), nil
 		}
-		if s.webChat(ctx) {
-			readMarks(args, tasks.StripMarks)
-		} else {
-			readMarks(args, tasks.ReadMarks)
-		}
+		readMarks(args, tasks.ReadMarks)
 		ignored := t.unknown(args)
 		raw = t.schema.named(args)
 		if t.feature != "" || t.schema.hasGated() {

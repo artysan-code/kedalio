@@ -14,6 +14,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 ### Improved
 
 - An assistant connected from the web with full access now does what one on your computer does: every page, settings, deletes, tasks with every field, with no daily limit and no mark waiting for your yes; what it writes is still signed as from the web.
+- The pages made for what was said on the web (`web/…`) are ordinary pages: any assistant with full access reads, changes and removes them; nothing new is put on them.
 - The page that connects an assistant from the web says so, and where to give it less.
 - `-web-only` (`KEDALIO_CORE_WEB_ONLY`) is no longer needed: a server started with it says so in its log and runs as usual.
 

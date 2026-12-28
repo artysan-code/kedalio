@@ -187,19 +187,6 @@ func (s *Server) taskTools() []*tool {
 				if err := s.taskKeep(ctx, q); err != nil {
 					return nil, err
 				}
-				// a chat on the web chooses the words of its titles and steps, which are marked; the other fields of a line
-				// it takes from what the memory has
-				if s.webWriter(ctx) {
-					ctx = tasks.ForWeb(ctx)
-					q.Find, q.Replace = tasks.OneBreak(q.Find), tasks.OneBreak(q.Replace)
-					if q.Notes != nil {
-						notes := tasks.OneBreak(*q.Notes)
-						q.Notes = &notes
-					}
-					if err := s.webFields(ctx, q); err != nil {
-						return nil, err
-					}
-				}
 				if err := s.taskConfirm(ctx, &q); err != nil {
 					return nil, err
 				}
@@ -284,7 +271,7 @@ func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	}
 	written := q.Title != ""
 	// whether the title has the mark after this save
-	carries := written && (s.webWriter(ctx) || tasks.Marked(q.Title)) || !written && marked
+	carries := written && tasks.Marked(q.Title) || !written && marked
 	var now []string
 	switch words := cloud && (q.ID == "" || written || q.Ref != nil || q.Project != nil); {
 	case cloud && (words || webs):

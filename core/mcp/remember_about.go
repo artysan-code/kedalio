@@ -36,6 +36,10 @@ func (s *Server) aboutTarget(ctx context.Context, about string, pages []memory.I
 	if p != "" && isTask(p) {
 		return target{no: about + " is a task: write its notes with tasks_save"}, nil
 	}
+	// an old page of the web answers to its file name: a fact goes to its subject's page, not onto that record
+	if isWebPage(p) {
+		return target{no: about + " is a record of what a web chat said: name the subject's own page, or leave about out"}, nil
+	}
 	project, err := s.projectOf(ctx, about)
 	if err != nil {
 		return target{}, err

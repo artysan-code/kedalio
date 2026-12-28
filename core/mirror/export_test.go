@@ -276,3 +276,21 @@ func TestExportIntoAnEmptyFolderWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The pages 1.15.0 made for what a web chat said are records of the kind «source», which an export leaves to the
+// originals; these are the memory's own text, so they are in it.
+func TestTheExportStillHoldsOldWebPages(t *testing.T) {
+	d := fixture(t)
+	body := "---\nkind: source\n---\n# Tea (from the web)\n\nAlice drinks green tea.\n"
+	s := memory.New(d, nil)
+	if _, err := s.Write(context.Background(), "web/notes/tea.web.md", body, "oauth:Claude [cloud]"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "out")
+	if err := mirror.Export(context.Background(), d, dir, "dev", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tree(t, dir)["web/notes/tea.web.md"]; got != body {
+		t.Errorf("exported %q", got)
+	}
+}

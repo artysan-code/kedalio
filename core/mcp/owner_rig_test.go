@@ -10,9 +10,8 @@ import (
 	"kedalio/core/features"
 )
 
-// webRig is cloudRig over ownerPages, its «cloud» session a named token (the one caller from outside that still is not
-// the owner), with the real features so that `people` can be on.
-func webRig(t *testing.T, people bool) (r *rig, cloud, local, up *sdk.ClientSession) {
+// ownerRig is cloudRig over ownerPages, with a named token (a caller that is not the owner), with the real features so that `people` can be on.
+func ownerRig(t *testing.T, people bool) (r *rig, token, local, up *sdk.ClientSession) {
 	t.Helper()
 	r, _, local, up = cloudRigWith(t, func(c *Config) {
 		withCloudToken(c)
@@ -71,9 +70,4 @@ func remember(t *testing.T, s *sdk.ClientSession, text, about string) map[string
 		args["about"] = about
 	}
 	return mustCall(t, s, "memory_write", args)
-}
-
-func recallText(t *testing.T, s *sdk.ClientSession, query string) string {
-	t.Helper()
-	return toJSON(mustCall(t, s, "memory_recall", map[string]any{"query": query}))
 }

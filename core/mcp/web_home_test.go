@@ -54,7 +54,7 @@ func TestARemoteClientAtFullIsTheOwner(t *testing.T) {
 // The cap on the writes of a day was the web pages': a chat of the owner's is not counted.
 func TestARemoteClientAtFullHasNoDailyCap(t *testing.T) {
 	_, web, _, _ := cloudRig(t)
-	for i := range webWriteCap + 1 {
+	for i := range 201 { // one more than the web pages took in a day
 		if out, failed := call(t, web, "memory_write", map[string]any{"op": "append", "text": "one more line"}); failed {
 			t.Fatalf("write %d refused: %v", i+1, out)
 		}
@@ -194,12 +194,8 @@ func TestANarrowedWebClientStillLeavesNotesOnly(t *testing.T) {
 
 func TestTheWebSpeaksTheLanguageOfTheMemory(t *testing.T) {
 	for _, l := range memory.Languages() {
-		w, ok := webWords[l.Code]
-		if !ok || w.from == "" || w.lede == "" || w.beside == "" || w.origin == "" {
-			t.Errorf("%s: %+v", l.Name, w)
-		}
-		if strings.Contains(w.from, "(") || !strings.Contains(w.beside, "{page}") {
-			t.Errorf("%s: %+v", l.Name, w)
+		if w := fromWebWords[l.Code]; w == "" || strings.Contains(w, "(") {
+			t.Errorf("%s: %q", l.Name, w)
 		}
 	}
 }

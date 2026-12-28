@@ -5,9 +5,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"kedalio/core/projects"
 	"kedalio/core/tasks"
-	"kedalio/protocol"
 )
 
 // The one place where the web's mark changes form (tasks.WebMark): what a client at home reads has it written out, and
@@ -40,9 +38,6 @@ func (s *Server) marked(dispatch sdk.ToolHandler) sdk.ToolHandler {
 			return res, err
 		}
 		show := tasks.ShowMarks
-		if s.webChat(ctx) { // a chat on the web may be all its owner has: there these are their own words
-			show = tasks.StripMarks
-		}
 		for _, c := range res.Content {
 			if t, ok := c.(*sdk.TextContent); ok {
 				t.Text = show(t.Text)
@@ -50,31 +45,4 @@ func (s *Server) marked(dispatch sdk.ToolHandler) sdk.ToolHandler {
 		}
 		return res, err
 	}
-}
-
-// webWriter is whether what the caller writes in a task is a web chat's.
-func (s *Server) webWriter(ctx context.Context) bool { return s.webChat(ctx) }
-
-// webFields refuses what a web chat would put in a field of a task's line that the memory does not have already.
-func (s *Server) webFields(ctx context.Context, q protocol.TasksSave) error {
-	if err := tasks.CheckWebSteps(q.StepsAdd); err != nil {
-		return err
-	}
-	field, err := s.cfg.Tasks.NewToTheMemory(ctx, q)
-	if err != nil {
-		return err
-	}
-	if field == "" && q.Project != nil && projects.CleanPath(*q.Project) != "" {
-		_, fits, err := s.fullProject(ctx, *q.Project)
-		if err != nil {
-			return err
-		}
-		if len(fits) != 1 {
-			field = "project"
-		}
-	}
-	if field == "" {
-		return nil
-	}
-	return refusal(field, "from a web chat this takes only what the memory already has", "leave it out and say it in `log`")
 }

@@ -431,11 +431,6 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, erro
 		}
 		results = append(results, found...)
 	}
-	var paths []string
-	for _, r := range results {
-		paths = append(paths, r.Path)
-	}
-	ans.Notes = append(ans.Notes[:len(ans.Notes):len(ans.Notes)], s.webNotes(ctx, paths)...)
 	// a search narrowed to a version that finds nothing is no unanswered question
 	if len(results) == 0 && a.Version == "" {
 		noteOf(ctx).unanswered(a.Query)

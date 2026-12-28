@@ -42,7 +42,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 	for name, way := range ways {
 		for _, people := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
-				r, cloud, local, _ := webRig(t, people)
+				r, cloud, local, _ := ownerRig(t, people)
 				mustCall(t, local, "projects_link", map[string]any{"op": "link", "dir": dir, "project": project})
 				id := way(t, cloud, local)
 				look := func(when string) string {
@@ -79,7 +79,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 		}
 	}
 	// the label is the server's: a cloud token neither sets it nor takes it off
-	_, cloud, local, _ := webRig(t, false)
+	_, cloud, local, _ := ownerRig(t, false)
 	id := save(t, cloud, map[string]any{"title": "Run " + word})
 	if _, refused := call(t, cloud, "tasks_save", map[string]any{"id": id, "labels": []any{"web-words"}}); !refused {
 		t.Error("a cloud token set the label")
@@ -93,7 +93,7 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 // A task a cloud client made under a release without the mark waits with to-confirm alone: its words are not told either.
 func TestWordsOfTheWebFromBeforeTheMark(t *testing.T) {
 	const dir = "/home/alice/work/venus"
-	r, cloud, local, _ := webRig(t, false)
+	r, cloud, local, _ := ownerRig(t, false)
 	mustCall(t, local, "projects_link", map[string]any{"op": "link", "dir": dir, "project": "work/venus"})
 	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Run zanzibar", "project": "work/venus"}))
 	d, err := r.store.Get(ctx, "tasks/"+id+".md")
@@ -112,7 +112,7 @@ func TestWordsOfTheWebFromBeforeTheMark(t *testing.T) {
 // A note from the web on a task of the owner's does not take it out of what a session is told.
 func TestTheWebDoesNotTakeATaskAway(t *testing.T) {
 	const dir = "/home/alice/work/venus"
-	r, cloud, local, _ := webRig(t, false)
+	r, cloud, local, _ := ownerRig(t, false)
 	mustCall(t, local, "projects_link", map[string]any{"op": "link", "dir": dir, "project": "work/venus"})
 	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Ship it", "project": "work/venus"}))
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "log": "hello"})

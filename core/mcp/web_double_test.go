@@ -8,7 +8,7 @@ import (
 // A task made on the web waits for the owner. To name it as the double of one made at home, with «put what is new on that
 // one», would have it confirmed by whoever follows the advice.
 func TestATaskOfTheWebIsNoDoubleOfOneMadeAtHome(t *testing.T) {
-	_, cloud, local, _ := webRig(t, false)
+	_, cloud, local, _ := ownerRig(t, false)
 	mustCall(t, cloud, "tasks_save", map[string]any{"title": "Pay the plumber to account zanzibar"})
 	id := taskID(mustCall(t, cloud, "tasks_save", map[string]any{"title": "Pay the plumber zanzibar now"}))
 	mustCall(t, local, "tasks_save", map[string]any{"id": id, "log": "seen"}) // confirmed, with the web's words still on it

@@ -150,9 +150,6 @@ func (s *Server) remember(ctx context.Context, said, about string) (*remembered,
 		return nil, []string{spokenWhy}, nil
 	}
 	now := time.Now()
-	if s.webChat(ctx) {
-		return s.webRemember(ctx, said, about, now)
-	}
 	if s.waitsForOwner(ctx) {
 		// a narrowed client's fact waits in the inbox for the owner, whatever page it names or is near
 		why := s.cloudWhy(ctx)

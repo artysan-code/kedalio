@@ -171,7 +171,7 @@ func init() {
 // compose is a narrowed caller's policy at a level: it may call the tools that have an operation at or below the level,
 // and a remote one also only those a cloud client may call. What it leaves in the memory waits for the owner.
 func compose(l level, remote bool) *policy {
-	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, web: remote && l == levelFull}
+	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true}
 	var names []string
 	for name, t := range catalog {
 		if t.scope.lowest() <= l && (!remote || t.cloud) {
