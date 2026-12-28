@@ -423,19 +423,21 @@ const minUpkeepToken = 32
 type authorKey struct{}
 
 // by is who a write is recorded under: the OAuth client that made the call, else the configured author.
-// cloudMark ends the author of a client signed in from the web.
+// cloudMark ends the author of a client signed in from the web at full, which is the owner. One below full ends in its
+// level too («[cloud inbox]»), so that its lines are somebody else's.
 const cloudMark = " [cloud]"
 
-// trustMark is what the core appends to an OAuth client's author: «[cloud]» for a remote one, else its scope («[read]»,
-// «[inbox]») when below full. The client chooses its name, never the mark. A local client at full has none. «[cloud]»
-// says where a write came from, not that it is another's (memory.OwnerAuthor): it is safe on a remote client below full
-// only while that one can write nowhere but the inbox, where each entry says who left it.
+// trustMark is what the core appends to an OAuth client's author: «[cloud]» for a remote one at full, «[cloud <scope>]»
+// below, «[<scope>]» for a local one below full, nothing for a local one at full. The client chooses its name, never
+// the mark.
 func trustMark(p *policy, remote bool) string {
 	switch {
-	case remote:
+	case p == nil && remote:
 		return cloudMark
 	case p == nil:
 		return ""
+	case remote:
+		return " [cloud " + p.level.String() + "]"
 	}
 	return " [" + p.level.String() + "]"
 }

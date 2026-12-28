@@ -203,3 +203,30 @@ func TestTheWebSpeaksTheLanguageOfTheMemory(t *testing.T) {
 		}
 	}
 }
+
+// A client on the web that the owner narrowed is not the owner: its signature says so, readers are shown it, and a line
+// it left is not put before a conversation.
+func TestANarrowedRemoteClientIsNotSignedAsTheOwner(t *testing.T) {
+	sr := newScopeRig(t)
+	owner := sr.session(t)
+	mustCall(t, sr.as(t, tok(levelInbox, true)), "memory_write", map[string]any{"op": "remember", "text": "Alice sells zanzibar tea", "about": "me"})
+	const by = "oauth:Claude tok-inbox-remote [cloud inbox]"
+	got := mustCall(t, owner, "memory_read", map[string]any{"path": "inbox/inbox.md"})
+	if got["by"] != by {
+		t.Errorf("by = %v, want %q", got["by"], by)
+	}
+	if memory.OwnerAuthor(by, "owner") || memory.OwnerAuthor("oauth:x [cloud read]", "owner") {
+		t.Error("a narrowed client counts as the owner")
+	}
+	if _, err := sr.store.Write(ctx, "me/about-me.md", "# Alice\n\nAlice keeps bees.\n", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := sr.store.Get(ctx, "me/about-me.md")
+	if _, err := sr.store.Write(ctx, d.Path, d.Body+"- Alice sells quetzals.\n", by); err != nil {
+		t.Fatal(err)
+	}
+	start := toJSON(mustCall(t, owner, "session_start", map[string]any{}))
+	if !strings.Contains(start, "keeps bees") || strings.Contains(start, "quetzals") {
+		t.Errorf("session_start = %s", start)
+	}
+}

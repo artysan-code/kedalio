@@ -28,7 +28,7 @@ func TestHasOpening(t *testing.T) {
 }
 
 func TestOwnerAuthor(t *testing.T) {
-	for by, want := range map[string]bool{"owner": true, "oauth:laptop": true, "oauth:agent [cloud]": true,
+	for by, want := range map[string]bool{"owner": true, "oauth:laptop": true, "oauth:agent [cloud]": true, "oauth:agent [cloud inbox]": false, "oauth:agent [cloud read]": false,
 		"oauth:agent [read]": false, "oauth:agent [inbox]": false, "token:x [cloud]": false, "upkeep": false, "token:ci": false} {
 		if got := OwnerAuthor(by, "owner"); got != want {
 			t.Errorf("%s: %v", by, got)

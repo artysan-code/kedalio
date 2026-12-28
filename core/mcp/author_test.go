@@ -113,9 +113,13 @@ func TestTheAuthorCarriesTheTrustTheCoreResolved(t *testing.T) {
 			t.Errorf("trustMark = %q, want %q", got, mark)
 		}
 	}
-	for _, p := range []*policy{nil, composed[scopeKey{levelRead, true}], composed[scopeKey{levelInbox, true}]} {
-		if got := trustMark(p, true); got != " [cloud]" {
-			t.Errorf("remote trustMark = %q", got)
+	for p, mark := range map[*policy]string{
+		nil:                                  " [cloud]",
+		composed[scopeKey{levelRead, true}]:  " [cloud read]",
+		composed[scopeKey{levelInbox, true}]: " [cloud inbox]",
+	} {
+		if got := trustMark(p, true); got != mark {
+			t.Errorf("remote trustMark = %q, want %q", got, mark)
 		}
 	}
 	s := sr.srv

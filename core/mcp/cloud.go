@@ -49,12 +49,14 @@ func (s *Server) cloudWhy(ctx context.Context) string {
 	// a token keeps its marker: an OAuth client and a token may both be named alice
 	from := strings.TrimPrefix(s.by(ctx), "oauth:")
 	// the trust mark says what the client is; the line already says «cloud»
-	from = strings.TrimSuffix(from, cloudMark)
+	from = trustMarkRe.ReplaceAllString(from, "")
 	if name, ok := strings.CutPrefix(from, namedAuthorPrefix); ok {
 		from = "token " + name
 	}
 	return cloudWhyPrefix + "from " + from + ", waits for the owner"
 }
+
+var trustMarkRe = regexp.MustCompile(` \[cloud( read| inbox)?\]$`)
 
 // whyFrom is who a cloud client's or an ingest token's why line says left the entry.
 func whyFrom(text string) string {
