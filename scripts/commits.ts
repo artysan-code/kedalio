@@ -26,6 +26,12 @@ const HEADER = /^(\w+)(?:\(([^)]+)\))?(!)?: (.+)$/;
 /** Subjects git writes itself, accepted as they are. */
 const GENERATED = /^(Merge |Revert "|fixup! |squash! |amend! )/;
 
+/**
+ * Commits that reached `development` with a wrong subject: history there is never rewritten, so each is named here by its
+ * whole hash. A line can go once a release tag is past it.
+ */
+export const PUBLISHED = new Set(["7f92096d4754d05544f4ae043ebeb9991e1900e7"]); // 102 characters
+
 /** Why a subject is not a valid Conventional Commit, or null when it is. */
 export function lintSubject(subject: string): string | null {
   if (GENERATED.test(subject)) return null;
@@ -77,7 +83,7 @@ if (import.meta.main) {
   const commits = at >= 0 ? [{ hash: "", subject: Deno.args[at + 1] ?? "" }] : await subjectsSinceLastTag();
   let bad = 0;
   for (const c of commits) {
-    const why = lintSubject(c.subject);
+    const why = PUBLISHED.has(c.hash) ? null : lintSubject(c.subject);
     if (!why) continue;
     bad++;
     console.error(`${c.hash ? `${c.hash.slice(0, 7)} ` : ""}${c.subject}\n  ${why}`);

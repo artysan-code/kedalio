@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { lintMessage, lintSubject } from "./commits.ts";
+import { lintMessage, lintSubject, PUBLISHED } from "./commits.ts";
 
 Deno.test("Conventional Commit subjects pass", () => {
   for (
@@ -35,4 +35,8 @@ Deno.test("a message with an attribution line is refused, a plain one passes", (
   ) {
     assertEquals(lintMessage(`feat(x): y\n\n${t}`)?.startsWith("attribution line"), true, t);
   }
+});
+
+Deno.test("a published exception is one whole commit hash, never a prefix or a pattern", () => {
+  for (const h of PUBLISHED) assertEquals(/^[0-9a-f]{40}$/.test(h), true, h);
 });
