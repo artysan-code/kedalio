@@ -93,9 +93,7 @@ func (s *Server) appendClosure(ctx context.Context, c tasks.Closed, now time.Tim
 			how = lg.Dropped
 		}
 		line = "[[" + c.ID + "]] " + plainText(c.Title) + ": " + how
-		if p != nil && p.waits || !tasks.Marked(c.Title) {
-			line += " (" + s.fromTheWeb() + ")"
-		}
+		line += " (" + s.fromTheWeb() + ")"
 		return s.appendWith(ctx, false, []string{line}, now, "", nil)
 	}
 	return s.appendWith(ctx, false, []string{line}, now, "", func(body, hhmm string) string {
@@ -110,7 +108,7 @@ func (s *Server) taskTitle(ctx context.Context, id string) string {
 		return ""
 	}
 	if t := tasks.FromFile(d.Body, s.cfg.Tasks.Me); t != nil {
-		if tasks.HasWebWords(*t) && !tasks.Marked(t.Title) {
+		if tasks.HasWebWords(*t) {
 			return t.Title + " (" + s.fromTheWeb() + ")"
 		}
 		return t.Title

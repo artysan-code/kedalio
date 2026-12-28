@@ -120,7 +120,7 @@ func asInt(v any) (int, bool) {
 // without the relations section, which becomes Rels. With me, the account's id, the old `owner` is read by the
 // account's lens (legacyRels): the account itself is nothing, a person on a waiting task is waited on.
 func FromFile(text, me string) *Task {
-	m := frontOf(text)
+	m := frontOf(Unmarked(text))
 	if m == nil {
 		return nil
 	}

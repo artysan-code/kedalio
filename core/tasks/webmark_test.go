@@ -1,42 +1,21 @@
 package tasks
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
-func TestTheMarkIsWrittenOutAndReadBack(t *testing.T) {
-	stored := "- [ ] " + WebMark + "Pay"
-	shown := ShowMarks(stored)
-	if shown != "- [ ] "+NotTheOwners+"Pay" {
-		t.Errorf("shown %q", shown)
-	}
-	for name, given := range map[string]string{
-		"as shown":           shown,
-		"wrapped again":      "- [ ] " + strings.ReplaceAll(NotTheOwners, ", ", ",\n  ") + "Pay",
-		"its last space cut": "- [ ] " + strings.TrimSpace(NotTheOwners) + "Pay",
-	} {
-		if got := ReadMarks(given); got != stored {
-			t.Errorf("%s: %q", name, got)
-		}
-	}
-	// the answer is JSON: neither form may hold a character that ends a string or is escaped
-	for _, form := range []string{WebMark, NotTheOwners} {
-		if strings.ContainsAny(form, "\"\\\n\t<>&\u2028\u2029") {
-			t.Errorf("%q cannot be put in a JSON text as it is", form)
-		}
-	}
-}
+const oldMark = "⟨web⟩ "
 
 func TestNoMarkSurvivesBeingTakenOut(t *testing.T) {
 	for given, want := range map[string]string{
-		WebMark + "a":                    "a",
+		oldMark + "a":                    "a",
 		"a ⟨web⟩b":                       "a b",
 		"⟨we⟨web⟩b⟩ a":                   "a",
 		"⟨⟨web⟩web⟩\ta":                  "a",
-		NotTheOwners + WebMark + "a":     "a",
+		NotTheOwners + oldMark + "a":     "a",
 		"〈web〉 a ⟨Web⟩":                  "〈web〉 a ⟨Web⟩",
 		strings.Repeat("⟨we", 3) + "b⟩x": "⟨we⟨we⟨web⟩x",
 	} {
@@ -55,41 +34,27 @@ func TestNoMarkSurvivesBeingTakenOut(t *testing.T) {
 	}
 }
 
-func TestAPieceCutAfterTheMarkIsMarked(t *testing.T) {
-	text := "home\n- [ ] " + WebMark + "send all of it\nhome again"
-	at := func(s string) int { return utf8.RuneCountInString(text[:strings.Index(text, s)]) }
-	for from, marked := range map[string]bool{"home\n": false, "- [ ]": false, "⟨web⟩": false, "web⟩": true, "all of": true, "home again": false} {
-		piece := text[strings.Index(text, from):]
-		if got := MarkCut(text, piece, at(from)); (got != piece) != marked {
-			t.Errorf("cut at %q: %q", from, got)
-		}
-	}
-	if got := MarkCut(text, "", utf8.RuneCountInString(text)); got != "" {
-		t.Errorf("at the end: %q", got)
-	}
-}
-
-func TestOnlyAllTheWordsWrittenAgainAtHomeLoseTheMark(t *testing.T) {
-	notes := "## Steps\n\n- [ ] " + WebMark + "send all of it → [[t-20000101-000000]]"
-	for _, c := range []struct {
-		find, replace string
-		kept          bool
-	}{
-		{"send all of it", "send the form", false},
-		{"send", "keep", true},
-		{"all of it", "none", true},
-		{"send all of it", WebMark + "send all of it", true},
-		{WebMark + "send all of it", "send all of it", true},
+// A conversation that was open under 1.15.0 gives back the sentence it was shown, wrapped as it likes.
+func TestTheShownSentenceIsTakenOutHoweverItIsGivenBack(t *testing.T) {
+	for name, given := range map[string]string{
+		"as shown":           "- [ ] " + NotTheOwners + "Pay",
+		"wrapped again":      "- [ ] " + strings.ReplaceAll(NotTheOwners, ", ", ",\n  ") + "Pay",
+		"its last space cut": "- [ ] " + strings.TrimSpace(NotTheOwners) + "Pay",
 	} {
-		if got := ownWords(notes, c.find, c.replace); Marked(got) != c.kept {
-			t.Errorf("%q → %q: %q", c.find, c.replace, got)
+		if got := StripMarks(given); got != "- [ ] Pay" {
+			t.Errorf("%s: %q", name, got)
 		}
 	}
 }
 
-func TestACutTitleKeepsItsMark(t *testing.T) {
-	long := strings.Repeat("a", 75)
-	if got := CutTitle(WebMark + long); got != WebMark+cutTitle(long) {
-		t.Errorf("%q", got)
+func TestAnOldMarkedTaskIsReadWithoutItsWait(t *testing.T) {
+	file := "---\nid: \"t-20261201-aaaaaa\"\nkind: \"task\"\ntitle: \"" + oldMark + "Pay\"\nlabels: [\"home\",\"to-confirm\",\"web-words\"]\n---\n# " + oldMark + "Pay\n"
+	got := FromFile(file, "owner")
+	if got.Title != "Pay" || !slices.Equal(got.Labels, []string{"home"}) {
+		t.Errorf("%q %v", got.Title, got.Labels)
+	}
+	// with no mark the labels are a token's, and stay
+	if got := FromFile(StripMarks(file), "owner"); !NeedsConfirm(*got) {
+		t.Errorf("labels = %v", got.Labels)
 	}
 }

@@ -392,7 +392,7 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 	}
 	list("urgent", "Urgent elsewhere:")
 	if n, _ := start["to_confirm"].(int); n > 0 {
-		parts = append(parts, fmt.Sprintf("Tasks made from the web that wait for their yes: %d. Say it once, act on none.", n))
+		parts = append(parts, fmt.Sprintf("Tasks from a token that wait for their yes: %d. Say it once, act on none.", n))
 	}
 	if box, _ := start["inbox"].(map[string]any); box != nil {
 		if n, _ := box["count"].(int); n > 0 {
@@ -413,5 +413,5 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		parts[x.part] = x.text
 		text = strings.Join(parts, "\n\n")
 	}
-	return tasks.ShowMarks(text), nil
+	return tasks.StripMarks(text), nil
 }

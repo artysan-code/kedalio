@@ -128,14 +128,6 @@ func cutTitle(s string) string {
 	return s
 }
 
-// CutTitle is a long title as the debrief shows it; a mark stays before what is left.
-func CutTitle(s string) string {
-	if Marked(s) {
-		return WebMark + cutTitle(StripMarks(s))
-	}
-	return cutTitle(s)
-}
-
 // briefLine is a task as the debrief shows it: when, the title cut, the project's last part, the id. tasks_get and
 // tasks_list have the rest (ref, stage, progress, who).
 func (b *Book) briefLine(t Task) string {
@@ -146,7 +138,7 @@ func (b *Book) briefLine(t Task) string {
 	if t.Time != "" {
 		parts = append(parts, t.Time)
 	}
-	parts = append(parts, CutTitle(t.Title))
+	parts = append(parts, cutTitle(t.Title))
 	if t.Project != "" {
 		parts = append(parts, "["+lastPart(t.Project)+"]")
 	}
@@ -245,7 +237,7 @@ func (b *Book) BriefFor(ctx context.Context, project, day string) (*BriefAnswer,
 		for _, r := range s.Reasons {
 			why = append(why, ReasonText(r))
 		}
-		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", CutTitle(s.Title), strings.Join(why[:min(1, len(why))], "; "), s.ID))
+		a.Stalled = append(a.Stalled, fmt.Sprintf("%s: %s #%s", cutTitle(s.Title), strings.Join(why[:min(1, len(why))], "; "), s.ID))
 	}
 	if len(d.Undated) > briefCap || len(d.Waiting) > briefCap || len(stalled) > briefCap {
 		a.More = "the long lists are cut at " + fmt.Sprint(briefCap) + ": tasks_list with status waiting, stalled true, or a project gives them whole"
@@ -973,14 +965,7 @@ func (b *Book) Save(ctx context.Context, s protocol.TasksSave) (*SaveAnswer, err
 			return nil, err
 		}
 		r, err := b.UpdateWith(ctx, t.ID, func(cur Task) (Input, error) {
-			notes := cur.Notes
-			if isWeb(ctx) { // a chat on the web edits what it was shown, which has no marks
-				notes = StripMarks(notes)
-			}
-			if !isWeb(ctx) {
-				notes = ownWords(notes, s.Find, s.Replace)
-			}
-			n, err := EditNotes(notes, s.Find, s.Replace)
+			n, err := EditNotes(cur.Notes, s.Find, s.Replace)
 			return Input{Notes: S(n)}, err
 		}, "")
 		if err != nil {

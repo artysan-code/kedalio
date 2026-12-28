@@ -234,7 +234,7 @@ func clearNulls(raw []byte) []byte {
 	return out
 }
 
-// taskConfirm keeps the to-confirm label (tasks.ToConfirm) the server's. A cloud client's new task gets it, and so does
+// taskConfirm keeps the to-confirm label (tasks.ToConfirm) the server's. A named token's new task gets it, and so does
 // a task of the owner it updates (any change could put text in front of the owner as his), and its edits cannot take it
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
@@ -251,38 +251,27 @@ func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	}
 	// the task as it is, when the call names one: an id that does not resolve is Save's refusal to give
 	var had []string
-	var title string
 	if q.ID != "" {
 		all, err := s.cfg.Tasks.List(ctx)
 		if err != nil {
 			return err
 		}
 		if t, err := tasks.ResolveTask(all, q.ID, derefString(q.Project)); err == nil {
-			had, title = t.Labels, t.Title
+			had = t.Labels
 		} else if !cloud {
 			return nil
 		}
 	}
 	webs := slices.Contains(had, tasks.WebWords) || slices.Contains(had, tasks.ToConfirm)
-	marked := tasks.Marked(title)
-	// a long title given back as a line of a list cuts it is not writing it
-	if !cloud && marked && q.Title != title && q.Title == tasks.CutTitle(title) {
-		q.Title = ""
-	}
 	written := q.Title != ""
-	// whether the title has the mark after this save
-	carries := written && tasks.Marked(q.Title) || !written && marked
 	var now []string
 	switch words := cloud && (q.ID == "" || written || q.Ref != nil || q.Project != nil); {
 	case cloud && (words || webs):
-		now = []string{tasks.ToConfirm}
-		if !carries {
-			now = append(now, tasks.WebWords)
-		}
+		now = []string{tasks.ToConfirm, tasks.WebWords}
 	case cloud:
 		now = []string{tasks.WebTouched}
-	// to-confirm on a title with no mark: words from before it, which stay the web's until the title is written here
-	case webs && !written && !marked:
+	// the words of the line stay the token's until a client at full writes the title
+	case webs && !written:
 		now = []string{tasks.WebWords}
 	}
 	if len(now) == 0 && !slices.ContainsFunc(had, isMark) {

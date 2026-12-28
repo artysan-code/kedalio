@@ -323,7 +323,7 @@ func (s *Server) fitRecall(out *recallOut, budget int) {
 		if err != nil {
 			return 0
 		}
-		return utf8.RuneCountInString(tasks.ShowMarks(text))
+		return utf8.RuneCountInString(tasks.StripMarks(text))
 	}
 	if size() <= limit {
 		return
@@ -448,7 +448,7 @@ func (s *Server) search(ctx context.Context, a protocol.MemoryRecall) (any, erro
 		if err != nil {
 			return 0
 		}
-		return utf8.RuneCountInString(tasks.ShowMarks(text))
+		return utf8.RuneCountInString(tasks.StripMarks(text))
 	}
 	// the note that says what was left out takes room too
 	left := 0
@@ -566,8 +566,7 @@ func (s *Server) searchTasks(ctx context.Context, book *tasks.Book, query string
 		}
 		r := []rune(shown)
 		from, to := excerptSpan(len(r), len([]rune(shown[:at])))
-		// cut in the stored text, then marked when the cut fell after the mark of its line
-		excerpt := tasks.MarkCut(shown, string(r[from:to]), from)
+		excerpt := string(r[from:to])
 		out = append(out, foundOut{Path: "tasks/" + h.ID + ".md", Title: h.Title,
 			Excerpt: strings.Join(strings.Fields(excerpt), " ")})
 	}
@@ -812,6 +811,8 @@ type bodyCut struct {
 // pieceOf is the part of a page's body a read answers with: the whole of it when it fits the cap, else a piece, with
 // the cut said. offset and section choose the piece; max_chars 0 lifts the cap.
 func pieceOf(body string, a protocol.MemoryRead) (string, *bodyCut, error) {
+	// an old mark is taken out before the cut, so that offsets count the text as it is shown
+	body = tasks.Unmarked(body)
 	src, section := body, ""
 	if a.Section != "" {
 		b, _, ok := clip.Section(body, a.Section)
@@ -833,7 +834,6 @@ func pieceOf(body string, a protocol.MemoryRead) (string, *bodyCut, error) {
 		room = max(*a.MaxChars, 0)
 	}
 	piece, c := clip.WindowJSON(src, a.Offset, room)
-	piece = tasks.MarkCut(src, piece, c.Offset)
 	if !c.Cut && a.Offset == 0 && section == "" {
 		return piece, nil, nil
 	}
@@ -1174,7 +1174,7 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 		if cur == nil {
 			return nil, refusal("card", "no card yet", "create it with op write")
 		}
-		body, err := editedCard(cur.Body, a.Find, a.Replace)
+		body, err := editedCard(tasks.Unmarked(cur.Body), a.Find, a.Replace)
 		if err != nil {
 			return nil, err
 		}
@@ -1205,17 +1205,19 @@ func (s *Server) editPage(ctx context.Context, a protocol.MemoryWrite) (any, err
 	if s.isLog(areaOf(d.Path)) {
 		return refuse([]string{d.Path + " is only added to: use memory_write op append"}), nil
 	}
-	switch n := strings.Count(d.Body, a.Find); {
+	// a find is made of the text as it was shown, with no old mark in it
+	was := tasks.Unmarked(d.Body)
+	switch n := strings.Count(was, a.Find); {
 	case n == 0:
 		return nil, clientErrorf("the passage is not in the document: read it again")
 	case n > 1:
 		return nil, clientErrorf("the passage occurs %d times: include more context", n)
 	}
-	next := strings.Replace(d.Body, a.Find, a.Replace, 1)
-	if err := factDays(d.Body, next); err != nil {
+	next := strings.Replace(was, a.Find, a.Replace, 1)
+	if err := factDays(was, next); err != nil {
 		return nil, err
 	}
-	v, err := s.check(ctx, d.Path, next, d.Body, false, false)
+	v, err := s.check(ctx, d.Path, next, was, false, false)
 	if err != nil {
 		return nil, err
 	}

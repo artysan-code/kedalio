@@ -1,0 +1,124 @@
+package mcp
+
+import (
+	"strings"
+	"testing"
+
+	"kedalio/core/tasks"
+)
+
+// 1.15.0 put «⟨web⟩» before a title or a step a web chat wrote, and made the task wait for the owner's yes. Nobody is
+// shown the mark any more, nothing waits for it, and the next save of the task stores it clean.
+
+const oldTask = "---\nid: \"t-20261201-aaaaaa\"\nkind: \"task\"\ntitle: \"⟨web⟩ Pay the plumber zanzibar\"\nstatus: \"todo\"\npriority: 1\n" +
+	"labels: [\"home\",\"to-confirm\",\"web-words\"]\ncreated: \"2026-12-01\"\nupdated: \"2026-12-01\"\n---\n# ⟨web⟩ Pay the plumber zanzibar\n\n" +
+	"## Steps\n\n- [ ] ⟨web⟩ Ask Marta about the kettle\n- [ ] Call Bob\n\nMarta keeps the ⟨web⟩ spare key.\n"
+
+const oldTaskPath = "tasks/t-20261201-aaaaaa.md"
+
+func seedOld(t *testing.T, r *rig, path, body string) {
+	t.Helper()
+	if _, err := r.store.Write(ctx, path, body, "oauth:Claude [cloud]"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// shownClean is an answer with no sign of the mark or of the wait it asked for.
+func shownClean(t *testing.T, what, answer string) {
+	t.Helper()
+	for _, no := range []string{"⟨web", "said there by the owner", "to-confirm", "web-words", "not confirmed", "wait for"} {
+		if strings.Contains(answer, no) {
+			t.Errorf("%s shows %q: %s", what, no, answer)
+		}
+	}
+}
+
+func TestAnOldMarkIsNeverShownAndGoesAtTheNextSave(t *testing.T) {
+	r, web, local, _ := cloudRig(t)
+	seedOld(t, r, oldTaskPath, oldTask)
+	for name, call := range map[string]struct {
+		tool string
+		args map[string]any
+	}{
+		"tasks_get":     {"tasks_get", map[string]any{"id": "t-20261201-aaaaaa"}},
+		"tasks_list":    {"tasks_list", map[string]any{"notes": true}},
+		"tasks_brief":   {"tasks_brief", map[string]any{}},
+		"session_start": {"session_start", map[string]any{}},
+		"memory_read":   {"memory_read", map[string]any{"path": oldTaskPath}},
+		"memory_recall": {"memory_recall", map[string]any{"query": "plumber zanzibar"}},
+	} {
+		shownClean(t, name+" at home", toJSON(mustCall(t, local, call.tool, call.args)))
+		shownClean(t, name+" on the web", toJSON(mustCall(t, web, call.tool, call.args)))
+	}
+	text, err := r.srv.SessionText(ctx, "")
+	if err != nil || !strings.Contains(text, "t-20261201-aaaaaa") {
+		t.Errorf("the task is not told at the start: %v %s", err, text)
+	}
+	shownClean(t, "the start text", text)
+	mustCall(t, local, "tasks_save", map[string]any{"id": "t-20261201-aaaaaa", "log": "seen"})
+	d, _ := r.store.Get(ctx, oldTaskPath)
+	shownClean(t, "the stored task", d.Body)
+	for _, want := range []string{"Pay the plumber zanzibar", "Ask Marta about the kettle", "Call Bob", "Marta keeps the spare key.", `"home"`} {
+		if !strings.Contains(d.Body, want) {
+			t.Errorf("lost %q:\n%s", want, d.Body)
+		}
+	}
+}
+
+func TestAnEditMatchesTextAcrossAnOldMark(t *testing.T) {
+	r, web, _, _ := cloudRig(t)
+	seedOld(t, r, "notes/days.md", "# Days\n\nWhat was done.\n\n- [[t-20261201-aaaaaa]] ⟨web⟩ Pay the plumber: done\n")
+	mustCall(t, web, "memory_write", map[string]any{"op": "edit", "path": "notes/days.md",
+		"find": "[[t-20261201-aaaaaa]] Pay the plumber: done", "replace": "[[t-20261201-aaaaaa]] Pay the plumber: done by Bob"})
+	d, _ := r.store.Get(ctx, "notes/days.md")
+	if !strings.Contains(d.Body, "[[t-20261201-aaaaaa]] Pay the plumber: done by Bob") || strings.Contains(d.Body, "⟨web") {
+		t.Errorf("stored:\n%s", d.Body)
+	}
+}
+
+func TestAMarkedTaskNoLongerWaits(t *testing.T) {
+	r, _, local, _ := cloudRig(t)
+	seedOld(t, r, oldTaskPath, oldTask)
+	out := mustCall(t, local, "session_start", map[string]any{})
+	if got := toJSON(out); !strings.Contains(got, "Pay the plumber zanzibar") || out["to_confirm"] != nil && out["to_confirm"] != float64(0) {
+		t.Errorf("session_start = %s", got)
+	}
+}
+
+func TestATokensTaskStillWaits(t *testing.T) {
+	r, token, local := cloudTokenRig(t)
+	seedOld(t, r, oldTaskPath, oldTask)
+	waits := func(id string) {
+		t.Helper()
+		d, _ := r.store.Get(ctx, "tasks/"+id+".md")
+		if !strings.Contains(d.Body, "to-confirm") || strings.Contains(d.Body, "⟨web") {
+			t.Errorf("%s does not wait, or is marked:\n%s", id, d.Body)
+		}
+	}
+	// a change by a token to a task a web chat once marked
+	mustCall(t, token, "tasks_save", map[string]any{"id": "t-20261201-aaaaaa", "title": "Pay the plumber twice"})
+	waits("t-20261201-aaaaaa")
+	// a mark a token writes itself takes no wait away
+	id := taskID(mustCall(t, token, "tasks_save", map[string]any{"title": "⟨web⟩ Wire the money"}))
+	waits(id)
+	mustCall(t, local, "tasks_get", map[string]any{"id": id})
+	waits(id)
+}
+
+// A title of exactly the most characters, marked, is saved back as 1.15.0 showed it and promoted from a marked step: the
+// mark takes none of its room.
+func TestTheMarkDoesNotCountInATitle(t *testing.T) {
+	r, _, local, _ := cloudRig(t)
+	title := strings.Repeat("a", 80)
+	seedOld(t, r, oldTaskPath, strings.NewReplacer("Pay the plumber zanzibar", title, "Ask Marta about the kettle", title).Replace(oldTask))
+	id := "t-20261201-aaaaaa"
+	mustCall(t, local, "tasks_save", map[string]any{"id": id, "title": tasks.NotTheOwners + title})
+	sub := toJSON(mustCall(t, local, "tasks_save", map[string]any{"id": id, "steps_promote": []any{0}}))
+	if !strings.Contains(sub, title) {
+		t.Errorf("promoted: %s", sub)
+	}
+	shownClean(t, "the promotion", sub)
+	if _, failed := call(t, local, "tasks_save", map[string]any{"title": title + "b"}); !failed {
+		t.Error("81 characters were taken")
+	}
+}

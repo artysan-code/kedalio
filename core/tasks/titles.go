@@ -28,7 +28,9 @@ func (b *Book) OpenTitles(ctx context.Context) ([]Titled, error) {
 		if err := rows.Scan(&t.ID, &t.Title, &t.Project, &t.Parent, &t.Due, &t.Time, &labels); err != nil {
 			return nil, err
 		}
-		t.Unconfirmed = strings.Contains(labels, ","+ToConfirm+",") || strings.Contains(labels, ","+WebWords+",") || Marked(t.Title)
+		// a row written by 1.15.0 may hold the old mark: read as its page is (Unmarked)
+		t.Unconfirmed = !Marked(t.Title) && (strings.Contains(labels, ","+ToConfirm+",") || strings.Contains(labels, ","+WebWords+","))
+		t.Title = StripMarks(t.Title)
 		out = append(out, t)
 	}
 	return out, rows.Err()

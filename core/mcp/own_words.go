@@ -23,13 +23,12 @@ func (s *Server) notOwners(by string) bool {
 // name: it goes only from a page where others wrote, there or where the page was before.
 func (s *Server) withoutOthers(ctx context.Context, path, text string) (string, error) {
 	theirs, err := s.linesOfOthers(ctx, path)
-	if err != nil || len(theirs) == 0 && !tasks.Marked(text) {
+	if err != nil || len(theirs) == 0 {
 		return text, err
 	}
 	var kept []string
 	for _, l := range strings.Split(text, "\n") {
-		// a line with the web's mark is the web's, whoever wrote the page last (a diary line naming a task)
-		if !theirs[strings.TrimSpace(l)] && !tasks.Marked(l) {
+		if !theirs[strings.TrimSpace(l)] {
 			kept = append(kept, l)
 		}
 	}
@@ -76,7 +75,7 @@ func (s *Server) sayFromWeb(ctx context.Context, a *tasks.GetAnswer) error {
 	}
 	for _, n := range a.Log.Last {
 		for l := range log { // in the page the line has its day before it
-			if n.Text != "" && !tasks.Marked(n.Text) && strings.HasSuffix(l, n.Text) {
+			if n.Text != "" && strings.HasSuffix(l, n.Text) {
 				words = append(words, clip.Words(n.Text, 40))
 				break
 			}
@@ -112,7 +111,7 @@ func (s *Server) sayFromWebInList(ctx context.Context, l *tasks.ListAnswer) erro
 // webWordsOf is the title and the lines of a task's page that the owner did not write and that carry no mark.
 func (s *Server) webWordsOf(ctx context.Context, t tasks.Task) ([]string, error) {
 	var words []string
-	if tasks.HasWebWords(t) && !tasks.Marked(t.Title) {
+	if tasks.HasWebWords(t) {
 		words = append(words, t.Title)
 	}
 	theirs, err := s.linesOfOthers(ctx, "tasks/"+t.ID+".md")
@@ -120,7 +119,7 @@ func (s *Server) webWordsOf(ctx context.Context, t tasks.Task) ([]string, error)
 		return nil, err
 	}
 	for _, l := range slices.Sorted(maps.Keys(theirs)) {
-		if l != "" && !tasks.Marked(l) {
+		if l != "" {
 			words = append(words, clip.Words(l, 40))
 		}
 	}

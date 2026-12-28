@@ -8,10 +8,9 @@ import (
 	"kedalio/core/tasks"
 )
 
-// The one place where the web's mark changes form (tasks.WebMark): what a client at home reads has it written out, and
-// what it gives back is the mark again; a chat on the web reads none and writes none, the server puts it in its tasks.
-// It works on decoded strings on the way in. On the way out it works on the answer's JSON, which is safe: the mark and
-// the sentence have no character JSON escapes, and the sentence none that would end a string.
+// 1.15.0 stored a mark before what a web chat wrote (tasks.Marked). Nobody is shown it and nobody writes it: it is taken
+// out of every text a call gives and every answer. Both work on decoded strings on the way in; on the way out on the
+// answer's JSON, which is safe: the mark has no character JSON escapes.
 
 // readMarks rewrites every text of a call's arguments.
 func readMarks(v any, f func(string) string) any {
@@ -30,17 +29,16 @@ func readMarks(v any, f func(string) string) any {
 	return v
 }
 
-// marked is a call whose answer, a refusal too, shows the mark as its caller reads it.
-func (s *Server) marked(dispatch sdk.ToolHandler) sdk.ToolHandler {
+// unmarked is a call whose answer, a refusal too, shows no mark.
+func unmarked(dispatch sdk.ToolHandler) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		res, err := dispatch(ctx, req)
 		if res == nil {
 			return res, err
 		}
-		show := tasks.ShowMarks
 		for _, c := range res.Content {
 			if t, ok := c.(*sdk.TextContent); ok {
-				t.Text = show(t.Text)
+				t.Text = tasks.StripMarks(t.Text)
 			}
 		}
 		return res, err
