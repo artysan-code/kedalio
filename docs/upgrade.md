@@ -106,7 +106,9 @@ carry them.
 ## Coming from 1.15.0: the web pages
 
 A client on the web with scope `full` now does what one on your computer does. To keep it to notes, lower it to `inbox` at
-`/access`. Old tasks need nothing: their `⟨web⟩` marks are not shown and go at each task's next save.
+`/access`. Old tasks need nothing: their `⟨web⟩` marks are not shown and go at each task's next save. A task whose title had no
+mark but that was already waiting for your yes (a web chat changed it) still waits until you save it. Lines written under
+1.15.0 by a web client narrowed to `inbox` are signed like a full one's, so they now read as yours.
 
 What was said on the web is still on pages under `web/` (`web/people/bob.web` beside `people/bob`). Nothing moves them by
 itself. To put them on your own pages, ask an assistant to do this for each one:
