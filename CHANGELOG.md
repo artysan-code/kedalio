@@ -7,9 +7,11 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+In short: a conversation starts knowing what the memory holds, and what you say on the web is kept at once. What a task says from there is marked, and waits for your yes before it is done.
+
 ### New
 
-- From the web, Claude and ChatGPT keep what you say at once, on pages of their own beside yours; before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
+- From the web, Claude keeps what you say at once, on pages of its own beside yours (other apps follow the same rules, but only Claude was tried); before, it waited in the inbox, which filled up ([docs/claude-ai-connector.md](docs/claude-ai-connector.md)).
 - From the web you can also correct what you said there and take it back. Your own pages, profile and settings cannot be changed from there; your tasks can, and show what came from the web.
 - Adding or closing a task names the open tasks that look like the same work, so a second copy is not left behind.
 - `session_start` lists the project's tasks in progress, so an assistant told that one is done can close it.
@@ -71,7 +73,7 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 - `kedalio-core browse` is gone: read your memory through your assistant, or as Markdown files with `kedalio-core export -out <folder>`.
 - `kedalio-core skills export` is gone: `kedalio-core export` writes every page, skills included, as Markdown.
 - The saved views of the tasks are gone: `tasks_list` no longer takes `view` or `views`. The pages under `views/` stay in your memory as ordinary pages.
-- `memory_recall` no longer answers as of a past day (`as_of`) nor carries reminders, and `memory_list` no longer gives the map of the pages (`graph`): nobody used them.
+- `memory_recall` no longer answers as of a past day (`as_of`) nor carries reminders, and `memory_list` no longer gives the map of the pages (`graph`).
 - A connected claude.ai or ChatGPT starts writing on its own pages, under `web/`. To keep notes only, lower it to `inbox` at `/access`.
 - Tokens with policy `cloud` still leave notes in the inbox only.
 
