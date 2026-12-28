@@ -2,7 +2,7 @@ package search
 
 import "strings"
 
-// WebTag stands in a text before words a chat on the web wrote (tasks.WebMark). It is no word of the text: the word
+// WebTag stood, up to 1.15.0, in a text before words a chat on the web wrote (tasks.Marked). It is no word of the text: the word
 // index keeps a stand-in with no letters in it, or a search for «web» would find every such line.
 const WebTag = "⟨web⟩"
 

@@ -238,7 +238,7 @@ func clearNulls(raw []byte) []byte {
 // a task of the owner it updates (any change could put text in front of the owner as his), and its edits cannot take it
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
-	// with no assistant at home a web chat is the owner; a named token never is
+	// only a narrowed caller: whoever is at full is the owner
 	cloud := s.policyOf(ctx) != nil
 	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
 	isMark := func(l string) bool {

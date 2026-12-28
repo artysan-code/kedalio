@@ -25,7 +25,7 @@ func Fold(s string) string {
 	return foldAccents.Replace(strings.ToLower(strings.ReplaceAll(s, WebTag, " ")))
 }
 
-// WebTag stands before words a chat on the web wrote (tasks.WebMark).
+// WebTag stood, up to 1.15.0, before words a chat on the web wrote (tasks.Marked).
 const WebTag = search.WebTag
 
 var alnumRun = regexp.MustCompile(`[a-z0-9]+`)
