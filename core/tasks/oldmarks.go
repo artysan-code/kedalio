@@ -56,15 +56,20 @@ func StripMarks(s string) string {
 	return string(out)
 }
 
-var labelsLine = regexp.MustCompile(`(?m)^labels: (\[.*\])[ \t]*\r?$`)
+var titleLineRe, labelsLine = regexp.MustCompile(`(?m)^title: .*$`), regexp.MustCompile(`(?m)^labels: (\[.*\])[ \t]*\r?$`)
 
-// Unmarked is a task's file as it is read: with no mark, and, when it had one, without the labels that made it wait. A
-// task with no mark keeps them: a named token sets them, and they stay until a client at full saves it.
+// Unmarked is a task's file as it is read: with no mark, and, when its title had one, without the labels that made it
+// wait. Any other task keeps them: a named token sets them, a mark on a step or a note does not say whose wait it is,
+// and they stay until a client at full saves it.
 func Unmarked(file string) string {
 	if !Marked(file) {
 		return file
 	}
+	webTitle := Marked(titleLineRe.FindString(file))
 	file = StripMarks(file)
+	if !webTitle {
+		return file
+	}
 	m := labelsLine.FindStringSubmatchIndex(file)
 	var labels []string
 	if m == nil || json.Unmarshal([]byte(file[m[2]:m[3]]), &labels) != nil {

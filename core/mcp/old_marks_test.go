@@ -122,3 +122,21 @@ func TestTheMarkDoesNotCountInATitle(t *testing.T) {
 		t.Error("81 characters were taken")
 	}
 }
+
+// A token's task to which a web chat had added a step waits for the token's sake: the mark on the step is not the wait's.
+func TestATokensTaskKeepsItsWaitWhenOnlyAStepIsMarked(t *testing.T) {
+	r, _, local, _ := cloudRig(t)
+	seedOld(t, r, "tasks/t-20261201-bbbbbb.md", "---\nid: \"t-20261201-bbbbbb\"\nkind: \"task\"\ntitle: \"Wire the walrus money\"\nstatus: \"todo\"\npriority: 1\n"+
+		"due: \"2026-12-01\"\nlabels: [\"to-confirm\",\"web-words\"]\n---\n# Wire the walrus money\n\n## Steps\n\n- [ ] ⟨web⟩ Ask Marta\n")
+	start := mustCall(t, local, "session_start", map[string]any{})
+	if start["to_confirm"] != float64(1) || strings.Contains(toJSON(start), "walrus") {
+		t.Errorf("session_start = %s", toJSON(start))
+	}
+	if got := toJSON(mustCall(t, local, "tasks_brief", map[string]any{})); strings.Contains(got, "walrus") {
+		t.Errorf("tasks_brief = %s", got)
+	}
+	got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": "t-20261201-bbbbbb"}))
+	if !strings.Contains(got, "to-confirm") || strings.Contains(got, "⟨web") {
+		t.Errorf("tasks_get = %s", got)
+	}
+}
