@@ -13,13 +13,13 @@ import (
 )
 
 // What a data folder written by 1.15.0 holds of web chats: a page of the web, a task whose title, one step and one line
-// of the notes carry the mark, and a page line naming it. Raw stored text, as that release wrote it.
+// of the notes carry the mark, and the diary line naming it. Raw stored text, as that release wrote it.
 var writtenBy115 = map[string]string{
 	"web/notes/tea.web.md": "---\nkind: source\nis: web\norigin: a web chat\n---\n# Tea (from the web)\n\nSaid in web chats, one line at a time.\n\n## Notes\n\n- Alice drinks zanzibar tea (from the web, 2026-12-01)\n",
 	"tasks/t-20261201-aaaaaa.md": "---\nid: \"t-20261201-aaaaaa\"\nkind: \"task\"\ntitle: \"⟨web⟩ Pay the plumber\"\nstatus: \"todo\"\npriority: 1\n" +
 		"labels: [\"home\",\"to-confirm\",\"web-words\"]\ncreated: \"2026-12-01\"\nupdated: \"2026-12-01\"\n---\n# ⟨web⟩ Pay the plumber\n\n" +
 		"## Steps\n\n- [ ] ⟨web⟩ Ask Marta about the kettle\n- [ ] Call Bob\n\nMarta keeps the ⟨web⟩ spare key.\n",
-	"notes/days.md": "# Days\n\nWhat was done.\n\n- [[t-20261201-aaaaaa]] ⟨web⟩ Pay the plumber: done\n",
+	"diary/2026-12-01.md": "# 2026-12-01\n\n- 09:00 [[t-20261201-aaaaaa]] ⟨web⟩ Pay the plumber: done\n",
 }
 
 // words is every word of a stored file, apart from the mark, the labels and the day it was last saved.
@@ -100,7 +100,7 @@ func TestADataFolderOfAReleaseWithWebChatsLosesNoWord(t *testing.T) {
 
 	// save each once
 	call("tasks_save", map[string]any{"id": "t-20261201-aaaaaa", "log": "seen"})
-	call("memory_write", map[string]any{"op": "edit", "path": "notes/days.md", "find": "Pay the plumber: done", "replace": "Pay the plumber: done twice"})
+	call("memory_write", map[string]any{"op": "append", "where": "diary", "text": "paid"})
 	call("memory_write", map[string]any{"op": "edit", "path": "web/notes/tea.web.md", "find": "zanzibar tea", "replace": "zanzibar tea daily"})
 
 	for path, before := range writtenBy115 {
@@ -117,7 +117,8 @@ func TestADataFolderOfAReleaseWithWebChatsLosesNoWord(t *testing.T) {
 				t.Errorf("%s lost %q:\n%s", path, w, d.Body)
 			}
 		}
-		if strings.Contains(d.Body, "⟨web") {
+		// the diary is only added to: its old marks stay stored, and are never shown
+		if !strings.HasPrefix(path, "diary/") && strings.Contains(d.Body, "⟨web") {
 			t.Errorf("%s still holds a mark:\n%s", path, d.Body)
 		}
 		if path == "tasks/t-20261201-aaaaaa.md" && !strings.Contains(d.Body, `labels: ["home"]`) {

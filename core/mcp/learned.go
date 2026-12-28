@@ -13,7 +13,6 @@ import (
 	"kedalio/core/clip"
 	"kedalio/core/memory"
 	"kedalio/core/projects"
-	"kedalio/core/tasks"
 	"kedalio/protocol"
 )
 
@@ -413,5 +412,5 @@ func (s *Server) SessionText(ctx context.Context, dir string) (string, error) {
 		parts[x.part] = x.text
 		text = strings.Join(parts, "\n\n")
 	}
-	return tasks.StripMarks(text), nil
+	return text, nil
 }

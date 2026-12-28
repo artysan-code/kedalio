@@ -17,6 +17,7 @@ import (
 	"kedalio/core/memory"
 	"kedalio/core/projects"
 	"kedalio/core/tasks"
+	"kedalio/protocol"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -382,7 +383,7 @@ func (s *Server) masked(issues []issue) []issue {
 // handler turns a tool into the SDK's handler: arguments checked, the answer masked and written as JSON text, the call
 // recorded in the activity log (activity.go).
 func (s *Server) handler(t *tool) sdk.ToolHandler {
-	return s.recorded(t, unmarked(s.alone(t, s.dispatch(t))))
+	return s.recorded(t, s.unmarked(t.name, s.alone(t, s.dispatch(t))))
 }
 
 // alone keeps a call that panics from taking the rest down: the SDK runs each call in a goroutine of its own, where a
@@ -432,7 +433,10 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 		if err := dec.Decode(&args); err != nil {
 			return failure([]issue{{"(arguments)", "not a JSON object", "give the arguments as an object"}}), nil
 		}
-		readMarks(args, tasks.StripMarks)
+		// only a task's words are read back as a mark's (tasks.Unmarked): a token that wrote one would drop its own wait
+		if t.name == protocol.ToolTasksSave {
+			readMarks(args, tasks.StripMarks)
+		}
 		ignored := t.unknown(args)
 		raw = t.schema.named(args)
 		if t.feature != "" || t.schema.hasGated() {

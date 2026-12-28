@@ -65,17 +65,6 @@ func TestAnOldMarkIsNeverShownAndGoesAtTheNextSave(t *testing.T) {
 	}
 }
 
-func TestAnEditMatchesTextAcrossAnOldMark(t *testing.T) {
-	r, web, _, _ := cloudRig(t)
-	seedOld(t, r, "notes/days.md", "# Days\n\nWhat was done.\n\n- [[t-20261201-aaaaaa]] ⟨web⟩ Pay the plumber: done\n")
-	mustCall(t, web, "memory_write", map[string]any{"op": "edit", "path": "notes/days.md",
-		"find": "[[t-20261201-aaaaaa]] Pay the plumber: done", "replace": "[[t-20261201-aaaaaa]] Pay the plumber: done by Bob"})
-	d, _ := r.store.Get(ctx, "notes/days.md")
-	if !strings.Contains(d.Body, "[[t-20261201-aaaaaa]] Pay the plumber: done by Bob") || strings.Contains(d.Body, "⟨web") {
-		t.Errorf("stored:\n%s", d.Body)
-	}
-}
-
 func TestAMarkedTaskNoLongerWaits(t *testing.T) {
 	r, _, local, _ := cloudRig(t)
 	seedOld(t, r, oldTaskPath, oldTask)
@@ -175,5 +164,55 @@ func TestAMoveLeavesATokensLinesTheTokens(t *testing.T) {
 		if start := toJSON(mustCall(t, local, "session_start", map[string]any{})); strings.Contains(start, "quetzals") {
 			t.Errorf("%s: session_start = %s", who, start)
 		}
+	}
+}
+
+// The mark is taken out only where 1.15.0 wrote it: a page keeps what was typed on it.
+func TestAPageKeepsATagThatWasTypedOnIt(t *testing.T) {
+	r, web, local, _ := cloudRig(t)
+	const typed = "```\n⟨web⟩ x\n```"
+	mustCall(t, local, "memory_write", map[string]any{"op": "write", "path": "notes/tags.md", "base_rev": 0,
+		"body": "# Tags\n\nHow the old mark looked.\n\n" + typed + "\n\nzanzibar.\n"})
+	mustCall(t, web, "memory_write", map[string]any{"op": "edit", "path": "notes/tags.md", "find": "zanzibar", "replace": "quetzal"})
+	mustCall(t, local, "memory_write", map[string]any{"op": "edit", "path": "notes/tags.md", "find": "⟨web⟩ x", "replace": "⟨web⟩ y"})
+	d, _ := r.store.Get(ctx, "notes/tags.md")
+	if !strings.Contains(d.Body, "⟨web⟩ y") {
+		t.Errorf("stored:\n%s", d.Body)
+	}
+	for tool, args := range map[string]map[string]any{
+		"memory_read": {"path": "notes/tags.md"}, "memory_recall": {"query": "how the old mark looked quetzal"},
+	} {
+		if got := toJSON(mustCall(t, local, tool, args)); !strings.Contains(got, "⟨web⟩ y") {
+			t.Errorf("%s: %s", tool, got)
+		}
+	}
+}
+
+// What 1.15.0 wrote in the diary and in a task's log is shown with no mark, however it is read.
+func TestTheDiaryAndTheLogsShowNoOldMark(t *testing.T) {
+	r, _, local, _ := cloudRig(t)
+	seedOld(t, r, oldTaskPath, oldTask)
+	seedOld(t, r, "tasks/t-20261201-aaaaaa/log.md", "# Log\n\n- 2026-12-01 ⟨web⟩ called the walrus plumber\n")
+	seedOld(t, r, "diary/2026-12-01.md", "# 2026-12-01\n\n- 09:00 [[t-20261201-aaaaaa]] ⟨web⟩ Pay the walrus plumber: done\n")
+	for name, c := range map[string]struct {
+		tool string
+		args map[string]any
+	}{
+		"diary":   {"memory_read", map[string]any{"path": "diary/2026-12-01.md"}},
+		"log":     {"memory_read", map[string]any{"path": "tasks/t-20261201-aaaaaa/log.md"}},
+		"task":    {"memory_read", map[string]any{"path": oldTaskPath}},
+		"recall":  {"memory_recall", map[string]any{"query": "walrus plumber"}},
+		"search":  {"memory_recall", map[string]any{"query": "walrus plumber", "mode": "search"}},
+		"list":    {"memory_list", map[string]any{"limit": 100}},
+		"history": {"memory_read", map[string]any{"path": "diary/2026-12-01.md", "history": true}},
+		"authors": {"memory_read", map[string]any{"path": "diary/2026-12-01.md", "authors": true}},
+		"get":     {"tasks_get", map[string]any{"id": "t-20261201-aaaaaa"}},
+	} {
+		if got := toJSON(mustCall(t, local, c.tool, c.args)); strings.Contains(got, "⟨web") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if text, err := r.srv.SessionText(ctx, ""); err != nil || strings.Contains(text, "⟨web") {
+		t.Errorf("the start text: %v %s", err, text)
 	}
 }
