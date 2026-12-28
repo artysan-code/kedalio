@@ -176,7 +176,7 @@ func advance(prev []tagged, body string, fresh origin, gap bool) []tagged {
 				redacted--
 			}
 			pool[next[j].key] = q[1:]
-		case sameWords && !strings.HasSuffix(fresh.by, "]"):
+		case sameWords && !narrowed(fresh.by):
 			next[j].from = was
 		case gap:
 			next[j].from = unknown

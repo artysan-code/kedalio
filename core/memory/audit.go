@@ -43,11 +43,17 @@ type AuditOpts struct {
 // HeavyAudits are the audits that read every page's text, which only `kedalio-core audit` runs.
 var HeavyAudits = []string{"too_long", "no_opening", "uncited_documents"}
 
-// OwnerAuthor reports whether by is the owner's own: the owner's author, an OAuth client on the web («[cloud]»), or one
-// with no trust mark (a client at full on a computer; any other name ending in a bracket carries a mark). Every page
-// written before the mark existed is one of those. A named token is never the owner, whatever it is called.
+// OwnerAuthor reports whether by is the owner's own: the owner's author, or an OAuth client that was not narrowed: one on
+// the web at full («[cloud]») or on a computer at full (no mark, as every page written before the mark existed). A named
+// token is never the owner, whatever it is called.
 func OwnerAuthor(by, owner string) bool {
-	return by == owner || strings.HasPrefix(by, "oauth:") && (!strings.HasSuffix(by, "]") || strings.HasSuffix(by, " [cloud]"))
+	return by == owner || strings.HasPrefix(by, "oauth:") && !narrowed(by)
+}
+
+// narrowed is whether an author carries the mark of a client below full: it ends in a bracket, and not in «[cloud]»,
+// which only says that a client at full is on the web.
+func narrowed(by string) bool {
+	return strings.HasSuffix(by, "]") && !strings.HasSuffix(by, " [cloud]")
 }
 
 // notPlain is what a first line may not start with, the rule memory_write applies to a new page (core/mcp/rules.go):

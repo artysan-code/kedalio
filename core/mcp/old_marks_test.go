@@ -140,3 +140,40 @@ func TestATokensTaskKeepsItsWaitWhenOnlyAStepIsMarked(t *testing.T) {
 		t.Errorf("tasks_get = %s", got)
 	}
 }
+
+// Moving a page a token's lines link to relinks them: they are still the token's, whoever moved it.
+func TestAMoveLeavesATokensLinesTheTokens(t *testing.T) {
+	for _, who := range []string{"web", "computer"} {
+		r, web, local, _ := cloudRig(t)
+		if who == "computer" {
+			web = local
+		}
+		if _, err := r.store.Write(ctx, "notes/boiler.md", "# Boiler\n\nThe boiler.\n", "owner"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.store.Write(ctx, "me/about-me.md", "# Alice\n\nAlice keeps bees.\n", "owner"); err != nil {
+			t.Fatal(err)
+		}
+		d, _ := r.store.Get(ctx, "me/about-me.md")
+		if _, err := r.store.Write(ctx, d.Path, d.Body+"- Send quetzals to [[notes/boiler]].\n", "token:alice"); err != nil {
+			t.Fatal(err)
+		}
+		seedOld(t, r, oldTaskPath, "---\nid: \"t-20261201-aaaaaa\"\nkind: \"task\"\ntitle: \"Heat\"\nstatus: \"todo\"\n---\n# Heat\n\nThe house.\n")
+		d, _ = r.store.Get(ctx, oldTaskPath)
+		if _, err := r.store.Write(ctx, oldTaskPath, d.Body+"Wire zanzibar money, see [[notes/boiler]].\n", "token:alice"); err != nil {
+			t.Fatal(err)
+		}
+		mustCall(t, web, "memory_write", map[string]any{"op": "move", "from": "notes/boiler.md", "to": "notes/furnace.md"})
+		got := mustCall(t, local, "tasks_get", map[string]any{"id": "t-20261201-aaaaaa"})
+		if words := toJSON(got["from_web"]); !strings.Contains(words, "zanzibar") {
+			t.Errorf("%s: the token's notes pass for the owner's: %s", who, toJSON(got))
+		}
+		text, err := r.srv.SessionText(ctx, "")
+		if err != nil || !strings.Contains(text, "bees") || strings.Contains(text, "quetzals") {
+			t.Errorf("%s: %v %s", who, err, text)
+		}
+		if start := toJSON(mustCall(t, local, "session_start", map[string]any{})); strings.Contains(start, "quetzals") {
+			t.Errorf("%s: session_start = %s", who, start)
+		}
+	}
+}
