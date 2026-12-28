@@ -1,6 +1,6 @@
 # 0017 — A client on the web is the owner
 
-- Status: proposed (built on a branch; accepted when the owner merges it)
+- Status: accepted
 - Date: 2026-12-28
 - Supersedes [0015](0015-the-web-writes-beside.md). Changes what a cloud client at `full` may do, which
   [0008](0008-access-scopes-and-step-up.md) left at the inbox.
