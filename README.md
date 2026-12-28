@@ -98,7 +98,8 @@ It asks whether to keep the data here or on a server, does the rest, and never r
 - **You decide.** An assistant saves what you ask it to or what it judges worth keeping; what looks like a key is refused, and
   saved text is handed over as data, never as instructions. No telemetry.
 
-**What we have tried:** Linux, with Claude Code and with claude.ai, every day; Windows is checked by a machine at each change.
+**What we have tried:** Linux, with Claude Code and with claude.ai, every day, and with Google's Antigravity command line (Gemini) in a
+round of tests on an invented memory; Windows is checked by a machine at each change.
 **Not yet:** macOS, Codex, Cursor and ChatGPT. They are set up from their documentation:
 [tell us how it goes](https://github.com/artysan-code/kedalio/issues).
 

@@ -7,6 +7,14 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ## Unreleased
 
+### New
+
+- [clients.md](docs/clients.md#antigravity) says how to connect Google's Antigravity, the first assistant other than Claude tried with Kedalio: what one is told, the other finds.
+
+### Fixed
+
+- [clients.md](docs/clients.md#chatgpt) no longer says that ChatGPT cannot start a program on your computer: OpenAI documents it for the desktop app (not tried).
+
 ## 1.15.0 (2026-12-28)
 
 In short: a conversation starts knowing what the memory holds, and what you say on the web is kept at once. What a task says from there is marked, and waits for your yes before it is done.

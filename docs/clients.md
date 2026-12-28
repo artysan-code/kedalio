@@ -11,7 +11,8 @@ Kedalio speaks MCP two ways, and every client below uses one or both:
 
 Check column: **verified** means the snippet's format was read against the client's official documentation on
 2026-12-02; **not verified** means it could not be checked and is written from memory, so look at the client's own
-documentation if it fails. None of these clients was run against Kedalio for this page: no "tested" claim is made.
+documentation if it fails. **tried** means it was run against Kedalio: Antigravity CLI 1.6.4 on Linux with a Gemini model,
+local, on 2026-12-28. No other client was run for this page.
 
 | Client            | Local (stdio)                    | Remote (HTTPS)                    | Format check    |
 | ----------------- | -------------------------------- | --------------------------------- | --------------- |
@@ -22,7 +23,8 @@ documentation if it fails. None of these clients was run against Kedalio for thi
 | VS Code (Copilot) | `mcp.json`, `type: "stdio"`      | `mcp.json`, `type: "http"`        | verified        |
 | Codex CLI         | `[mcp_servers.x]` in config.toml | `url` in config.toml              | verified        |
 | Gemini CLI        | `mcpServers` in settings.json    | `httpUrl` in settings.json        | verified        |
-| ChatGPT           | no                               | custom app/plugin, OAuth          | verified        |
+| Antigravity       | `agy mcp add`, `mcp_config.json` | `serverUrl` in mcp_config.json    | local: tried    |
+| ChatGPT           | desktop app only, see below      | custom app/plugin, OAuth          | verified        |
 
 In every snippet put **the full path the installer printed** where it says `kedalio-core` or `/home/alice/.local/bin/kedalio-core`
 (on Windows `C:\Users\alice\AppData\Local\Programs\Kedalio\kedalio-core.exe`; inside a JSON or TOML file each backslash is written twice): an app you open from a menu does not read your shell's
@@ -41,12 +43,14 @@ was run):
 | Codex CLI                 | the first line, 250 characters of it, until a tool is looked for; then the whole | on demand, with the models that can   |
 | VS Code (Copilot)         | read                                                                             | all, up to 128 tools                  |
 | Gemini CLI                | read                                                                             | all                                   |
+| Antigravity CLI (tried)   | put in a file the model opens by itself                                          | one file each, opened when needed     |
 | ChatGPT                   | read                                                                             | not documented                        |
 | Claude Desktop, claude.ai | not documented                                                                   | on demand or at the start, you choose |
 | Cursor                    | not documented                                                                   | on demand                             |
 
 If yours answers about your people and projects without looking, or lets what you say in passing go by, put these lines
-where it keeps your own rules: Cursor's rules, `AGENTS.md` (Codex, and most coding agents), `GEMINI.md`, the custom
+where it keeps your own rules: Cursor's rules, `AGENTS.md` (Codex, and most coding agents), `GEMINI.md` (Gemini CLI, and
+`~/.gemini/GEMINI.md` for Antigravity), the custom
 instructions of ChatGPT, your preferences in Claude.
 
 ```text
@@ -185,9 +189,41 @@ Remote: `httpUrl` is the streamable-HTTP endpoint (`url` is for SSE, which Kedal
 
 A literal token in `settings.json` is a secret in a file: prefer OAuth, or keep that file out of version control.
 
-## ChatGPT (remote only)
+## Antigravity
 
-ChatGPT cannot start a local process, so only a running instance with a public https address works. In ChatGPT's
+Google's Antigravity (the app, the IDE and the `agy` command line) reads one file, `~/.gemini/config/mcp_config.json`; a
+project can have its own in `.agents/mcp_config.json`. With the command line:
+
+```sh
+agy mcp add kedalio -- /home/alice/.local/bin/kedalio-core stdio
+```
+
+or by hand:
+
+```json
+{
+  "mcpServers": {
+    "kedalio": { "command": "/home/alice/.local/bin/kedalio-core", "args": ["stdio"] }
+  }
+}
+```
+
+It asks before each tool of a server. To let it use Kedalio without asking, add the rule in
+`~/.gemini/antigravity-cli/settings.json`; `agy -p` needs it: there it cannot ask, so it refuses the tool and may answer nothing:
+
+```json
+{ "permissions": { "allow": ["mcp(kedalio/*)"] } }
+```
+
+It opens Kedalio's instructions by itself, but with a trivial question it sometimes answers without looking, and what you
+said in passing is lost: the lines [above](#when-an-assistant-does-not-look-or-save-by-itself) in `~/.gemini/GEMINI.md` help. Antigravity also offers
+Claude models; only a Gemini one was tried. Remote (not tried): the address goes in `serverUrl`; `httpUrl` is not read.
+
+## ChatGPT
+
+On the web ChatGPT cannot start a program on your computer, so only a running instance with a public https address works.
+OpenAI's documentation says that its desktop app can (Settings, MCP servers, Add server, STDIO: `kedalio-core` with the
+argument `stdio`), with the same configuration as Codex; that was not tried. On the web, in ChatGPT's
 developer settings, create a custom app (a "plugin") for an MCP server, give it `https://core.example.com/mcp`, choose
 OAuth as the authentication, then install it and enable its tools in a conversation. ChatGPT supports streamable HTTP
 and SSE servers; availability depends on your plan and workspace settings, and the menu names change, so follow
