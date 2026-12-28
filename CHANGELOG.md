@@ -9,19 +9,16 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 ### New
 
+- An assistant connected from the web (claude.ai, ChatGPT) with full access now does what one on your computer does: it changes any page and setting, deletes, and saves tasks with no mark and no daily limit. What it writes is still signed as from the web. So a sentence hidden in a page or mail that fools a web chat now reaches all of your memory; lower a client at `/access` to keep it to notes ([why](docs/adr/0017-the-web-is-the-owner.md)).
 - [clients.md](docs/clients.md#antigravity) says how to connect Google's Antigravity, the first assistant other than Claude tried with Kedalio: what one is told, the other finds.
-
-### Improved
-
-- An assistant connected from the web with full access now does what one on your computer does: every page, settings, deletes, tasks with every field, with no daily limit and no mark waiting for your yes; what it writes is still signed as from the web.
-- The `⟨web⟩` marks that 1.15.0 put on tasks written from the web are not shown any more and no task waits for your yes because of them; each goes at the task's next save.
-- The pages made for what was said on the web (`web/…`) are ordinary pages: any assistant with full access reads, changes and removes them; nothing new is put on them.
-- The page that connects an assistant from the web says so, and where to give it less.
-- `-web-only` (`KEDALIO_CORE_WEB_ONLY`) is no longer needed: a server started with it says so in its log and runs as usual.
 
 ### Fixed
 
 - [clients.md](docs/clients.md#chatgpt) no longer says that ChatGPT cannot start a program on your computer: OpenAI documents it for the desktop app (not tried).
+
+### Upgrading
+
+- Clients already connected from the web get full access without asking again: check them at `/access`. Pages under `web/` stay until an assistant moves their lines to yours ([how](docs/upgrade.md#coming-from-1150-the-web-pages)). `-web-only` is no longer needed.
 
 ## 1.15.0 (2026-12-28)
 

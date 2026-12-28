@@ -401,8 +401,8 @@ move every path.
 - One owner per instance. The core trusts its owner and the clients the owner connects; it is not multi-tenant.
 - Clients sign in with the bearer token or with OAuth, and a new OAuth client is confirmed by the passkey at consent, or by a code from the server when there is none. The
   consent page shows where the client will be sent back to (scheme, host and port); the client's name is what the
-  client says it is, so trust the address. A client registered with a remote redirect (claude.ai, ChatGPT) is a cloud
-  client with a fixed, smaller policy: it can read, save tasks and put notes in an inbox that waits for you.
+  client says it is, so trust the address. A client registered with a remote redirect (claude.ai, ChatGPT) does, at
+  scope `full`, what one on your computer does; lower it at `/access` to leave notes only or to read only.
 - The database is encrypted at rest with a key derived from the instance key in `<data>/kek`; a stolen volume that holds
   the key file gives both, so keep the recovery code elsewhere.
 - The memory refuses to store what looks like a secret. Never put the token or keys in a page.

@@ -313,7 +313,7 @@ computer: the plugin signs in with OAuth only.
 ### 3.8 claude.ai and the phone (optional)
 
 The person can add the same address to claude.ai as a custom connector (Plugins, Add, a custom connector, the address
-plus `/mcp`) and connect it with their passkey, or, with none, type in its page a code from `pair` (3.6). Step by step and what a cloud client may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
+plus `/mcp`) and connect it with their passkey, or, with none, type in its page a code from `pair` (3.6). Step by step and what it may do: [claude-ai-connector.md](https://github.com/artysan-code/kedalio/blob/HEAD/docs/claude-ai-connector.md).
 
 Then go to section 5.
 
@@ -379,7 +379,6 @@ set in the environment only, never in a file you commit, a flag or a log.
 | `KEDALIO_CORE_TRUSTED_PROXIES`                                     | behind a proxy             | none                                           | Addresses or CIDRs of the proxies in front.                                                                                                   |
 | `KEDALIO_CORE_LANGUAGE`                                            | no                         | English                                        | `English`, `Italian`, `Spanish`, `French`, `German` or `Portuguese` (or `en`, `it`, `es`, `fr`, `de`, `pt`), fixed when the database is made. |
 | `KEDALIO_CORE_OWNER`, `KEDALIO_CORE_LABEL`                         | no                         | none                                           | Your name for the clients' instructions; a word shown beside the address.                                                                     |
-| `KEDALIO_CORE_WEB_ONLY`                                            | no                         | `false`                                        | `true` when nobody uses this Kedalio from a computer: what is said on the web is then the owner's own word, and nothing waits for a yes.      |
 | `KEDALIO_CORE_EMBED_URL`, `KEDALIO_CORE_EMBED_MODEL`               | no                         | none                                           | An OpenAI-compatible embeddings server and model, for search by meaning.                                                                      |
 | `KEDALIO_CORE_BACKUP_DIR`                                          | no                         | none (`/data/backups` in `compose.yaml`)       | Folder of the local backups.                                                                                                                  |
 | `KEDALIO_CORE_BACKUP_EVERY`, `KEDALIO_CORE_BACKUP_KEEP`            | no                         | `24h`, `14`                                    | How often a backup is made and how many are kept.                                                                                             |

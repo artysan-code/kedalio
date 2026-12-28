@@ -1,6 +1,6 @@
 # 0015 — The web writes beside the owner's pages
 
-- Status: proposed (built on a branch; accepted when the owner merges it)
+- Status: superseded by [0017](0017-the-web-is-the-owner.md)
 - Date: 2026-12-24
 - Changes what a cloud client at `full` may write, which [0008](0008-access-scopes-and-step-up.md) left at the inbox.
   Builds on [0011](0011-who-is-speaking.md).

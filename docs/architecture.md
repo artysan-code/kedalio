@@ -43,12 +43,12 @@ tokens. `memory_read` with `authors` works out who wrote each line of a page, an
 
 `remember` with `about` naming the owner writes to the owner's page. With none yet it makes one in their area, titled
 in the language of the installation («About me», `me/about-me.md`; «Chi sono», `io/chi-sono.md`), and a page named after
-the owner that is made later wins over it. The upkeep never makes or writes it, and a cloud client's fact still waits
-in the inbox.
+the owner that is made later wins over it. The upkeep never makes or writes it, and the fact of a narrowed client or a
+token still waits in the inbox.
 
 The inbox is never a page of a `memory_recall` pack. The entries that match the question are answered apart, in
-`waiting`: at most three `{day, text, from}`, the text cut at about 300 characters, `from` only for what a cloud client
-or an ingest token left, which the owner has not confirmed (`core/mcp/recall_waiting.go`). Beside pages an entry must
+`waiting`: at most three `{day, text, from}`, the text cut at about 300 characters, `from` only for what a narrowed client
+or a token left, which the owner has not confirmed (`core/mcp/recall_waiting.go`). Beside pages an entry must
 hold half of the question's content words, alone one is enough; best match first, then newest. An answer with nothing
 else and no match says how many entries wait. A question is not counted as unanswered when an entry holds half of its
 content words. The upkeep never gets what a cloud client or a token left: it runs with nobody watching and could write it
@@ -108,27 +108,30 @@ The core does the upkeep that needs no model; a nightly `claude -p` job does the
 An OAuth client registered with a redirect off this machine (claude.ai's connector, for its chats, Projects and cloud
 Claude Code sessions; ChatGPT's) is a cloud client: `identity.Auth.ClientOf` says so from the registered redirects,
 since a code only ever goes back to one of them, while the client's name is its own choice. A client registered only
-with loopback redirects (Claude Code, the CLI plugins) is the owner, as is the static token. Where a cloud client runs
-no local hook guards what it writes, so the server holds a fixed policy (`core/mcp/cloud.go`), in the same `policy`
-struct as the upkeep's (`core/mcp/policy.go`):
+with loopback redirects (Claude Code, the CLI plugins) is local.
 
-- it may call the reading tools, `tasks_save` and `memory_write`, and its `tools/list` shows only those (a second SDK
-  server, `getServer` picks it); the others are refused all the same if called by name;
-- `tasks_save`: everything but `repeat` and `worked_by`;
-- `memory_write` writes for real on the web's own pages only (`web/people/bob.web` beside `people/bob`): `remember` puts a
-  line there, `edit`, `write` and `restore` work there. Everything else is refused, whatever the spelling of the path. Why and what
-  it closes: [0015](adr/0015-the-web-writes-beside.md);
-- the upkeep is kept from those pages: they are of kind `source`, it recalls none, and a call that names one is refused;
-- `append` to the inbox, and every fact of a client narrowed to `inbox`, waits for the owner as before: the entry carries
-  the line `why: cloud: from <client>, waits for the owner`, the upkeep's worklist skips it, and `session_start` counts it
-  apart (`inbox.from_cloud`).
+At scope `full` both are the owner and have no policy ([0017](adr/0017-the-web-is-the-owner.md)), as the static token.
+The kind shows only in the author: `oauth:<name> [cloud]` for a cloud client, on pages and tasks, and it counts as the
+owner's wherever the core asks whose a line is (`memory.OwnerAuthor`). Below `full` a client is held by a `policy`
+(`core/mcp/scope.go`, `policy.go`), and its author ends in its level (`[cloud inbox]`, `[cloud read]`, or `[inbox]`,
+`[read]` for a local one):
+
+- it may call only the tools of its scope, and a cloud one only those a cloud client may call; `tools/list` shows only
+  those and the others are refused all the same if called by name;
+- at `inbox`, `remember` and `append` to the inbox wait for the owner: the entry carries the line
+  `why: cloud: from <client>, waits for the owner`, the upkeep's worklist skips it, and `session_start` counts it apart
+  (`inbox.from_cloud`).
 
 A headless agent that cannot do OAuth gets a named token instead: `kedalio-core tokens create <name> -policy cloud`
 makes a `kdl_` bearer token, shown once, kept as its hash (`core/identity/tokens.go`, table `named_tokens`) and
-revocable by name. It works with or without `-public-url`, takes the cloud policy (`tokenPolicies` in
-`core/mcp/policy.go`) but for the web's own pages, since nobody is talking there: its facts wait in the inbox. It writes
-as author `token:<name>`, which is never `upkeep`. A `kdl_` bearer is judged by that
-store only, never by the OAuth checks.
+revocable by name. It works with or without `-public-url` and takes the cloud policy (`core/mcp/cloud.go`): the reading
+tools, `tasks_save` without `repeat`, `worked_by` and `steps_promote`, and `memory_write` into the inbox, since nobody is
+talking there. Its tasks wait as `to-confirm` until a client at full saves them. It writes as author `token:<name>`,
+which is never `upkeep`. A `kdl_` bearer is judged by that store only, never by the OAuth checks.
+
+The pages 1.15.0 made for web chats (`web/….web.md`) are ordinary pages. `remember` never puts a fact on one, and the
+upkeep neither reads nor changes them. The `⟨web⟩` marks it put on tasks are shown to nobody and go from a task at its
+next save (`tasks.Unmarked`).
 
 There is no cap on how many cloud clients register: adding the connector takes the owner's passkey or, with none, a code from the server that the owner types.
 
@@ -255,7 +258,7 @@ lines of the best five pages of the word search for each added line (at most ten
 or pages past their `until`). The model is asked only about the lines that could be reported, those with another number that
 share a word, ten in all and a few to a request, since a small server takes over 0.1 s a line; the search and the model share
 one budget of `embedWait / 2`. No model, a timeout or an error: no key and the write is as it was. A caller whose policy waits for the owner or may not call `memory_recall`
-(a cloud client, an ingest token) is told nothing, so a client never learns lines it could not read. Nothing is queued: the
+(a narrowed client, a token) is told nothing, so a client never learns lines it could not read. Nothing is queued: the
 nightly conflicts are unchanged, and nothing runs while the feature is off.
 
 **Updates** (`core/update`, feature `updates`): the one place the core asks the project's own release host anything. `kedalio-core

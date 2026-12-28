@@ -28,7 +28,7 @@ Run this when the work ends. Be short; save what a future session needs, not a d
    and when to use it; `origin:` says what work taught it and that the owner confirmed it, with the day. It may name who
    taught the method and quote results («+20% earnings, tried on 10,000 leads»); it never holds a contact, a chat, a
    credential or personal data. If the server refuses, fix what it says, never work around it. From a client that cannot
-   write pages (claude.ai, ChatGPT) add the proposal to the inbox with `append` and say so: the owner confirms it later.
+   write pages (narrowed to the inbox) add the proposal to the inbox with `append` and say so: the owner confirms it later.
    Do not propose what falls under their `keep` rules. The server has no model: it checks words and a few shapes, so the
    judgement on the subject and on what is private is yours.
 5. Local only: say plainly what exists only on this machine and is not in Kedalio or a git remote: uncommitted or

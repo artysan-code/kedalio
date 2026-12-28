@@ -103,6 +103,22 @@ database the newer core has opened. It does not know those keys: it reads and re
 them, and its nightly upkeep may drop the lines when it rewrites a page. Take a backup before going back if the pages
 carry them.
 
+## Coming from 1.15.0: the web pages
+
+A client on the web with scope `full` now does what one on your computer does. To keep it to notes, lower it to `inbox` at
+`/access`. Old tasks need nothing: their `⟨web⟩` marks are not shown and go at each task's next save.
+
+What was said on the web is still on pages under `web/` (`web/people/bob.web` beside `people/bob`). Nothing moves them by
+itself. To put them on your own pages, ask an assistant to do this for each one:
+
+1. Read it, and read its main page.
+2. Add every line to the main page. With no main page, write one.
+3. Read the main page back and check that every line is there.
+4. Only then delete the `web/` page. A deleted page can be brought back.
+
+Going back to 1.15.0 opens the database, but it treats lines the web added to your own pages as another's: they are not
+brought at the start of a conversation.
+
 ## When something fails
 
 The startup errors, with what to do about each, are in [troubleshooting.md](troubleshooting.md).

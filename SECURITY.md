@@ -41,6 +41,16 @@ created by a newer Kedalio`), so it never runs with a narrowed client widened to
 copy the core takes before it migrates (in `-backup-dir`, else the `before-migration` folder beside the data) with the 1.2.x binary;
 what was written after the upgrade is lost, and the clients are as they were before it.
 
+## Clients on the web
+
+A client connected from the web (claude.ai, ChatGPT, a phone) with scope `full` is you: it reads, writes and deletes what
+a client on your computer can ([0017](docs/adr/0017-the-web-is-the-owner.md)). A model may follow what it reads in a page
+or a mail. So a sentence hidden there that fools a web chat can change any page or task, and an assistant on your computer
+may later follow what was written, without asking you. A client on your computer carries the same risk.
+
+To narrow it, lower the client to `inbox` or `read` at `/access`. What a web client writes is signed `[cloud]` in history
+and activity, and old versions are kept, so a change you did not want can be found and undone.
+
 ## What is removed stays
 
 A page or a line taken out stays in the old versions of the page and in the copies of the database, and a document

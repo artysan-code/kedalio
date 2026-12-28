@@ -23,12 +23,15 @@ So a second person comes with an account, and an app, of their own. Tried with t
 
 1. **A second person gets an instance of their own**, on the same machine if the owner likes: 34 to 43 MB of memory each.
    Nothing to build: they are its owner, «me» is them, neither reads the other, and with
-   [0015](0015-the-web-writes-beside.md) the web alone is enough. They need no terminal: an address and a code.
+   [0017](0017-the-web-is-the-owner.md) the web alone is enough. They need no terminal: an address and a code.
 2. **One memory for two stays possible, and says whose words are whose.** `kedalio-core pair -for Marta` makes a code to give
-   away. The app it connects is named «Claude · Marta»: the author of every line, the mark on it («from the web, Marta»),
+   away. The app it connects is named «Claude · Marta»: the author of every line,
    and «me» in her chats is Marta (8 chats of 8). The command says that she will read everything before the owner gives the code away.
 3. **The name gives no right.** It opens no page and hides none. An app cannot bring one: what it called itself after the
    mark is cut when a code connects it.
+
+Since [0017](0017-the-web-is-the-owner.md) a client on the web at `full` is the owner, this one too: her lines are told
+apart by their author, and are not held back from what a session reads at its start.
 
 ## Not chosen
 

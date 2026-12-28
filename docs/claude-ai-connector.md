@@ -1,8 +1,7 @@
 # Adding Kedalio to claude.ai
 
 A Kedalio instance can be added as a custom connector in claude.ai, which makes it available in chats, Projects and
-cloud Claude Code sessions. What a client like that may do is fixed by the server: see "Cloud clients" in
-[architecture.md](architecture.md).
+cloud Claude Code sessions. With scope `full` a client like that does what one on your computer does.
 
 ## Before
 
@@ -41,7 +40,7 @@ and the core says so in its log at start ([troubleshooting.md](troubleshooting.m
 ## Claude Code and the connector
 
 Claude Code does not need the claude.ai connector. With the `kedalio-server` plugin it signs in to the same address, with its
-own sign-in (passkey or, with none, a code from the server), and gets the owner's full tools, not the cloud policy below:
+own sign-in (passkey or, with none, a code from the server), and gets the owner's full tools:
 
 ```sh
 claude plugin marketplace add artysan-code/kedalio
@@ -71,39 +70,24 @@ Then run `/mcp`, pick `kedalio` and sign in. The claude.ai connector is for chat
 
 ## What it can do
 
-It sees 10 tools: the reading ones (`memory_list`, `memory_read`, `memory_recall`, `session_start`, `settings_get`,
-`tasks_brief`, `tasks_get`, `tasks_list`), `tasks_save` (not `repeat` or `worked_by`) and `memory_write`. It keeps what
-the person says at once, on the web's own pages, and corrects it there. It cannot change, move or delete a page written
-at home, nor the settings. The server enforces this and refuses every other tool even when a client calls it by name.
+With scope `full`, everything a client on your computer does: it reads, writes and deletes pages, changes your profile,
+cards and settings, and saves tasks with every field. The connector is the same assistant in another place
+([0017](adr/0017-the-web-is-the-owner.md)). What it writes is recorded as `oauth:<name> [cloud]`, so a page's history and
+the activity log say it came from the web.
 
-Tasks are different: it can add them and change those made at home. The titles and steps it writes reach a client at
-home marked, in the same line, as from the web, and the assistant asks before doing what they say; the mark goes when you
-write those words again at home. Its notes and log lines are named apart (`from_web`). A step is at most 300 characters.
-Who a task is for or waits on, its stage, project, ref, labels and links take only what the memory already has: anything
-else goes in the log. With `KEDALIO_CORE_WEB_ONLY` none of this applies to web chats, which then write as you.
+This also means that a sentence hidden in a page or a mail that fools a web chat can reach any page or task, and can be
+followed later on your computer. If you would rather not take that, give the client less:
 
-Why not everywhere: a model may follow what it read in a page or a mail, and the server cannot tell those words from
-yours ([0015](adr/0015-the-web-writes-beside.md)).
+- `inbox`: it reads, and what you tell it waits in the inbox for you; `session_start` counts it as `inbox.from_cloud`.
+- `read`: it only reads.
 
-## Where what it writes shows up
-
-What is said of `people/bob` goes to `web/people/bob.web`, beside your page. A subject with no page gets one, for example
-`web/a-shop.web`. Every new chat finds them, on the web and at home. Each line ends with «from the web» and the day, and
-a `memory_recall` says who wrote the page and where it comes from.
-
-- To keep something for good, tell an assistant at home to move it to your page.
-- To take something back, say so in the chat: `edit` corrects a line, `restore` brings an earlier version back.
-- To throw it all away, ask an assistant at home to remove the pages under `web/`. They can be brought back.
-
-A client makes at most 200 changes a day.
-
-If you want the web to leave notes only, as before, lower the client to `inbox` at `/access` on your instance: its facts
-then wait in the inbox for you, and `session_start` counts them as `inbox.from_cloud`. The inbox holds 1000 words.
+Lower a client at `/access` on your instance. Raising it again is a command on the server
+(`kedalio-core clients scope <id> full`).
 
 ## Cost
 
-The cloud `tools/list` is about 9.5 KB for 10 tools (budget 9990 bytes, pinned by `TestCloudToolsListStaysLight` in
-`core/mcp/weight_test.go`), against about 12.4 KB for the 14 tools of a local client (15 and 13.5 KB on a server with the nightly upkeep). Every session pays it.
+A client at `full` lists the same tools as one on your computer: about 12.4 KB for 14 tools, 13.5 KB for 15 on a server
+with the nightly upkeep. Every session pays it.
 
 ## Removing access
 
@@ -158,6 +142,6 @@ The exact requests are in [integrations.md](integrations.md).
 ## Limits
 
 - Revoking is a command on the server, not a button in a page.
-- Cloud clients cannot read or write anything the policy does not list; the one setting per client is its scope.
+- The one setting per client is its scope.
 - Anyone may register a client (RFC 7591), but nothing is issued until the owner confirms it with the passkey or, with none, types a code from the server in its page. Never give that code to anyone (see [SECURITY.md](../SECURITY.md)).
 - ChatGPT uses the same path with its own callback; it is not covered by this page.

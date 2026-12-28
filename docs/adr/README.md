@@ -9,4 +9,7 @@ The current ones are 0005 (what Kedalio is), [0006](0006-public-release.md) (pub
 [0011](0011-who-is-speaking.md) (two people on one account, not mixed up: the feature `people`),
 [0012](0012-answers-from-a-model.md) (answers written by a model with the user's own key; withdrawn with the page, not built) and
 [0013](0013-codes-approve-nothing-with-a-passkey.md) (with a passkey, approval codes are off) and
-[0014](0014-the-server-gives-the-code.md) (with no passkey, the server gives the code and the owner types it).
+[0014](0014-the-server-gives-the-code.md) (with no passkey, the server gives the code and the owner types it) and
+[0016](0016-a-second-person.md) (a second person) and
+[0017](0017-the-web-is-the-owner.md) (a client on the web is the owner; it supersedes
+[0015](0015-the-web-writes-beside.md), which had the web write beside the owner).
