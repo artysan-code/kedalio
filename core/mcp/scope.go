@@ -118,7 +118,7 @@ var (
 	// catalog is every tool the connector can offer, by name, as declared: the one source cloudMay, upkeepMay and the
 	// composed policies are derived from. Set by init, because the tools' closures name the policies.
 	catalog map[string]*tool
-	// composed are the policies of every scope on every kind of client, nil for the owner's own (full, local)
+	// composed are the policies of the clients signed in below full; a client at full, local or remote, has none
 	composed            map[scopeKey]*policy
 	cloudMay, upkeepMay map[string]bool
 )
@@ -151,13 +151,15 @@ func init() {
 	composed = map[scopeKey]*policy{}
 	for _, l := range []level{levelRead, levelInbox, levelFull} {
 		for _, remote := range []bool{false, true} {
-			if l == levelFull && !remote {
+			if l == levelFull {
 				continue
 			}
 			composed[scopeKey{l, remote}] = compose(l, remote)
 		}
 	}
-	cloudPolicy = composed[scopeKey{levelFull, true}]
+	// the policy of a named token bound to «cloud»: a program with nobody talking, so it stays narrow although an OAuth
+	// client on the web is the owner
+	cloudPolicy = compose(levelFull, true)
 	cloudPolicy.uses = "a cloud client uses " + cloudMayList
 	upkeepPolicy = &policy{who: "the upkeep token", may: upkeepMay, uses: "the upkeep uses " + upkeepMayList, level: levelFull,
 		write: (*Server).upkeepWrite}
@@ -166,9 +168,8 @@ func init() {
 	tokenPolicies = map[string]*policy{"cloud": cloudPolicy, IngestPolicy: ingestPolicy}
 }
 
-// compose is the policy of a client at a level: it may call the tools that have an operation at or below the level, and
-// a cloud client also only those a cloud client may call. What a client at full keeps in the memory is there at once: a
-// local one's on any page, a cloud one's on the web's own pages (web). What any other leaves waits for the owner.
+// compose is a narrowed caller's policy at a level: it may call the tools that have an operation at or below the level,
+// and a remote one also only those a cloud client may call. What it leaves in the memory waits for the owner.
 func compose(l level, remote bool) *policy {
 	p := &policy{level: l, may: map[string]bool{}, ownAuthor: true, waits: true, web: remote && l == levelFull}
 	var names []string

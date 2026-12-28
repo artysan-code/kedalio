@@ -81,7 +81,7 @@ var notDiscriminators = map[string]string{
 }
 
 func policyFor(l level, remote bool) *policy {
-	if l == levelFull && !remote {
+	if l == levelFull {
 		return nil
 	}
 	return composed[scopeKey{l, remote}]
@@ -169,7 +169,7 @@ func TestScopeOfEveryCallAtEveryLevel(t *testing.T) {
 		}
 		for _, l := range []level{levelRead, levelInbox, levelFull} {
 			for _, remote := range []bool{false, true} {
-				want := c.need > l || (remote && !c.cloud)
+				want := c.need > l || (remote && l != levelFull && !c.cloud)
 				if got := refusedAt(policyFor(l, remote), c.tool, c.args); got != want {
 					t.Errorf("%s %s at %v remote=%v: refused %v, want %v", c.tool, c.args, l, remote, got, want)
 				}
@@ -199,7 +199,7 @@ func TestCloudMayAndUpkeepMayAreWhatTheToolsDeclare(t *testing.T) {
 
 func TestAnOperationNobodyClassifiedIsRefused(t *testing.T) {
 	tl := &tool{name: "x", scope: by("op", map[string]level{"a": levelRead}, func(a protocol.ProjectsLink) string { return a.Op })}
-	p := composed[scopeKey{levelFull, true}]
+	p := cloudPolicy
 	if no := p.needsLevel(tl, []byte(`{"op":"a"}`)); no != nil {
 		t.Errorf("a classified op refused: %v", no)
 	}
@@ -316,7 +316,7 @@ func TestToolsListHidesTheToolsAScopeCannotCall(t *testing.T) {
 				}
 			}
 			slices.Sort(want)
-			if l == levelFull && !remote {
+			if l == levelFull {
 				want = nil
 				for name := range sr.srv.tools {
 					want = append(want, name)
@@ -455,7 +455,7 @@ func TestInstructionsFollowTheScope(t *testing.T) {
 		t.Errorf("the owner's instructions lost their rule: %s", full)
 	}
 	if got := sr.srv.instructionsFor(cloudPolicy); got != full {
-		t.Errorf("a cloud client at full is told something else: %s", got)
+		t.Errorf("a cloud token is told something else: %s", got)
 	}
 	read := sr.srv.instructionsFor(composed[scopeKey{levelRead, false}])
 	inbox := sr.srv.instructionsFor(composed[scopeKey{levelInbox, true}])

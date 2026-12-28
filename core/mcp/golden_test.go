@@ -48,8 +48,10 @@ func checkGolden(t *testing.T, name string, got []byte) {
 }
 
 func TestToolsListGolden(t *testing.T) {
-	r, cloud, local, up := cloudRig(t)
-	checkGolden(t, "tools_list_cloud.golden.json", goldenList(t, cloud))
+	r, web, local, up := cloudRig(t)
+	_, token, _ := cloudTokenRig(t)
+	checkGolden(t, "tools_list_cloud.golden.json", goldenList(t, token))
+	checkGolden(t, "tools_list_local.golden.json", goldenList(t, web))
 	checkGolden(t, "tools_list_local.golden.json", goldenList(t, local))
 	checkGolden(t, "tools_list_upkeep.golden.json", goldenList(t, up))
 	checkGolden(t, "tools_list_owner.golden.json", goldenList(t, r.session(t)))

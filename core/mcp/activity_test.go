@@ -169,7 +169,7 @@ func TestSettingsClearWhatTheySayThroughTheTool(t *testing.T) {
 }
 
 func TestActivityIsTheOwnersOnly(t *testing.T) {
-	r, cloud, local, up := cloudRig(t)
+	r, cloud, local, up := cloudTokenRigUp(t)
 	logRig(t, r, nil)
 	r.srv.cfg.Scope = func(_ context.Context, token string) (string, error) {
 		if token == testLocalToken {

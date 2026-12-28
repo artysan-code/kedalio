@@ -52,8 +52,8 @@ func (s *Server) marked(dispatch sdk.ToolHandler) sdk.ToolHandler {
 	}
 }
 
-// webWriter is whether what the caller writes in a task is a web chat's: with no assistant at home it is the owner's.
-func (s *Server) webWriter(ctx context.Context) bool { return s.webChat(ctx) && !s.cfg.WebOnly }
+// webWriter is whether what the caller writes in a task is a web chat's.
+func (s *Server) webWriter(ctx context.Context) bool { return s.webChat(ctx) }
 
 // webFields refuses what a web chat would put in a field of a task's line that the memory does not have already.
 func (s *Server) webFields(ctx context.Context, q protocol.TasksSave) error {

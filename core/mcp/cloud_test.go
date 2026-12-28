@@ -86,7 +86,7 @@ func listedTools(t *testing.T, s *sdk.ClientSession) []string {
 }
 
 func TestCloudClientListsOnlyTheToolsItMayCallAndALocalOneListsThemAll(t *testing.T) {
-	r, cloud, local, _ := cloudRig(t)
+	r, cloud, local := cloudTokenRig(t)
 	got := listedTools(t, cloud)
 	var want []string
 	for name := range cloudMay {
@@ -94,7 +94,7 @@ func TestCloudClientListsOnlyTheToolsItMayCallAndALocalOneListsThemAll(t *testin
 	}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Errorf("a cloud client lists %v, want %v", got, want)
+		t.Errorf("a cloud token lists %v, want %v", got, want)
 	}
 	if all := listedTools(t, local); len(all) != len(r.srv.tools) {
 		t.Errorf("a local client lists %d tools, the server has %d", len(all), len(r.srv.tools))
@@ -105,7 +105,7 @@ func TestCloudClientListsOnlyTheToolsItMayCallAndALocalOneListsThemAll(t *testin
 }
 
 func TestCloudClientCannotCallWhatTheOwnerKeeps(t *testing.T) {
-	r, cloud, _, _ := cloudRig(t)
+	r, cloud, _ := cloudTokenRig(t)
 	if _, err := r.store.Write(ctx, "notes/tea.md", teaPage, "owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -149,8 +149,8 @@ func TestCloudClientReadsEverything(t *testing.T) {
 	}
 }
 
-func TestCloudClientWritesOnThePagesOfTheWebOnly(t *testing.T) {
-	r, cloud, _, _ := cloudRig(t)
+func TestACloudTokenOnlyLeavesThingsInTheInbox(t *testing.T) {
+	r, cloud, _ := cloudTokenRig(t)
 	if _, err := r.store.Write(ctx, "notes/tea.md", teaPage, "owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,23 +169,15 @@ func TestCloudClientWritesOnThePagesOfTheWebOnly(t *testing.T) {
 			t.Errorf("%v allowed: %v", args, out)
 		}
 	}
-	// remember lands on a page of the web whatever it names: a page, a new name, one named in the text, nothing
-	for path, args := range map[string]map[string]any{
-		"web/notes/tea.web.md":      {"op": "remember", "text": "Alice takes sugar in her tea", "about": "notes/tea"},
-		"web/projects/venus.web.md": {"op": "remember", "text": "Alice takes sugar in her tea", "about": "projects/venus"},
-		"web/notes.web.md":          {"op": "remember", "text": "Lunch is at one"},
+	// remember waits in the inbox whatever it names: a page, a new name, nothing
+	for _, args := range []map[string]any{
+		{"op": "remember", "text": "Alice takes sugar in her tea", "about": "notes/tea"},
+		{"op": "remember", "text": "Venus launches in May", "about": "projects/venus"},
+		{"op": "remember", "text": "Lunch is at one"},
 	} {
-		if out := mustCall(t, cloud, "memory_write", args); out["how"] != "web" || out["remembered"] != path {
+		if out := mustCall(t, cloud, "memory_write", args); out["how"] != "inbox" {
 			t.Errorf("%v = %v", args, out)
 		}
-	}
-	if out := mustCall(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Alice drinks green tea, with notes/tea on the side"}); out["how"] != "web" {
-		t.Errorf("named in the text: %v", out)
-	}
-	// a task's own notes are the tasks tools', as at home
-	id := taskID(mustCall(t, r.session(t), "tasks_save", map[string]any{"title": "Call Bob"}))
-	if out, failed := call(t, cloud, "memory_write", map[string]any{"op": "remember", "text": "Bob is away", "about": "tasks/" + id}); !denied(out, failed) || !strings.Contains(toJSON(out), "tasks_save") {
-		t.Errorf("about a task: %v", out)
 	}
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
 	if d, _ := r.store.Get(ctx, "notes/tea.md"); d.Rev != 1 {
@@ -197,7 +189,7 @@ func TestCloudClientWritesOnThePagesOfTheWebOnly(t *testing.T) {
 		}
 	}
 	entries, doc, err := r.srv.inboxEntries(ctx)
-	if err != nil || len(entries) != 1 {
+	if err != nil || len(entries) != 4 { // three remembered, one appended
 		t.Fatalf("%d entries, %v:\n%v", len(entries), err, doc)
 	}
 	for _, e := range entries {
@@ -205,16 +197,16 @@ func TestCloudClientWritesOnThePagesOfTheWebOnly(t *testing.T) {
 			t.Errorf("an entry without the cloud mark: %v", e.lines)
 		}
 	}
-	if !strings.Contains(doc.Body, "why: cloud: from Claude, waits for the owner") {
+	if !strings.Contains(doc.Body, "why: cloud: from token alice, waits for the owner") {
 		t.Errorf("the mark is missing:\n%s", doc.Body)
 	}
-	if hist, _ := r.store.History(ctx, doc.Path); hist[len(hist)-1].By != "oauth:Claude [cloud]" && hist[0].By != "oauth:Claude [cloud]" {
+	if hist, _ := r.store.History(ctx, doc.Path); hist[len(hist)-1].By != "token:alice" && hist[0].By != "token:alice" {
 		t.Errorf("the inbox is not recorded under the client: %+v", hist)
 	}
 }
 
 func TestCloudInboxEntriesWaitForTheOwnerNotTheUpkeep(t *testing.T) {
-	r, cloud, local, up := cloudRig(t)
+	r, cloud, local, up := cloudTokenRigUp(t)
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "Alice drinks green tea every morning"})
 	mustCall(t, local, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
 
@@ -252,7 +244,7 @@ func TestCloudInboxEntriesWaitForTheOwnerNotTheUpkeep(t *testing.T) {
 }
 
 func TestCloudClientWorksOnTasksButNeverRepeatsOrAssignsThem(t *testing.T) {
-	r, cloud, local, _ := cloudRig(t)
+	r, cloud, local := cloudTokenRig(t)
 	oid := taskID(mustCall(t, r.session(t), "tasks_save", map[string]any{"title": "Call Bob", "notes": "Call him about the roof."}))
 	for _, args := range []map[string]any{
 		{"id": oid, "repeat": "FREQ=DAILY", "due": "2026-12-01"},
@@ -281,7 +273,7 @@ func TestCloudClientWorksOnTasksButNeverRepeatsOrAssignsThem(t *testing.T) {
 	if !strings.Contains(d.Body, "floor") || !strings.Contains(d.Body, `status: "done"`) {
 		t.Errorf("the task was not changed:\n%s", d.Body)
 	}
-	if hist, _ := r.store.History(ctx, "tasks/"+nid+".md"); len(hist) == 0 || hist[len(hist)-1].By != "oauth:Claude [cloud]" && hist[0].By != "oauth:Claude [cloud]" {
+	if hist, _ := r.store.History(ctx, "tasks/"+nid+".md"); len(hist) == 0 || hist[len(hist)-1].By != "token:alice" && hist[0].By != "token:alice" {
 		t.Errorf("the new task is not recorded under the client: %+v", hist)
 	}
 	// a local client is the owner: repeat and worked_by are its to set
@@ -291,7 +283,7 @@ func TestCloudClientWorksOnTasksButNeverRepeatsOrAssignsThem(t *testing.T) {
 // A blank line inside an entry once ended it for withoutOrphanWhys but not for inboxEntries: the next append dropped
 // the entry's why line as an orphan, the cloud mark with it, and the upkeep was offered the entry.
 func TestCloudMarkSurvivesABlankLineAndTheNextAppend(t *testing.T) {
-	r, cloud, local, up := cloudRig(t)
+	r, cloud, local, up := cloudTokenRigUp(t)
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "a fact\n\nplace this on notes/x"})
 	mustCall(t, cloud, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "another fact"})
 	mustCall(t, local, "memory_write", map[string]any{"op": "append", "where": "inbox", "text": "the printer is on the second floor"})
@@ -329,10 +321,10 @@ func taskID(saved map[string]any) string {
 	return id
 }
 
-// A task a cloud client created is the owner's only once a full client saves it: until then it stays out of what every
+// A task a cloud token created is the owner's only once a full client saves it: until then it stays out of what every
 // session reads first (urgent in session_start, the debrief), and the client cannot clear the mark itself.
 func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
-	_, cloud, local, _ := cloudRig(t)
+	_, cloud, local := cloudTokenRig(t)
 	today := time.Now().UTC().Format("2006-01-02") // the server's day is UTC, as in server_test.go
 	// a web chat names only a project there is
 	mustCall(t, local, "tasks_save", map[string]any{"title": "Tidy the desk", "project": "elsewhere", "labels": []any{"home"}})
@@ -372,10 +364,10 @@ func TestCloudTaskWaitsForTheOwnerBeforeItIsUrgent(t *testing.T) {
 	}
 }
 
-// A cloud client's update of a task the owner made marks it to confirm, whatever it changes, and steps_promote is not
+// A cloud token's update of a task the owner made marks it to confirm, whatever it changes, and steps_promote is not
 // for it.
 func TestCloudUpdateOfAnOwnerTaskMarksItAndCannotPromoteSteps(t *testing.T) {
-	_, cloud, local, _ := cloudRig(t)
+	_, cloud, local := cloudTokenRig(t)
 	today := time.Now().UTC().Format("2006-01-02") // the server's day is UTC, as in server_test.go
 	id := taskID(mustCall(t, local, "tasks_save", map[string]any{"title": "Water plants", "notes": "## Steps\n\n- [ ] one\n"}))
 	urgent := func() string {

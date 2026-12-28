@@ -28,7 +28,8 @@ func TestHasOpening(t *testing.T) {
 }
 
 func TestOwnerAuthor(t *testing.T) {
-	for by, want := range map[string]bool{"owner": true, "oauth:laptop": true, "oauth:agent [cloud]": false, "upkeep": false, "token:ci": false} {
+	for by, want := range map[string]bool{"owner": true, "oauth:laptop": true, "oauth:agent [cloud]": true,
+		"oauth:agent [read]": false, "oauth:agent [inbox]": false, "token:x [cloud]": false, "upkeep": false, "token:ci": false} {
 		if got := OwnerAuthor(by, "owner"); got != want {
 			t.Errorf("%s: %v", by, got)
 		}
@@ -58,7 +59,7 @@ func TestAuditOnAMadeUpMemory(t *testing.T) {
 		{"notes/hub.md", "owner", "# Hub\n\nThe hub of the notes, see [[notes/linked]] and [[notes/lnked]] and [[notes/gone-page]]."},
 		{"notes/linked.md", "owner", "# Linked\n\nA page that the hub points at. It cites the Grinder Manual."},
 		{"notes/alone.md", "owner", "# Alone\n\n- starts with a list\n"},
-		{"notes/agent.md", "oauth:cloud [cloud]", "# Agent\n\nWritten by a cloud client, to be read."},
+		{"notes/agent.md", "oauth:agent [inbox]", "# Agent\n\nWritten by a narrowed client, to be read."},
 		{"diary/2026-01.md", "upkeep", "# Diary\n\n- 09:00 something"},
 		{"me/me.md", "owner", "# Me\n\nThe entry point of the memory."},
 	} {

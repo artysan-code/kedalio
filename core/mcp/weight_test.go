@@ -42,7 +42,7 @@ func TestToolsListStaysLight(t *testing.T) {
 
 // the cloud list is cut from the same definitions, so it shrinks with them; this keeps it from growing on its own.
 func TestCloudToolsListStaysLight(t *testing.T) {
-	_, cloud, _, _ := cloudRig(t)
+	_, cloud, _ := cloudTokenRig(t)
 	if total := toolsListWeight(t, cloud); total > cloudToolsListBudget {
 		t.Errorf("the cloud tools/list weighs %d bytes, the budget is %d", total, cloudToolsListBudget)
 	}

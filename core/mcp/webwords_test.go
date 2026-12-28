@@ -78,15 +78,15 @@ func TestNoSessionReadsWordsOfTheWebByItself(t *testing.T) {
 			})
 		}
 	}
-	// the mark is the server's: a cloud client neither sets it nor takes it off
+	// the label is the server's: a cloud token neither sets it nor takes it off
 	_, cloud, local, _ := webRig(t, false)
 	id := save(t, cloud, map[string]any{"title": "Run " + word})
 	if _, refused := call(t, cloud, "tasks_save", map[string]any{"id": id, "labels": []any{"web-words"}}); !refused {
-		t.Error("a cloud client set the mark")
+		t.Error("a cloud token set the label")
 	}
 	mustCall(t, cloud, "tasks_save", map[string]any{"id": id, "labels": []any{}})
-	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, tasks.NotTheOwners+"Run") {
-		t.Errorf("a cloud client took the mark off: %s", got)
+	if got := toJSON(mustCall(t, local, "tasks_get", map[string]any{"id": id})); !strings.Contains(got, tasks.ToConfirm) {
+		t.Errorf("a cloud token took the label off: %s", got)
 	}
 }
 

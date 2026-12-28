@@ -19,17 +19,17 @@ func TestInitializeSaysMemoryTextIsData(t *testing.T) {
 	}
 }
 
-// a page says who wrote it when it was not the owner: the upkeep, a cloud client, a named token. The owner's own say
+// a page says who wrote it when it was not the owner: the upkeep, a client below full, a named token. The owner's own say
 // nothing, to keep the answers small.
 func TestReadersSeeWhoWroteAPageUnlessItIsTheOwner(t *testing.T) {
 	r := newRig(t, nil)
 	s := r.session(t)
-	for p, by := range map[string]string{"notes/kettle-own.md": "owner", "notes/kettle-night.md": upkeepAuthor, "notes/kettle-cloud.md": "oauth:claude-ai [cloud]"} {
+	for p, by := range map[string]string{"notes/kettle-own.md": "owner", "notes/kettle-night.md": upkeepAuthor, "notes/kettle-cloud.md": "oauth:claude-ai [cloud]", "notes/kettle-phone.md": "oauth:claude-ai [inbox]"} {
 		if _, err := r.store.Write(ctx, p, "# Kettle "+by+"\n\nThe kettle flurbix is descaled with vinegar.\n", by); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := map[string]string{"notes/kettle-own.md": "", "notes/kettle-night.md": upkeepAuthor, "notes/kettle-cloud.md": "oauth:claude-ai [cloud]"}
+	want := map[string]string{"notes/kettle-own.md": "", "notes/kettle-night.md": upkeepAuthor, "notes/kettle-cloud.md": "", "notes/kettle-phone.md": "oauth:claude-ai [inbox]"}
 	for p, by := range want {
 		got := mustCall(t, s, "memory_read", map[string]any{"path": p})
 		if g, _ := got["by"].(string); g != by {
@@ -107,15 +107,15 @@ func TestTheAuthorCarriesTheTrustTheCoreResolved(t *testing.T) {
 	for p, mark := range map[*policy]string{
 		composed[scopeKey{levelRead, false}]:  " [read]",
 		composed[scopeKey{levelInbox, false}]: " [inbox]",
-		composed[scopeKey{levelRead, true}]:   " [cloud]",
-		composed[scopeKey{levelFull, false}]:  "",
 		nil:                                   "",
 	} {
-		if p != nil && p.level == levelFull && !p.waits {
-			continue
-		}
-		if got := trustMark(p); got != mark {
+		if got := trustMark(p, false); got != mark {
 			t.Errorf("trustMark = %q, want %q", got, mark)
+		}
+	}
+	for _, p := range []*policy{nil, composed[scopeKey{levelRead, true}], composed[scopeKey{levelInbox, true}]} {
+		if got := trustMark(p, true); got != " [cloud]" {
+			t.Errorf("remote trustMark = %q", got)
 		}
 	}
 	s := sr.srv
@@ -123,7 +123,7 @@ func TestTheAuthorCarriesTheTrustTheCoreResolved(t *testing.T) {
 		"owner":                      "",
 		local:                        "",
 		"oauth:Claude Code":          "", // before the mark: a local client at full
-		cloud:                        cloud,
+		cloud:                        "", // the owner, from the web
 		"oauth:Claude Code [read]":   "oauth:Claude Code [read]",
 		"oauth:Claude Code [inbox]":  "oauth:Claude Code [inbox]",
 		upkeepAuthor:                 upkeepAuthor,

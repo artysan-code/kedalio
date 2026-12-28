@@ -417,9 +417,10 @@ func (s *Server) dispatch(t *tool) sdk.ToolHandler {
 			if no := p.allowed(t.name); no != nil {
 				return s.refused(no), nil
 			}
-			if p.ownAuthor {
-				ctx = tasks.WithAuthor(ctx, s.by(ctx))
-			}
+		}
+		// the task book signs as the owner unless told: a narrowed caller and a client on the web sign as themselves
+		if p := s.policyOf(ctx); p != nil && p.ownAuthor || cloudAuthor(s.by(ctx)) {
+			ctx = tasks.WithAuthor(ctx, s.by(ctx))
 		}
 		raw := req.Params.Arguments
 		if len(bytes.TrimSpace(raw)) == 0 || string(bytes.TrimSpace(raw)) == "null" {

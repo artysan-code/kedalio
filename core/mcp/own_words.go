@@ -11,18 +11,12 @@ import (
 	"kedalio/core/tasks"
 )
 
-// webChatAuthor is whether an author is a person in a web chat: a client whose name ends with where it runs.
-func webChatAuthor(by string) bool {
-	return strings.HasPrefix(by, "oauth:") && strings.HasSuffix(by, "]")
-}
-
-// notOwners is whether what an author writes is somebody else's than the owner's. With no assistant at home the web chats
-// are the owner; a named token and any other author never are.
+// notOwners is whether what an author writes is somebody else's than the owner's.
 func (s *Server) notOwners(by string) bool {
-	return !memory.OwnerAuthor(by, s.cfg.By) && by != upkeepAuthor && !(s.cfg.WebOnly && webChatAuthor(by))
+	return !memory.OwnerAuthor(by, s.cfg.By) && by != upkeepAuthor
 }
 
-// withoutOthers is a text of a page without the lines that somebody else than the owner wrote on it: a client on the web,
+// withoutOthers is a text of a page without the lines that somebody else than the owner wrote on it: a client below full,
 // a named token. It is for what is put before a conversation with nobody asking (session_start, the plugin's hook), where
 // a line that came from outside would stand among the owner's own words. The upkeep only rearranges what the owner wrote
 // and leaves the web's entries alone, so its lines stay. A line older than the history that can be read has no author to

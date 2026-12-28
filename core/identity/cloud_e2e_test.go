@@ -52,10 +52,9 @@ func toolsOf(t *testing.T, s *sdk.ClientSession) []string {
 	return names
 }
 
-// The connector added on claude.ai (its callback is the client's only redirect) gets the cloud policy over real
-// requests: a short tools/list, its memory writes refused but for the inbox, marked there. Claude Code, through a
-// loopback redirect, is the owner as before.
-func TestAClientRegisteredWithClaudeAisCallbackGetsTheCloudPolicy(t *testing.T) {
+// The connector added on claude.ai (its callback is the client's only redirect) at full is the owner over real requests:
+// the same tools/list as Claude Code on a loopback redirect, its pages written for real and signed as from the web.
+func TestAClientRegisteredWithClaudeAisCallbackIsTheOwnerSignedAsCloud(t *testing.T) {
 	r := newRig(t)
 	r.setupPasskey(t)
 	cloud := r.connectAs(t, "Claude", "https://claude.ai/api/mcp/auth_callback")
@@ -72,48 +71,24 @@ func TestAClientRegisteredWithClaudeAisCallbackGetsTheCloudPolicy(t *testing.T) 
 	}
 	defer ls.Close()
 
-	// this rig has no settings or projects (no Ops): the upkeep's and the memory's own tools are the ones to hide
-	cloudTools, localTools := toolsOf(t, cs), toolsOf(t, ls)
-	for _, hidden := range []string{"memory_delete", "memory_sources", "memory_upkeep"} {
-		if slices.Contains(cloudTools, hidden) || !slices.Contains(localTools, hidden) {
-			t.Errorf("%s: listed to the cloud %v, to the local client %v", hidden, slices.Contains(cloudTools, hidden), slices.Contains(localTools, hidden))
-		}
-	}
-	for _, c := range cloudTools {
-		if !slices.Contains(localTools, c) {
-			t.Errorf("the cloud lists %s, the local client does not", c)
-		}
-	}
-	if len(localTools)-len(cloudTools) != 3 {
-		t.Errorf("cloud lists %d tools, local %d", len(cloudTools), len(localTools))
+	if cloudTools, localTools := toolsOf(t, cs), toolsOf(t, ls); !slices.Equal(cloudTools, localTools) {
+		t.Errorf("the cloud lists %v, the local client %v", cloudTools, localTools)
 	}
 
-	write := func(s *sdk.ClientSession, args map[string]any) (string, bool) {
-		res, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_write", Arguments: args})
-		if err != nil {
-			t.Fatal(err)
+	for s, c := range map[*sdk.ClientSession]struct{ path, by string }{
+		cs: {"notes/kettle.md", "oauth:Claude [cloud]"},
+		ls: {"notes/bicycle.md", "oauth:Claude Code"},
+	} {
+		res, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "memory_write", Arguments: map[string]any{
+			"op": "write", "path": c.path, "body": "# " + c.path + "\n\nWritten in a chat.\n", "distinct": true}})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %v", c.path, res, err)
 		}
-		text := res.Content[0].(*sdk.TextContent).Text
-		return text, res.IsError || strings.Contains(text, `"refused":true`)
-	}
-	page := map[string]any{"op": "write", "path": "notes/from-cloud.md", "body": "# From cloud\n\nWritten in a claude.ai chat.\n"}
-	if text, refused := write(cs, page); !refused || !strings.Contains(text, "not for a cloud client") {
-		t.Errorf("a page write from the cloud: %s", text)
-	}
-	if d, _ := r.store.Get(ctx, "notes/from-cloud.md"); d != nil {
-		t.Error("the cloud client wrote a page")
-	}
-	if text, refused := write(cs, map[string]any{"op": "append", "where": "inbox", "text": "Alice moved the meeting to Friday"}); refused {
-		t.Fatalf("an inbox append from the cloud: %s", text)
-	}
-	inbox, _ := r.store.Get(ctx, "inbox/inbox.md")
-	if inbox == nil || !strings.Contains(inbox.Body, "why: cloud: from Claude, waits for the owner") {
-		t.Fatalf("the inbox entry is not marked: %+v", inbox)
-	}
-	if text, refused := write(ls, map[string]any{"op": "write", "path": "notes/from-cli.md", "body": "# From CLI\n\nWritten in Claude Code.\n"}); refused {
-		t.Errorf("a page write from the local client: %s", text)
-	}
-	if h, _ := r.store.History(ctx, "notes/from-cli.md"); len(h) != 1 || h[0].By != "oauth:Claude Code" {
-		t.Errorf("recorded by: %v", h)
+		if text := res.Content[0].(*sdk.TextContent).Text; strings.Contains(text, `"refused":true`) {
+			t.Fatalf("%s refused: %s", c.path, text)
+		}
+		if h, _ := r.store.History(ctx, c.path); len(h) != 1 || h[0].By != c.by {
+			t.Errorf("%s recorded by: %v", c.path, h)
+		}
 	}
 }

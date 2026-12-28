@@ -105,9 +105,6 @@ type Config struct {
 	// PublicURL is the address the core is reached at; Label is a word the deployment gives it («trial»). Both are told
 	// to clients at initialize, so that a session with two Kedalio connectors knows which one it is talking to.
 	PublicURL, Label string
-	// WebOnly: the owner has no assistant at home. What the web writes is then all they say, and nobody could confirm it,
-	// so nothing is marked as the web's.
-	WebOnly bool
 }
 
 // FailureLimit counts failures per key: Blocked is 0, or the seconds until the key may try again, without counting; Take
@@ -161,7 +158,7 @@ func New(cfg Config) (*Server, error) {
 	if s.areas == (memory.Areas{}) {
 		s.areas = memory.AreasEN
 	}
-	s.known = map[*policy]bool{ingestPolicy: true}
+	s.known = map[*policy]bool{ingestPolicy: true, cloudPolicy: true}
 	for _, p := range composed {
 		s.known[p] = true
 	}
@@ -373,8 +370,8 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 		} else if isUpkeep && !isOwner {
 			r = r.WithContext(context.WithValue(r.Context(), authorKey{}, upkeepAuthor))
 		} else if s.cfg.Client != nil && !isOwner {
-			c, p := s.oauthPolicy(r.Context(), got)
-			ctx := context.WithValue(r.Context(), authorKey{}, "oauth:"+c+trustMark(p))
+			c, remote, p := s.oauthPolicy(r.Context(), got)
+			ctx := context.WithValue(r.Context(), authorKey{}, "oauth:"+c+trustMark(p, remote))
 			if p != nil {
 				ctx = context.WithValue(ctx, policyKey{}, p)
 			}
@@ -384,18 +381,18 @@ func (s *Server) authorized(next http.Handler) http.Handler {
 	})
 }
 
-// oauthPolicy is the client's name and the policy of the OAuth client behind an access token: its scope, on the kind of
-// client it is (remote: claude.ai, ChatGPT; local: Claude Code), nil for a local client at full. A client the core
+// oauthPolicy is the name, the kind (remote: claude.ai, ChatGPT; local: Claude Code) and the policy of the OAuth client
+// behind an access token: its scope on that kind, nil for a client at full, which is the owner. A client the core
 // cannot read (a busy database) is tried once more, and then it is a read-only remote client: the narrowest, never the
 // owner's. The same for a scope that is not one of the three.
-func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy) {
+func (s *Server) oauthPolicy(ctx context.Context, token string) (string, bool, *policy) {
 	c, remote := s.cfg.Client(ctx, token)
 	if c == "" {
 		c, remote = s.cfg.Client(ctx, token)
 	}
 	if c == "" {
 		slog.Warn("oauth client unreadable, served as read-only remote")
-		return "client", composed[scopeKey{levelRead, true}]
+		return "client", true, composed[scopeKey{levelRead, true}]
 	}
 	l := levelFull
 	if s.cfg.Scope != nil {
@@ -417,7 +414,7 @@ func (s *Server) oauthPolicy(ctx context.Context, token string) (string, *policy
 			slog.Warn("oauth client scope unreadable, served as read", "client", c, "err", msg)
 		}
 	}
-	return c, composed[scopeKey{l, remote}]
+	return c, remote, composed[scopeKey{l, remote}]
 }
 
 // minUpkeepToken is the fewest characters the upkeep token may have.
@@ -426,24 +423,28 @@ const minUpkeepToken = 32
 type authorKey struct{}
 
 // by is who a write is recorded under: the OAuth client that made the call, else the configured author.
-// trustMark is what the core appends to an OAuth client's author when the client is below the owner's own local
-// clients: «[cloud]» for a remote one, else its scope («[read]», «[inbox]»). The client chooses its name, never the mark.
-// A local client at full has no policy and no mark.
-func trustMark(p *policy) string {
+// cloudMark ends the author of a client signed in from the web.
+const cloudMark = " [cloud]"
+
+// trustMark is what the core appends to an OAuth client's author: «[cloud]» for a remote one, else its scope («[read]»,
+// «[inbox]») when below full. The client chooses its name, never the mark. A local client at full has none. «[cloud]»
+// says where a write came from, not that it is another's (memory.OwnerAuthor): it is safe on a remote client below full
+// only while that one can write nowhere but the inbox, where each entry says who left it.
+func trustMark(p *policy, remote bool) string {
 	switch {
+	case remote:
+		return cloudMark
 	case p == nil:
 		return ""
-	case p == composed[scopeKey{p.level, true}]:
-		return " [cloud]"
 	}
 	return " [" + p.level.String() + "]"
 }
 
+// cloudAuthor is whether a version or a line is a remote client's, by the mark the server puts on its author.
+func cloudAuthor(by string) bool { return strings.HasSuffix(by, cloudMark) }
+
 // shownAuthor is a revision's author when a reader has a reason to weigh the text, else "": the upkeep, a named token,
-// an OAuth client with a trust mark (trustMark), anything unknown. Not shown: the owner's own author and «oauth:<name>»
-// with no mark. That is a local client at full, and so is every one written before the mark existed: until then a
-// cloud client could write only to the inbox and to tasks, and the upkeep that places the inbox signs as the upkeep.
-// A client name that itself ends in a bracket only makes its pages show, which is the safe side.
+// a client below full on a computer, anything unknown. Not shown: what is the owner's (memory.OwnerAuthor).
 func (s *Server) shownAuthor(by string) string {
 	if memory.OwnerAuthor(by, s.cfg.By) {
 		return ""

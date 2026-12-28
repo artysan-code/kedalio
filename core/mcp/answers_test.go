@@ -81,7 +81,7 @@ func TestWhatComesByItselfIsTheOwnersOwnWords(t *testing.T) {
 		if err != nil || d == nil {
 			t.Fatalf("%s: %v %v", p, d, err)
 		}
-		if _, err := r.store.Write(ctx, p, strings.TrimRight(d.Body, "\n")+"\n- "+web+"\n", "oauth:Claude [cloud]"); err != nil {
+		if _, err := r.store.Write(ctx, p, strings.TrimRight(d.Body, "\n")+"\n- "+web+"\n", "token:alice"); err != nil {
 			t.Fatal(err)
 		}
 	}

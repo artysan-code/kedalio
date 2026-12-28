@@ -174,7 +174,8 @@ func TestTheFeaturesSettingRoundTrips(t *testing.T) {
 
 func TestANarrowedClientCannotTurnFeaturesOnOrSeeThemListed(t *testing.T) {
 	var st *features.Store
-	_, cloud, _, up := cloudRigWith(t, func(c *Config) {
+	r, _, _, up := cloudRigWith(t, func(c *Config) {
+		withCloudToken(c)
 		d, err := db.Open(":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -186,6 +187,7 @@ func TestANarrowedClientCannotTurnFeaturesOnOrSeeThemListed(t *testing.T) {
 		st.Registry = fakeFeatures
 		c.Features = st
 	})
+	cloud := tokenSession(t, r)
 	set := map[string]any{"key": "features", "value": map[string]any{"gtool": true}}
 	refused := func(who string, s *sdk.ClientSession, name string, args map[string]any) {
 		t.Helper()
@@ -207,7 +209,8 @@ func TestANarrowedClientCannotTurnFeaturesOnOrSeeThemListed(t *testing.T) {
 
 // With the switches wired and every feature off, each caller's list is still what the goldens pin.
 func TestToolsListGoldenHoldsWithTheSwitchesWired(t *testing.T) {
-	r, cloud, local, up := cloudRigWith(t, func(c *Config) {
+	r, web, local, up := cloudRigWith(t, func(c *Config) {
+		withCloudToken(c)
 		d, err := db.Open(":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -220,7 +223,8 @@ func TestToolsListGoldenHoldsWithTheSwitchesWired(t *testing.T) {
 		st.Registry = fakeFeatures
 		c.Features = st
 	})
-	checkGolden(t, "tools_list_cloud.golden.json", goldenList(t, cloud))
+	checkGolden(t, "tools_list_cloud.golden.json", goldenList(t, tokenSession(t, r)))
+	checkGolden(t, "tools_list_local.golden.json", goldenList(t, web))
 	checkGolden(t, "tools_list_local.golden.json", goldenList(t, local))
 	checkGolden(t, "tools_list_upkeep.golden.json", goldenList(t, up))
 	checkGolden(t, "tools_list_owner.golden.json", goldenList(t, r.session(t)))

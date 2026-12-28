@@ -8,7 +8,7 @@ import (
 )
 
 // policy is what a caller narrower than the owner may do: the tools it may call, and the limits inside the two tools
-// that write (memory_write's ops and paths, tasks_save's fields). The owner's token and the local OAuth clients have
+// that write (memory_write's ops and paths, tasks_save's fields). The owner's token and the OAuth clients at full have
 // none: they may do everything. One place decides which policy a call has (policyOf), so a new kind of caller is a new
 // value here, not another if-chain in the handler and the tools.
 type policy struct {
@@ -54,7 +54,7 @@ const (
 
 type policyKey struct{}
 
-// policyOf is the policy of the caller behind a request, nil for the owner and the local clients. The tokens come
+// policyOf is the policy of the caller behind a request, nil for the owner and the clients at full. The tokens come
 // first: the upkeep token is never an OAuth token, and a named token carries its own policy, which may be cloud too.
 func (s *Server) policyOf(ctx context.Context) *policy {
 	switch by := s.by(ctx); {

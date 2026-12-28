@@ -11,6 +11,10 @@ rule and the format are in [docs/ci.md](docs/ci.md).
 
 - [clients.md](docs/clients.md#antigravity) says how to connect Google's Antigravity, the first assistant other than Claude tried with Kedalio: what one is told, the other finds.
 
+### Improved
+
+- An assistant connected from the web with full access now does what one on your computer does: every page, settings, deletes, tasks with every field, with no daily limit and no mark waiting for your yes; what it writes is still signed as from the web.
+
 ### Fixed
 
 - [clients.md](docs/clients.md#chatgpt) no longer says that ChatGPT cannot start a program on your computer: OpenAI documents it for the desktop app (not tried).

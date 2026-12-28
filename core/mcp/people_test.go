@@ -195,24 +195,24 @@ func TestPeopleEntryOfTheRegistry(t *testing.T) {
 	t.Fatal("people is not registered")
 }
 
-// The people who share an account share it on the web and the phone too, so a cloud client is told how to behave; the
-// upkeep and an ingest token talk to nobody and are not.
+// The people who share an account share it on the web and the phone too, so a client narrowed there is told how to behave;
+// the upkeep and the tokens talk to nobody and are not.
 func TestPeopleInstructionReachesACloudClientAndOnlyIt(t *testing.T) {
 	r, _ := peopleRig(t, "English")
 	const says = "Work out who is speaking"
 	on := features.Set("people,otherwise")
-	for who, p := range map[string]*policy{"owner": nil, "cloud": cloudPolicy, "phone, read only": composed[scopeKey{levelRead, true}], "phone, inbox": composed[scopeKey{levelInbox, true}]} {
+	for who, p := range map[string]*policy{"owner": nil, "phone, read only": composed[scopeKey{levelRead, true}], "phone, inbox": composed[scopeKey{levelInbox, true}]} {
 		if got := r.srv.instructionsWith(p, on); !strings.Contains(got, says) {
 			t.Errorf("%s is not told: %q", who, got)
 		}
 	}
-	if got := r.srv.instructionsWith(cloudPolicy, on); strings.Contains(got, "While otherwise is on") {
+	if got := r.srv.instructionsWith(composed[scopeKey{levelInbox, true}], on); strings.Contains(got, "While otherwise is on") {
 		t.Errorf("a cloud client is told of otherwise: %q", got)
 	}
-	if got, plain := r.srv.instructionsWith(cloudPolicy, features.Set("otherwise")), r.srv.instructionsFor(cloudPolicy); got != plain {
+	if got, plain := r.srv.instructionsWith(composed[scopeKey{levelInbox, true}], features.Set("otherwise")), r.srv.instructionsFor(composed[scopeKey{levelInbox, true}]); got != plain {
 		t.Errorf("with people off a cloud client's instructions changed: %q", got)
 	}
-	for who, p := range map[string]*policy{"upkeep": upkeepPolicy, "ingest": ingestPolicy} {
+	for who, p := range map[string]*policy{"cloud token": cloudPolicy, "upkeep": upkeepPolicy, "ingest": ingestPolicy} {
 		if got := r.srv.instructionsWith(p, on); strings.Contains(got, says) {
 			t.Errorf("%s is told: %q", who, got)
 		}

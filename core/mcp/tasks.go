@@ -252,7 +252,7 @@ func clearNulls(raw []byte) []byte {
 // off or put it on another task; a full client's save of a task that has it takes it off.
 func (s *Server) taskConfirm(ctx context.Context, q *protocol.TasksSave) error {
 	// with no assistant at home a web chat is the owner; a named token never is
-	cloud := s.policyOf(ctx) != nil && !(s.cfg.WebOnly && s.webChat(ctx))
+	cloud := s.policyOf(ctx) != nil
 	marks := []string{tasks.ToConfirm, tasks.WebWords, tasks.WebTouched}
 	isMark := func(l string) bool {
 		return slices.ContainsFunc(marks, func(m string) bool { return strings.EqualFold(strings.TrimSpace(l), m) })

@@ -54,7 +54,7 @@ func TestAMovedPageKeepsTheWebsLinesOut(t *testing.T) {
 	r, _, local, _ := webRig(t, true)
 	mustCall(t, local, "memory_write", map[string]any{"op": "write", "path": "projects/work/sun.md", "base_rev": 0, "body": "# Sun\n\nThe old site.\n"})
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "projects/work/sun.md", "to": "projects/work/old-sun.md"})
-	asWeb(t, r, "people/bob/sunny.md", "# Sunny\n\nzanzibar said on the web.\n")
+	asOther(t, r, "people/bob/sunny.md", "# Sunny\n\nzanzibar said on the web.\n")
 	mustCall(t, local, "memory_write", map[string]any{"op": "move", "from": "people/bob/sunny.md", "to": "projects/work/sun.md"})
 	mustCall(t, local, "projects_link", map[string]any{"op": "create", "dir": "/home/alice/work/sun", "name": "work/sun"})
 	text, err := r.srv.SessionText(ctx, "/home/alice/work/sun")

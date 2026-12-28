@@ -49,7 +49,7 @@ func (s *Server) cloudWhy(ctx context.Context) string {
 	// a token keeps its marker: an OAuth client and a token may both be named alice
 	from := strings.TrimPrefix(s.by(ctx), "oauth:")
 	// the trust mark says what the client is; the line already says «cloud»
-	from = strings.TrimSuffix(from, " [cloud]")
+	from = strings.TrimSuffix(from, cloudMark)
 	if name, ok := strings.CutPrefix(from, namedAuthorPrefix); ok {
 		from = "token " + name
 	}
@@ -263,9 +263,6 @@ func (s *Server) webJudge(ctx context.Context, a protocol.MemoryWrite) error {
 	}
 	return s.webKeeps(ctx, cur, next)
 }
-
-// cloudAuthor is whether a version or a line is a cloud client's, by the mark the server puts on its author.
-func cloudAuthor(by string) bool { return strings.HasSuffix(by, " [cloud]") }
 
 // webRestorable refuses a version older than the last change or removal made at home: what the owner took out stays out.
 func (s *Server) webRestorable(ctx context.Context, path string, rev int) error {
