@@ -3,7 +3,7 @@
 # night; with compose.yaml (profile `upkeep`) a host cron line runs `docker compose run --rm upkeep /upkeep/run.sh`,
 # which overrides the idle command. It reaches the core only on the compose network and signs in to Claude with CLAUDE_CODE_OAUTH_TOKEN (made once
 # with `claude setup-token`, kept as a secret) or a login kept in its home volume.
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 # Claude Code is pinned on purpose: to bump it, change the version in the npm line, rebuild
 # (`docker compose --profile upkeep build upkeep`) and run `/upkeep/run.sh` once by hand before trusting the night.
